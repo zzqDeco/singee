@@ -902,7 +902,7 @@ struct MixExportView: View {
                     }
 
                     if store.supportsCoreAI && store.stemPackState.isReady {
-                        Toggle("深度 AI 清理残留伴奏（较慢，串音极重时开启）", isOn: echoUseAIBinding)
+                        Toggle("同时用 AI 深度清理残留伴奏（推荐）", isOn: echoUseAIBinding)
                             .toggleStyle(.checkbox)
                             .controlSize(.small)
                             .disabled(store.isCancellingEcho || isExportingThis)
