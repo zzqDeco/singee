@@ -1,0 +1,113 @@
+name: Singee
+options:
+  bundleIdPrefix: dev.singee
+  createIntermediateGroups: true
+  defaultConfig: Debug
+
+settings:
+  base:
+    SWIFT_VERSION: "6.4"
+    SWIFT_STRICT_CONCURRENCY: complete
+    CODE_SIGN_STYLE: Automatic
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    GENERATE_INFOPLIST_FILE: NO
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+    ARCHS: arm64
+
+packages:
+  SingeeApple:
+    path: ../../native/apple
+
+targets:
+  SingeeCoreMac:
+    type: library.static
+    platform: macOS
+    deploymentTarget: "27.0"
+    sources:
+      - path: ../../contracts/gen/swift/singee_bridge.swift
+    settings:
+      base:
+        PRODUCT_MODULE_NAME: SingeeCore
+        SWIFT_STRICT_CONCURRENCY: minimal
+        SWIFT_INSTALL_OBJC_HEADER: NO
+    dependencies:
+      - framework: ../../.runtime/build/SingeeCoreFFI.xcframework
+        embed: false
+
+  SingeeCoreIOS:
+    type: library.static
+    platform: iOS
+    deploymentTarget: "27.0"
+    sources:
+      - path: ../../contracts/gen/swift/singee_bridge.swift
+    settings:
+      base:
+        PRODUCT_MODULE_NAME: SingeeCore
+        SWIFT_STRICT_CONCURRENCY: minimal
+        SWIFT_INSTALL_OBJC_HEADER: NO
+    dependencies:
+      - framework: ../../.runtime/build/SingeeCoreFFI.xcframework
+        embed: false
+
+  SingeeMac:
+    type: application
+    platform: macOS
+    deploymentTarget: "27.0"
+    sources:
+      - path: Sources/Shared
+      - path: Resources/Assets.xcassets
+    settings:
+      base:
+        PRODUCT_NAME: Singee
+        PRODUCT_BUNDLE_IDENTIFIER: dev.singee.mac
+        INFOPLIST_FILE: Resources/macOS/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Resources/macOS/Singee.entitlements
+        ENABLE_HARDENED_RUNTIME: YES
+    dependencies:
+      - target: SingeeCoreMac
+      - framework: ../../.runtime/build/SingeeCoreFFI.xcframework
+        embed: false
+      - package: SingeeApple
+        product: SingeeApple
+
+  SingeeIOS:
+    type: application
+    platform: iOS
+    deploymentTarget: "27.0"
+    sources:
+      - path: Sources/Shared
+      - path: Resources/Assets.xcassets
+    settings:
+      base:
+        PRODUCT_NAME: Singee
+        PRODUCT_BUNDLE_IDENTIFIER: dev.singee.ios
+        INFOPLIST_FILE: Resources/iOS/Info.plist
+        TARGETED_DEVICE_FAMILY: "1,2"
+    dependencies:
+      - target: SingeeCoreIOS
+      - framework: ../../.runtime/build/SingeeCoreFFI.xcframework
+        embed: false
+      - package: SingeeApple
+        product: SingeeApple
+
+schemes:
+  SingeeMac:
+    build:
+      targets:
+        SingeeMac: all
+    run:
+      config: Debug
+    archive:
+      config: Release
+
+  SingeeIOS:
+    build:
+      targets:
+        SingeeIOS: all
+    run:
+      config: Debug
+    archive:
+      config: Release

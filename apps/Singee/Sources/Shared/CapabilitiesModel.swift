@@ -1,0 +1,152 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SingeeApple
+
+/// Target Apple platform mirroring `docs/contracts/bridge-v1.md`.
+enum TargetPlatform: String, Sendable, Equatable, Codable {
+    case macOS = "macos"
+    case iOS = "ios"
+
+    static var current: TargetPlatform {
+        #if os(macOS)
+        .macOS
+        #elseif os(iOS)
+        .iOS
+        #endif
+    }
+
+    var displayName: String {
+        switch self {
+        case .macOS:
+            "macOS 27"
+        case .iOS:
+            "iOS 27"
+        }
+    }
+}
+
+/// Accompaniment modes mirroring the Rust control-plane contract (`docs/contracts/bridge-v1.md`).
+enum AccompanimentMode: String, Sendable, Equatable, Codable, Identifiable {
+    case systemPassthrough = "system_passthrough"
+    case systemManagedMix = "system_managed_mix"
+    case filePlayback = "file_playback"
+    case externalMixVocalOnly = "external_mix_vocal_only"
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .systemPassthrough:
+            "System Passthrough"
+        case .systemManagedMix:
+            "Managed Live Mix"
+        case .filePlayback:
+            "File Playback"
+        case .externalMixVocalOnly:
+            "External Mix (Vocal Only)"
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .systemPassthrough:
+            "Captures system audio with zero added playback latency; records accompaniment pre-fader."
+        case .systemManagedMix:
+            "Routes tapped audio through Singee's monitor mix with self-exclusion and pre-fader recording."
+        case .filePlayback:
+            "Plays imported local audio inside Singee with independent mix balance and sample-accurate alignment."
+        case .externalMixVocalOnly:
+            "Monitors your voice alongside another audio app while recording dry vocal audio only."
+        }
+    }
+
+    var technicalTag: String? {
+        #if os(macOS)
+        switch self {
+        case .systemPassthrough:
+            let behavior = MacAccompanimentMode.systemPassthrough.expectedMuteBehavior
+            return behavior == .unmuted ? "CATapMuteBehavior.unmuted" : nil
+        case .systemManagedMix:
+            let behavior = MacAccompanimentMode.systemManagedMix.expectedMuteBehavior
+            return behavior == .mutedWhenTapped ? "CATapMuteBehavior.mutedWhenTapped" : nil
+        case .filePlayback, .externalMixVocalOnly:
+            return nil
+        }
+        #else
+        return nil
+        #endif
+    }
+}
+
+/// Indicates whether `PlatformCapabilities` came from the generated UniFFI core or the Phase 0 stub.
+enum CoreBridgeBacking: Sendable, Equatable {
+    case phase0Stub
+    case uniffi
+}
+
+/// Authoritative platform capability record mirroring `docs/contracts/bridge-v1.md`.
+///
+/// UI views must render exclusively from `supportedAccompanimentModes` and capability flags
+/// without displaying disabled placeholders for unsupported platform features.
+struct PlatformCapabilities: Sendable, Equatable {
+    let platform: TargetPlatform
+    let supportedAccompanimentModes: [AccompanimentMode]
+    let supportsProcessTap: Bool
+    let supportsManagedSystemMix: Bool
+    let supportsLiveMonitoring: Bool
+    let supportsCoreRecordingWithoutModelPacks: Bool
+    let internalSampleRateHz: UInt32
+    let bridgeBacking: CoreBridgeBacking
+}
+
+/// Control-plane bridge hook matching the Phase 0 surface in `docs/contracts/bridge-v1.md`.
+///
+/// Replace `Phase0CoreBridgeStub` with the generated UniFFI implementation once `make gen`
+/// writes `contracts/gen/swift/` and `ops/build-xcframework.sh` produces
+/// `.runtime/build/SingeeCoreFFI.xcframework`.
+protocol UniffiBridge: Sendable {
+    func coreVersion() -> String
+    func platformCapabilities(for platform: TargetPlatform) -> PlatformCapabilities
+}
+
+/// Phase 0 placeholder bridge used while `SingeeCoreFFI.xcframework` is not yet built.
+struct Phase0CoreBridgeStub: UniffiBridge {
+    func coreVersion() -> String {
+        "0.1.0-phase0-stub"
+    }
+
+    func platformCapabilities(for platform: TargetPlatform) -> PlatformCapabilities {
+        switch platform {
+        case .macOS:
+            PlatformCapabilities(
+                platform: .macOS,
+                supportedAccompanimentModes: [
+                    .systemPassthrough,
+                    .systemManagedMix,
+                    .filePlayback,
+                ],
+                supportsProcessTap: true,
+                supportsManagedSystemMix: true,
+                supportsLiveMonitoring: true,
+                supportsCoreRecordingWithoutModelPacks: true,
+                internalSampleRateHz: 48_000,
+                bridgeBacking: .phase0Stub
+            )
+        case .iOS:
+            PlatformCapabilities(
+                platform: .iOS,
+                supportedAccompanimentModes: [
+                    .filePlayback,
+                    .externalMixVocalOnly,
+                ],
+                supportsProcessTap: false,
+                supportsManagedSystemMix: false,
+                supportsLiveMonitoring: true,
+                supportsCoreRecordingWithoutModelPacks: true,
+                internalSampleRateHz: 48_000,
+                bridgeBacking: .phase0Stub
+            )
+        }
+    }
+}
