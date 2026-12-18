@@ -156,6 +156,58 @@ if "originalVocalMix" in mix:
     assert mix_props["originalVocalMix"]["minimum"] <= ovm <= mix_props["originalVocalMix"]["maximum"]
 if "useCleanVocal" in mix:
     assert type(mix["useCleanVocal"]) is bool, "mix.useCleanVocal must be boolean"
+if "usePolishedVocal" in mix:
+    assert isinstance(mix["usePolishedVocal"], bool), "mix.usePolishedVocal must be boolean"
+
+if "polish" in doc:
+    import math
+
+    polish = doc["polish"]
+    polish_schema = props["polish"]
+    assert type(polish) is dict, "polish must be an object"
+    polish_props = polish_schema["properties"]
+    polish_required = set(polish_schema["required"])
+    polish_missing = polish_required - set(polish.keys())
+    assert not polish_missing, f"polish missing required keys: {sorted(polish_missing)}"
+    if polish_schema.get("additionalProperties") is False:
+        polish_extra = set(polish.keys()) - set(polish_props.keys())
+        assert not polish_extra, f"polish unexpected keys: {sorted(polish_extra)}"
+    assert polish["preset"] in polish_props["preset"]["enum"], "invalid polish.preset"
+    if "keyRoot" in polish:
+        kr = polish["keyRoot"]
+        assert isinstance(kr, int) and not isinstance(kr, bool), "polish.keyRoot must be integer"
+        assert polish_props["keyRoot"]["minimum"] <= kr <= polish_props["keyRoot"]["maximum"], "polish.keyRoot out of range"
+    if "scale" in polish:
+        assert polish["scale"] in polish_props["scale"]["enum"], "invalid polish.scale"
+    if "keyManual" in polish:
+        assert isinstance(polish["keyManual"], bool), "polish.keyManual must be boolean"
+    for key in ("pitchAmount", "pitchSpeed", "clarity", "reverb"):
+        val = polish[key]
+        assert isinstance(val, (int, float)) and not isinstance(val, bool), f"polish.{key} must be numeric"
+        assert math.isfinite(val), f"polish.{key} must be finite"
+        assert polish_props[key]["minimum"] <= val <= polish_props[key]["maximum"], f"polish.{key} out of range"
+    if "noteEdits" in polish:
+        edits = polish["noteEdits"]
+        edits_schema = polish_props["noteEdits"]
+        assert isinstance(edits, list), "polish.noteEdits must be an array"
+        assert len(edits) <= edits_schema["maxItems"], "polish.noteEdits exceeds maxItems"
+        item_schema = edits_schema["items"]
+        item_props = item_schema["properties"]
+        item_required = set(item_schema["required"])
+        for idx, item in enumerate(edits):
+            assert type(item) is dict, f"polish.noteEdits[{idx}] must be an object"
+            item_missing = item_required - set(item.keys())
+            assert not item_missing, f"polish.noteEdits[{idx}] missing required keys: {sorted(item_missing)}"
+            if item_schema.get("additionalProperties") is False:
+                item_extra = set(item.keys()) - set(item_props.keys())
+                assert not item_extra, f"polish.noteEdits[{idx}] unexpected keys: {sorted(item_extra)}"
+            nid = item["noteId"]
+            assert isinstance(nid, int) and not isinstance(nid, bool), f"polish.noteEdits[{idx}].noteId must be integer"
+            assert nid >= item_props["noteId"]["minimum"], f"polish.noteEdits[{idx}].noteId out of range"
+            semi = item["semitoneOffset"]
+            assert isinstance(semi, int) and not isinstance(semi, bool), f"polish.noteEdits[{idx}].semitoneOffset must be integer"
+            assert item_props["semitoneOffset"]["minimum"] <= semi <= item_props["semitoneOffset"]["maximum"], f"polish.noteEdits[{idx}].semitoneOffset out of range"
+            assert item["mode"] in item_props["mode"]["enum"], f"invalid polish.noteEdits[{idx}].mode"
 PY
 
 printf 'ci-acceptance: OK (offline synthetic acceptance passed).\n'

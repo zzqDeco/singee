@@ -532,6 +532,75 @@ if let projTab = findByIdentifier(win, "sidebar-tab-projects") {
         } else {
             record("model-pack-sheet-opens-and-closes", false, "btn-model-pack not found")
         }
+
+        // 2e. Auto-tune & vocal polish preset strip present and interactive.
+        let presetIDs = [
+            "btn-preset-off",
+            "btn-preset-natural",
+            "btn-preset-pop-ktv",
+            "btn-preset-studio",
+            "btn-preset-warm-folk",
+            "btn-preset-light-electro",
+        ]
+        let missingPresets = presetIDs.filter { findByIdentifier(win, $0) == nil }
+        let keyMenu = findByIdentifier(win, "menu-polish-key")
+        let abBtn = findByIdentifier(win, "btn-ab-dry-compare")
+        let balanceBtn = findByIdentifier(win, "btn-auto-balance")
+        let expandPolish = findByIdentifier(win, "btn-expand-polish")
+        var abToggled = true
+        if let ab = abBtn, boolAttr(ab, kAXEnabledAttribute) == true {
+            let p1 = press(ab)
+            Thread.sleep(forTimeInterval: 0.2)
+            let p2 = press(findByIdentifier(win, "btn-ab-dry-compare") ?? ab)
+            Thread.sleep(forTimeInterval: 0.2)
+            abToggled = p1 && p2
+        }
+        record(
+            "polish-presets-present-and-interactive",
+            missingPresets.isEmpty && keyMenu != nil && abBtn != nil && balanceBtn != nil && expandPolish != nil && abToggled,
+            "missing=\(missingPresets) key=\(keyMenu != nil) ab=\(abBtn != nil) abToggle=\(abToggled) bal=\(balanceBtn != nil) expand=\(expandPolish != nil)"
+        )
+
+        // 2f. Note tuning sheet opens from collapsible polish drawer and closes cleanly.
+        if let ep = expandPolish {
+            _ = press(ep)
+            Thread.sleep(forTimeInterval: 0.35)
+            if let openNoteBtn = findByIdentifier(win, "btn-open-note-editor") {
+                let opened = press(openNoteBtn)
+                var closeNoteBtn: AXUIElement?
+                let deadline = Date().addingTimeInterval(2.5)
+                while Date() < deadline && closeNoteBtn == nil {
+                    closeNoteBtn = findInSheetsOrModals(win, axApp) {
+                        stringAttr($0, kAXIdentifierAttribute) == "btn-close-note-sheet"
+                    } ?? findByIdentifier(axApp, "btn-close-note-sheet")
+                    if closeNoteBtn == nil {
+                        Thread.sleep(forTimeInterval: 0.15)
+                    }
+                }
+                Thread.sleep(forTimeInterval: 0.8)
+                let noteShot = "\(outDir)/note_sheet.png"
+                var captured = false
+                var closed = false
+                if let cb = closeNoteBtn {
+                    captured = captureWindow(pid: app.processIdentifier, to: noteShot)
+                    closed = press(cb)
+                    Thread.sleep(forTimeInterval: 0.35)
+                }
+                record(
+                    "note-tuning-sheet-opens-and-closes",
+                    opened && closeNoteBtn != nil && closed,
+                    "opened=\(opened) foundClose=\(closeNoteBtn != nil) closed=\(closed) shot=\(captured ? noteShot : "none")"
+                )
+            } else {
+                record("note-tuning-sheet-opens-and-closes", false, "btn-open-note-editor not found after expanding polish drawer")
+            }
+            if let epClose = findByIdentifier(win, "btn-expand-polish") {
+                _ = press(epClose)
+                Thread.sleep(forTimeInterval: 0.2)
+            }
+        } else {
+            record("note-tuning-sheet-opens-and-closes", false, "btn-expand-polish not found")
+        }
     }
 } else {
     record("switch-to-projects-tab", false, "sidebar-tab-projects not found")
