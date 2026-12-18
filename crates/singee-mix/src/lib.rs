@@ -258,6 +258,160 @@ mod tests {
     }
 
     #[test]
+    fn phrase_vad_gate_silences_pauses_preserves_onset_and_gates_reverb_send() {
+        let sr = f64::from(SR);
+        let total_len = SR as usize * 5;
+        let idx_at = |secs: f64| (secs * sr).round() as usize;
+        let to_db = |rms: f64| 20.0 * rms.max(1e-12).log10();
+
+        // Deterministic continuous colored hiss + mains hum normalized to -52 dBFS.
+        let mut rng_state = 0x9E37_79B9_7F4A_7C15_u64;
+        let mut lp_state = 0.0_f64;
+        let mut noise = Vec::with_capacity(total_len);
+        for i in 0..total_len {
+            rng_state ^= rng_state << 13;
+            rng_state ^= rng_state >> 7;
+            rng_state ^= rng_state << 17;
+            let white = (rng_state as f64 / u64::MAX as f64) * 2.0 - 1.0;
+            lp_state = 0.85 * lp_state + 0.15 * white;
+            let t = i as f64 / sr;
+            let hum = 0.6 * (TAU * 60.0 * t).sin() + 0.4 * (TAU * 120.0 * t).sin();
+            noise.push(0.45 * white + 0.80 * lp_state + 0.08 * hum);
+        }
+        let noise_rms = (noise.iter().map(|s| s * s).sum::<f64>() / total_len as f64).sqrt();
+        let noise_floor_db = -52.0;
+        let noise_scale = 10.0_f64.powf(noise_floor_db / 20.0) / noise_rms;
+        let mut input: Vec<f64> = noise.into_iter().map(|s| s * noise_scale).collect();
+
+        // Add loud -24 dBFS 300 Hz + harmonics vocal phrases at 0.5..1.1 s and 2.4..3.0 s.
+        let vocal_target_rms = 10.0_f64.powf(-24.0 / 20.0);
+        let harm_rms = ((1.0_f64.powi(2) + 0.5_f64.powi(2) + 0.25_f64.powi(2)) * 0.5).sqrt();
+        let vocal_scale = vocal_target_rms / harm_rms;
+        for (start_s, end_s) in [(0.5, 1.1), (2.4, 3.0)] {
+            for (i, sample) in input[idx_at(start_s)..idx_at(end_s)].iter_mut().enumerate() {
+                let t = i as f64 / sr;
+                let voice = (TAU * 300.0 * t).sin()
+                    + 0.5 * (TAU * 600.0 * t).sin()
+                    + 0.25 * (TAU * 900.0 * t).sin();
+                *sample += vocal_scale * voice;
+            }
+        }
+
+        // Add soft -36 dBFS 100 ms 5 kHz pre-onset consonant/breath immediately before phrase 2.
+        let breath_peak = 10.0_f64.powf(-36.0 / 20.0) * 2.0_f64.sqrt();
+        for (i, sample) in input[idx_at(2.30)..idx_at(2.40)].iter_mut().enumerate() {
+            let t = i as f64 / sr;
+            *sample += breath_peak * (TAU * 5_000.0 * t).sin();
+        }
+
+        let input_f32: Vec<f32> = input.into_iter().map(|s| s as f32).collect();
+        let base_pop = VocalPolishChainParams {
+            denoise: 0.65,
+            clarity: 0.70,
+            reverb: 0.40,
+            ..VocalPolishChainParams::for_preset(VocalChainPreset::PopKtv)
+        };
+        let dry_on = VocalPolishChainParams {
+            reverb: 0.0,
+            ..base_pop
+        };
+        let wet_off = VocalPolishChainParams {
+            denoise: 0.0,
+            ..base_pop
+        };
+        let dry_off = VocalPolishChainParams {
+            denoise: 0.0,
+            reverb: 0.0,
+            ..base_pop
+        };
+
+        let out_wet_on = deinterleave_left(&StudioVocalChainProcessor::process_mono_to_stereo(
+            &input_f32, SR, &base_pop,
+        ));
+        let out_dry_on = deinterleave_left(&StudioVocalChainProcessor::process_mono_to_stereo(
+            &input_f32, SR, &dry_on,
+        ));
+        let out_wet_off = deinterleave_left(&StudioVocalChainProcessor::process_mono_to_stereo(
+            &input_f32, SR, &wet_off,
+        ));
+        let out_dry_off = deinterleave_left(&StudioVocalChainProcessor::process_mono_to_stereo(
+            &input_f32, SR, &dry_off,
+        ));
+
+        // 1. Mid-track pause (1.8..2.1 s, dry) on the 4.0 s slice is >= 25 dB below -52 dBFS
+        //    (and >= 35 dB below the matching denoise = 0.0 output).
+        let short_dry_on = deinterleave_left(&StudioVocalChainProcessor::process_mono_to_stereo(
+            &input_f32[..idx_at(4.0)],
+            SR,
+            &dry_on,
+        ));
+        let short_dry_off = deinterleave_left(&StudioVocalChainProcessor::process_mono_to_stereo(
+            &input_f32[..idx_at(4.0)],
+            SR,
+            &dry_off,
+        ));
+        let short_mid_on_db = to_db(rms_linear(&short_dry_on[idx_at(1.8)..idx_at(2.1)]));
+        let short_mid_off_db = to_db(rms_linear(&short_dry_off[idx_at(1.8)..idx_at(2.1)]));
+        assert!(
+            noise_floor_db - short_mid_on_db >= 25.0,
+            "expected 4 s dry pause (1.8..2.1 s) >= 25 dB below -52 dBFS, got {short_mid_on_db:.2} dBFS"
+        );
+        assert!(
+            short_mid_off_db - short_mid_on_db >= 35.0,
+            "expected 4 s dry pause >= 35 dB below denoise=0.0, on={short_mid_on_db:.2} dBFS, off={short_mid_off_db:.2} dBFS"
+        );
+
+        // 2. On the 5.0 s buffer, dry mid-pause (1.8..2.1 s) and wet late pause (4.6..4.9 s, well
+        //    past phrase 2's 1.45 s RT60 tail) are both attenuated >= 25 dB vs denoise = 0.0,
+        //    with the wet late pause sitting right on the gated dry floor (no hiss fed to reverb)
+        //    while the earlier post-phrase reverb tail (3.6..3.8 s) still decays naturally.
+        let mid_dry_on_db = to_db(rms_linear(&out_dry_on[idx_at(1.8)..idx_at(2.1)]));
+        let mid_dry_off_db = to_db(rms_linear(&out_dry_off[idx_at(1.8)..idx_at(2.1)]));
+        let late_wet_on_db = to_db(rms_linear(&out_wet_on[idx_at(4.6)..idx_at(4.9)]));
+        let late_wet_off_db = to_db(rms_linear(&out_wet_off[idx_at(4.6)..idx_at(4.9)]));
+        let tail_wet_on_db = to_db(rms_linear(&out_wet_on[idx_at(3.6)..idx_at(3.8)]));
+        let tail_dry_on_db = to_db(rms_linear(&out_dry_on[idx_at(3.6)..idx_at(3.8)]));
+        assert!(
+            mid_dry_off_db - mid_dry_on_db >= 25.0,
+            "expected 5 s dry pause >= 25 dB below denoise=0.0, on={mid_dry_on_db:.2} dBFS, off={mid_dry_off_db:.2} dBFS"
+        );
+        assert!(
+            late_wet_off_db - late_wet_on_db >= 25.0,
+            "expected late wet pause (4.6..4.9 s) >= 25 dB below denoise=0.0, on={late_wet_on_db:.2} dBFS, off={late_wet_off_db:.2} dBFS"
+        );
+        assert!(
+            (late_wet_on_db - mid_dry_on_db).abs() <= 1.0,
+            "expected gated reverb send to leave late wet pause near dry floor, wet={late_wet_on_db:.2} dBFS, dry={mid_dry_on_db:.2} dBFS"
+        );
+        assert!(
+            tail_wet_on_db - tail_dry_on_db >= 2.0,
+            "expected natural post-phrase reverb tail at 3.6..3.8 s, wet={tail_wet_on_db:.2} dBFS, dry={tail_dry_on_db:.2} dBFS"
+        );
+
+        // 3. Soft -36 dBFS pre-onset breath (2.30..2.40 s) retains >= 0.75x of its level vs
+        //    denoise = 0.0 (and >= 0.90x relative to the active phrase's compressor makeup ratio).
+        let breath_wet_ratio = rms_linear(&out_wet_on[idx_at(2.30)..idx_at(2.40)])
+            / rms_linear(&out_wet_off[idx_at(2.30)..idx_at(2.40)]).max(1e-12);
+        let breath_dry_ratio = rms_linear(&out_dry_on[idx_at(2.30)..idx_at(2.40)])
+            / rms_linear(&out_dry_off[idx_at(2.30)..idx_at(2.40)]).max(1e-12);
+        let phrase_dry_ratio = rms_linear(&out_dry_on[idx_at(2.5)..idx_at(2.9)])
+            / rms_linear(&out_dry_off[idx_at(2.5)..idx_at(2.9)]).max(1e-12);
+        let breath_normalized_ratio = breath_dry_ratio / phrase_dry_ratio.max(1e-12);
+        assert!(
+            breath_wet_ratio >= 0.75,
+            "expected wet pre-onset breath ratio >= 0.75, got {breath_wet_ratio:.3}"
+        );
+        assert!(
+            breath_dry_ratio >= 0.75,
+            "expected dry pre-onset breath ratio >= 0.75, got {breath_dry_ratio:.3}"
+        );
+        assert!(
+            breath_normalized_ratio >= 0.90,
+            "expected makeup-normalized pre-onset breath ratio >= 0.90, got {breath_normalized_ratio:.3}"
+        );
+    }
+
+    #[test]
     fn presets_adapter_wrappers_and_legacy_types_work() {
         assert_eq!(
             VocalPolishChainParams::for_preset(VocalChainPreset::Natural),

@@ -53,6 +53,21 @@ impl Biquad {
         Self::from_raw(b0, b1, b2, a0, a1, a2)
     }
 
+    /// Creates a 2nd-order low-pass filter using the RBJ cookbook coefficients.
+    pub fn lpf(sample_rate_hz: f64, freq_hz: f64, q: f64) -> Self {
+        let Some((cos_w0, alpha)) = prepare_trig(sample_rate_hz, freq_hz, q) else {
+            return Self::identity();
+        };
+        let one_minus_cos = 1.0 - cos_w0;
+        let b0 = one_minus_cos * 0.5;
+        let b1 = one_minus_cos;
+        let b2 = one_minus_cos * 0.5;
+        let a0 = 1.0 + alpha;
+        let a1 = -2.0 * cos_w0;
+        let a2 = 1.0 - alpha;
+        Self::from_raw(b0, b1, b2, a0, a1, a2)
+    }
+
     /// Creates a peaking EQ filter using the RBJ cookbook coefficients.
     pub fn peaking(sample_rate_hz: f64, freq_hz: f64, q: f64, gain_db: f64) -> Self {
         if !gain_db.is_finite() || gain_db.abs() < 1e-9 {

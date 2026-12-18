@@ -1,4 +1,4 @@
-//! Six-stage offline mono-to-stereo studio vocal polish chain.
+//! Offline mono-to-stereo studio vocal polish chain with phrase-aware VAD and reverb-send gating.
 
 use std::f64::consts::TAU;
 
@@ -36,6 +36,31 @@ const DEESS_RATIO: f64 = 3.0;
 const DEESS_ATTACK_MS: f64 = 1.5;
 const DEESS_RELEASE_MS: f64 = 25.0;
 
+// Stage 3b: phrase-aware dual-band VAD gate (10 ms analysis frames).
+const VAD_FRAME_MS: f64 = 10.0;
+const VAD_FILTER_Q: f64 = 0.707;
+const VAD_CORE_HPF_HZ: f64 = 120.0;
+const VAD_CORE_LPF_HZ: f64 = 4_200.0;
+const VAD_HF_HPF_HZ: f64 = 3_800.0;
+const VAD_FLOOR_PERCENTILE: f64 = 0.20;
+const VAD_ACTIVE_PERCENTILE: f64 = 0.85;
+const VAD_NOISE_CAP_RATIO: f64 = 0.08;
+const VAD_CORE_FLOOR_MULT: f64 = 3.0;
+const VAD_CORE_ACTIVE_RATIO: f64 = 0.075;
+const VAD_HF_FLOOR_MULT: f64 = 3.8;
+const VAD_HF_ACTIVE_RATIO: f64 = 0.055;
+const VAD_MIN_THRESH: f64 = 1e-5;
+const VAD_HF_LINK_FRAMES: usize = 16;
+const VAD_MIN_RUN_FRAMES: usize = 3;
+const VAD_ISOLATION_FRAMES: usize = 8;
+const VAD_FLOOR_BASE_DB: f64 = 16.0;
+const VAD_FLOOR_RANGE_DB: f64 = 24.0;
+const VAD_LOOKAHEAD_FRAMES: usize = 14;
+const VAD_TAIL_HOLD_FRAMES: usize = 26;
+const VAD_ATTACK_FRAMES: usize = 5;
+const VAD_RELEASE_FRAMES: usize = 18;
+const VAD_SMOOTH_MS: f64 = 8.0;
+
 // Stage 4: optical soft-knee compressor + active-voiced RMS level matching.
 const COMP_RATIO: f64 = 3.2;
 const COMP_KNEE_DB: f64 = 6.0;
@@ -59,7 +84,8 @@ const DENORMAL_FLOOR: f64 = 1e-30;
 const ENV_DB_FLOOR: f64 = 1e-12;
 
 /// Pure-Rust studio vocal polish chain: expander, 5-band EQ, split-band de-esser,
-/// optical compressor with active-RMS matching, 4x4 Hadamard FDN plate reverb, and export limiter.
+/// phrase-aware VAD gate, optical compressor with active-RMS matching, gated-send
+/// 4x4 Hadamard FDN plate reverb, and export limiter.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct StudioVocalChainProcessor;
 
@@ -106,8 +132,10 @@ impl StudioVocalChainProcessor {
             f64::from(params.clarity),
         );
         apply_deesser(&mut buf, sr);
+        let vad_gain =
+            compute_phrase_vad_envelope(&buf, sr, input_active_rms, f64::from(params.denoise));
         apply_optical_compressor(&mut buf, sample_rate_hz, input_active_rms);
-        render_stereo_reverb_and_limit(&buf, sr, f64::from(params.reverb))
+        render_stereo_reverb_and_limit(&buf, &vad_gain, sr, f64::from(params.reverb))
     }
 }
 
@@ -245,6 +273,176 @@ fn apply_deesser(buf: &mut [f64], sr: f64) {
     }
 }
 
+fn compute_phrase_vad_envelope(
+    buf: &[f64],
+    sr: f64,
+    input_active_rms: f64,
+    denoise: f64,
+) -> Vec<f64> {
+    if buf.is_empty()
+        || !sr.is_finite()
+        || sr <= 0.0
+        || !input_active_rms.is_finite()
+        || input_active_rms < EXPANDER_BYPASS_ACTIVE_RMS
+        || !denoise.is_finite()
+        || denoise <= 0.0
+    {
+        return vec![1.0; buf.len()];
+    }
+
+    let hop = ((sr * VAD_FRAME_MS * 0.001).round() as usize).max(1);
+    let num_frames = buf.len().div_ceil(hop);
+
+    let mut core_hpf = Biquad::hpf(sr, VAD_CORE_HPF_HZ, VAD_FILTER_Q);
+    let core_lpf_hz = VAD_CORE_LPF_HZ.min(0.449 * sr);
+    let mut core_lpf = Biquad::lpf(sr, core_lpf_hz, VAD_FILTER_Q);
+    let mut hf_hpf =
+        (VAD_HF_HPF_HZ < 0.45 * sr).then(|| Biquad::hpf(sr, VAD_HF_HPF_HZ, VAD_FILTER_Q));
+
+    let mut core_rms = Vec::with_capacity(num_frames);
+    let mut hf_rms = Vec::with_capacity(num_frames);
+    for chunk in buf.chunks(hop) {
+        let mut core_sum_sq = 0.0_f64;
+        let mut hf_sum_sq = 0.0_f64;
+        for &sample in chunk {
+            let x = if sample.is_finite() { sample } else { 0.0 };
+            let core = core_lpf.process(core_hpf.process(x));
+            core_sum_sq += core * core;
+            if let Some(filter) = hf_hpf.as_mut() {
+                let hf = filter.process(x);
+                hf_sum_sq += hf * hf;
+            }
+        }
+        let inv_len = 1.0 / chunk.len() as f64;
+        core_rms.push((core_sum_sq * inv_len).sqrt());
+        hf_rms.push((hf_sum_sq * inv_len).sqrt());
+    }
+
+    let mut core_sorted = core_rms.clone();
+    core_sorted.sort_by(f64::total_cmp);
+    let core_p20 = percentile_sorted(&core_sorted, VAD_FLOOR_PERCENTILE);
+    let active_start = core_sorted.partition_point(|&v| v <= VAD_MIN_THRESH);
+    let core_p85 = if active_start < core_sorted.len() {
+        percentile_sorted(&core_sorted[active_start..], VAD_ACTIVE_PERCENTILE)
+    } else {
+        input_active_rms
+    };
+
+    let mut hf_sorted = hf_rms.clone();
+    hf_sorted.sort_by(f64::total_cmp);
+    let hf_p20 = percentile_sorted(&hf_sorted, VAD_FLOOR_PERCENTILE);
+
+    let noise_floor = core_p20.min(core_p85 * VAD_NOISE_CAP_RATIO);
+    let core_thresh = (noise_floor * VAD_CORE_FLOOR_MULT)
+        .max(core_p85 * VAD_CORE_ACTIVE_RATIO)
+        .max(VAD_MIN_THRESH);
+    let hf_thresh = (hf_p20 * VAD_HF_FLOOR_MULT)
+        .max(core_p85 * VAD_HF_ACTIVE_RATIO)
+        .max(VAD_MIN_THRESH);
+
+    let core_active: Vec<bool> = core_rms.iter().map(|&r| r >= core_thresh).collect();
+    let mut raw_active = vec![false; num_frames];
+    for t in 0..num_frames {
+        if core_active[t] {
+            raw_active[t] = true;
+        } else if hf_rms[t] >= hf_thresh {
+            let lo = t.saturating_sub(VAD_HF_LINK_FRAMES);
+            let hi = (t + VAD_HF_LINK_FRAMES).min(num_frames - 1);
+            raw_active[t] = core_active[lo..=hi].iter().any(|&a| a);
+        }
+    }
+
+    // Reject isolated clicks/pops shorter than 30 ms with no nearby active frame within 80 ms.
+    let mut active = raw_active.clone();
+    let mut idx = 0usize;
+    while idx < num_frames {
+        if !raw_active[idx] {
+            idx += 1;
+            continue;
+        }
+        let run_start = idx;
+        while idx < num_frames && raw_active[idx] {
+            idx += 1;
+        }
+        let run_end = idx;
+        if run_end - run_start < VAD_MIN_RUN_FRAMES {
+            let left_lo = run_start.saturating_sub(VAD_ISOLATION_FRAMES);
+            let right_hi = (run_end + VAD_ISOLATION_FRAMES).min(num_frames);
+            let has_neighbor = raw_active[left_lo..run_start].iter().any(|&a| a)
+                || raw_active[run_end..right_hi].iter().any(|&a| a);
+            if !has_neighbor {
+                active[run_start..run_end].fill(false);
+            }
+        }
+    }
+
+    if !active.iter().any(|&a| a) {
+        return vec![1.0; buf.len()];
+    }
+
+    // Asymmetric phrase protection: 140 ms pre-onset look-ahead and 260 ms post-phrase tail hold.
+    let mut hold = vec![false; num_frames];
+    for (k, &is_active) in active.iter().enumerate() {
+        if is_active {
+            let lo = k.saturating_sub(VAD_LOOKAHEAD_FRAMES);
+            let hi = (k + VAD_TAIL_HOLD_FRAMES).min(num_frames - 1);
+            hold[lo..=hi].fill(true);
+        }
+    }
+
+    // Linear ramp-down (180 ms) and ramp-in (50 ms / 5 frames) in dB, taking the higher gain on overlap.
+    let floor_db = VAD_FLOOR_BASE_DB + VAD_FLOOR_RANGE_DB * denoise.clamp(0.0, 1.0);
+    let mut frame_atten_db = vec![floor_db; num_frames];
+
+    let rel_step = floor_db / VAD_RELEASE_FRAMES as f64;
+    let mut atten = floor_db;
+    for (t, &is_held) in hold.iter().enumerate() {
+        atten = if is_held {
+            0.0
+        } else {
+            (atten + rel_step).min(floor_db)
+        };
+        frame_atten_db[t] = atten;
+    }
+
+    let att_step = floor_db / VAD_ATTACK_FRAMES as f64;
+    let mut atten = floor_db;
+    for t in (0..num_frames).rev() {
+        atten = if hold[t] {
+            0.0
+        } else {
+            (atten + att_step).min(floor_db)
+        };
+        frame_atten_db[t] = frame_atten_db[t].min(atten);
+    }
+
+    let frame_gain: Vec<f64> = frame_atten_db
+        .into_iter()
+        .map(|atten_db| {
+            if atten_db <= 0.0 {
+                1.0
+            } else {
+                10.0_f64.powf(-atten_db / 20.0)
+            }
+        })
+        .collect();
+
+    let smooth = smoothing_coeff(VAD_SMOOTH_MS, sr);
+    let inv_hop = 1.0 / hop as f64;
+    let last_frame = num_frames - 1;
+    let mut vad_gain = Vec::with_capacity(buf.len());
+    let mut state = frame_gain[0];
+    for n in 0..buf.len() {
+        let f = (n / hop).min(last_frame);
+        let next_f = (f + 1).min(last_frame);
+        let frac = (n % hop) as f64 * inv_hop;
+        let target = frame_gain[f] + (frame_gain[next_f] - frame_gain[f]) * frac;
+        state = smooth * state + (1.0 - smooth) * target;
+        vad_gain.push(state);
+    }
+    vad_gain
+}
+
 fn apply_optical_compressor(buf: &mut [f64], sample_rate_hz: u32, input_active_rms: f64) {
     if !input_active_rms.is_finite() || input_active_rms <= ENV_DB_FLOOR {
         return;
@@ -290,11 +488,12 @@ fn apply_optical_compressor(buf: &mut [f64], sample_rate_hz: u32, input_active_r
     }
 }
 
-fn render_stereo_reverb_and_limit(buf: &[f64], sr: f64, reverb: f64) -> Vec<f32> {
+fn render_stereo_reverb_and_limit(buf: &[f64], vad_gain: &[f64], sr: f64, reverb: f64) -> Vec<f32> {
+    debug_assert_eq!(buf.len(), vad_gain.len());
     let mut out = Vec::with_capacity(buf.len() * 2);
     if reverb <= 0.0 {
-        for &sample in buf {
-            let limited = soft_limit_export(f64_to_finite_f32(sample));
+        for (&sample, &g) in buf.iter().zip(vad_gain) {
+            let limited = soft_limit_export(f64_to_finite_f32(sample * g));
             out.push(limited);
             out.push(limited);
         }
@@ -322,9 +521,11 @@ fn render_stereo_reverb_and_limit(buf: &[f64], sr: f64, reverb: f64) -> Vec<f32>
     let mut tank_idx = [0usize; 4];
     let mut damp = [0.0_f64; 4];
 
-    for &dry in buf {
+    for (&dry, &g) in buf.iter().zip(vad_gain) {
+        let dry_out = dry * g;
+        let reverb_send = dry * (g * g);
         let pre = pre_buf[pre_idx];
-        pre_buf[pre_idx] = dry;
+        pre_buf[pre_idx] = reverb_send;
         pre_idx += 1;
         if pre_idx == pre_delay_len {
             pre_idx = 0;
@@ -368,8 +569,12 @@ fn render_stereo_reverb_and_limit(buf: &[f64], sr: f64, reverb: f64) -> Vec<f32>
         let wet_l = 0.5 * (d0 + d2 - d1 + d3) * REVERB_TAP_NORM;
         let wet_r = 0.5 * (d0 - d2 + d1 + d3) * REVERB_TAP_NORM;
 
-        out.push(soft_limit_export(f64_to_finite_f32(dry + wet_l * wet_gain)));
-        out.push(soft_limit_export(f64_to_finite_f32(dry + wet_r * wet_gain)));
+        out.push(soft_limit_export(f64_to_finite_f32(
+            dry_out + wet_l * wet_gain,
+        )));
+        out.push(soft_limit_export(f64_to_finite_f32(
+            dry_out + wet_r * wet_gain,
+        )));
     }
 
     out
@@ -389,14 +594,21 @@ fn block_rms_percentile(samples: &[f64], sr: f64, fraction: f64) -> f64 {
         rms_values.push((sum_sq / chunk.len() as f64).sqrt());
     }
     rms_values.sort_by(f64::total_cmp);
-    if rms_values.len() == 1 {
-        return rms_values[0];
+    percentile_sorted(&rms_values, fraction)
+}
+
+fn percentile_sorted(sorted: &[f64], fraction: f64) -> f64 {
+    if sorted.is_empty() {
+        return 0.0;
     }
-    let pos = ((rms_values.len() - 1) as f64) * fraction.clamp(0.0, 1.0);
+    if sorted.len() == 1 {
+        return sorted[0];
+    }
+    let pos = ((sorted.len() - 1) as f64) * fraction.clamp(0.0, 1.0);
     let lo = pos.floor() as usize;
-    let hi = (lo + 1).min(rms_values.len() - 1);
+    let hi = (lo + 1).min(sorted.len() - 1);
     let t = pos - lo as f64;
-    rms_values[lo] * (1.0 - t) + rms_values[hi] * t
+    sorted[lo] * (1.0 - t) + sorted[hi] * t
 }
 
 #[inline]
