@@ -855,6 +855,9 @@ mod tests {
         assert_eq!(fs::read(bundle.join(VOCAL_RAW_FILE)).unwrap(), vocal_before);
         assert_eq!(fs::read(bundle.join(BGM_RAW_FILE)).unwrap(), bgm_before);
 
+        let wide = save_project_mix(bundle, -3.5, 2.0, -4750.0).unwrap();
+        assert_eq!(wide.alignment_offset_ms, -4750.0);
+
         assert_eq!(
             save_project_mix(bundle, -61.0, 0.0, 0.0),
             Err(ProjectError::InvalidArgument)
@@ -864,7 +867,11 @@ mod tests {
             Err(ProjectError::InvalidArgument)
         );
         assert_eq!(
-            save_project_mix(bundle, 0.0, 0.0, 1000.1),
+            save_project_mix(bundle, 0.0, 0.0, 10_000.1),
+            Err(ProjectError::InvalidArgument)
+        );
+        assert_eq!(
+            save_project_mix(bundle, 0.0, 0.0, -10_000.1),
             Err(ProjectError::InvalidArgument)
         );
         assert_eq!(

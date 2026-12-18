@@ -37,7 +37,7 @@ The control plane crosses between SwiftUI (`apps/Singee`) and the Rust compositi
 
 ### Functions
 - `validate_mode_switch(platform, current_mode, recording_state, next_mode, self_process_excluded) -> Result<AccompanimentMode, BridgeError>`
-- `compute_alignment_offset_ms(inputs: AlignmentInputs) -> f64` (sanitizes non-finite inputs, clamps to `[-1000.0, 1000.0]`)
+- `compute_alignment_offset_ms(inputs: AlignmentInputs) -> f64` (sanitizes non-finite inputs, clamps to `[-10000.0, 10000.0]`)
 - `load_project(bundle_path: String) -> Result<ProjectSummary, BridgeError>`
 - `save_project_mix(bundle_path: String, vocal_gain_db: f64, bgm_gain_db: f64, alignment_offset_ms: f64) -> Result<ProjectSummary, BridgeError>` (updates `project.json` atomically; raw WAV files stay untouched)
 - `export_mix_wav(bundle_path: String, output_wav_path: String, request: ExportRequest) -> Result<ExportResult, BridgeError>` (streaming 48 kHz stereo float32 mixdown soft-limited to `-1.0 dBTP`, atomic rename from `.tmp`)

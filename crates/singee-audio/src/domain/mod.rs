@@ -151,8 +151,8 @@ impl SessionModeState {
     }
 }
 
-const MIN_ALIGNMENT_OFFSET_MS: f64 = -1000.0;
-const MAX_ALIGNMENT_OFFSET_MS: f64 = 1000.0;
+const MIN_ALIGNMENT_OFFSET_MS: f64 = -10_000.0;
+const MAX_ALIGNMENT_OFFSET_MS: f64 = 10_000.0;
 
 /// Latency and stream-start measurements used to estimate vocal-to-BGM alignment.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -174,7 +174,7 @@ fn sanitize_latency(value: f64) -> f64 {
     sanitize_finite(value).max(0.0)
 }
 
-/// Computes the initial vocal alignment offset in milliseconds, clamped to `[-1000.0, 1000.0]`.
+/// Computes the initial vocal alignment offset in milliseconds, clamped to `[-10000.0, 10000.0]`.
 pub fn compute_alignment_offset_ms(inputs: AlignmentInputs) -> f64 {
     let d_in = sanitize_latency(inputs.input_latency_ms);
     let d_out = sanitize_latency(inputs.output_latency_ms);
@@ -343,23 +343,32 @@ mod tests {
         };
         assert_eq!(compute_alignment_offset_ms(non_finite).to_bits(), 0.0_f64.to_bits());
 
+        let late_tap = AlignmentInputs {
+            mode: AccompanimentMode::SystemPassthrough,
+            input_latency_ms: 10.0,
+            output_latency_ms: 170.0,
+            tap_to_mix_latency_ms: 0.0,
+            stream_start_delta_ms: -4570.0,
+        };
+        assert!((compute_alignment_offset_ms(late_tap) - (-4750.0)).abs() < 1e-9);
+
         let clamp_low = AlignmentInputs {
             mode: AccompanimentMode::FilePlayback,
-            input_latency_ms: 900.0,
-            output_latency_ms: 800.0,
+            input_latency_ms: 9000.0,
+            output_latency_ms: 8000.0,
             tap_to_mix_latency_ms: 0.0,
             stream_start_delta_ms: 0.0,
         };
-        assert_eq!(compute_alignment_offset_ms(clamp_low), -1000.0);
+        assert_eq!(compute_alignment_offset_ms(clamp_low), -10_000.0);
 
         let clamp_high = AlignmentInputs {
             mode: AccompanimentMode::SystemPassthrough,
             input_latency_ms: 5.0,
             output_latency_ms: 5.0,
             tap_to_mix_latency_ms: 0.0,
-            stream_start_delta_ms: 2500.0,
+            stream_start_delta_ms: 25_000.0,
         };
-        assert_eq!(compute_alignment_offset_ms(clamp_high), 1000.0);
+        assert_eq!(compute_alignment_offset_ms(clamp_high), 10_000.0);
 
         let overflow_inf = AlignmentInputs {
             mode: AccompanimentMode::FilePlayback,
@@ -368,6 +377,6 @@ mod tests {
             tap_to_mix_latency_ms: 0.0,
             stream_start_delta_ms: 0.0,
         };
-        assert_eq!(compute_alignment_offset_ms(overflow_inf), -1000.0);
+        assert_eq!(compute_alignment_offset_ms(overflow_inf), -10_000.0);
     }
 }

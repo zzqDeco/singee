@@ -20,7 +20,7 @@
         "replaykit_broadcast"
       ]
     },
-    "alignmentOffsetMs": { "type": "number", "minimum": -1000, "maximum": 1000 },
+    "alignmentOffsetMs": { "type": "number", "minimum": -10000, "maximum": 10000 },
     "tracks": {
       "type": "object",
       "additionalProperties": false,
