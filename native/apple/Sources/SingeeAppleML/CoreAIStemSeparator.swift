@@ -132,6 +132,12 @@ internal final class MDXSTFTProcessor {
     private var outImag: [Float]
     private var padL: [Float] = []
     private var padR: [Float] = []
+    private var invOutL: [Float] = []
+    private var invOutR: [Float] = []
+    private var cachedWinSum: [Float] = []
+    private var cachedInvWinSum: [Float] = []
+    private var cachedInvDimT: Int = 0
+    private var cachedInvFrameCount: Int = 0
 
     internal init(nFft: Int, hopLength: Int, dimF: Int) throws {
         guard nFft >= 8, nFft % 2 == 0, hopLength > 0, dimF > 0, dimF <= nFft / 2 + 1 else {
@@ -266,77 +272,119 @@ internal final class MDXSTFTProcessor {
         dimT: Int,
         frameCount: Int
     ) -> (left: [Float], right: [Float]) {
+        var resultL = [Float](repeating: 0, count: frameCount)
+        var resultR = [Float](repeating: 0, count: frameCount)
+        inverseInto(spec: spec, dimT: dimT, frameCount: frameCount, outLeft: &resultL, outRight: &resultR)
+        return (resultL, resultR)
+    }
+
+    /// Reconstructs centered stereo time-domain audio into reusable caller-supplied buffers,
+    /// caching the Hann overlap-add inverse normalization window across matching chunk shapes.
+    internal func inverseInto(
+        spec: [Float],
+        dimT: Int,
+        frameCount: Int,
+        outLeft: inout [Float],
+        outRight: inout [Float]
+    ) {
         precondition(dimT >= 1 && frameCount == hopLength * (dimT - 1))
         precondition(spec.count >= 4 * dimF * dimT)
 
         let pad = halfN
         let paddedLen = frameCount + nFft
-        var outL = [Float](repeating: 0, count: paddedLen)
-        var outR = [Float](repeating: 0, count: paddedLen)
-        var winSum = [Float](repeating: 0, count: paddedLen)
-
-        let strideC = dimF * dimT
-        let includeNyquist = dimF > halfN
-        let acBins = min(dimF, halfN)
-        let invScale = 1.0 / Float(nFft)
-
-        for t in 0..<dimT {
-            let start = t * hopLength
-            for i in 0..<nFft {
-                winSum[start + i] += windowSq[i]
+        if invOutL.count != paddedLen {
+            invOutL = [Float](repeating: 0, count: paddedLen)
+            invOutR = [Float](repeating: 0, count: paddedLen)
+        } else {
+            invOutL.withUnsafeMutableBufferPointer { buf in
+                if let ptr = buf.baseAddress { vDSP_vclr(ptr, 1, vDSP_Length(paddedLen)) }
+            }
+            invOutR.withUnsafeMutableBufferPointer { buf in
+                if let ptr = buf.baseAddress { vDSP_vclr(ptr, 1, vDSP_Length(paddedLen)) }
             }
         }
 
-        for ch in 0..<2 {
-            let reBase = (ch * 2) * strideC
-            let imBase = (ch * 2 + 1) * strideC
+        if cachedInvDimT != dimT || cachedInvFrameCount != frameCount || cachedInvWinSum.count != frameCount {
+            if cachedWinSum.count != paddedLen {
+                cachedWinSum = [Float](repeating: 0, count: paddedLen)
+            } else {
+                cachedWinSum.withUnsafeMutableBufferPointer { buf in
+                    if let ptr = buf.baseAddress { vDSP_vclr(ptr, 1, vDSP_Length(paddedLen)) }
+                }
+            }
+            for t in 0..<dimT {
+                let start = t * hopLength
+                for i in 0..<nFft {
+                    cachedWinSum[start + i] += windowSq[i]
+                }
+            }
+            if cachedInvWinSum.count != frameCount {
+                cachedInvWinSum = [Float](repeating: 0, count: frameCount)
+            }
+            for i in 0..<frameCount {
+                let denom = cachedWinSum[pad + i]
+                cachedInvWinSum[i] = denom > 1e-8 ? (1.0 / denom) : 0.0
+            }
+            cachedInvDimT = dimT
+            cachedInvFrameCount = frameCount
+        }
 
-            spec.withUnsafeBufferPointer { specBuf in
-                guard let specPtr = specBuf.baseAddress else { return }
-                window.withUnsafeBufferPointer { winBuf in
-                    guard let winPtr = winBuf.baseAddress else { return }
-                    inReal.withUnsafeMutableBufferPointer { irBuf in
-                        inImag.withUnsafeMutableBufferPointer { iiBuf in
-                            outReal.withUnsafeMutableBufferPointer { orBuf in
-                                outImag.withUnsafeMutableBufferPointer { oiBuf in
-                                    guard let ir = irBuf.baseAddress,
-                                          let ii = iiBuf.baseAddress,
-                                          let or = orBuf.baseAddress,
-                                          let oi = oiBuf.baseAddress else { return }
+        let strideC = dimF * dimT
+        let localHalfN = halfN
+        let localHop = hopLength
+        let localInvSetup = invSetup
+        let includeNyquist = dimF > localHalfN
+        let acBins = min(dimF, localHalfN)
+        let invScale = 1.0 / Float(nFft)
 
-                                    let accumulate: (inout UnsafeMutableBufferPointer<Float>) -> Void = { [self] dstBuf in
-                                        guard let dstPtr = dstBuf.baseAddress else { return }
-                                        for t in 0..<dimT {
-                                            ir[0] = specPtr[reBase + t]
-                                            ii[0] = includeNyquist ? specPtr[reBase + halfN * dimT + t] : 0.0
-                                            for k in 1..<acBins {
-                                                let row = k * dimT + t
-                                                ir[k] = specPtr[reBase + row]
-                                                ii[k] = specPtr[imBase + row]
-                                            }
-                                            if acBins < halfN {
-                                                for k in acBins..<halfN {
-                                                    ir[k] = 0.0
-                                                    ii[k] = 0.0
+        spec.withUnsafeBufferPointer { specBuf in
+            guard let specPtr = specBuf.baseAddress else { return }
+            window.withUnsafeBufferPointer { winBuf in
+                guard let winPtr = winBuf.baseAddress else { return }
+                inReal.withUnsafeMutableBufferPointer { irBuf in
+                    inImag.withUnsafeMutableBufferPointer { iiBuf in
+                        outReal.withUnsafeMutableBufferPointer { orBuf in
+                            outImag.withUnsafeMutableBufferPointer { oiBuf in
+                                invOutL.withUnsafeMutableBufferPointer { outLBuf in
+                                    invOutR.withUnsafeMutableBufferPointer { outRBuf in
+                                        guard let ir = irBuf.baseAddress,
+                                              let ii = iiBuf.baseAddress,
+                                              let or = orBuf.baseAddress,
+                                              let oi = oiBuf.baseAddress,
+                                              let dstLPtr = outLBuf.baseAddress,
+                                              let dstRPtr = outRBuf.baseAddress else { return }
+
+                                        for ch in 0..<2 {
+                                            let reBase = (ch * 2) * strideC
+                                            let imBase = (ch * 2 + 1) * strideC
+                                            let dstPtr = (ch == 0) ? dstLPtr : dstRPtr
+
+                                            for t in 0..<dimT {
+                                                ir[0] = specPtr[reBase + t]
+                                                ii[0] = includeNyquist ? specPtr[reBase + localHalfN * dimT + t] : 0.0
+                                                for k in 1..<acBins {
+                                                    let row = k * dimT + t
+                                                    ir[k] = specPtr[reBase + row]
+                                                    ii[k] = specPtr[imBase + row]
+                                                }
+                                                if acBins < localHalfN {
+                                                    for k in acBins..<localHalfN {
+                                                        ir[k] = 0.0
+                                                        ii[k] = 0.0
+                                                    }
+                                                }
+
+                                                vDSP_DFT_Execute(localInvSetup, ir, ii, or, oi)
+
+                                                let start = t * localHop
+                                                for k in 0..<localHalfN {
+                                                    let i0 = k * 2
+                                                    let i1 = i0 + 1
+                                                    dstPtr[start + i0] += or[k] * invScale * winPtr[i0]
+                                                    dstPtr[start + i1] += oi[k] * invScale * winPtr[i1]
                                                 }
                                             }
-
-                                            vDSP_DFT_Execute(invSetup, ir, ii, or, oi)
-
-                                            let start = t * hopLength
-                                            for k in 0..<halfN {
-                                                let i0 = k * 2
-                                                let i1 = i0 + 1
-                                                dstPtr[start + i0] += or[k] * invScale * winPtr[i0]
-                                                dstPtr[start + i1] += oi[k] * invScale * winPtr[i1]
-                                            }
                                         }
-                                    }
-
-                                    if ch == 0 {
-                                        outL.withUnsafeMutableBufferPointer(accumulate)
-                                    } else {
-                                        outR.withUnsafeMutableBufferPointer(accumulate)
                                     }
                                 }
                             }
@@ -346,17 +394,29 @@ internal final class MDXSTFTProcessor {
             }
         }
 
-        var resultL = [Float](repeating: 0, count: frameCount)
-        var resultR = [Float](repeating: 0, count: frameCount)
-        for i in 0..<frameCount {
-            let denom = winSum[pad + i]
-            if denom > 1e-8 {
-                let inv = 1.0 / denom
-                resultL[i] = outL[pad + i] * inv
-                resultR[i] = outR[pad + i] * inv
+        if outLeft.count != frameCount {
+            outLeft = [Float](repeating: 0, count: frameCount)
+        }
+        if outRight.count != frameCount {
+            outRight = [Float](repeating: 0, count: frameCount)
+        }
+        invOutL.withUnsafeBufferPointer { srcLBuf in
+            invOutR.withUnsafeBufferPointer { srcRBuf in
+                cachedInvWinSum.withUnsafeBufferPointer { invWBuf in
+                    outLeft.withUnsafeMutableBufferPointer { dstLBuf in
+                        outRight.withUnsafeMutableBufferPointer { dstRBuf in
+                            guard let srcL = srcLBuf.baseAddress?.advanced(by: pad),
+                                  let srcR = srcRBuf.baseAddress?.advanced(by: pad),
+                                  let invW = invWBuf.baseAddress,
+                                  let dstL = dstLBuf.baseAddress,
+                                  let dstR = dstRBuf.baseAddress else { return }
+                            vDSP_vmul(srcL, 1, invW, 1, dstL, 1, vDSP_Length(frameCount))
+                            vDSP_vmul(srcR, 1, invW, 1, dstR, 1, vDSP_Length(frameCount))
+                        }
+                    }
+                }
             }
         }
-        return (resultL, resultR)
     }
 
     private static func reflectPad(
@@ -473,12 +533,10 @@ public final class CoreAIStemSeparator: Sendable {
         try Task.checkCancellation()
         onProgress?(0.94, "Extracting vocal")
 
-        let monoNative: [Float]
-        do {
-            let loadedMono = try OfflineAudioIO.readMonoNative(from: inputMonoOrStereoURL)
-            monoNative = loadedMono.samples
-        } catch let err as OfflineAudioIOError {
-            throw Self.mapIOError(err)
+        let nativeCount = min(native.left.count, native.right.count)
+        var monoNative = [Float](repeating: 0, count: nativeCount)
+        for i in 0..<nativeCount {
+            monoNative[i] = 0.5 * (native.left[i] + native.right[i])
         }
 
         let monoAtOutRate: [Float]
@@ -556,24 +614,10 @@ public final class CoreAIStemSeparator: Sendable {
 
         onProgress?(0.05, "Loading model")
         try Task.checkCancellation()
-        let model: AIModel
-        let fn: InferenceFunction
-        do {
-            model = try await AIModel.specialize(
-                contentsOf: modelURL,
-                options: .default,
-                cache: .default,
-                cachePolicy: .default
-            )
-            guard let loaded = try model.loadFunction(named: config.functionName) else {
-                throw StemSeparationError.modelLoadFailed("Model function '\(config.functionName)' not found.")
-            }
-            fn = loaded
-        } catch let err as StemSeparationError {
-            throw err
-        } catch {
-            throw StemSeparationError.modelLoadFailed("Failed to specialize CoreAI model.")
-        }
+        let (model, fn) = try await Self.loadSpecializedFunction(
+            at: modelURL,
+            functionName: config.functionName
+        )
 
         onProgress?(0.10, "Preparing audio")
         let modelFrames = OfflineAudioIO.targetFrameCount(
@@ -642,6 +686,9 @@ public final class CoreAIStemSeparator: Sendable {
         let specCount = 4 * config.dimF * config.dimT
         var inputSpec = [Float](repeating: 0, count: specCount)
         var outputSpec = [Float](repeating: 0, count: specCount)
+        var inputND = NDArray(shape: [1, 4, config.dimF, config.dimT], scalarType: .float32)
+        var predL = [Float](repeating: 0, count: chunkSize)
+        var predR = [Float](repeating: 0, count: chunkSize)
 
         for (idx, start) in starts.enumerated() {
             try Task.checkCancellation()
@@ -659,7 +706,7 @@ public final class CoreAIStemSeparator: Sendable {
                 into: &inputSpec
             )
 
-            let inputND = NDArray(scalars: inputSpec, shape: [1, 4, config.dimF, config.dimT])
+            try Self.copySpectrogram(inputSpec, dimF: config.dimF, dimT: config.dimT, into: &inputND)
             var outputs: InferenceFunction.Outputs
             do {
                 outputs = try await fn.run(inputs: [config.inputName: inputND])
@@ -678,7 +725,7 @@ public final class CoreAIStemSeparator: Sendable {
                 into: &outputSpec
             )
 
-            let (predL, predR) = stft.inverse(spec: outputSpec, dimT: config.dimT, frameCount: chunkSize)
+            stft.inverseInto(spec: outputSpec, dimT: config.dimT, frameCount: chunkSize, outLeft: &predL, outRight: &predR)
             let comp = config.compensate
             let hasFadeIn = idx > 0 && overlapFrames > 0
             let hasFadeOut = (idx + 1 < chunkCount) && overlapFrames > 0
@@ -742,6 +789,95 @@ public final class CoreAIStemSeparator: Sendable {
     }
 
     #if canImport(CoreAI)
+    private static func loadSpecializedFunction(
+        at modelURL: URL,
+        functionName: String
+    ) async throws -> (AIModel, InferenceFunction) {
+        let candidates: [SpecializationOptions] = [
+            SpecializationOptions(preferredComputeUnitKind: .neuralEngine),
+            SpecializationOptions(preferredComputeUnitKind: .gpu),
+            .default,
+        ]
+        for options in candidates {
+            try Task.checkCancellation()
+            do {
+                let model = try await AIModel.specialize(
+                    contentsOf: modelURL,
+                    options: options,
+                    cache: .default,
+                    cachePolicy: .persistent
+                )
+                guard let loaded = try model.loadFunction(named: functionName) else {
+                    throw StemSeparationError.modelLoadFailed("Model function '\(functionName)' not found.")
+                }
+                return (model, loaded)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch let err as StemSeparationError {
+                throw err
+            } catch {
+                continue
+            }
+        }
+        throw StemSeparationError.modelLoadFailed("Failed to specialize CoreAI model.")
+    }
+
+    internal static func copySpectrogram(
+        _ source: [Float],
+        dimF: Int,
+        dimT: Int,
+        into destND: inout NDArray
+    ) throws {
+        let expectedShape = [1, 4, dimF, dimT]
+        let shape = destND.shape
+        guard shape == expectedShape else {
+            throw StemSeparationError.inferenceFailed(
+                "Unexpected input tensor shape \(shape), expected \(expectedShape)."
+            )
+        }
+        guard destND.scalarType == .float32 else {
+            throw StemSeparationError.inferenceFailed("Unexpected input tensor scalar type.")
+        }
+        let total = 4 * dimF * dimT
+        guard source.count >= total else {
+            throw StemSeparationError.inferenceFailed("Input spectrogram buffer is smaller than expected.")
+        }
+
+        let expectedS3 = 1
+        let expectedS2 = dimT
+        let expectedS1 = dimF * dimT
+
+        // Keep `mutableView` scoped inside this synchronous helper so its `~Escapable`
+        // exclusive borrow of `destND` ends before the caller suspends on `fn.run(...)`.
+        let mv = destND.mutableView(as: Float.self)
+        try mv.withUnsafeMutablePointer { dst, _, strides in
+            guard strides.count == 4 else {
+                throw StemSeparationError.inferenceFailed("Unexpected input tensor stride rank.")
+            }
+            let s1 = strides[1]
+            let s2 = strides[2]
+            let s3 = strides[3]
+            source.withUnsafeBufferPointer { srcBuf in
+                guard let src = srcBuf.baseAddress else { return }
+                if s3 == expectedS3 && s2 == expectedS2 && s1 == expectedS1 {
+                    dst.update(from: src, count: total)
+                } else {
+                    var inIdx = 0
+                    for c in 0..<4 {
+                        let cOff = c * s1
+                        for f in 0..<dimF {
+                            let cfOff = cOff + f * s2
+                            for t in 0..<dimT {
+                                dst[cfOff + t * s3] = src[inIdx]
+                                inIdx += 1
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     internal static func copySpectrogram(
         from outND: NDArray,
         dimF: Int,

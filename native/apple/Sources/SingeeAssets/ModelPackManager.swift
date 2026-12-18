@@ -105,10 +105,10 @@ public enum ModelPackCatalog: Sendable {
         ModelPackCatalogEntry(
             descriptor: ModelAssetDescriptor(
                 id: stemVocalRemovalID,
-                version: "1.0.0",
+                version: "1.1.0",
                 format: .aimodel,
                 sha256: String(repeating: "0", count: 64),
-                sizeBytes: 66_825_000,
+                sizeBytes: 33_450_000,
                 weightsLicense: "Upstream UVR / KUIELab MDX-Net (MIT code; verify UVR weight terms before commercial redistribution)",
                 attribution: "KUIELab & Woosung Choi (MDX-Net, MIT); Anjok07 / Ultimate Vocal Remover (UVR-MDX-NET-Inst_HQ_3)",
                 minOsVersion: "27.0",
@@ -116,7 +116,7 @@ public enum ModelPackCatalog: Sendable {
                 deliveryChannel: .httpsMirror
             ),
             displayName: "UVR MDX-Net 伴奏分离（Inst HQ 3）",
-            summary: "约 64 MB，离线从原曲中分离高质量纯伴奏（Apple CoreAI 加速）。",
+            summary: "约 32 MB（FP16），离线从原曲中分离高质量纯伴奏（Apple CoreAI 神经网络引擎加速）。",
             downloadURL: nil,
             convertHintCommand: ".runtime/ml-venv/bin/python tools/model-convert/convert_mdx_to_coreai.py --install"
         ),

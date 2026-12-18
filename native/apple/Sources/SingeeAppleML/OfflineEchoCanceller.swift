@@ -543,7 +543,7 @@ public final class OfflineEchoCanceller: Sendable {
 
         let positiveRefs = eRef.filter { $0 > 1e-12 }.sorted()
         let medianActiveERef = positiveRefs.isEmpty ? 0.0 : positiveRefs[positiveRefs.count / 2]
-        let activeRefThreshold = max(1e-8, 0.01 * medianActiveERef)
+        let activeRefThreshold = max(1e-7, 0.05 * medianActiveERef)
 
         var activeRatios: [Double] = []
         activeRatios.reserveCapacity(numBlocks)
@@ -574,6 +574,12 @@ public final class OfflineEchoCanceller: Sendable {
             }
         }
 
+        var vocalPeak: Float = 0.0
+        if vocalCount > 0 {
+            vDSP_maxmgv(vocal, 1, &vocalPeak, vDSP_Length(vocalCount))
+        }
+        let safeSampleClamp = max(1.0, min(4.0, 1.5 * vocalPeak))
+
         guard let setup = vDSP_create_fftsetup(fftLog2N, FFTRadix(kFFTRadix2)) else {
             throw EchoCancellationError.ioFailure("Failed to create 512-point FFT setup for echo cancellation.")
         }
@@ -602,17 +608,18 @@ public final class OfflineEchoCanceller: Sendable {
         var smoothPower = [Float](repeating: 0, count: halfFft)
         var smoothPowerNyq: Float = 0.0
         var errBlock = [Float](repeating: 0, count: hop)
+        var predBlock = [Float](repeating: 0, count: hop)
 
         let acCount = vDSP_Length(halfFft - 1)
         let fullHalf = vDSP_Length(halfFft)
-        var minWeight: Float = -50.0
-        var maxWeight: Float = 50.0
+        var minWeight: Float = -10.0
+        var maxWeight: Float = 10.0
 
         var output = [Float](repeating: 0, count: vocalCount)
         var erleSumMic: Double = 0
         var erleSumErr: Double = 0
 
-        let passMus: [Float] = [0.25, 0.25, 0.03]
+        let passMus: [Float] = [0.24, 0.20, 0.02]
         let passLabels = ["Adapting echo filter (pass 1/2)", "Adapting echo filter (pass 2/2)", "Rendering cleaned vocal"]
         let passProgressBase: [Double] = [0.18, 0.48, 0.78]
         let passProgressSpan: [Double] = [0.30, 0.30, 0.16]
@@ -750,45 +757,74 @@ public final class OfflineEchoCanceller: Sendable {
                                                         var ySplit = DSPSplitComplex(realp: yrp, imagp: yip)
                                                         vDSP_fft_zrip(setup, &ySplit, 1, fftLog2N, FFTDirection(kFFTDirection_Inverse))
 
-                                                        // 3. Overlap-save error (second half of inverse FFT).
-                                                        var maxAbsErr: Float = 0.0
+                                                        // 3. Overlap-save error (second half of inverse FFT) with predicted-echo energy guard.
                                                         var hasNonFinite = false
-                                                        var blockErrEnergy: Double = 0.0
+                                                        var blockPredEnergy: Double = 0.0
                                                         for k in 0..<quarterFft {
                                                             let m0 = k * 2
                                                             let m1 = m0 + 1
-                                                            let n0 = nBase + m0
-                                                            let n1 = nBase + m1
-                                                            let v0: Float = n0 < vocalCount ? vocal[n0] : 0.0
-                                                            let v1: Float = n1 < vocalCount ? vocal[n1] : 0.0
-                                                            let raw0 = v0 - yrp[quarterFft + k] * invScale
-                                                            let raw1 = v1 - yip[quarterFft + k] * invScale
-                                                            if !raw0.isFinite || !raw1.isFinite {
+                                                            let y0 = yrp[quarterFft + k] * invScale
+                                                            let y1 = yip[quarterFft + k] * invScale
+                                                            if !y0.isFinite || !y1.isFinite {
                                                                 hasNonFinite = true
                                                             }
-                                                            let e0: Float = raw0.isFinite ? raw0 : 0.0
-                                                            let e1: Float = raw1.isFinite ? raw1 : 0.0
-                                                            errBlock[m0] = e0
-                                                            errBlock[m1] = e1
-                                                            let a0 = abs(e0)
-                                                            let a1 = abs(e1)
-                                                            if a0 > maxAbsErr { maxAbsErr = a0 }
-                                                            if a1 > maxAbsErr { maxAbsErr = a1 }
-                                                            if isFinalPass {
-                                                                if n0 < vocalCount {
-                                                                    output[n0] = max(-10.0, min(10.0, e0))
-                                                                    blockErrEnergy += Double(e0) * Double(e0)
-                                                                }
-                                                                if n1 < vocalCount {
-                                                                    output[n1] = max(-10.0, min(10.0, e1))
-                                                                    blockErrEnergy += Double(e1) * Double(e1)
-                                                                }
+                                                            let fy0: Float = y0.isFinite ? y0 : 0.0
+                                                            let fy1: Float = y1.isFinite ? y1 : 0.0
+                                                            predBlock[m0] = fy0
+                                                            predBlock[m1] = fy1
+                                                            if nBase + m0 < vocalCount {
+                                                                blockPredEnergy += Double(fy0) * Double(fy0)
+                                                            }
+                                                            if nBase + m1 < vocalCount {
+                                                                blockPredEnergy += Double(fy1) * Double(fy1)
                                                             }
                                                         }
 
-                                                        if isFinalPass && isLowVocalBlock[b] {
-                                                            erleSumMic += eMic[b]
-                                                            erleSumErr += blockErrEnergy
+                                                        let micE = eMic[b]
+                                                        var blockDiverged = false
+                                                        let predScale: Float
+                                                        if hasNonFinite || blockPredEnergy > 16.0 * micE + 1e-5 {
+                                                            predScale = 0.0
+                                                            blockDiverged = true
+                                                        } else if isFinalPass && blockPredEnergy > 2.0 * micE + 1e-7 {
+                                                            predScale = Float(sqrt((2.0 * micE) / blockPredEnergy))
+                                                        } else {
+                                                            predScale = 1.0
+                                                        }
+
+                                                        var maxAbsErr: Float = 0.0
+                                                        var blockErrEnergy: Double = 0.0
+                                                        for m in 0..<hop {
+                                                            let n = nBase + m
+                                                            let v: Float = n < vocalCount ? vocal[n] : 0.0
+                                                            let raw = v - predScale * predBlock[m]
+                                                            if !raw.isFinite {
+                                                                hasNonFinite = true
+                                                            }
+                                                            let e: Float = raw.isFinite ? raw : 0.0
+                                                            errBlock[m] = e
+                                                            let ae = abs(e)
+                                                            if ae > maxAbsErr { maxAbsErr = ae }
+                                                            if n < vocalCount {
+                                                                blockErrEnergy += Double(e) * Double(e)
+                                                            }
+                                                        }
+
+                                                        if isFinalPass {
+                                                            let fallbackToVocal = hasNonFinite || blockDiverged || blockErrEnergy > 1.5 * micE + 1e-7
+                                                            var writtenErrEnergy: Double = 0.0
+                                                            for m in 0..<hop {
+                                                                let n = nBase + m
+                                                                guard n < vocalCount else { break }
+                                                                let chosen = fallbackToVocal ? vocal[n] : errBlock[m]
+                                                                let clamped = max(-safeSampleClamp, min(safeSampleClamp, chosen))
+                                                                output[n] = clamped
+                                                                writtenErrEnergy += Double(clamped) * Double(clamped)
+                                                            }
+                                                            if isLowVocalBlock[b] {
+                                                                erleSumMic += micE
+                                                                erleSumErr += writtenErrEnergy
+                                                            }
                                                         }
 
                                                         // Update smoothed bin power (guards startup against underestimate).
@@ -818,14 +854,26 @@ public final class OfflineEchoCanceller: Sendable {
                                                             return
                                                         }
 
+                                                        if blockDiverged || blockErrEnergy > max(4.0 * micE, 1e-4) || maxAbsErr > max(2.0, 2.5 * vocalPeak) {
+                                                            var damp: Float = 0.5
+                                                            let totalLen = vDSP_Length(totalBins)
+                                                            vDSP_vsmul(wlr, 1, &damp, wlr, 1, totalLen)
+                                                            vDSP_vsmul(wli, 1, &damp, wli, 1, totalLen)
+                                                            vDSP_vsmul(wrr, 1, &damp, wrr, 1, totalLen)
+                                                            vDSP_vsmul(wri, 1, &damp, wri, 1, totalLen)
+                                                            return
+                                                        }
+
                                                         let gate = gates[b]
                                                         guard gate > 0.0, maxAbsErr <= 10.0, eRef[b] > 1e-10 else {
                                                             return
                                                         }
 
                                                         let meanPower = powerSum / Float(halfFft + 1)
-                                                        let reg = 0.05 * meanPower + 1e-6
+                                                        let reg = max(0.06 * meanPower, 1e-4)
+                                                        let binFloor = 0.04 * meanPower
                                                         let muGate = mu * gate * gradConstraintInvScale
+                                                        var leak: Float = 1.0 - (1.0e-3 * mu * gate)
 
                                                         // 4. Error FFT with zero-padded first half [0..<256].
                                                         eRe.withUnsafeMutableBufferPointer { er in
@@ -845,12 +893,12 @@ public final class OfflineEchoCanceller: Sendable {
                                                                         vDSP_fft_zrip(setup, &eSplit, 1, fftLog2N, FFTDirection(kFFTDirection_Forward))
 
                                                                         // Pre-multiply E by forward 0.5 scale and normalized step size.
-                                                                        let stepDC = (muGate * fwdScale) / (max(smoothPower[0], instPower[0]) + reg)
-                                                                        let stepNyq = (muGate * fwdScale) / (max(smoothPowerNyq, instPowerNyq) + reg)
+                                                                        let stepDC = (muGate * fwdScale) / (max(smoothPower[0], instPower[0], binFloor) + reg)
+                                                                        let stepNyq = (muGate * fwdScale) / (max(smoothPowerNyq, instPowerNyq, binFloor) + reg)
                                                                         erp[0] *= stepDC
                                                                         eip[0] *= stepNyq
                                                                         for k in 1..<halfFft {
-                                                                            let stepK = (muGate * fwdScale) / (max(smoothPower[k], instPower[k]) + reg)
+                                                                            let stepK = (muGate * fwdScale) / (max(smoothPower[k], instPower[k], binFloor) + reg)
                                                                             erp[k] *= stepK
                                                                             eip[k] *= stepK
                                                                         }
@@ -876,6 +924,8 @@ public final class OfflineEchoCanceller: Sendable {
                                                                             vDSP_fft_zrip(setup, &gSplit, 1, fftLog2N, FFTDirection(kFFTDirection_Forward))
                                                                             let dstWLRe = wlr.advanced(by: wOff)
                                                                             let dstWLIm = wli.advanced(by: wOff)
+                                                                            vDSP_vsmul(dstWLRe, 1, &leak, dstWLRe, 1, fullHalf)
+                                                                            vDSP_vsmul(dstWLIm, 1, &leak, dstWLIm, 1, fullHalf)
                                                                             vDSP_vadd(dstWLRe, 1, grp, 1, dstWLRe, 1, fullHalf)
                                                                             vDSP_vadd(dstWLIm, 1, gip, 1, dstWLIm, 1, fullHalf)
                                                                             vDSP_vclip(dstWLRe, 1, &minWeight, &maxWeight, dstWLRe, 1, fullHalf)
@@ -892,6 +942,8 @@ public final class OfflineEchoCanceller: Sendable {
                                                                             vDSP_fft_zrip(setup, &gSplit, 1, fftLog2N, FFTDirection(kFFTDirection_Forward))
                                                                             let dstWRRe = wrr.advanced(by: wOff)
                                                                             let dstWRIm = wri.advanced(by: wOff)
+                                                                            vDSP_vsmul(dstWRRe, 1, &leak, dstWRRe, 1, fullHalf)
+                                                                            vDSP_vsmul(dstWRIm, 1, &leak, dstWRIm, 1, fullHalf)
                                                                             vDSP_vadd(dstWRRe, 1, grp, 1, dstWRRe, 1, fullHalf)
                                                                             vDSP_vadd(dstWRIm, 1, gip, 1, dstWRIm, 1, fullHalf)
                                                                             vDSP_vclip(dstWRRe, 1, &minWeight, &maxWeight, dstWRRe, 1, fullHalf)

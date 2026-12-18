@@ -358,6 +358,140 @@ final class StemAndEchoTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: noBleedOutURL.path))
     }
 
+    func testOfflineEchoCancellerCollinearStereoAndQuietIntroNeverDiverges() async throws {
+        let dir = try makeTempDir("aec-collinear")
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let sr = 48_000
+        let totalFrames = 24 * sr // 1,152,000 frames (24.0 s)
+        let introFrames = 4 * sr  // 0..4 s near-silent intro
+        let delaySamples = 2_304  // +48.0 ms
+        let rirLen = 2_400        // 50.0 ms
+
+        var rng = DeterministicRNG(seed: 0x0B00_B135_2107_0242)
+        var bgmL = [Float](repeating: 0, count: totalFrames)
+        var bgmR = [Float](repeating: 0, count: totalFrames)
+        // Two-pole cascaded low-pass approximates band-limited streaming audio (near-zero above ~15 kHz).
+        var lpM1 = 0.0
+        var lpM2 = 0.0
+        var lpS1 = 0.0
+        var lpS2 = 0.0
+        let twoPi = 2.0 * Double.pi
+        for i in 0..<totalFrames {
+            if i < introFrames {
+                bgmL[i] = 1e-5 * rng.nextUnitFloat()
+                bgmR[i] = 1e-5 * rng.nextUnitFloat()
+                continue
+            }
+            let t = Double(i) / Double(sr)
+            let wM = Double(rng.nextUnitFloat())
+            let wS = Double(rng.nextUnitFloat())
+            lpM1 = 0.55 * lpM1 + 0.45 * wM
+            lpM2 = 0.55 * lpM2 + 0.45 * lpM1
+            lpS1 = 0.55 * lpS1 + 0.45 * wS
+            lpS2 = 0.55 * lpS2 + 0.45 * lpS1
+            let tonal = 0.032 * sin(twoPi * 421.8 * t) + 0.016 * cos(twoPi * 843.6 * t)
+            let mid = tonal + 0.045 * lpM2
+            // Tiny side component keeps L/R correlation > 0.99 (near-singular stereo reference).
+            let side = 0.002 * lpS2
+            bgmL[i] = Float(mid + side)
+            bgmR[i] = Float(mid - side)
+        }
+
+        // Verify test signal itself is indeed highly collinear after the intro.
+        var sumLL = 0.0, sumRR = 0.0, sumLR = 0.0
+        for i in introFrames..<totalFrames {
+            let l = Double(bgmL[i]), r = Double(bgmR[i])
+            sumLL += l * l; sumRR += r * r; sumLR += l * r
+        }
+        let lrCorr = sumLR / sqrt(sumLL * sumRR)
+        XCTAssertGreaterThan(lrCorr, 0.99)
+
+        // Stereo RIR with > 1.0 speaker-to-ref acoustic gain (+6 dB class) so |W| > 1 is exercised.
+        var hL = [Float](repeating: 0, count: rirLen)
+        var hR = [Float](repeating: 0, count: rirLen)
+        hL[0] = 1.4
+        hR[0] = 1.1
+        for k in 1..<rirLen {
+            let envL = exp(-Double(k) / 360.0)
+            let envR = exp(-Double(k) / 410.0)
+            hL[k] = Float(0.05 * envL * Double(rng.nextUnitFloat()))
+            hR[k] = Float(0.045 * envR * Double(rng.nextUnitFloat()))
+        }
+
+        let padFront = rirLen - 1
+        var paddedL = [Float](repeating: 0, count: padFront + totalFrames)
+        var paddedR = [Float](repeating: 0, count: padFront + totalFrames)
+        paddedL.replaceSubrange(padFront..<(padFront + totalFrames), with: bgmL)
+        paddedR.replaceSubrange(padFront..<(padFront + totalFrames), with: bgmR)
+        var convL = [Float](repeating: 0, count: totalFrames)
+        var convR = [Float](repeating: 0, count: totalFrames)
+        vDSP_conv(paddedL, 1, Array(hL.reversed()), 1, &convL, 1, vDSP_Length(totalFrames), vDSP_Length(rirLen))
+        vDSP_conv(paddedR, 1, Array(hR.reversed()), 1, &convR, 1, vDSP_Length(totalFrames), vDSP_Length(rirLen))
+
+        let singStart = 12 * sr
+        let singEnd = 18 * sr
+        var cleanVocal = [Float](repeating: 0, count: totalFrames)
+        for i in singStart..<singEnd {
+            let pos = i - singStart
+            let len = singEnd - singStart
+            let ramp = min(1.0, Double(min(pos, len - 1 - pos)) / 2_400.0)
+            let t = Double(i) / Double(sr)
+            cleanVocal[i] = Float(ramp * (0.24 * sin(twoPi * 330.0 * t) + 0.12 * sin(twoPi * 660.0 * t)))
+        }
+
+        var mic = [Float](repeating: 0, count: totalFrames)
+        var micPeak: Float = 0
+        for i in 0..<totalFrames {
+            let echo = i >= delaySamples ? (convL[i - delaySamples] + convR[i - delaySamples]) : 0
+            let sample = cleanVocal[i] + echo
+            mic[i] = sample
+            let a = abs(sample)
+            if a > micPeak { micPeak = a }
+        }
+
+        let vocalURL = dir.appendingPathComponent("vocal_raw.wav")
+        let bgmURL = dir.appendingPathComponent("bgm_raw.wav")
+        let outURL = dir.appendingPathComponent("vocal_clean.wav")
+        try WavFloat32Writer.writeMono(mic, sampleRateHz: sr, to: vocalURL)
+        try WavFloat32Writer.writeStereo(left: bgmL, right: bgmR, sampleRateHz: sr, to: bgmURL)
+
+        let result = try await OfflineEchoCanceller().cancelEcho(
+            vocalURL: vocalURL,
+            bgmURL: bgmURL,
+            outputURL: outURL
+        )
+
+        XCTAssertTrue(result.detectedBleed, "Expected bleed detection, peakZ=\(result.peakZScore)")
+        XCTAssertEqual(result.estimatedDelayMs, 48.0, accuracy: 1.5)
+        XCTAssertGreaterThanOrEqual(result.erleDb, 8.0, "ERLE was \(result.erleDb) dB")
+        XCTAssertEqual(result.outputFrameCount, totalFrames)
+
+        let cleaned = try OfflineAudioIO.readMonoNative(from: outURL)
+        var outPeak: Float = 0
+        for s in cleaned.samples {
+            XCTAssertTrue(s.isFinite, "Output contained non-finite sample")
+            let a = abs(s)
+            if a > outPeak { outPeak = a }
+        }
+        XCTAssertLessThanOrEqual(outPeak, 1.15 * micPeak, "Output peak \(outPeak) exceeded 1.15 * micPeak \(micPeak)")
+
+        let checkStart = singStart + 2_400
+        let checkEnd = singEnd - 2_400
+        var cleanEnergy = 0.0
+        var outEnergy = 0.0
+        for i in checkStart..<checkEnd {
+            let c = Double(cleanVocal[i])
+            let o = Double(cleaned.samples[i])
+            cleanEnergy += c * c
+            outEnergy += o * o
+        }
+        let cleanRMS = sqrt(cleanEnergy / Double(checkEnd - checkStart))
+        let outRMS = sqrt(outEnergy / Double(checkEnd - checkStart))
+        XCTAssertGreaterThanOrEqual(outRMS, 0.7 * cleanRMS, "Singing RMS dropped from \(cleanRMS) to \(outRMS)")
+        XCTAssertLessThanOrEqual(outRMS, 1.3 * cleanRMS, "Singing RMS inflated from \(cleanRMS) to \(outRMS)")
+    }
+
     func testModelPackManagerLifecycleAndCanonicalSHA256() async throws {
         let dir = try makeTempDir("models")
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -538,6 +672,17 @@ final class StemAndEchoTests: XCTestCase {
         var copied: [Float] = []
         try CoreAIStemSeparator.copySpectrogram(from: nd, dimF: dimF, dimT: dimT, into: &copied)
         XCTAssertEqual(copied, values)
+
+        var reusable = NDArray(shape: [1, 4, dimF, dimT], scalarType: .float32)
+        for iter in 1...2 {
+            let iterValues = (0..<count).map { Float($0 + iter * 100) * 0.5 }
+            try CoreAIStemSeparator.copySpectrogram(iterValues, dimF: dimF, dimT: dimT, into: &reusable)
+            let wrapped: [String: NDArray] = ["spectrogram": reusable]
+            let readND = try XCTUnwrap(wrapped["spectrogram"])
+            var roundTripped: [Float] = []
+            try CoreAIStemSeparator.copySpectrogram(from: readND, dimF: dimF, dimT: dimT, into: &roundTripped)
+            XCTAssertEqual(roundTripped, iterValues, "Mismatch on reusable NDArray iteration \(iter)")
+        }
     }
     #endif
 }
