@@ -1,0 +1,998 @@
+// SPDX-License-Identifier: Apache-2.0
+
+#if os(macOS)
+import AudioToolbox
+import AVFAudio
+import AVFoundation
+import CoreAudio
+import Darwin
+import Foundation
+import SingeeRT
+
+private let singeeRegisterTapExitCleanup: Void = {
+    atexit {
+        var tapID: UInt32 = 0
+        var aggID: UInt32 = 0
+        singee_rt_take_active_tap(&tapID, &aggID)
+        if aggID != 0 {
+            _ = AudioHardwareDestroyAggregateDevice(AudioObjectID(aggID))
+        }
+        if tapID != 0 {
+            _ = AudioHardwareDestroyProcessTap(AudioObjectID(tapID))
+        }
+    }
+}()
+
+private final class PCMDrainCoordinator: @unchecked Sendable {
+    private let rtCtx: UnsafeMutablePointer<SingeeRTContext>
+    private let condition = NSCondition()
+    private var shouldExit = false
+    private var isRecording = false
+    private var flushRequested = false
+    private var flushCompleted = true
+    private var sink: (any MacAudioPcmSink)?
+    private var thread: Thread?
+
+    private static let chunkSamples = 4096
+
+    init(rtCtx: UnsafeMutablePointer<SingeeRTContext>) {
+        self.rtCtx = rtCtx
+    }
+
+    func start() {
+        condition.lock()
+        defer { condition.unlock() }
+        guard thread == nil else { return }
+        shouldExit = false
+        let worker = Thread { [weak self] in
+            self?.runLoop()
+        }
+        worker.name = "com.singee.audio.pcm-drain"
+        worker.qualityOfService = .userInteractive
+        thread = worker
+        worker.start()
+    }
+
+    func beginRecording(sink: any MacAudioPcmSink) {
+        condition.lock()
+        self.sink = sink
+        self.isRecording = true
+        self.flushRequested = false
+        self.flushCompleted = false
+        condition.broadcast()
+        condition.unlock()
+    }
+
+    func flushAndEndRecording() {
+        condition.lock()
+        isRecording = false
+        if thread != nil {
+            flushRequested = true
+            flushCompleted = false
+            condition.broadcast()
+            while !flushCompleted && !shouldExit {
+                condition.wait()
+            }
+        }
+        sink = nil
+        condition.unlock()
+    }
+
+    func stop() {
+        condition.lock()
+        shouldExit = true
+        isRecording = false
+        flushRequested = false
+        flushCompleted = true
+        sink = nil
+        let worker = thread
+        thread = nil
+        condition.broadcast()
+        condition.unlock()
+
+        if let worker {
+            let deadline = Date().addingTimeInterval(1.0)
+            while !worker.isFinished && Date() < deadline {
+                Thread.sleep(forTimeInterval: 0.001)
+            }
+        }
+    }
+
+    private func runLoop() {
+        var vocalScratch = Array(repeating: Float(0), count: Self.chunkSamples)
+        var bgmScratch = Array(repeating: Float(0), count: Self.chunkSamples * 2)
+
+        while true {
+            condition.lock()
+            while !shouldExit && !isRecording && !flushRequested {
+                condition.wait()
+            }
+            if shouldExit {
+                condition.unlock()
+                return
+            }
+            let currentSink = sink
+            let flushing = flushRequested
+            let recording = isRecording
+            condition.unlock()
+
+            drainAvailable(
+                sink: currentSink,
+                vocalScratch: &vocalScratch,
+                bgmScratch: &bgmScratch,
+                untilEmpty: flushing
+            )
+
+            if flushing {
+                condition.lock()
+                flushRequested = false
+                flushCompleted = true
+                condition.broadcast()
+                condition.unlock()
+            } else if recording {
+                condition.lock()
+                if !shouldExit && isRecording && !flushRequested {
+                    _ = condition.wait(until: Date().addingTimeInterval(0.005))
+                }
+                condition.unlock()
+            }
+        }
+    }
+
+    private func drainAvailable(
+        sink: (any MacAudioPcmSink)?,
+        vocalScratch: inout [Float],
+        bgmScratch: inout [Float],
+        untilEmpty: Bool
+    ) {
+        while true {
+            let vocalRead = Int(
+                vocalScratch.withUnsafeMutableBufferPointer { buf in
+                    singee_rt_ctx_pop_vocal_capture(rtCtx, buf.baseAddress, UInt32(buf.count))
+                }
+            )
+            let bgmRead = Int(
+                bgmScratch.withUnsafeMutableBufferPointer { buf in
+                    singee_rt_ctx_pop_bgm_capture(rtCtx, buf.baseAddress, UInt32(buf.count))
+                }
+            )
+            if vocalRead > 0, let sink {
+                sink.onVocalPcm(Array(vocalScratch.prefix(vocalRead)))
+            }
+            if bgmRead > 0, let sink {
+                sink.onBgmPcm(Array(bgmScratch.prefix(bgmRead)))
+            }
+            if vocalRead == 0 && bgmRead == 0 {
+                break
+            }
+            if !untilEmpty && vocalRead < vocalScratch.count && bgmRead < bgmScratch.count {
+                break
+            }
+        }
+    }
+}
+
+private final class FileConverterReader: @unchecked Sendable {
+    let file: AVAudioFile
+    let buffer: AVAudioPCMBuffer
+    var eof = false
+    var readError: Error?
+
+    init(file: AVAudioFile, frameCapacity: AVAudioFrameCount) throws {
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: frameCapacity) else {
+            throw MacAudioEngineError.fileLoadFailed
+        }
+        self.file = file
+        self.buffer = buffer
+    }
+}
+
+/// Phase 1 macOS 27 real-time audio engine driving AUHAL input/output and dual-mode
+/// Core Audio Process Taps (`system_passthrough` and `system_managed_mix`).
+///
+/// All RT callbacks run purely in C11 (`SingeeRT`) with pre-allocated lock-free SPSC rings.
+public final class MacAudioEngine: @unchecked Sendable {
+    private static let vocalCaptureCapacity: UInt32 = 1 << 17 // 131,072 mono samples (~2.73 s)
+    private static let bgmCaptureCapacity: UInt32 = 1 << 18   // 262,144 stereo floats (~2.73 s)
+    private static let bgmMonitorCapacity: UInt32 = 1 << 14   // 16,384 stereo floats (~170 ms)
+    private static let micToOutCapacity: UInt32 = 1 << 13     // 8,192 mono samples (~170 ms)
+
+    private let stateLock = NSLock()
+    private let rtCtx: UnsafeMutablePointer<SingeeRTContext>
+    private let vocalCaptureStorage: UnsafeMutablePointer<Float>
+    private let bgmCaptureStorage: UnsafeMutablePointer<Float>
+    private let bgmMonitorStorage: UnsafeMutablePointer<Float>
+    private let micToOutStorage: UnsafeMutablePointer<Float>
+    private let drainCoordinator: PCMDrainCoordinator
+
+    private var fileBgmBuffer: UnsafeMutableBufferPointer<Float>?
+    private var fileBgmFrameCount: UInt64 = 0
+
+    private var selectedInputID: AudioObjectID?
+    private var selectedOutputID: AudioObjectID?
+    private var activeInputID: AudioObjectID?
+    private var activeOutputID: AudioObjectID?
+
+    private var inputUnit: AudioUnit?
+    private var outputUnit: AudioUnit?
+    private var tapUnit: AudioUnit?
+    private var activeTapID: AudioObjectID = AudioObjectID(kAudioObjectUnknown)
+    private var activeAggregateID: AudioObjectID = AudioObjectID(kAudioObjectUnknown)
+
+    private var activeMode: MacAccompanimentMode = .systemPassthrough
+    private var tapTarget: TapTargetSelection = .allSystemExcludingSelf
+    private var isMonitoring = false
+    private var isRecording = false
+    private var monitorEnabledRequested = false
+    private var feedbackFallbackScheduled = false
+
+    public init() {
+        _ = singeeRegisterTapExitCleanup
+        rtCtx = UnsafeMutablePointer<SingeeRTContext>.allocate(capacity: 1)
+        vocalCaptureStorage = UnsafeMutablePointer<Float>.allocate(capacity: Int(Self.vocalCaptureCapacity))
+        bgmCaptureStorage = UnsafeMutablePointer<Float>.allocate(capacity: Int(Self.bgmCaptureCapacity))
+        bgmMonitorStorage = UnsafeMutablePointer<Float>.allocate(capacity: Int(Self.bgmMonitorCapacity))
+        micToOutStorage = UnsafeMutablePointer<Float>.allocate(capacity: Int(Self.micToOutCapacity))
+
+        let initialized = singee_rt_ctx_init(
+            rtCtx,
+            Float(SINGEE_RT_SAMPLE_RATE),
+            vocalCaptureStorage,
+            Self.vocalCaptureCapacity,
+            bgmCaptureStorage,
+            Self.bgmCaptureCapacity,
+            bgmMonitorStorage,
+            Self.bgmMonitorCapacity,
+            micToOutStorage,
+            Self.micToOutCapacity
+        )
+        precondition(initialized, "Failed to initialize SingeeRTContext with power-of-two rings")
+        drainCoordinator = PCMDrainCoordinator(rtCtx: rtCtx)
+    }
+
+    deinit {
+        stopMonitoring()
+        if let buffer = fileBgmBuffer {
+            buffer.deallocate()
+            fileBgmBuffer = nil
+        }
+        micToOutStorage.deallocate()
+        bgmMonitorStorage.deallocate()
+        bgmCaptureStorage.deallocate()
+        vocalCaptureStorage.deallocate()
+        rtCtx.deallocate()
+    }
+
+    public func listInputDevices() -> [AudioDeviceInfo] {
+        MacAudioHardware.listDevices(scope: kAudioObjectPropertyScopeInput)
+    }
+
+    public func listOutputDevices() -> [AudioDeviceInfo] {
+        MacAudioHardware.listDevices(scope: kAudioObjectPropertyScopeOutput)
+    }
+
+    public func listRunningAudioApps() -> [RunningAudioAppInfo] {
+        MacAudioHardware.listRunningAudioApps()
+    }
+
+    public func healthSnapshot() -> HardwareHealthSnapshot {
+        stateLock.lock()
+        let mode = activeMode
+        let inID = selectedInputID
+        let outID = selectedOutputID
+        stateLock.unlock()
+        return buildHealthSnapshot(selectedInputID: inID, selectedOutputID: outID, mode: mode)
+    }
+
+    public func requestMicrophoneAccess() async -> Bool {
+        await AVCaptureDevice.requestAccess(for: .audio)
+    }
+
+    public func selectDevices(
+        inputID: AudioObjectID?,
+        outputID: AudioObjectID?
+    ) throws(MacAudioEngineError) {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        guard !isRecording else {
+            throw .modeLockedWhileRecording
+        }
+        selectedInputID = inputID
+        selectedOutputID = outputID
+
+        if isMonitoring {
+            stopMonitoringLocked()
+            try startMonitoringLocked()
+        } else {
+            applyMonitorEnableGuardLocked()
+        }
+    }
+
+    public func setMode(
+        _ mode: MacAccompanimentMode,
+        target: TapTargetSelection = .allSystemExcludingSelf
+    ) throws(MacAudioEngineError) {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        guard !isRecording else {
+            throw .modeLockedWhileRecording
+        }
+
+        if !isMonitoring {
+            if mode == .systemManagedMix {
+                try validateSelfExclusionLocked(target: target)
+            }
+            activeMode = mode
+            tapTarget = target
+            singee_rt_ctx_set_managed_mix_active(rtCtx, false)
+            return
+        }
+
+        if mode == activeMode && target == tapTarget {
+            return
+        }
+
+        // 20 ms smooth fade-out before rebuilding the tap, then fade back in.
+        singee_rt_ctx_set_fade_gain_target(rtCtx, 0.0)
+        Thread.sleep(forTimeInterval: 0.022)
+        defer { singee_rt_ctx_set_fade_gain_target(rtCtx, 1.0) }
+
+        let previousMode = activeMode
+        let previousTarget = tapTarget
+
+        teardownTapLocked()
+        singee_rt_ctx_set_managed_mix_active(rtCtx, false)
+        singee_rt_ctx_reset_tap_state(rtCtx)
+
+        do {
+            if mode == .systemPassthrough || mode == .systemManagedMix {
+                try setupAndStartTapLocked(mode: mode, target: target)
+            }
+            activeMode = mode
+            tapTarget = target
+            singee_rt_ctx_set_managed_mix_active(rtCtx, mode == .systemManagedMix)
+        } catch {
+            // Restore safe fallback without ever creating an unfiltered global tap.
+            if previousMode == .systemPassthrough {
+                try? setupAndStartTapLocked(mode: .systemPassthrough, target: previousTarget)
+                activeMode = .systemPassthrough
+                tapTarget = previousTarget
+            } else {
+                activeMode = .filePlayback
+                tapTarget = .allSystemExcludingSelf
+            }
+            singee_rt_ctx_set_managed_mix_active(rtCtx, false)
+            throw error
+        }
+    }
+
+    public func loadAccompanimentFile(url: URL) throws(MacAudioEngineError) -> Double {
+        let decoded: [Float]
+        do {
+            decoded = try decodeAudioFileToInterleavedStereo48k(url: url)
+        } catch {
+            throw .fileLoadFailed
+        }
+        let totalFrames = UInt64(decoded.count / 2)
+        guard totalFrames > 0 else {
+            throw .fileLoadFailed
+        }
+
+        let pinned = UnsafeMutableBufferPointer<Float>.allocate(capacity: decoded.count)
+        _ = pinned.initialize(from: decoded)
+
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        if isRecording {
+            pinned.deallocate()
+            throw .modeLockedWhileRecording
+        }
+
+        singee_rt_ctx_set_file_playback_active(rtCtx, false, 0)
+        waitForOutputCallbackQuiescence()
+        singee_rt_ctx_set_file_bgm(rtCtx, pinned.baseAddress, totalFrames)
+
+        if let previous = fileBgmBuffer {
+            previous.deallocate()
+        }
+        fileBgmBuffer = pinned
+        fileBgmFrameCount = totalFrames
+        return Double(totalFrames) / Double(SINGEE_RT_SAMPLE_RATE)
+    }
+
+    public func setMonitorEnabled(_ enabled: Bool) {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        monitorEnabledRequested = enabled
+        applyMonitorEnableGuardLocked()
+    }
+
+    public func setReverbEnabled(_ enabled: Bool) {
+        singee_rt_ctx_set_reverb_enabled(rtCtx, enabled)
+    }
+
+    public func setReverbWet(_ wet: Float) {
+        singee_rt_ctx_set_reverb_wet(rtCtx, wet)
+    }
+
+    public func setVocalMonitorGain(_ gain: Float) {
+        singee_rt_ctx_set_vocal_monitor_gain(rtCtx, gain)
+    }
+
+    public func setBgmMonitorGain(_ gain: Float) {
+        singee_rt_ctx_set_bgm_monitor_gain(rtCtx, gain)
+    }
+
+    public func clearEmergencyMute() {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        singee_rt_ctx_set_emergency_muted(rtCtx, false)
+        applyMonitorEnableGuardLocked()
+    }
+
+    public func startMonitoring() throws(MacAudioEngineError) {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        try startMonitoringLocked()
+    }
+
+    public func stopMonitoring() {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        stopMonitoringLocked()
+    }
+
+    public func startRecording(sink: any MacAudioPcmSink) throws(MacAudioEngineError) {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        guard !isRecording else {
+            throw .invalidState
+        }
+        if !isMonitoring {
+            try startMonitoringLocked()
+        }
+        if inputUnit == nil {
+            if AVCaptureDevice.authorizationStatus(for: .audio) == .denied ||
+                AVCaptureDevice.authorizationStatus(for: .audio) == .restricted {
+                throw .microphonePermissionDenied
+            }
+            throw .noInputDevice
+        }
+
+        singee_rt_ctx_set_recording_active(rtCtx, false)
+        singee_rt_ctx_set_file_playback_active(rtCtx, false, 0)
+        waitForAllCaptureCallbacksQuiescence()
+        singee_rt_ctx_reset_recording_state(rtCtx)
+
+        drainCoordinator.start()
+        drainCoordinator.beginRecording(sink: sink)
+
+        if activeMode == .filePlayback && fileBgmFrameCount > 0 {
+            singee_rt_ctx_set_file_playback_active(rtCtx, true, 0)
+        }
+        singee_rt_ctx_set_recording_active(rtCtx, true)
+        isRecording = true
+    }
+
+    public func stopRecording() -> CapturedStreamTiming {
+        stateLock.lock()
+        let wasRecording = isRecording
+        let mode = activeMode
+        let inID = activeInputID ?? selectedInputID
+        let outID = activeOutputID ?? selectedOutputID
+        isRecording = false
+        singee_rt_ctx_set_recording_active(rtCtx, false)
+        singee_rt_ctx_set_file_playback_active(rtCtx, false, 0)
+        stateLock.unlock()
+
+        if wasRecording {
+            waitForAllCaptureCallbacksQuiescence()
+            drainCoordinator.flushAndEndRecording()
+        }
+
+        let firstVocal = singee_rt_ctx_first_vocal_host_time(rtCtx)
+        let firstBgm = singee_rt_ctx_first_bgm_host_time(rtCtx)
+        let recordedBgm = singee_rt_ctx_recorded_bgm_frames(rtCtx)
+
+        let streamStartDeltaMs: Double
+        if firstVocal != 0 && firstBgm != 0 {
+            var timebase = mach_timebase_info_data_t()
+            mach_timebase_info(&timebase)
+            let scaleNs = Double(timebase.numer) / Double(max(timebase.denom, 1))
+            let deltaTicks = firstVocal >= firstBgm
+                ? Double(firstVocal - firstBgm)
+                : -Double(firstBgm - firstVocal)
+            streamStartDeltaMs = (deltaTicks * scaleNs) / 1_000_000.0
+        } else {
+            streamStartDeltaMs = 0.0
+        }
+
+        let latencies = computeLatencies(selectedInputID: inID, selectedOutputID: outID, mode: mode)
+        return CapturedStreamTiming(
+            mode: mode,
+            inputLatencyMs: latencies.inputMs,
+            outputLatencyMs: latencies.outputMs,
+            tapToMixLatencyMs: latencies.tapToMixMs,
+            streamStartDeltaMs: streamStartDeltaMs,
+            hasBgm: recordedBgm > 0
+        )
+    }
+
+    public func telemetry() -> LiveTelemetrySnapshot {
+        var meters = SingeeRTMeterSnapshot()
+        singee_rt_ctx_read_and_reset_meters(rtCtx, &meters)
+
+        stateLock.lock()
+        let mode = activeMode
+        let monitoring = isMonitoring
+        let recording = isRecording
+        let emergencyMuted = meters.emergency_muted != 0
+        let shouldFallback =
+            emergencyMuted &&
+            mode == .systemManagedMix &&
+            monitoring &&
+            !recording &&
+            !feedbackFallbackScheduled
+        if shouldFallback {
+            feedbackFallbackScheduled = true
+            singee_rt_ctx_set_managed_mix_active(rtCtx, false)
+        }
+        stateLock.unlock()
+
+        if shouldFallback {
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                self?.performFeedbackFallbackToPassthrough()
+            }
+        }
+
+        let tapModeActive = mode == .systemPassthrough || mode == .systemManagedMix
+        let tapSilentWarning =
+            tapModeActive &&
+            monitoring &&
+            meters.bgm_silent_frames_consecutive >= UInt64(SINGEE_RT_SILENT_WARNING_FRAMES)
+
+        return LiveTelemetrySnapshot(
+            vocalPeak: meters.vocal_peak,
+            vocalRms: meters.vocal_rms,
+            bgmPeak: meters.bgm_peak,
+            bgmRms: meters.bgm_rms,
+            vocalClipped: meters.vocal_clipped != 0,
+            tapSilentWarning: tapSilentWarning,
+            feedbackTripped: emergencyMuted,
+            vocalDroppedSamples: meters.vocal_dropped_samples,
+            bgmDroppedSamples: meters.bgm_dropped_samples,
+            recordedVocalFrames: meters.recorded_vocal_frames,
+            recordedBgmFrames: meters.recorded_bgm_frames,
+            isRecording: recording,
+            isMonitoring: monitoring,
+            activeMode: mode
+        )
+    }
+
+    // MARK: - Internal lifecycle (caller holds stateLock)
+
+    private func startMonitoringLocked() throws(MacAudioEngineError) {
+        if isMonitoring {
+            return
+        }
+
+        guard let outID = selectedOutputID ?? MacAudioHardware.defaultOutputDeviceID(),
+              MacAudioHardware.deviceInfo(for: outID, scope: kAudioObjectPropertyScopeOutput) != nil else {
+            throw .noOutputDevice
+        }
+        let inIDCandidate = selectedInputID ?? MacAudioHardware.defaultInputDeviceID()
+        let inID = inIDCandidate.flatMap {
+            MacAudioHardware.deviceInfo(for: $0, scope: kAudioObjectPropertyScopeInput) != nil ? $0 : nil
+        }
+
+        singee_rt_ctx_reset_dsp(rtCtx)
+        singee_rt_ctx_reset_monitor_rings(rtCtx)
+        singee_rt_ctx_set_fade_gain_target(rtCtx, 1.0)
+        singee_rt_ctx_set_managed_mix_active(rtCtx, false)
+        singee_rt_ctx_set_recording_active(rtCtx, false)
+        singee_rt_ctx_set_file_playback_active(rtCtx, false, 0)
+
+        do {
+            // 1. Start output AUHAL FIRST so Core Audio registers our process object for tap exclusion.
+            let outUnit = try MacAudioHardware.makeOutputAUHAL(
+                deviceID: outID,
+                context: rtCtx,
+                callback: singee_rt_macos_output_cb
+            )
+            singee_rt_macos_set_output_unit(rtCtx, outUnit)
+            outputUnit = outUnit
+            activeOutputID = outID
+            try MacAudioHardware.checkStatus(AudioOutputUnitStart(outUnit))
+
+            // 2. Start input AUHAL if a microphone is available.
+            if let inID {
+                let auth = AVCaptureDevice.authorizationStatus(for: .audio)
+                if auth != .denied && auth != .restricted {
+                    if let inUnit = try? MacAudioHardware.makeInputAUHAL(
+                        deviceID: inID,
+                        channels: 1,
+                        preferLastChannels: false,
+                        configureBufferSize: true,
+                        context: rtCtx,
+                        callback: singee_rt_macos_input_cb
+                    ) {
+                        singee_rt_macos_set_input_unit(rtCtx, inUnit)
+                        if AudioOutputUnitStart(inUnit) == noErr {
+                            inputUnit = inUnit
+                            activeInputID = inID
+                        } else {
+                            singee_rt_macos_set_input_unit(rtCtx, nil)
+                            MacAudioHardware.disposeUnit(inUnit)
+                        }
+                    }
+                }
+            }
+
+            // 3. Enforce speaker/Bluetooth monitoring safety guards.
+            applyMonitorEnableGuardLocked()
+
+            // 4. Start process tap AUHAL when in a system capture mode.
+            if activeMode == .systemPassthrough || activeMode == .systemManagedMix {
+                try setupAndStartTapLocked(mode: activeMode, target: tapTarget)
+                singee_rt_ctx_set_managed_mix_active(rtCtx, activeMode == .systemManagedMix)
+            }
+
+            drainCoordinator.start()
+            isMonitoring = true
+        } catch {
+            stopMonitoringLocked()
+            throw error
+        }
+    }
+
+    private func stopMonitoringLocked() {
+        if isRecording {
+            isRecording = false
+            singee_rt_ctx_set_recording_active(rtCtx, false)
+            singee_rt_ctx_set_file_playback_active(rtCtx, false, 0)
+            waitForAllCaptureCallbacksQuiescence()
+            drainCoordinator.flushAndEndRecording()
+        } else {
+            singee_rt_ctx_set_recording_active(rtCtx, false)
+            singee_rt_ctx_set_file_playback_active(rtCtx, false, 0)
+        }
+
+        singee_rt_ctx_set_managed_mix_active(rtCtx, false)
+        singee_rt_ctx_set_monitor_enabled(rtCtx, false)
+
+        teardownTapLocked()
+
+        if let inUnit = inputUnit {
+            MacAudioHardware.disposeUnit(inUnit)
+            singee_rt_macos_set_input_unit(rtCtx, nil)
+            inputUnit = nil
+        }
+        if let outUnit = outputUnit {
+            MacAudioHardware.disposeUnit(outUnit)
+            singee_rt_macos_set_output_unit(rtCtx, nil)
+            outputUnit = nil
+        }
+
+        activeInputID = nil
+        activeOutputID = nil
+        isMonitoring = false
+        drainCoordinator.stop()
+    }
+
+    private func validateSelfExclusionLocked(target: TapTargetSelection) throws(MacAudioEngineError) {
+        let selfID = MacAudioHardware.resolveSelfProcessObjectID()
+        do {
+            switch target {
+            case .allSystemExcludingSelf:
+                try validateTapTargetList(targets: [], selfObjectID: selfID)
+            case .specificApp(let appID):
+                try validateTapTargetList(targets: [appID], selfObjectID: selfID)
+            }
+        } catch {
+            throw .tapSafety(error)
+        }
+    }
+
+    private func resolveSelfObjectIDWithRetry() -> AudioObjectID {
+        for attempt in 0..<10 {
+            let selfID = MacAudioHardware.resolveSelfProcessObjectID()
+            if selfID != AudioObjectID(kAudioObjectUnknown) {
+                return selfID
+            }
+            if attempt < 9 {
+                Thread.sleep(forTimeInterval: 0.005)
+            }
+        }
+        return AudioObjectID(kAudioObjectUnknown)
+    }
+
+    private func setupAndStartTapLocked(
+        mode: MacAccompanimentMode,
+        target: TapTargetSelection
+    ) throws(MacAudioEngineError) {
+        let selfID = resolveSelfObjectIDWithRetry()
+        let outUID = activeOutputID.flatMap {
+            MacAudioHardware.deviceInfo(for: $0, scope: kAudioObjectPropertyScopeOutput)?.uid
+        }
+        let created = try MacAudioHardware.createProcessTapAggregate(
+            mode: mode,
+            target: target,
+            selfObjectID: selfID,
+            outputUID: outUID
+        )
+        activeTapID = created.tapID
+        activeAggregateID = created.aggregateDeviceID
+        singee_rt_register_active_tap(UInt32(created.tapID), UInt32(created.aggregateDeviceID))
+
+        do {
+            let unit = try MacAudioHardware.makeInputAUHAL(
+                deviceID: created.aggregateDeviceID,
+                channels: 2,
+                preferLastChannels: created.includedOutputSubDevice,
+                configureBufferSize: false,
+                context: rtCtx,
+                callback: singee_rt_macos_tap_cb
+            )
+            singee_rt_macos_set_tap_unit(rtCtx, unit)
+            tapUnit = unit
+            try MacAudioHardware.checkStatus(AudioOutputUnitStart(unit))
+        } catch {
+            teardownTapLocked()
+            throw error
+        }
+    }
+
+    private func teardownTapLocked() {
+        if let unit = tapUnit {
+            MacAudioHardware.disposeUnit(unit)
+            singee_rt_macos_set_tap_unit(rtCtx, nil)
+            tapUnit = nil
+        }
+        var registeredTap: UInt32 = 0
+        var registeredAgg: UInt32 = 0
+        singee_rt_take_active_tap(&registeredTap, &registeredAgg)
+
+        if activeAggregateID != AudioObjectID(kAudioObjectUnknown) {
+            _ = AudioHardwareDestroyAggregateDevice(activeAggregateID)
+            activeAggregateID = AudioObjectID(kAudioObjectUnknown)
+        }
+        if activeTapID != AudioObjectID(kAudioObjectUnknown) {
+            _ = AudioHardwareDestroyProcessTap(activeTapID)
+            activeTapID = AudioObjectID(kAudioObjectUnknown)
+        }
+    }
+
+    private func performFeedbackFallbackToPassthrough() {
+        stateLock.lock()
+        defer {
+            feedbackFallbackScheduled = false
+            stateLock.unlock()
+        }
+        guard isMonitoring,
+              !isRecording,
+              activeMode == .systemManagedMix,
+              singee_rt_ctx_is_emergency_muted(rtCtx) else {
+            return
+        }
+        teardownTapLocked()
+        singee_rt_ctx_set_managed_mix_active(rtCtx, false)
+        singee_rt_ctx_reset_tap_state(rtCtx)
+        if (try? setupAndStartTapLocked(mode: .systemPassthrough, target: tapTarget)) != nil {
+            activeMode = .systemPassthrough
+        } else {
+            activeMode = .filePlayback
+        }
+    }
+
+    private func applyMonitorEnableGuardLocked() {
+        let outID = activeOutputID ?? selectedOutputID ?? MacAudioHardware.defaultOutputDeviceID()
+        let isBuiltInSpeaker = outID.flatMap {
+            MacAudioHardware.deviceInfo(for: $0, scope: kAudioObjectPropertyScopeOutput)?.isBuiltInSpeaker
+        } ?? false
+        let effectiveEnabled = monitorEnabledRequested && !isBuiltInSpeaker
+        singee_rt_ctx_set_monitor_enabled(rtCtx, effectiveEnabled)
+    }
+
+    private func waitForOutputCallbackQuiescence() {
+        for _ in 0..<500 {
+            if !singee_rt_ctx_output_cb_in_flight(rtCtx) {
+                return
+            }
+            usleep(100)
+        }
+    }
+
+    private func waitForAllCaptureCallbacksQuiescence() {
+        for _ in 0..<500 {
+            if !singee_rt_ctx_any_capture_cb_in_flight(rtCtx) {
+                return
+            }
+            usleep(100)
+        }
+    }
+
+    private struct LatencyEstimate {
+        let inputMs: Double
+        let outputMs: Double
+        let tapToMixMs: Double
+    }
+
+    private func computeLatencies(
+        selectedInputID: AudioObjectID?,
+        selectedOutputID: AudioObjectID?,
+        mode: MacAccompanimentMode
+    ) -> LatencyEstimate {
+        let inID = selectedInputID ?? MacAudioHardware.defaultInputDeviceID()
+        let outID = selectedOutputID ?? MacAudioHardware.defaultOutputDeviceID()
+        let input = inID.flatMap { MacAudioHardware.deviceInfo(for: $0, scope: kAudioObjectPropertyScopeInput) }
+        let output = outID.flatMap { MacAudioHardware.deviceInfo(for: $0, scope: kAudioObjectPropertyScopeOutput) }
+
+        let inBuf = input.map { MacAudioHardware.bufferFrameSize(deviceID: $0.id, scope: kAudioObjectPropertyScopeInput) }
+            ?? MacAudioHardware.preferredBufferFrames
+        let outBuf = output.map { MacAudioHardware.bufferFrameSize(deviceID: $0.id, scope: kAudioObjectPropertyScopeOutput) }
+            ?? MacAudioHardware.preferredBufferFrames
+
+        let inSr = (input?.nominalSampleRate ?? MacAudioHardware.internalSampleRate)
+        let outSr = (output?.nominalSampleRate ?? MacAudioHardware.internalSampleRate)
+        let safeInSr = inSr > 0 ? inSr : MacAudioHardware.internalSampleRate
+        let safeOutSr = outSr > 0 ? outSr : MacAudioHardware.internalSampleRate
+
+        let inMs = input.map {
+            Double($0.latencyFrames + $0.safetyOffsetFrames + inBuf) / safeInSr * 1000.0
+        } ?? 0.0
+        let outMs = output.map {
+            Double($0.latencyFrames + $0.safetyOffsetFrames + outBuf) / safeOutSr * 1000.0
+        } ?? 0.0
+        let tapToMixMs = mode == .systemManagedMix ? (Double(2 * outBuf) / 48.0) : 0.0
+        return LatencyEstimate(inputMs: inMs, outputMs: outMs, tapToMixMs: tapToMixMs)
+    }
+
+    private func buildHealthSnapshot(
+        selectedInputID: AudioObjectID?,
+        selectedOutputID: AudioObjectID?,
+        mode: MacAccompanimentMode
+    ) -> HardwareHealthSnapshot {
+        let inID = selectedInputID ?? MacAudioHardware.defaultInputDeviceID()
+        let outID = selectedOutputID ?? MacAudioHardware.defaultOutputDeviceID()
+        let input = inID.flatMap { MacAudioHardware.deviceInfo(for: $0, scope: kAudioObjectPropertyScopeInput) }
+        let output = outID.flatMap { MacAudioHardware.deviceInfo(for: $0, scope: kAudioObjectPropertyScopeOutput) }
+
+        let isBluetoothOutput = output?.isBluetooth ?? false
+        let isBuiltInSpeakerOutput = output?.isBuiltInSpeaker ?? false
+        let isBluetoothInput = input?.isBluetooth ?? false
+        let monitoringLockedOff = isBuiltInSpeakerOutput
+        let latencies = computeLatencies(
+            selectedInputID: input?.id,
+            selectedOutputID: output?.id,
+            mode: mode
+        )
+        let rtl = (input != nil && output != nil) ? (latencies.inputMs + latencies.outputMs) : 0.0
+
+        var warnings: [String] = []
+        if isBuiltInSpeakerOutput {
+            warnings.append("Live vocal monitoring is locked off on built-in speakers to prevent feedback. Connect wired headphones to monitor.")
+        }
+        if isBluetoothOutput {
+            warnings.append("Bluetooth output adds significant latency. Live monitoring is disabled by default; wired headphones are recommended.")
+        }
+        if isBluetoothInput {
+            warnings.append("Bluetooth microphone input triggers low-quality hands-free (HFP) mode. Switch to a built-in or wired microphone for clean recording.")
+        }
+        if input == nil {
+            warnings.append("No audio input device is available.")
+        }
+        if output == nil {
+            warnings.append("No audio output device is available.")
+        }
+
+        return HardwareHealthSnapshot(
+            inputDevice: input,
+            outputDevice: output,
+            isBluetoothOutput: isBluetoothOutput,
+            isBuiltInSpeakerOutput: isBuiltInSpeakerOutput,
+            isBluetoothInput: isBluetoothInput,
+            monitoringLockedOff: monitoringLockedOff,
+            estimatedRoundTripMs: rtl,
+            tapToMixMs: latencies.tapToMixMs,
+            warnings: warnings
+        )
+    }
+
+    private func decodeAudioFileToInterleavedStereo48k(url: URL) throws -> [Float] {
+        let file = try AVAudioFile(forReading: url)
+        guard file.length > 0 else {
+            throw MacAudioEngineError.fileLoadFailed
+        }
+        let inputFormat = file.processingFormat
+        guard let targetFormat = AVAudioFormat(
+            commonFormat: .pcmFormatFloat32,
+            sampleRate: MacAudioHardware.internalSampleRate,
+            channels: 2,
+            interleaved: true
+        ), let converter = AVAudioConverter(from: inputFormat, to: targetFormat) else {
+            throw MacAudioEngineError.fileLoadFailed
+        }
+
+        if inputFormat.channelCount == 1 {
+            converter.channelMap = [0, 0]
+        }
+
+        let chunkFrames: AVAudioFrameCount = 4096
+        guard let outputBuffer = AVAudioPCMBuffer(pcmFormat: targetFormat, frameCapacity: chunkFrames) else {
+            throw MacAudioEngineError.fileLoadFailed
+        }
+        let reader = try FileConverterReader(file: file, frameCapacity: chunkFrames)
+
+        let estimatedFrames = Int(
+            (Double(file.length) * (MacAudioHardware.internalSampleRate / max(inputFormat.sampleRate, 1.0))).rounded(.up)
+        )
+        var result: [Float] = []
+        result.reserveCapacity(max(estimatedFrames, 0) * 2)
+
+        while true {
+            outputBuffer.frameLength = outputBuffer.frameCapacity
+            var convertError: NSError?
+            let status = converter.convert(to: outputBuffer, error: &convertError) { inNumPackets, outStatus in
+                if reader.eof {
+                    outStatus.pointee = .endOfStream
+                    return nil
+                }
+                let remaining = reader.file.length - reader.file.framePosition
+                if remaining <= 0 {
+                    reader.eof = true
+                    outStatus.pointee = .endOfStream
+                    return nil
+                }
+                let toRead = AVAudioFrameCount(
+                    min(Int64(min(inNumPackets, reader.buffer.frameCapacity)), remaining)
+                )
+                do {
+                    try reader.file.read(into: reader.buffer, frameCount: toRead)
+                    if reader.buffer.frameLength == 0 {
+                        reader.eof = true
+                        outStatus.pointee = .endOfStream
+                        return nil
+                    }
+                    outStatus.pointee = .haveData
+                    return reader.buffer
+                } catch {
+                    if reader.file.framePosition >= reader.file.length {
+                        reader.eof = true
+                        outStatus.pointee = .endOfStream
+                        return nil
+                    }
+                    reader.readError = error
+                    reader.eof = true
+                    outStatus.pointee = .endOfStream
+                    return nil
+                }
+            }
+
+            if let convertError {
+                throw convertError
+            }
+            if let readError = reader.readError {
+                throw readError
+            }
+
+            let framesProduced = Int(outputBuffer.frameLength)
+            if framesProduced > 0 {
+                let abl = UnsafeMutableAudioBufferListPointer(outputBuffer.mutableAudioBufferList)
+                if let mData = abl.first?.mData {
+                    let sampleCount = framesProduced * 2
+                    let ptr = mData.assumingMemoryBound(to: Float.self)
+                    result.append(contentsOf: UnsafeBufferPointer(start: ptr, count: sampleCount))
+                }
+            }
+
+            if status == .endOfStream {
+                break
+            }
+            if status == .error {
+                throw MacAudioEngineError.fileLoadFailed
+            }
+        }
+        return result
+    }
+}
+#endif

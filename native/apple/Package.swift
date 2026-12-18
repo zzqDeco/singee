@@ -17,11 +17,22 @@ let package = Package(
     targets: [
         .target(
             name: "SingeeRT",
-            publicHeadersPath: "include"
+            publicHeadersPath: "include",
+            linkerSettings: [
+                .linkedFramework("AudioToolbox", .when(platforms: [.macOS])),
+                .linkedFramework("CoreAudio", .when(platforms: [.macOS])),
+            ]
         ),
         .target(
             name: "SingeeAudioMac",
-            dependencies: ["SingeeRT"]
+            dependencies: ["SingeeRT"],
+            linkerSettings: [
+                .linkedFramework("AppKit", .when(platforms: [.macOS])),
+                .linkedFramework("AudioToolbox", .when(platforms: [.macOS])),
+                .linkedFramework("AVFAudio", .when(platforms: [.macOS])),
+                .linkedFramework("AVFoundation", .when(platforms: [.macOS])),
+                .linkedFramework("CoreAudio", .when(platforms: [.macOS])),
+            ]
         ),
         .target(
             name: "SingeeAudioIOS",
@@ -50,5 +61,5 @@ let package = Package(
             ]
         ),
     ],
-    cLanguageStandard: .c99
+    cLanguageStandard: .c11
 )

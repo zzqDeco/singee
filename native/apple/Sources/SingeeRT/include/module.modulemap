@@ -1,0 +1,6 @@
+module SingeeRT {
+    header "singee_apple_rt.h"
+    header "singee_rt_engine.h"
+    header "singee_rt_macos_io.h"
+    export *
+}
