@@ -892,14 +892,18 @@ public struct ExportRequest: Equatable, Hashable {
     public var bgmGainDb: Double
     public var alignmentOffsetMs: Double
     public var includeBgm: Bool
+    public var originalVocalMix: Double
+    public var useCleanVocal: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(vocalGainDb: Double, bgmGainDb: Double, alignmentOffsetMs: Double, includeBgm: Bool) {
+    public init(vocalGainDb: Double, bgmGainDb: Double, alignmentOffsetMs: Double, includeBgm: Bool, originalVocalMix: Double, useCleanVocal: Bool) {
         self.vocalGainDb = vocalGainDb
         self.bgmGainDb = bgmGainDb
         self.alignmentOffsetMs = alignmentOffsetMs
         self.includeBgm = includeBgm
+        self.originalVocalMix = originalVocalMix
+        self.useCleanVocal = useCleanVocal
     }
 
     
@@ -921,7 +925,9 @@ public struct FfiConverterTypeExportRequest: FfiConverterRustBuffer {
                 vocalGainDb: FfiConverterDouble.read(from: &buf), 
                 bgmGainDb: FfiConverterDouble.read(from: &buf), 
                 alignmentOffsetMs: FfiConverterDouble.read(from: &buf), 
-                includeBgm: FfiConverterBool.read(from: &buf)
+                includeBgm: FfiConverterBool.read(from: &buf), 
+                originalVocalMix: FfiConverterDouble.read(from: &buf), 
+                useCleanVocal: FfiConverterBool.read(from: &buf)
         )
     }
 
@@ -930,6 +936,8 @@ public struct FfiConverterTypeExportRequest: FfiConverterRustBuffer {
         FfiConverterDouble.write(value.bgmGainDb, into: &buf)
         FfiConverterDouble.write(value.alignmentOffsetMs, into: &buf)
         FfiConverterBool.write(value.includeBgm, into: &buf)
+        FfiConverterDouble.write(value.originalVocalMix, into: &buf)
+        FfiConverterBool.write(value.useCleanVocal, into: &buf)
     }
 }
 
@@ -1122,10 +1130,14 @@ public struct ProjectSummary: Equatable, Hashable {
     public var bgmGainDb: Double
     public var vocalDurationMs: UInt64
     public var bgmDurationMs: UInt64
+    public var originalVocalMix: Double
+    public var useCleanVocal: Bool
+    public var hasBgmInstrumental: Bool
+    public var hasCleanVocal: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(projectId: String, bundlePath: String, createdAt: String, sampleRateHz: UInt32, accompanimentMode: AccompanimentMode, alignmentOffsetMs: Double, hasBgm: Bool, vocalGainDb: Double, bgmGainDb: Double, vocalDurationMs: UInt64, bgmDurationMs: UInt64) {
+    public init(projectId: String, bundlePath: String, createdAt: String, sampleRateHz: UInt32, accompanimentMode: AccompanimentMode, alignmentOffsetMs: Double, hasBgm: Bool, vocalGainDb: Double, bgmGainDb: Double, vocalDurationMs: UInt64, bgmDurationMs: UInt64, originalVocalMix: Double, useCleanVocal: Bool, hasBgmInstrumental: Bool, hasCleanVocal: Bool) {
         self.projectId = projectId
         self.bundlePath = bundlePath
         self.createdAt = createdAt
@@ -1137,6 +1149,10 @@ public struct ProjectSummary: Equatable, Hashable {
         self.bgmGainDb = bgmGainDb
         self.vocalDurationMs = vocalDurationMs
         self.bgmDurationMs = bgmDurationMs
+        self.originalVocalMix = originalVocalMix
+        self.useCleanVocal = useCleanVocal
+        self.hasBgmInstrumental = hasBgmInstrumental
+        self.hasCleanVocal = hasCleanVocal
     }
 
     
@@ -1165,7 +1181,11 @@ public struct FfiConverterTypeProjectSummary: FfiConverterRustBuffer {
                 vocalGainDb: FfiConverterDouble.read(from: &buf), 
                 bgmGainDb: FfiConverterDouble.read(from: &buf), 
                 vocalDurationMs: FfiConverterUInt64.read(from: &buf), 
-                bgmDurationMs: FfiConverterUInt64.read(from: &buf)
+                bgmDurationMs: FfiConverterUInt64.read(from: &buf), 
+                originalVocalMix: FfiConverterDouble.read(from: &buf), 
+                useCleanVocal: FfiConverterBool.read(from: &buf), 
+                hasBgmInstrumental: FfiConverterBool.read(from: &buf), 
+                hasCleanVocal: FfiConverterBool.read(from: &buf)
         )
     }
 
@@ -1181,6 +1201,10 @@ public struct FfiConverterTypeProjectSummary: FfiConverterRustBuffer {
         FfiConverterDouble.write(value.bgmGainDb, into: &buf)
         FfiConverterUInt64.write(value.vocalDurationMs, into: &buf)
         FfiConverterUInt64.write(value.bgmDurationMs, into: &buf)
+        FfiConverterDouble.write(value.originalVocalMix, into: &buf)
+        FfiConverterBool.write(value.useCleanVocal, into: &buf)
+        FfiConverterBool.write(value.hasBgmInstrumental, into: &buf)
+        FfiConverterBool.write(value.hasCleanVocal, into: &buf)
     }
 }
 
@@ -1593,7 +1617,7 @@ fileprivate struct FfiConverterSequenceTypeProjectSummary: FfiConverterRustBuffe
     }
 }
 /**
- * Computes the clamped initial vocal-to-BGM alignment offset in milliseconds (`[-1000, 1000]`).
+ * Computes the clamped initial vocal-to-BGM alignment offset in milliseconds (`[-10000, 10000]`).
  */
 public func computeAlignmentOffsetMs(inputs: AlignmentInputs) -> Double  {
     return try!  FfiConverterDouble.lift(try! rustCall() {
@@ -1660,16 +1684,18 @@ public func platformCapabilities(platform: TargetPlatform) -> PlatformCapabiliti
 })
 }
 /**
- * Atomically updates non-destructive mix gains and alignment offset in `project.json`.
+ * Atomically updates non-destructive mix settings and alignment offset in `project.json`.
  */
-public func saveProjectMix(bundlePath: String, vocalGainDb: Double, bgmGainDb: Double, alignmentOffsetMs: Double)throws  -> ProjectSummary  {
+public func saveProjectMix(bundlePath: String, vocalGainDb: Double, bgmGainDb: Double, alignmentOffsetMs: Double, originalVocalMix: Double, useCleanVocal: Bool)throws  -> ProjectSummary  {
     return try  FfiConverterTypeProjectSummary_lift(try rustCallWithError(FfiConverterTypeBridgeError_lift) {
         uniffiCallStatus in
     uniffi_singee_bridge_fn_func_save_project_mix(
         FfiConverterString.lower(bundlePath),
         FfiConverterDouble.lower(vocalGainDb),
         FfiConverterDouble.lower(bgmGainDb),
-        FfiConverterDouble.lower(alignmentOffsetMs),uniffiCallStatus
+        FfiConverterDouble.lower(alignmentOffsetMs),
+        FfiConverterDouble.lower(originalVocalMix),
+        FfiConverterBool.lower(useCleanVocal),uniffiCallStatus
     )
 })
 }
@@ -1704,7 +1730,7 @@ private let initializationResult: InitializationResult = {
     if bindings_contract_version != scaffolding_contract_version {
         return InitializationResult.contractVersionMismatch
     }
-    if (uniffi_singee_bridge_checksum_func_compute_alignment_offset_ms() != 54357) {
+    if (uniffi_singee_bridge_checksum_func_compute_alignment_offset_ms() != 61754) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_singee_bridge_checksum_func_core_version() != 14697) {
@@ -1722,7 +1748,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_singee_bridge_checksum_func_platform_capabilities() != 47690) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_singee_bridge_checksum_func_save_project_mix() != 34836) {
+    if (uniffi_singee_bridge_checksum_func_save_project_mix() != 12872) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_singee_bridge_checksum_func_validate_mode_switch() != 7863) {

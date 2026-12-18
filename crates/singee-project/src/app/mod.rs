@@ -6,8 +6,8 @@ use crate::domain::{
 };
 use singee_core_shared::errors::{ErrorCode, SafeError};
 use singee_core_shared::limits::{
-    INTERNAL_SAMPLE_RATE_HZ, MAX_ALIGNMENT_OFFSET_MS, MAX_GAIN_DB, MIN_ALIGNMENT_OFFSET_MS,
-    MIN_GAIN_DB,
+    INTERNAL_SAMPLE_RATE_HZ, MAX_ALIGNMENT_OFFSET_MS, MAX_GAIN_DB, MAX_ORIGINAL_VOCAL_MIX,
+    MIN_ALIGNMENT_OFFSET_MS, MIN_GAIN_DB, MIN_ORIGINAL_VOCAL_MIX,
 };
 use singee_core_shared::schema::PROJECT_SCHEMA_V1;
 
@@ -26,11 +26,12 @@ pub fn load_project_metadata(
     Ok(metadata)
 }
 
-/// Validates mix gains and alignment offset bounds.
+/// Validates mix gains, alignment offset, and original-vocal blend bounds.
 pub fn validate_mix_params(
     vocal_gain_db: f64,
     bgm_gain_db: f64,
     alignment_offset_ms: f64,
+    original_vocal_mix: f64,
 ) -> Result<(), ProjectError> {
     if !vocal_gain_db.is_finite()
         || !(MIN_GAIN_DB..=MAX_GAIN_DB).contains(&vocal_gain_db)
@@ -38,6 +39,8 @@ pub fn validate_mix_params(
         || !(MIN_GAIN_DB..=MAX_GAIN_DB).contains(&bgm_gain_db)
         || !alignment_offset_ms.is_finite()
         || !(MIN_ALIGNMENT_OFFSET_MS..=MAX_ALIGNMENT_OFFSET_MS).contains(&alignment_offset_ms)
+        || !original_vocal_mix.is_finite()
+        || !(MIN_ORIGINAL_VOCAL_MIX..=MAX_ORIGINAL_VOCAL_MIX).contains(&original_vocal_mix)
     {
         return Err(ProjectError::InvalidArgument);
     }
@@ -65,9 +68,23 @@ pub fn save_manifest(
     vocal_gain_db: f64,
     bgm_gain_db: f64,
     alignment_offset_ms: f64,
+    original_vocal_mix: f64,
+    use_clean_vocal: bool,
 ) -> Result<ProjectRecord, ProjectError> {
-    validate_mix_params(vocal_gain_db, bgm_gain_db, alignment_offset_ms)?;
-    repo.save_manifest(bundle_path, vocal_gain_db, bgm_gain_db, alignment_offset_ms)
+    validate_mix_params(
+        vocal_gain_db,
+        bgm_gain_db,
+        alignment_offset_ms,
+        original_vocal_mix,
+    )?;
+    repo.save_manifest(
+        bundle_path,
+        vocal_gain_db,
+        bgm_gain_db,
+        alignment_offset_ms,
+        original_vocal_mix,
+        use_clean_vocal,
+    )
 }
 
 /// Lists valid `.singee` project manifests in `parent_dir` via `repo`.
@@ -92,6 +109,24 @@ const fn map_project_error(err: ProjectError) -> SafeError {
         ),
         ProjectError::IoFailure | ProjectError::StorageUnavailable => {
             SafeError::new(ErrorCode::IoFailure, "project storage operation failed")
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validate_mix_params_enforces_original_vocal_mix_bounds() {
+        assert_eq!(validate_mix_params(0.0, 0.0, 0.0, 0.0), Ok(()));
+        assert_eq!(validate_mix_params(0.0, 0.0, 0.0, 0.5), Ok(()));
+        assert_eq!(validate_mix_params(0.0, 0.0, 0.0, 1.0), Ok(()));
+        for bad in [-0.001, 1.001, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            assert_eq!(
+                validate_mix_params(0.0, 0.0, 0.0, bad),
+                Err(ProjectError::InvalidArgument)
+            );
         }
     }
 }

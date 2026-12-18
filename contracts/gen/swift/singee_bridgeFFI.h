@@ -311,7 +311,7 @@ RustBuffer uniffi_singee_bridge_fn_func_platform_capabilities(RustBuffer platfor
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_FN_FUNC_SAVE_PROJECT_MIX
 #define UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_FN_FUNC_SAVE_PROJECT_MIX
-RustBuffer uniffi_singee_bridge_fn_func_save_project_mix(RustBuffer bundle_path, double vocal_gain_db, double bgm_gain_db, double alignment_offset_ms, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_singee_bridge_fn_func_save_project_mix(RustBuffer bundle_path, double vocal_gain_db, double bgm_gain_db, double alignment_offset_ms, double original_vocal_mix, int8_t use_clean_vocal, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_FN_FUNC_VALIDATE_MODE_SWITCH

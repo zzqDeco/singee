@@ -23,8 +23,8 @@ The control plane crosses between SwiftUI (`apps/Singee`) and the Rust compositi
 
 ### Records
 - `AlignmentInputs { mode, input_latency_ms, output_latency_ms, tap_to_mix_latency_ms, stream_start_delta_ms }`
-- `ProjectSummary { project_id, bundle_path, created_at, sample_rate_hz, accompaniment_mode, alignment_offset_ms, has_bgm, vocal_gain_db, bgm_gain_db, vocal_duration_ms, bgm_duration_ms }`
-- `ExportRequest { vocal_gain_db, bgm_gain_db, alignment_offset_ms, include_bgm }`
+- `ProjectSummary { project_id, bundle_path, created_at, sample_rate_hz, accompaniment_mode, alignment_offset_ms, has_bgm, vocal_gain_db, bgm_gain_db, vocal_duration_ms, bgm_duration_ms, original_vocal_mix, use_clean_vocal, has_bgm_instrumental, has_clean_vocal }`
+- `ExportRequest { vocal_gain_db, bgm_gain_db, alignment_offset_ms, include_bgm, original_vocal_mix, use_clean_vocal }`
 - `ExportResult { output_frames, duration_ms, peak_linear, sample_rate_hz }`
 
 ### Objects
@@ -39,6 +39,6 @@ The control plane crosses between SwiftUI (`apps/Singee`) and the Rust compositi
 - `validate_mode_switch(platform, current_mode, recording_state, next_mode, self_process_excluded) -> Result<AccompanimentMode, BridgeError>`
 - `compute_alignment_offset_ms(inputs: AlignmentInputs) -> f64` (sanitizes non-finite inputs, clamps to `[-10000.0, 10000.0]`)
 - `load_project(bundle_path: String) -> Result<ProjectSummary, BridgeError>`
-- `save_project_mix(bundle_path: String, vocal_gain_db: f64, bgm_gain_db: f64, alignment_offset_ms: f64) -> Result<ProjectSummary, BridgeError>` (updates `project.json` atomically; raw WAV files stay untouched)
-- `export_mix_wav(bundle_path: String, output_wav_path: String, request: ExportRequest) -> Result<ExportResult, BridgeError>` (streaming 48 kHz stereo float32 mixdown soft-limited to `-1.0 dBTP`, atomic rename from `.tmp`)
+- `save_project_mix(bundle_path: String, vocal_gain_db: f64, bgm_gain_db: f64, alignment_offset_ms: f64, original_vocal_mix: f64, use_clean_vocal: bool) -> Result<ProjectSummary, BridgeError>` (updates `project.json` atomically; raw WAV files stay untouched)
+- `export_mix_wav(bundle_path: String, output_wav_path: String, request: ExportRequest) -> Result<ExportResult, BridgeError>` (streaming 48 kHz stereo float32 mixdown soft-limited to `-1.0 dBTP`, atomic rename from `.tmp`; optionally uses `render_cache/vocal_clean.wav` and blends `render_cache/bgm_inst.wav` with `bgm_raw.wav` when present and valid)
 - `list_projects(parent_dir: String) -> Result<Vec<ProjectSummary>, BridgeError>` (sorted descending by `created_at`, then `project_id`)

@@ -110,6 +110,10 @@ pub struct ProjectSummary {
     pub bgm_gain_db: f64,
     pub vocal_duration_ms: u64,
     pub bgm_duration_ms: u64,
+    pub original_vocal_mix: f64,
+    pub use_clean_vocal: bool,
+    pub has_bgm_instrumental: bool,
+    pub has_clean_vocal: bool,
 }
 
 /// Parameters controlling an offline stereo WAV mixdown export.
@@ -119,6 +123,8 @@ pub struct ExportRequest {
     pub bgm_gain_db: f64,
     pub alignment_offset_ms: f64,
     pub include_bgm: bool,
+    pub original_vocal_mix: f64,
+    pub use_clean_vocal: bool,
 }
 
 /// Summary metrics reported after a completed stereo WAV mixdown export.
@@ -267,6 +273,8 @@ impl From<ExportRequest> for project_adapter::ExportConfig {
             bgm_gain_db: req.bgm_gain_db,
             alignment_offset_ms: req.alignment_offset_ms,
             include_bgm: req.include_bgm,
+            original_vocal_mix: req.original_vocal_mix,
+            use_clean_vocal: req.use_clean_vocal,
         }
     }
 }
@@ -296,6 +304,10 @@ fn summary_from_record(bundle_path: String, record: project_adapter::ProjectReco
         bgm_gain_db: record.bgm_gain_db,
         vocal_duration_ms: record.vocal_duration_ms,
         bgm_duration_ms: record.bgm_duration_ms,
+        original_vocal_mix: record.original_vocal_mix,
+        use_clean_vocal: record.use_clean_vocal,
+        has_bgm_instrumental: record.has_bgm_instrumental,
+        has_clean_vocal: record.has_clean_vocal,
     }
 }
 
@@ -384,7 +396,7 @@ pub fn validate_mode_switch(
     .map_err(BridgeError::from)
 }
 
-/// Computes the clamped initial vocal-to-BGM alignment offset in milliseconds (`[-1000, 1000]`).
+/// Computes the clamped initial vocal-to-BGM alignment offset in milliseconds (`[-10000, 10000]`).
 #[uniffi::export]
 pub fn compute_alignment_offset_ms(inputs: AlignmentInputs) -> f64 {
     audio_adapter::compute_alignment_offset_ms(inputs.into())
@@ -397,13 +409,15 @@ pub fn load_project(bundle_path: String) -> Result<ProjectSummary, BridgeError> 
     Ok(summary_from_record(path, record))
 }
 
-/// Atomically updates non-destructive mix gains and alignment offset in `project.json`.
+/// Atomically updates non-destructive mix settings and alignment offset in `project.json`.
 #[uniffi::export]
 pub fn save_project_mix(
     bundle_path: String,
     vocal_gain_db: f64,
     bgm_gain_db: f64,
     alignment_offset_ms: f64,
+    original_vocal_mix: f64,
+    use_clean_vocal: bool,
 ) -> Result<ProjectSummary, BridgeError> {
     let record = project_adapter::save_manifest(
         &FsProjectRepository,
@@ -411,6 +425,8 @@ pub fn save_project_mix(
         vocal_gain_db,
         bgm_gain_db,
         alignment_offset_ms,
+        original_vocal_mix,
+        use_clean_vocal,
     )?;
     Ok(summary_from_record(bundle_path, record))
 }
@@ -549,13 +565,31 @@ mod tests {
         assert_eq!(summary.project_id, "bridge_take_01");
         assert_eq!(summary.vocal_duration_ms, 10);
         assert_eq!(summary.bgm_duration_ms, 10);
+        assert_eq!(summary.original_vocal_mix, 1.0);
+        assert!(!summary.use_clean_vocal);
+        assert!(!summary.has_bgm_instrumental);
+        assert!(!summary.has_clean_vocal);
 
         let loaded = load_project(summary.bundle_path.clone()).unwrap();
         assert_eq!(loaded, summary);
 
-        let saved = save_project_mix(summary.bundle_path.clone(), -2.0, 1.0, 2.5).unwrap();
+        let saved =
+            save_project_mix(summary.bundle_path.clone(), -2.0, 1.0, 2.5, 0.4, true).unwrap();
         assert_eq!(saved.vocal_gain_db, -2.0);
         assert_eq!(saved.alignment_offset_ms, 2.5);
+        assert_eq!(saved.original_vocal_mix, 0.4);
+        assert!(saved.use_clean_vocal);
+        assert!(!saved.has_bgm_instrumental);
+        assert!(!saved.has_clean_vocal);
+
+        assert_eq!(
+            save_project_mix(summary.bundle_path.clone(), -2.0, 1.0, 2.5, 1.2, false),
+            Err(BridgeError::InvalidArgument)
+        );
+        assert_eq!(
+            save_project_mix(summary.bundle_path.clone(), -2.0, 1.0, 2.5, f64::NAN, false),
+            Err(BridgeError::InvalidArgument)
+        );
 
         let out_wav = root.join("exports/out.wav");
         let export = export_mix_wav(
@@ -566,6 +600,8 @@ mod tests {
                 bgm_gain_db: 1.0,
                 alignment_offset_ms: 2.5,
                 include_bgm: true,
+                original_vocal_mix: 0.4,
+                use_clean_vocal: true,
             },
         )
         .unwrap();

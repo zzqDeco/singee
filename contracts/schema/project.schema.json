@@ -36,7 +36,9 @@
       "required": ["vocalGainDb", "bgmGainDb"],
       "properties": {
         "vocalGainDb": { "type": "number", "minimum": -60, "maximum": 24 },
-        "bgmGainDb": { "type": "number", "minimum": -60, "maximum": 24 }
+        "bgmGainDb": { "type": "number", "minimum": -60, "maximum": 24 },
+        "originalVocalMix": { "type": "number", "minimum": 0, "maximum": 1 },
+        "useCleanVocal": { "type": "boolean" }
       }
     }
   }

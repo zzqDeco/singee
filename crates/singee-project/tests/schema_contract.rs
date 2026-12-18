@@ -78,6 +78,13 @@ fn validate_against_schema(manifest: &Value, schema: &Value) {
     }
 
     let mix = obj["mix"].as_object().expect("mix must be object");
+    let mix_required: BTreeSet<&str> = props["mix"]["required"]
+        .as_array()
+        .expect("mix.required must be an array")
+        .iter()
+        .map(|v| v.as_str().expect("mix required key must be string"))
+        .collect();
+    assert_eq!(mix_required, BTreeSet::from(["vocalGainDb", "bgmGainDb"]));
     let mix_props = props["mix"]["properties"].as_object().unwrap();
     for key in mix.keys() {
         assert!(mix_props.contains_key(key), "unexpected mix.{key}");
@@ -87,6 +94,15 @@ fn validate_against_schema(manifest: &Value, schema: &Value) {
         let min = mix_props[field]["minimum"].as_f64().unwrap();
         let max = mix_props[field]["maximum"].as_f64().unwrap();
         assert!((min..=max).contains(&val));
+    }
+    if let Some(ovm) = mix.get("originalVocalMix") {
+        let val = ovm.as_f64().expect("originalVocalMix must be number");
+        let min = mix_props["originalVocalMix"]["minimum"].as_f64().unwrap();
+        let max = mix_props["originalVocalMix"]["maximum"].as_f64().unwrap();
+        assert!((min..=max).contains(&val));
+    }
+    if let Some(clean) = mix.get("useCleanVocal") {
+        assert!(clean.is_boolean(), "useCleanVocal must be boolean");
     }
 }
 
@@ -125,11 +141,22 @@ fn recorded_manifests_conform_to_project_schema() {
         let raw = fs::read(&manifest_path).unwrap();
         let manifest: Value = serde_json::from_slice(&raw).unwrap();
         validate_against_schema(&manifest, &schema);
+        assert!(manifest["mix"].get("originalVocalMix").is_none());
+        assert!(manifest["mix"].get("useCleanVocal").is_none());
 
-        save_project_mix(rec.bundle_path(), -2.0, 1.5, 4.25).unwrap();
+        save_project_mix(rec.bundle_path(), -2.0, 1.5, 4.25, 1.0, false).unwrap();
+        let default_raw = fs::read(&manifest_path).unwrap();
+        let default_manifest: Value = serde_json::from_slice(&default_raw).unwrap();
+        validate_against_schema(&default_manifest, &schema);
+        assert!(default_manifest["mix"].get("originalVocalMix").is_none());
+        assert!(default_manifest["mix"].get("useCleanVocal").is_none());
+
+        save_project_mix(rec.bundle_path(), -2.0, 1.5, 4.25, 0.35, true).unwrap();
         let updated_raw = fs::read(&manifest_path).unwrap();
         let updated: Value = serde_json::from_slice(&updated_raw).unwrap();
         validate_against_schema(&updated, &schema);
+        assert_eq!(updated["mix"]["originalVocalMix"].as_f64(), Some(0.35));
+        assert_eq!(updated["mix"]["useCleanVocal"].as_bool(), Some(true));
 
         if name == "with_bgm"
             && let Ok(dump_path) = std::env::var("SINGEE_SCHEMA_DUMP_PATH")

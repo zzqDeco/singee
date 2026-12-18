@@ -8,6 +8,8 @@ pub const DEFAULT_MONITOR_LIMITER_LINEAR: f32 = 0.94406086; // -0.5 dBFS
 pub const EXPORT_LIMITER_LINEAR: f32 = 0.8912509; // -1.0 dBTP
 pub const MIN_GAIN_DB: f64 = -60.0;
 pub const MAX_GAIN_DB: f64 = 24.0;
+pub const MIN_ORIGINAL_VOCAL_MIX: f64 = 0.0;
+pub const MAX_ORIGINAL_VOCAL_MIX: f64 = 1.0;
 
 /// Converts gain in decibels to a linear scalar multiplier.
 ///

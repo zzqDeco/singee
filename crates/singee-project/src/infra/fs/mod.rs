@@ -8,8 +8,8 @@ use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
 use singee_core_shared::limits::{
-    INTERNAL_SAMPLE_RATE_HZ, MAX_ALIGNMENT_OFFSET_MS, MAX_GAIN_DB, MIN_ALIGNMENT_OFFSET_MS,
-    MIN_GAIN_DB, db_to_linear, soft_limit_export,
+    INTERNAL_SAMPLE_RATE_HZ, MAX_ALIGNMENT_OFFSET_MS, MAX_GAIN_DB, MAX_ORIGINAL_VOCAL_MIX,
+    MIN_ALIGNMENT_OFFSET_MS, MIN_GAIN_DB, MIN_ORIGINAL_VOCAL_MIX, db_to_linear, soft_limit_export,
 };
 use singee_core_shared::observability::{LogLevel, log_event};
 use singee_core_shared::schema::PROJECT_SCHEMA_V1;
@@ -27,6 +27,10 @@ const MANIFEST_FILE: &str = "project.json";
 const MANIFEST_TMP_FILE: &str = "project.json.tmp";
 const VOCAL_RAW_FILE: &str = "vocal_raw.wav";
 const BGM_RAW_FILE: &str = "bgm_raw.wav";
+const BGM_INST_CACHE_FILE: &str = "render_cache/bgm_inst.wav";
+const VOCAL_CLEAN_CACHE_FILE: &str = "render_cache/vocal_clean.wav";
+const DEFAULT_ORIGINAL_VOCAL_MIX: f64 = 1.0;
+const ORIGINAL_VOCAL_MIX_DEFAULT_EPS: f64 = 1e-9;
 const EXPORT_BLOCK_FRAMES: usize = 4096;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -57,6 +61,10 @@ struct TracksManifestV1 {
 struct MixManifestV1 {
     vocal_gain_db: f64,
     bgm_gain_db: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    original_vocal_mix: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    use_clean_vocal: Option<bool>,
 }
 
 #[inline]
@@ -78,6 +86,13 @@ fn validate_gain(gain_db: f64) -> Result<f64, ProjectError> {
         return Err(ProjectError::InvalidArgument);
     }
     Ok(normalize_zero(gain_db))
+}
+
+fn validate_original_vocal_mix(mix: f64) -> Result<f64, ProjectError> {
+    if !mix.is_finite() || !(MIN_ORIGINAL_VOCAL_MIX..=MAX_ORIGINAL_VOCAL_MIX).contains(&mix) {
+        return Err(ProjectError::InvalidArgument);
+    }
+    Ok(normalize_zero(mix))
 }
 
 fn map_io_err(err: io::Error) -> ProjectError {
@@ -157,9 +172,14 @@ fn parse_and_validate_manifest(bundle_path: &Path) -> Result<(ProjectManifestV1,
     };
 
     let offset = manifest.alignment_offset_ms.unwrap_or(0.0);
+    let original_vocal_mix = manifest
+        .mix
+        .original_vocal_mix
+        .unwrap_or(DEFAULT_ORIGINAL_VOCAL_MIX);
     if validate_offset(offset).is_err()
         || validate_gain(manifest.mix.vocal_gain_db).is_err()
         || validate_gain(manifest.mix.bgm_gain_db).is_err()
+        || validate_original_vocal_mix(original_vocal_mix).is_err()
     {
         return Err(ProjectError::UnsupportedSchema);
     }
@@ -191,12 +211,35 @@ fn inspect_bundle_durations(bundle_path: &Path, has_bgm: bool) -> Result<(u64, u
     Ok((vocal_duration_ms, bgm_duration_ms))
 }
 
+fn open_valid_cache_wav(path: &Path, expected_channels: u16) -> Option<WavFloatReader> {
+    let reader = WavFloatReader::open(path).ok()?;
+    let meta = reader.metadata();
+    if meta.channels == expected_channels
+        && meta.sample_rate_hz == INTERNAL_SAMPLE_RATE_HZ
+        && meta.total_frames > 0
+    {
+        Some(reader)
+    } else {
+        None
+    }
+}
+
+fn inspect_derived_caches(bundle_path: &Path) -> (bool, bool) {
+    let has_bgm_instrumental =
+        open_valid_cache_wav(&bundle_path.join(BGM_INST_CACHE_FILE), 2).is_some();
+    let has_clean_vocal =
+        open_valid_cache_wav(&bundle_path.join(VOCAL_CLEAN_CACHE_FILE), 1).is_some();
+    (has_bgm_instrumental, has_clean_vocal)
+}
+
 fn build_record(
     manifest: &ProjectManifestV1,
     mode: AccompanimentModeKind,
     has_bgm: bool,
     vocal_duration_ms: u64,
     bgm_duration_ms: u64,
+    has_bgm_instrumental: bool,
+    has_clean_vocal: bool,
 ) -> ProjectRecord {
     ProjectRecord {
         schema_version: manifest.schema_version,
@@ -210,6 +253,15 @@ fn build_record(
         bgm_gain_db: normalize_zero(manifest.mix.bgm_gain_db),
         vocal_duration_ms,
         bgm_duration_ms,
+        original_vocal_mix: normalize_zero(
+            manifest
+                .mix
+                .original_vocal_mix
+                .unwrap_or(DEFAULT_ORIGINAL_VOCAL_MIX),
+        ),
+        use_clean_vocal: manifest.mix.use_clean_vocal.unwrap_or(false),
+        has_bgm_instrumental,
+        has_clean_vocal,
     }
 }
 
@@ -376,6 +428,8 @@ impl FsTakeRecorder {
             mix: MixManifestV1 {
                 vocal_gain_db: 0.0,
                 bgm_gain_db: 0.0,
+                original_vocal_mix: None,
+                use_clean_vocal: None,
             },
         };
 
@@ -392,6 +446,8 @@ impl FsTakeRecorder {
             has_bgm,
             vocal_duration_ms,
             bgm_duration_ms,
+            false,
+            false,
         ))
     }
 
@@ -410,15 +466,24 @@ impl FsTakeRecorder {
     }
 }
 
-/// Loads and validates a `.singee` bundle manifest and raw track durations.
+/// Loads and validates a `.singee` bundle manifest, raw track durations, and derived cache availability.
 pub fn load_project_bundle(bundle_path: &Path) -> Result<(String, ProjectRecord), ProjectError> {
     let (manifest, mode, has_bgm) = parse_and_validate_manifest(bundle_path)?;
     let (vocal_duration_ms, bgm_duration_ms) = inspect_bundle_durations(bundle_path, has_bgm)?;
-    let record = build_record(&manifest, mode, has_bgm, vocal_duration_ms, bgm_duration_ms);
+    let (has_bgm_instrumental, has_clean_vocal) = inspect_derived_caches(bundle_path);
+    let record = build_record(
+        &manifest,
+        mode,
+        has_bgm,
+        vocal_duration_ms,
+        bgm_duration_ms,
+        has_bgm_instrumental,
+        has_clean_vocal,
+    );
     Ok((bundle_path.to_string_lossy().into_owned(), record))
 }
 
-/// Atomically updates only `mix` gains and `alignmentOffsetMs` in `project.json`.
+/// Atomically updates only non-destructive `mix` settings and `alignmentOffsetMs` in `project.json`.
 ///
 /// Never modifies `vocal_raw.wav` or `bgm_raw.wav`.
 pub fn save_project_mix(
@@ -426,17 +491,28 @@ pub fn save_project_mix(
     vocal_gain_db: f64,
     bgm_gain_db: f64,
     alignment_offset_ms: f64,
+    original_vocal_mix: f64,
+    use_clean_vocal: bool,
 ) -> Result<ProjectRecord, ProjectError> {
     let vocal_gain = validate_gain(vocal_gain_db)?;
     let bgm_gain = validate_gain(bgm_gain_db)?;
     let offset = validate_offset(alignment_offset_ms)?;
+    let vocal_mix = validate_original_vocal_mix(original_vocal_mix)?;
     let started = Instant::now();
 
     let (mut manifest, mode, has_bgm) = parse_and_validate_manifest(bundle_path)?;
     let (vocal_duration_ms, bgm_duration_ms) = inspect_bundle_durations(bundle_path, has_bgm)?;
+    let (has_bgm_instrumental, has_clean_vocal) = inspect_derived_caches(bundle_path);
 
     manifest.mix.vocal_gain_db = vocal_gain;
     manifest.mix.bgm_gain_db = bgm_gain;
+    manifest.mix.original_vocal_mix =
+        if (vocal_mix - DEFAULT_ORIGINAL_VOCAL_MIX).abs() < ORIGINAL_VOCAL_MIX_DEFAULT_EPS {
+            None
+        } else {
+            Some(vocal_mix)
+        };
+    manifest.mix.use_clean_vocal = use_clean_vocal.then_some(true);
     manifest.alignment_offset_ms = Some(offset);
 
     write_manifest_atomic(bundle_path, &manifest)?;
@@ -444,7 +520,15 @@ pub fn save_project_mix(
     let duration_ns = started.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64;
     log_event(LogLevel::Info, "singee-project", "mix_saved", "ok", duration_ns);
 
-    Ok(build_record(&manifest, mode, has_bgm, vocal_duration_ms, bgm_duration_ms))
+    Ok(build_record(
+        &manifest,
+        mode,
+        has_bgm,
+        vocal_duration_ms,
+        bgm_duration_ms,
+        has_bgm_instrumental,
+        has_clean_vocal,
+    ))
 }
 
 /// Lists valid `.singee` bundles under `parent_dir`, sorted descending by `created_at` then `project_id`.
@@ -489,6 +573,7 @@ pub fn export_mix_wav(
     let vocal_gain = validate_gain(config.vocal_gain_db)?;
     let bgm_gain = validate_gain(config.bgm_gain_db)?;
     let offset_ms = validate_offset(config.alignment_offset_ms)?;
+    let original_vocal_mix = validate_original_vocal_mix(config.original_vocal_mix)?;
 
     if output_wav_path.as_os_str().is_empty() || output_wav_path.file_name().is_none() {
         return Err(ProjectError::InvalidArgument);
@@ -500,7 +585,13 @@ pub fn export_mix_wav(
         fs::create_dir_all(parent).map_err(map_io_err)?;
     }
 
-    for protected in [VOCAL_RAW_FILE, BGM_RAW_FILE, MANIFEST_FILE] {
+    for protected in [
+        VOCAL_RAW_FILE,
+        BGM_RAW_FILE,
+        MANIFEST_FILE,
+        BGM_INST_CACHE_FILE,
+        VOCAL_CLEAN_CACHE_FILE,
+    ] {
         if same_target_file(output_wav_path, &bundle_path.join(protected)) {
             return Err(ProjectError::InvalidArgument);
         }
@@ -509,8 +600,13 @@ pub fn export_mix_wav(
     let started = Instant::now();
     let (_, record) = load_project_bundle(bundle_path)?;
 
-    let mut vocal_reader =
-        WavFloatReader::open(bundle_path.join(VOCAL_RAW_FILE)).map_err(map_io_err)?;
+    let mut vocal_reader = if config.use_clean_vocal
+        && let Some(reader) = open_valid_cache_wav(&bundle_path.join(VOCAL_CLEAN_CACHE_FILE), 1)
+    {
+        reader
+    } else {
+        WavFloatReader::open(bundle_path.join(VOCAL_RAW_FILE)).map_err(map_io_err)?
+    };
     let vocal_frames = vocal_reader.metadata().total_frames;
 
     let mut bgm_reader = if config.include_bgm && record.has_bgm {
@@ -521,6 +617,15 @@ pub fn export_mix_wav(
     let bgm_frames = bgm_reader
         .as_ref()
         .map_or(0, |reader| reader.metadata().total_frames);
+
+    let mut bgm_inst_reader = if config.include_bgm
+        && record.has_bgm
+        && original_vocal_mix < MAX_ORIGINAL_VOCAL_MIX
+    {
+        open_valid_cache_wav(&bundle_path.join(BGM_INST_CACHE_FILE), 2)
+    } else {
+        None
+    };
 
     let offset_frames = ms_to_frames(offset_ms, INTERNAL_SAMPLE_RATE_HZ);
     let total_frames = if offset_frames < 0 {
@@ -544,6 +649,14 @@ pub fn export_mix_wav(
     let mut vocal_raw = Vec::with_capacity(EXPORT_BLOCK_FRAMES * 4);
     let mut bgm_read = Vec::with_capacity(EXPORT_BLOCK_FRAMES * 2);
     let mut bgm_raw = Vec::with_capacity(EXPORT_BLOCK_FRAMES * 8);
+    let inst_cap = if bgm_inst_reader.is_some() {
+        EXPORT_BLOCK_FRAMES
+    } else {
+        0
+    };
+    let mut bgm_inst_read = Vec::with_capacity(inst_cap * 2);
+    let mut bgm_inst_raw = Vec::with_capacity(inst_cap * 8);
+    let alpha = original_vocal_mix as f32;
     let mut mix_block = Vec::with_capacity(EXPORT_BLOCK_FRAMES * 2);
     let mut peak_linear = 0.0_f32;
 
@@ -579,11 +692,32 @@ pub fn export_mix_wav(
                 None => 0,
             };
 
+            let inst_read_frames = match bgm_inst_reader.as_mut() {
+                Some(reader) => reader.read_frames_into(
+                    block_start,
+                    block_len,
+                    &mut bgm_inst_read,
+                    &mut bgm_inst_raw,
+                )?,
+                None => 0,
+            };
+
             mix_block.clear();
             for (idx, &vocal_sample) in vocal_block[..block_len].iter().enumerate() {
                 let v = vocal_sample * vocal_lin;
                 let (bgm_l, bgm_r) = if idx < bgm_read_frames {
-                    (bgm_read[idx * 2] * bgm_lin, bgm_read[idx * 2 + 1] * bgm_lin)
+                    let raw_l = bgm_read[idx * 2];
+                    let raw_r = bgm_read[idx * 2 + 1];
+                    if idx < inst_read_frames {
+                        let inst_l = bgm_inst_read[idx * 2];
+                        let inst_r = bgm_inst_read[idx * 2 + 1];
+                        (
+                            ((1.0 - alpha) * inst_l + alpha * raw_l) * bgm_lin,
+                            ((1.0 - alpha) * inst_r + alpha * raw_r) * bgm_lin,
+                        )
+                    } else {
+                        (raw_l * bgm_lin, raw_r * bgm_lin)
+                    }
                 } else {
                     (0.0, 0.0)
                 };
@@ -645,12 +779,16 @@ impl ProjectRepositoryPort for FsProjectRepository {
         vocal_gain_db: f64,
         bgm_gain_db: f64,
         alignment_offset_ms: f64,
+        original_vocal_mix: f64,
+        use_clean_vocal: bool,
     ) -> Result<ProjectRecord, ProjectError> {
         save_project_mix(
             Path::new(bundle_path),
             vocal_gain_db,
             bgm_gain_db,
             alignment_offset_ms,
+            original_vocal_mix,
+            use_clean_vocal,
         )
     }
 
@@ -728,6 +866,8 @@ mod tests {
                 bgm_gain_db: 0.0,
                 alignment_offset_ms: -10.0,
                 include_bgm: true,
+                original_vocal_mix: 1.0,
+                use_clean_vocal: false,
             },
         )
         .unwrap();
@@ -769,6 +909,8 @@ mod tests {
                 bgm_gain_db: 0.0,
                 alignment_offset_ms: 10.0,
                 include_bgm: true,
+                original_vocal_mix: 1.0,
+                use_clean_vocal: false,
             },
         )
         .unwrap();
@@ -814,6 +956,8 @@ mod tests {
                 bgm_gain_db: 12.0,
                 alignment_offset_ms: 50.0,
                 include_bgm: true,
+                original_vocal_mix: 1.0,
+                use_clean_vocal: false,
             },
         )
         .unwrap();
@@ -846,38 +990,50 @@ mod tests {
         let vocal_before = fs::read(bundle.join(VOCAL_RAW_FILE)).unwrap();
         let bgm_before = fs::read(bundle.join(BGM_RAW_FILE)).unwrap();
 
-        let updated = save_project_mix(bundle, -3.5, 2.0, -12.5).unwrap();
+        let updated = save_project_mix(bundle, -3.5, 2.0, -12.5, 1.0, false).unwrap();
         assert_eq!(updated.vocal_gain_db, -3.5);
         assert_eq!(updated.bgm_gain_db, 2.0);
         assert_eq!(updated.alignment_offset_ms, -12.5);
+        assert_eq!(updated.original_vocal_mix, 1.0);
+        assert!(!updated.use_clean_vocal);
+        assert!(!updated.has_bgm_instrumental);
+        assert!(!updated.has_clean_vocal);
         assert!(!bundle.join(MANIFEST_TMP_FILE).exists());
 
         assert_eq!(fs::read(bundle.join(VOCAL_RAW_FILE)).unwrap(), vocal_before);
         assert_eq!(fs::read(bundle.join(BGM_RAW_FILE)).unwrap(), bgm_before);
 
-        let wide = save_project_mix(bundle, -3.5, 2.0, -4750.0).unwrap();
+        let wide = save_project_mix(bundle, -3.5, 2.0, -4750.0, 0.25, true).unwrap();
         assert_eq!(wide.alignment_offset_ms, -4750.0);
+        assert_eq!(wide.original_vocal_mix, 0.25);
+        assert!(wide.use_clean_vocal);
 
         assert_eq!(
-            save_project_mix(bundle, -61.0, 0.0, 0.0),
+            save_project_mix(bundle, -61.0, 0.0, 0.0, 1.0, false),
             Err(ProjectError::InvalidArgument)
         );
         assert_eq!(
-            save_project_mix(bundle, 0.0, 25.0, 0.0),
+            save_project_mix(bundle, 0.0, 25.0, 0.0, 1.0, false),
             Err(ProjectError::InvalidArgument)
         );
         assert_eq!(
-            save_project_mix(bundle, 0.0, 0.0, 10_000.1),
+            save_project_mix(bundle, 0.0, 0.0, 10_000.1, 1.0, false),
             Err(ProjectError::InvalidArgument)
         );
         assert_eq!(
-            save_project_mix(bundle, 0.0, 0.0, -10_000.1),
+            save_project_mix(bundle, 0.0, 0.0, -10_000.1, 1.0, false),
             Err(ProjectError::InvalidArgument)
         );
         assert_eq!(
-            save_project_mix(bundle, f64::NAN, 0.0, 0.0),
+            save_project_mix(bundle, f64::NAN, 0.0, 0.0, 1.0, false),
             Err(ProjectError::InvalidArgument)
         );
+        for bad_mix in [-0.01, 1.01, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            assert_eq!(
+                save_project_mix(bundle, 0.0, 0.0, 0.0, bad_mix, false),
+                Err(ProjectError::InvalidArgument)
+            );
+        }
 
         // Export refuses overwriting protected bundle files.
         assert_eq!(
@@ -889,6 +1045,8 @@ mod tests {
                     bgm_gain_db: 0.0,
                     alignment_offset_ms: 0.0,
                     include_bgm: false,
+                    original_vocal_mix: 1.0,
+                    use_clean_vocal: false,
                 },
             ),
             Err(ProjectError::InvalidArgument)
@@ -1001,5 +1159,408 @@ mod tests {
         let listed = list_project_bundles(dir.path()).unwrap();
         let ids: Vec<&str> = listed.iter().map(|(_, r)| r.project_id.as_str()).collect();
         assert_eq!(ids, vec!["take_c", "take_b", "take_a"]);
+    }
+
+    fn write_wav(path: &Path, channels: u16, sample_rate_hz: u32, samples: &[f32]) {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).unwrap();
+        }
+        let mut writer = WavFloatWriter::create(path, channels, sample_rate_hz).unwrap();
+        if !samples.is_empty() {
+            writer.write_samples(samples).unwrap();
+        }
+        writer.finish().unwrap();
+    }
+
+    fn write_pcm16_wav(path: &Path, channels: u16, sample_rate_hz: u32) {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).unwrap();
+        }
+        let block_align = channels * 2;
+        let data_bytes = u32::from(block_align);
+        let mut bytes = Vec::with_capacity(44 + data_bytes as usize);
+        bytes.extend_from_slice(b"RIFF");
+        bytes.extend_from_slice(&(36 + data_bytes).to_le_bytes());
+        bytes.extend_from_slice(b"WAVE");
+        bytes.extend_from_slice(b"fmt ");
+        bytes.extend_from_slice(&16_u32.to_le_bytes());
+        bytes.extend_from_slice(&1_u16.to_le_bytes()); // PCM int
+        bytes.extend_from_slice(&channels.to_le_bytes());
+        bytes.extend_from_slice(&sample_rate_hz.to_le_bytes());
+        bytes.extend_from_slice(&(sample_rate_hz * u32::from(block_align)).to_le_bytes());
+        bytes.extend_from_slice(&block_align.to_le_bytes());
+        bytes.extend_from_slice(&16_u16.to_le_bytes());
+        bytes.extend_from_slice(b"data");
+        bytes.extend_from_slice(&data_bytes.to_le_bytes());
+        bytes.resize(44 + data_bytes as usize, 0);
+        fs::write(path, bytes).unwrap();
+    }
+
+    #[test]
+    fn manifest_defaults_elision_and_legacy_validation() {
+        let dir = TempDir::new("phase15-manifest");
+        let id = ProjectId::parse("compat_take").unwrap();
+        let rec = FsTakeRecorder::start(
+            dir.path(),
+            &id,
+            "2026-12-18T12:00:00Z",
+            AccompanimentModeKind::FilePlayback,
+            true,
+        )
+        .unwrap();
+        rec.append_vocal(&[0.1; 8]).unwrap();
+        rec.append_bgm(&[0.2; 16]).unwrap();
+        let initial = rec.finish(0.0).unwrap();
+        assert_eq!(initial.original_vocal_mix, 1.0);
+        assert!(!initial.use_clean_vocal);
+
+        let bundle = rec.bundle_path();
+        let manifest_path = bundle.join(MANIFEST_FILE);
+        let initial_json: serde_json::Value =
+            serde_json::from_slice(&fs::read(&manifest_path).unwrap()).unwrap();
+        assert!(initial_json["mix"].get("originalVocalMix").is_none());
+        assert!(initial_json["mix"].get("useCleanVocal").is_none());
+
+        // Non-default values are serialized and round-tripped; -0.0 normalizes to +0.0.
+        let saved = save_project_mix(bundle, 0.0, 0.0, 0.0, -0.0, true).unwrap();
+        assert_eq!(saved.original_vocal_mix.to_bits(), 0.0_f64.to_bits());
+        assert!(saved.use_clean_vocal);
+        let saved_json: serde_json::Value =
+            serde_json::from_slice(&fs::read(&manifest_path).unwrap()).unwrap();
+        assert_eq!(saved_json["mix"]["originalVocalMix"].as_f64(), Some(0.0));
+        assert_eq!(saved_json["mix"]["useCleanVocal"].as_bool(), Some(true));
+        let (_, reloaded) = load_project_bundle(bundle).unwrap();
+        assert_eq!(reloaded.original_vocal_mix, 0.0);
+        assert!(reloaded.use_clean_vocal);
+
+        // Values within 1e-9 of 1.0 and use_clean_vocal == false are elided from JSON.
+        let reset = save_project_mix(bundle, 0.0, 0.0, 0.0, 1.0 - 5e-10, false).unwrap();
+        assert_eq!(reset.original_vocal_mix, 1.0);
+        assert!(!reset.use_clean_vocal);
+        let reset_json: serde_json::Value =
+            serde_json::from_slice(&fs::read(&manifest_path).unwrap()).unwrap();
+        assert!(reset_json["mix"].get("originalVocalMix").is_none());
+        assert!(reset_json["mix"].get("useCleanVocal").is_none());
+
+        // Legacy v1 manifest without optional fields loads cleanly with defaults.
+        fs::write(
+            &manifest_path,
+            br#"{"schemaVersion":1,"projectId":"compat_take","createdAt":"2026-12-18T12:00:00Z","sampleRateHz":48000,"tracks":{"vocalRaw":"vocal_raw.wav","bgmRaw":"bgm_raw.wav"},"mix":{"vocalGainDb":-1.0,"bgmGainDb":-2.0}}"#,
+        )
+        .unwrap();
+        let (_, legacy) = load_project_bundle(bundle).unwrap();
+        assert_eq!(legacy.original_vocal_mix, 1.0);
+        assert!(!legacy.use_clean_vocal);
+
+        // Invalid persisted originalVocalMix / useCleanVocal fail with UnsupportedSchema.
+        for bad_mix_json in [
+            r#"{"vocalGainDb":0,"bgmGainDb":0,"originalVocalMix":-0.01}"#,
+            r#"{"vocalGainDb":0,"bgmGainDb":0,"originalVocalMix":1.01}"#,
+            r#"{"vocalGainDb":0,"bgmGainDb":0,"originalVocalMix":"0.5"}"#,
+            r#"{"vocalGainDb":0,"bgmGainDb":0,"originalVocalMix":true}"#,
+            r#"{"vocalGainDb":0,"bgmGainDb":0,"useCleanVocal":1}"#,
+            r#"{"vocalGainDb":0,"bgmGainDb":0,"useCleanVocal":"true"}"#,
+        ] {
+            let body = format!(
+                r#"{{"schemaVersion":1,"projectId":"compat_take","createdAt":"2026-12-18T12:00:00Z","sampleRateHz":48000,"tracks":{{"vocalRaw":"vocal_raw.wav","bgmRaw":"bgm_raw.wav"}},"mix":{bad_mix_json}}}"#
+            );
+            fs::write(&manifest_path, body).unwrap();
+            assert_eq!(
+                load_project_bundle(bundle),
+                Err(ProjectError::UnsupportedSchema),
+                "expected UnsupportedSchema for {bad_mix_json}"
+            );
+        }
+    }
+
+    #[test]
+    fn derived_cache_detection_ignores_missing_corrupt_or_wrong_format_files() {
+        let dir = TempDir::new("phase15-cache-detect");
+        let id = ProjectId::parse("cache_take").unwrap();
+        let rec = FsTakeRecorder::start(
+            dir.path(),
+            &id,
+            "2026-12-18T12:05:00Z",
+            AccompanimentModeKind::FilePlayback,
+            true,
+        )
+        .unwrap();
+        rec.append_vocal(&[0.1; 4]).unwrap();
+        rec.append_bgm(&[0.2; 8]).unwrap();
+        rec.finish(0.0).unwrap();
+
+        let bundle = rec.bundle_path();
+        let inst_path = bundle.join(BGM_INST_CACHE_FILE);
+        let clean_path = bundle.join(VOCAL_CLEAN_CACHE_FILE);
+        fs::create_dir_all(bundle.join("render_cache")).unwrap();
+
+        let (_, r0) = load_project_bundle(bundle).unwrap();
+        assert!(!r0.has_bgm_instrumental && !r0.has_clean_vocal);
+
+        // Corrupt bytes & empty file.
+        fs::write(&inst_path, b"not-a-wav").unwrap();
+        fs::write(&clean_path, b"").unwrap();
+        let (_, r1) = load_project_bundle(bundle).unwrap();
+        assert!(!r1.has_bgm_instrumental && !r1.has_clean_vocal);
+
+        // Zero-frame valid headers.
+        write_wav(&inst_path, 2, 48_000, &[]);
+        write_wav(&clean_path, 1, 48_000, &[]);
+        let (_, r2) = load_project_bundle(bundle).unwrap();
+        assert!(!r2.has_bgm_instrumental && !r2.has_clean_vocal);
+
+        // Wrong channel counts (mono bgm_inst, stereo vocal_clean).
+        write_wav(&inst_path, 1, 48_000, &[0.1, 0.2]);
+        write_wav(&clean_path, 2, 48_000, &[0.1, 0.2, 0.3, 0.4]);
+        let (_, r3) = load_project_bundle(bundle).unwrap();
+        assert!(!r3.has_bgm_instrumental && !r3.has_clean_vocal);
+
+        // Wrong sample rate (44.1 kHz).
+        write_wav(&inst_path, 2, 44_100, &[0.1, 0.2]);
+        write_wav(&clean_path, 1, 44_100, &[0.1]);
+        let (_, r4) = load_project_bundle(bundle).unwrap();
+        assert!(!r4.has_bgm_instrumental && !r4.has_clean_vocal);
+
+        // Non-float 16-bit PCM WAV.
+        write_pcm16_wav(&inst_path, 2, 48_000);
+        write_pcm16_wav(&clean_path, 1, 48_000);
+        let (_, r5) = load_project_bundle(bundle).unwrap();
+        assert!(!r5.has_bgm_instrumental && !r5.has_clean_vocal);
+
+        // Valid 48 kHz float32 caches detected on both load and save_project_mix.
+        write_wav(&inst_path, 2, 48_000, &[0.05, 0.10]);
+        write_wav(&clean_path, 1, 48_000, &[0.15]);
+        let (_, r6) = load_project_bundle(bundle).unwrap();
+        assert!(r6.has_bgm_instrumental && r6.has_clean_vocal);
+        let saved = save_project_mix(bundle, 0.0, 0.0, 0.0, 0.5, true).unwrap();
+        assert!(saved.has_bgm_instrumental && saved.has_clean_vocal);
+    }
+
+    #[test]
+    fn export_uses_clean_vocal_blends_instrumental_and_falls_back_safely() {
+        let dir = TempDir::new("phase15-export");
+        let id = ProjectId::parse("blend_take").unwrap();
+        let rec = FsTakeRecorder::start(
+            dir.path(),
+            &id,
+            "2026-12-18T12:10:00Z",
+            AccompanimentModeKind::SystemManagedMix,
+            true,
+        )
+        .unwrap();
+
+        // Span across the 4096-frame streaming block boundary.
+        let total = EXPORT_BLOCK_FRAMES + 64;
+        let inst_len = EXPORT_BLOCK_FRAMES + 16;
+        let vocal_raw_samples = vec![0.10_f32; total];
+        let vocal_clean_samples = vec![0.02_f32; total];
+        let mut bgm_raw_samples = vec![0.0_f32; total * 2];
+        for i in 0..total {
+            bgm_raw_samples[i * 2] = 0.40;
+            bgm_raw_samples[i * 2 + 1] = 0.20;
+        }
+        let mut bgm_inst_samples = vec![0.0_f32; inst_len * 2];
+        for i in 0..inst_len {
+            bgm_inst_samples[i * 2] = 0.08;
+            bgm_inst_samples[i * 2 + 1] = 0.04;
+        }
+
+        rec.append_vocal(&vocal_raw_samples).unwrap();
+        rec.append_bgm(&bgm_raw_samples).unwrap();
+        rec.finish(0.0).unwrap();
+
+        let bundle = rec.bundle_path();
+        let inst_path = bundle.join(BGM_INST_CACHE_FILE);
+        let clean_path = bundle.join(VOCAL_CLEAN_CACHE_FILE);
+        write_wav(&inst_path, 2, 48_000, &bgm_inst_samples);
+        write_wav(&clean_path, 1, 48_000, &vocal_clean_samples);
+
+        let inst_bytes = fs::read(&inst_path).unwrap();
+        let clean_bytes = fs::read(&clean_path).unwrap();
+
+        // Rejects invalid original_vocal_mix.
+        for bad in [-0.1, 1.1, f64::NAN, f64::INFINITY] {
+            assert_eq!(
+                export_mix_wav(
+                    bundle,
+                    &dir.path().join("bad.wav"),
+                    ExportConfig {
+                        vocal_gain_db: 0.0,
+                        bgm_gain_db: 0.0,
+                        alignment_offset_ms: 0.0,
+                        include_bgm: true,
+                        original_vocal_mix: bad,
+                        use_clean_vocal: false,
+                    },
+                ),
+                Err(ProjectError::InvalidArgument)
+            );
+        }
+
+        // Protects derived cache files from overwrite.
+        for protected in [&inst_path, &clean_path] {
+            assert_eq!(
+                export_mix_wav(
+                    bundle,
+                    protected,
+                    ExportConfig {
+                        vocal_gain_db: 0.0,
+                        bgm_gain_db: 0.0,
+                        alignment_offset_ms: 0.0,
+                        include_bgm: true,
+                        original_vocal_mix: 1.0,
+                        use_clean_vocal: false,
+                    },
+                ),
+                Err(ProjectError::InvalidArgument)
+            );
+        }
+        assert_eq!(fs::read(&inst_path).unwrap(), inst_bytes);
+        assert_eq!(fs::read(&clean_path).unwrap(), clean_bytes);
+
+        // Blend alpha = 0.25 with clean vocal and -6 dB BGM gain.
+        let bgm_gain_db = -6.0;
+        let bgm_lin = db_to_linear(bgm_gain_db);
+        let out_blend = dir.path().join("blend.wav");
+        let stats = export_mix_wav(
+            bundle,
+            &out_blend,
+            ExportConfig {
+                vocal_gain_db: 0.0,
+                bgm_gain_db,
+                alignment_offset_ms: 0.0,
+                include_bgm: true,
+                original_vocal_mix: 0.25,
+                use_clean_vocal: true,
+            },
+        )
+        .unwrap();
+        assert_eq!(stats.output_frames, total as u64);
+
+        let decoded = WavFloatReader::open(&out_blend)
+            .unwrap()
+            .read_frame_chunk(0, total)
+            .unwrap();
+        let expected_blend_l = 0.02 + (0.75 * 0.08 + 0.25 * 0.40) * bgm_lin;
+        let expected_blend_r = 0.02 + (0.75 * 0.04 + 0.25 * 0.20) * bgm_lin;
+        let expected_tail_l = 0.02 + 0.40 * bgm_lin;
+        let expected_tail_r = 0.02 + 0.20 * bgm_lin;
+        // First frame and just inside second streaming block.
+        for idx in [0, EXPORT_BLOCK_FRAMES, inst_len - 1] {
+            assert!((decoded[idx * 2] - expected_blend_l).abs() < 1e-6);
+            assert!((decoded[idx * 2 + 1] - expected_blend_r).abs() < 1e-6);
+        }
+        // Trailing frames past inst_len fall back to bgm_raw.
+        for idx in [inst_len, total - 1] {
+            assert!((decoded[idx * 2] - expected_tail_l).abs() < 1e-6);
+            assert!((decoded[idx * 2 + 1] - expected_tail_r).abs() < 1e-6);
+        }
+
+        // original_vocal_mix = 1.0 ignores bgm_inst.wav; use_clean_vocal = false uses vocal_raw.
+        let out_raw = dir.path().join("raw.wav");
+        export_mix_wav(
+            bundle,
+            &out_raw,
+            ExportConfig {
+                vocal_gain_db: 0.0,
+                bgm_gain_db: 0.0,
+                alignment_offset_ms: 0.0,
+                include_bgm: true,
+                original_vocal_mix: 1.0,
+                use_clean_vocal: false,
+            },
+        )
+        .unwrap();
+        let raw_decoded = WavFloatReader::open(&out_raw)
+            .unwrap()
+            .read_frame_chunk(0, 4)
+            .unwrap();
+        assert!((raw_decoded[0] - 0.50).abs() < 1e-6);
+        assert!((raw_decoded[1] - 0.30).abs() < 1e-6);
+
+        // include_bgm = false ignores bgm_inst even at original_vocal_mix = 0.0.
+        let out_vocal_only = dir.path().join("vocal_only.wav");
+        export_mix_wav(
+            bundle,
+            &out_vocal_only,
+            ExportConfig {
+                vocal_gain_db: 0.0,
+                bgm_gain_db: 0.0,
+                alignment_offset_ms: 0.0,
+                include_bgm: false,
+                original_vocal_mix: 0.0,
+                use_clean_vocal: true,
+            },
+        )
+        .unwrap();
+        let vo_decoded = WavFloatReader::open(&out_vocal_only)
+            .unwrap()
+            .read_frame_chunk(0, 2)
+            .unwrap();
+        assert!((vo_decoded[0] - 0.02).abs() < 1e-6);
+        assert!((vo_decoded[1] - 0.02).abs() < 1e-6);
+
+        // Wrong-format / corrupt caches fall back cleanly to raw vocal and raw BGM.
+        write_wav(&inst_path, 1, 48_000, &[0.08; 10]); // wrong channels
+        fs::write(&clean_path, b"corrupt").unwrap();
+        let out_fallback = dir.path().join("fallback.wav");
+        export_mix_wav(
+            bundle,
+            &out_fallback,
+            ExportConfig {
+                vocal_gain_db: 0.0,
+                bgm_gain_db: 0.0,
+                alignment_offset_ms: 0.0,
+                include_bgm: true,
+                original_vocal_mix: 0.0,
+                use_clean_vocal: true,
+            },
+        )
+        .unwrap();
+        let fb_decoded = WavFloatReader::open(&out_fallback)
+            .unwrap()
+            .read_frame_chunk(0, 4)
+            .unwrap();
+        assert!((fb_decoded[0] - 0.50).abs() < 1e-6);
+        assert!((fb_decoded[1] - 0.30).abs() < 1e-6);
+
+        // Vocal-only bundle ignores stray bgm_inst.wav on export.
+        let vo_id = ProjectId::parse("no_bgm_take").unwrap();
+        let vo_rec = FsTakeRecorder::start(
+            dir.path(),
+            &vo_id,
+            "2026-12-18T12:11:00Z",
+            AccompanimentModeKind::ExternalMixVocalOnly,
+            false,
+        )
+        .unwrap();
+        vo_rec.append_vocal(&[0.12, 0.12]).unwrap();
+        vo_rec.finish(0.0).unwrap();
+        write_wav(
+            &vo_rec.bundle_path().join(BGM_INST_CACHE_FILE),
+            2,
+            48_000,
+            &[0.3, 0.3, 0.3, 0.3],
+        );
+        let out_stray = dir.path().join("stray.wav");
+        export_mix_wav(
+            vo_rec.bundle_path(),
+            &out_stray,
+            ExportConfig {
+                vocal_gain_db: 0.0,
+                bgm_gain_db: 0.0,
+                alignment_offset_ms: 0.0,
+                include_bgm: true,
+                original_vocal_mix: 0.0,
+                use_clean_vocal: false,
+            },
+        )
+        .unwrap();
+        let stray_decoded = WavFloatReader::open(&out_stray)
+            .unwrap()
+            .read_frame_chunk(0, 2)
+            .unwrap();
+        assert!((stray_decoded[0] - 0.12).abs() < 1e-6);
+        assert!((stray_decoded[1] - 0.12).abs() < 1e-6);
     }
 }

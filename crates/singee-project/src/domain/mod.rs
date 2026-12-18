@@ -84,6 +84,10 @@ pub struct ProjectRecord {
     pub bgm_gain_db: f64,
     pub vocal_duration_ms: u64,
     pub bgm_duration_ms: u64,
+    pub original_vocal_mix: f64,
+    pub use_clean_vocal: bool,
+    pub has_bgm_instrumental: bool,
+    pub has_clean_vocal: bool,
 }
 
 /// Parameters controlling an offline stereo mixdown export.
@@ -93,6 +97,8 @@ pub struct ExportConfig {
     pub bgm_gain_db: f64,
     pub alignment_offset_ms: f64,
     pub include_bgm: bool,
+    pub original_vocal_mix: f64,
+    pub use_clean_vocal: bool,
 }
 
 /// Summary statistics returned after a successful stereo mixdown export.
@@ -145,6 +151,8 @@ pub trait ProjectRepositoryPort {
         vocal_gain_db: f64,
         bgm_gain_db: f64,
         alignment_offset_ms: f64,
+        original_vocal_mix: f64,
+        use_clean_vocal: bool,
     ) -> Result<ProjectRecord, ProjectError>;
 
     fn list_manifests(&self, parent_dir: &str) -> Result<Vec<(String, ProjectRecord)>, ProjectError>;
