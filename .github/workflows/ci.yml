@@ -1,0 +1,115 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  PYTHONDONTWRITEBYTECODE: "1"
+
+jobs:
+  rust-core:
+    # Upgrade to the macOS 27 / Xcode 27 runner image once available on GitHub Actions.
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Configure Rust targets and cargo-deny
+        run: |
+          printf '%s\n' "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.cargo/bin:$PATH"
+          rustup component add clippy
+          rustup target add aarch64-apple-darwin aarch64-apple-ios aarch64-apple-ios-sim
+          if ! command -v cargo-deny >/dev/null 2>&1; then
+            cargo install --locked cargo-deny
+          fi
+      - name: Run workspace tests
+        run: cargo test --workspace
+      - name: Run Clippy lints
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Audit dependency licenses, bans, and sources
+        run: cargo deny check licenses bans sources
+
+  apple-native:
+    # Upgrade to the macOS 27 / Xcode 27 runner image once available on GitHub Actions.
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Run native Apple Swift package tests
+        run: |
+          sdkroot="$(xcrun --sdk macosx --show-sdk-path)"
+          SDKROOT="$sdkroot" swift test --package-path native/apple
+      - name: Build SingeeCoreFFI XCFramework
+        run: |
+          printf '%s\n' "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.cargo/bin:$PATH"
+          rustup target add aarch64-apple-darwin aarch64-apple-ios aarch64-apple-ios-sim
+          bash ops/build-xcframework.sh
+      - name: Install XcodeGen if missing
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+          fi
+      - name: Generate Singee Xcode project
+        run: xcodegen generate --spec apps/Singee/project.yml
+      - name: Build SingeeMac (unsigned)
+        run: |
+          xcodebuild \
+            -project apps/Singee/Singee.xcodeproj \
+            -scheme SingeeMac \
+            -configuration Debug \
+            -sdk macosx \
+            -destination 'platform=macOS,arch=arm64' \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build
+      - name: Build SingeeIOS for generic iOS Simulator (unsigned)
+        run: |
+          xcodebuild \
+            -project apps/Singee/Singee.xcodeproj \
+            -scheme SingeeIOS \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build
+
+  delivery:
+    # Upgrade to the macOS 27 / Xcode 27 runner image once available on GitHub Actions.
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Ensure governance and codegen tools are installed
+        run: |
+          printf '%s\n' "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.cargo/bin:$PATH"
+          if ! command -v cbindgen >/dev/null 2>&1; then
+            cargo install --locked cbindgen --version 0.29.0
+          fi
+          if ! command -v cargo-deny >/dev/null 2>&1; then
+            cargo install --locked cargo-deny
+          fi
+          for tool in shellcheck actionlint; do
+            if ! command -v "$tool" >/dev/null 2>&1; then
+              HOMEBREW_NO_AUTO_UPDATE=1 brew install "$tool"
+            fi
+          done
+      - name: Enforce contract sync, architecture, RT safety, and lint gates
+        env:
+          CI: "true"
+        run: bash ops/check-architecture.sh
+      - name: Run ops manifest unit tests
+        run: python3 -m unittest discover -s ops -p 'test_*.py' -v
+      - name: Run offline synthetic acceptance
+        env:
+          CI: "true"
+        run: bash ops/ci-acceptance.sh
