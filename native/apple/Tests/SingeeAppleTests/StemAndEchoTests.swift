@@ -492,6 +492,132 @@ final class StemAndEchoTests: XCTestCase {
         XCTAssertLessThanOrEqual(outRMS, 1.3 * cleanRMS, "Singing RMS inflated from \(cleanRMS) to \(outRMS)")
     }
 
+    func testOfflineEchoCancellerSuppressesOriginalSingerAndBgmWithNonlinearSpeakerAndDoubleTalk() async throws {
+        let dir = try makeTempDir("aec-doubletalk-nl")
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let sr = 48_000
+        let totalFrames = 12 * sr // 576,000 frames (12.0 s)
+        let delaySamples = 2_160  // +45.0 ms
+        let rirLen = 2_400        // 50.0 ms
+        let twoPi = 2.0 * Double.pi
+
+        var rng = DeterministicRNG(seed: 0x2207_16AA_55BB_CCDD)
+        var bgmL = [Float](repeating: 0, count: totalFrames)
+        var bgmR = [Float](repeating: 0, count: totalFrames)
+        var lpL = 0.0
+        var lpR = 0.0
+        for i in 0..<totalFrames {
+            let t = Double(i) / Double(sr)
+            lpL = 0.70 * lpL + 0.30 * Double(rng.nextUnitFloat())
+            lpR = 0.70 * lpR + 0.30 * Double(rng.nextUnitFloat())
+            var origSinger = 0.0
+            if i >= 2 * sr && i < 11 * sr {
+                // Centered original singer harmonic complex (523.25 Hz C5 + harmonics)
+                let env = 0.5 + 0.5 * sin(twoPi * 2.5 * t)
+                origSinger = env * (
+                    0.22 * sin(twoPi * 523.25 * t)
+                    + 0.14 * sin(twoPi * 1_046.50 * t)
+                    + 0.08 * sin(twoPi * 1_569.75 * t)
+                    + 0.04 * sin(twoPi * 2_093.00 * t)
+                )
+            }
+            bgmL[i] = Float(0.32 * lpL + origSinger)
+            bgmR[i] = Float(0.32 * lpR + origSinger)
+        }
+
+        // Asymmetric 50 ms stereo RIR
+        var hL = [Float](repeating: 0, count: rirLen)
+        var hR = [Float](repeating: 0, count: rirLen)
+        hL[0] = 0.48
+        hR[0] = 0.36
+        for k in 1..<rirLen {
+            let envL = exp(-Double(k) / 340.0)
+            let envR = exp(-Double(k) / 420.0)
+            hL[k] = Float(0.03 * envL * Double(rng.nextUnitFloat()))
+            hR[k] = Float(0.028 * envR * Double(rng.nextUnitFloat()))
+        }
+
+        let padFront = rirLen - 1
+        var paddedL = [Float](repeating: 0, count: padFront + totalFrames)
+        var paddedR = [Float](repeating: 0, count: padFront + totalFrames)
+        paddedL.replaceSubrange(padFront..<(padFront + totalFrames), with: bgmL)
+        paddedR.replaceSubrange(padFront..<(padFront + totalFrames), with: bgmR)
+        var convL = [Float](repeating: 0, count: totalFrames)
+        var convR = [Float](repeating: 0, count: totalFrames)
+        vDSP_conv(paddedL, 1, Array(hL.reversed()), 1, &convL, 1, vDSP_Length(totalFrames), vDSP_Length(rirLen))
+        vDSP_conv(paddedR, 1, Array(hR.reversed()), 1, &convR, 1, vDSP_Length(totalFrames), vDSP_Length(rirLen))
+
+        // User singing burst (329.63 Hz E4 + harmonics) at 5..9 s
+        let singStart = 5 * sr
+        let singEnd = 9 * sr
+        var cleanVocal = [Float](repeating: 0, count: totalFrames)
+        for i in singStart..<singEnd {
+            let pos = i - singStart
+            let len = singEnd - singStart
+            let ramp = min(1.0, Double(min(pos, len - 1 - pos)) / 2_400.0)
+            let t = Double(i) / Double(sr)
+            cleanVocal[i] = Float(ramp * (
+                0.26 * sin(twoPi * 329.63 * t)
+                + 0.13 * sin(twoPi * 659.25 * t)
+                + 0.06 * sin(twoPi * 988.88 * t)
+            ))
+        }
+
+        var mic = [Float](repeating: 0, count: totalFrames)
+        for i in 0..<totalFrames {
+            let linEcho = i >= delaySamples ? Double(convL[i - delaySamples] + convR[i - delaySamples]) : 0.0
+            // Mild cubic speaker nonlinearity (models laptop micro-speaker THD)
+            let nlEcho = linEcho - 0.06 * linEcho * linEcho * linEcho
+            mic[i] = Float(Double(cleanVocal[i]) + nlEcho)
+        }
+
+        let vocalURL = dir.appendingPathComponent("vocal_raw.wav")
+        let bgmURL = dir.appendingPathComponent("bgm_raw.wav")
+        let outURL = dir.appendingPathComponent("vocal_clean.wav")
+        try WavFloat32Writer.writeMono(mic, sampleRateHz: sr, to: vocalURL)
+        try WavFloat32Writer.writeStereo(left: bgmL, right: bgmR, sampleRateHz: sr, to: bgmURL)
+
+        let result = try await OfflineEchoCanceller().cancelEcho(
+            vocalURL: vocalURL,
+            bgmURL: bgmURL,
+            outputURL: outURL
+        )
+        XCTAssertTrue(result.detectedBleed, "Expected bleed detection, peakZ=\(result.peakZScore)")
+        XCTAssertEqual(result.estimatedDelayMs, 45.0, accuracy: 1.5)
+        XCTAssertGreaterThanOrEqual(result.erleDb, 15.0, "ERLE was \(result.erleDb) dB")
+
+        let cleaned = try OfflineAudioIO.readMonoNative(from: outURL)
+        // Bleed-only original singer + BGM segment (2.5..4.5 s)
+        let bStart = Int(2.5 * Double(sr))
+        let bEnd = Int(4.5 * Double(sr))
+        var rawBleedE = 0.0
+        var outBleedE = 0.0
+        for i in bStart..<bEnd {
+            let m = Double(mic[i])
+            let o = Double(cleaned.samples[i])
+            rawBleedE += m * m
+            outBleedE += o * o
+        }
+        let bleedDropDb = 10.0 * log10((rawBleedE + 1e-15) / (outBleedE + 1e-15))
+        XCTAssertGreaterThanOrEqual(bleedDropDb, 15.0, "Bleed-only original-singer+BGM drop was \(bleedDropDb) dB")
+
+        // User singing preservation (5.5..8.5 s) via projection onto cleanVocal
+        let sStart = Int(5.5 * Double(sr))
+        let sEnd = Int(8.5 * Double(sr))
+        var cleanE = 0.0
+        var dot = 0.0
+        for i in sStart..<sEnd {
+            let c = Double(cleanVocal[i])
+            let o = Double(cleaned.samples[i])
+            cleanE += c * c
+            dot += c * o
+        }
+        let projectionRatio = dot / (cleanE + 1e-15)
+        XCTAssertGreaterThanOrEqual(projectionRatio, 0.75, "User vocal projection ratio dropped to \(projectionRatio)")
+        XCTAssertLessThanOrEqual(projectionRatio, 1.25, "User vocal projection ratio inflated to \(projectionRatio)")
+    }
+
     func testModelPackManagerLifecycleAndCanonicalSHA256() async throws {
         let dir = try makeTempDir("models")
         defer { try? FileManager.default.removeItem(at: dir) }
