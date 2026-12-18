@@ -439,6 +439,30 @@ if let projTab = findByIdentifier(win, "sidebar-tab-projects") {
             "aiAll=\(aiAllBtn != nil) cancelAll=\(aiCancelBtn != nil) extract=\(extractBtn != nil) separate=\(separateBtn != nil) origSlider=\(origMixSlider != nil) shot=\(capturedExpanded ? expandedShot : "none")"
         )
 
+        // 2c-bis. Speaker acoustic calibration sheet opens from vocal drawer and closes cleanly.
+        if let calBtn = findByIdentifier(win, "btn-open-speaker-calibration") {
+            let opened = press(calBtn)
+            Thread.sleep(forTimeInterval: 0.45)
+            let startCal = findInSheetsOrModals(win, axApp) {
+                stringAttr($0, kAXIdentifierAttribute) == "btn-start-speaker-calibration"
+            } ?? findByIdentifier(axApp, "btn-start-speaker-calibration")
+            let closeCal = findInSheetsOrModals(win, axApp) {
+                stringAttr($0, kAXIdentifierAttribute) == "btn-close-calibration-sheet"
+            } ?? findByIdentifier(axApp, "btn-close-calibration-sheet")
+            var closed = false
+            if let cb = closeCal {
+                closed = press(cb)
+                Thread.sleep(forTimeInterval: 0.35)
+            }
+            record(
+                "speaker-calibration-sheet-opens-and-closes",
+                opened && startCal != nil && closeCal != nil && closed,
+                "opened=\(opened) hasStart=\(startCal != nil) hasClose=\(closeCal != nil) closed=\(closed)"
+            )
+        } else {
+            record("speaker-calibration-sheet-opens-and-closes", false, "btn-open-speaker-calibration not found")
+        }
+
         // 2d. Rename & delete native alerts open and cancel cleanly without mutating takes.
         var renameOK = false
         var renameDetail = ""
