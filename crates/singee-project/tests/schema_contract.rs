@@ -1,5 +1,5 @@
-//! Validates that `FsTakeRecorder` and `save_project_mix` emit manifests conforming
-//! strictly to `contracts/schema/project.schema.json`.
+//! Validates that `FsTakeRecorder`, `save_project_mix`, and `rename_project` emit manifests
+//! conforming strictly to `contracts/schema/project.schema.json`.
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 use singee_project::domain::{AccompanimentModeKind, ProjectId};
-use singee_project::infra::fs::{FsTakeRecorder, save_project_mix};
+use singee_project::infra::fs::{FsTakeRecorder, rename_project, save_project_mix};
 
 fn validate_against_schema(manifest: &Value, schema: &Value) {
     let obj = manifest.as_object().expect("manifest must be a JSON object");
@@ -40,6 +40,13 @@ fn validate_against_schema(manifest: &Value, schema: &Value) {
     let min_len = props["projectId"]["minLength"].as_u64().unwrap() as usize;
     let max_len = props["projectId"]["maxLength"].as_u64().unwrap() as usize;
     assert!((min_len..=max_len).contains(&pid.len()));
+
+    if let Some(display_name) = obj.get("displayName") {
+        let dn = display_name.as_str().expect("displayName must be string");
+        let dn_min = props["displayName"]["minLength"].as_u64().unwrap() as usize;
+        let dn_max = props["displayName"]["maxLength"].as_u64().unwrap() as usize;
+        assert!((dn_min..=dn_max).contains(&dn.chars().count()));
+    }
 
     assert!(
         !obj["createdAt"]
@@ -141,6 +148,7 @@ fn recorded_manifests_conform_to_project_schema() {
         let raw = fs::read(&manifest_path).unwrap();
         let manifest: Value = serde_json::from_slice(&raw).unwrap();
         validate_against_schema(&manifest, &schema);
+        assert!(manifest.get("displayName").is_none());
         assert!(manifest["mix"].get("originalVocalMix").is_none());
         assert!(manifest["mix"].get("useCleanVocal").is_none());
 
@@ -148,6 +156,7 @@ fn recorded_manifests_conform_to_project_schema() {
         let default_raw = fs::read(&manifest_path).unwrap();
         let default_manifest: Value = serde_json::from_slice(&default_raw).unwrap();
         validate_against_schema(&default_manifest, &schema);
+        assert!(default_manifest.get("displayName").is_none());
         assert!(default_manifest["mix"].get("originalVocalMix").is_none());
         assert!(default_manifest["mix"].get("useCleanVocal").is_none());
 
@@ -158,11 +167,17 @@ fn recorded_manifests_conform_to_project_schema() {
         assert_eq!(updated["mix"]["originalVocalMix"].as_f64(), Some(0.35));
         assert_eq!(updated["mix"]["useCleanVocal"].as_bool(), Some(true));
 
+        rename_project(rec.bundle_path(), "晴天（测试）").unwrap();
+        let renamed_raw = fs::read(&manifest_path).unwrap();
+        let renamed: Value = serde_json::from_slice(&renamed_raw).unwrap();
+        validate_against_schema(&renamed, &schema);
+        assert_eq!(renamed["displayName"].as_str(), Some("晴天（测试）"));
+
         if name == "with_bgm"
             && let Ok(dump_path) = std::env::var("SINGEE_SCHEMA_DUMP_PATH")
             && !dump_path.is_empty()
         {
-            fs::write(&dump_path, &updated_raw).unwrap();
+            fs::write(&dump_path, &renamed_raw).unwrap();
         }
     }
 

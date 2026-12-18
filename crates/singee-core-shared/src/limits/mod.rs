@@ -10,6 +10,7 @@ pub const MIN_GAIN_DB: f64 = -60.0;
 pub const MAX_GAIN_DB: f64 = 24.0;
 pub const MIN_ORIGINAL_VOCAL_MIX: f64 = 0.0;
 pub const MAX_ORIGINAL_VOCAL_MIX: f64 = 1.0;
+pub const MAX_DISPLAY_NAME_CHARS: usize = 120;
 
 /// Converts gain in decibels to a linear scalar multiplier.
 ///

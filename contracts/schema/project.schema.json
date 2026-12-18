@@ -8,6 +8,7 @@
   "properties": {
     "schemaVersion": { "type": "integer", "const": 1 },
     "projectId": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
     "createdAt": { "type": "string", "format": "date-time" },
     "sampleRateHz": { "type": "integer", "enum": [48000] },
     "accompanimentMode": {

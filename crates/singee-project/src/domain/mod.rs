@@ -62,6 +62,24 @@ impl ProjectId {
     }
 }
 
+/// Maximum allowed Unicode scalar value count for a trimmed project display name.
+pub const MAX_DISPLAY_NAME_CHARS: usize = 120;
+
+/// Trims leading/trailing whitespace and validates a user-editable project display name.
+///
+/// Rejects empty values, strings exceeding [`MAX_DISPLAY_NAME_CHARS`] Unicode scalar values,
+/// and strings containing any ASCII or Unicode control character.
+pub fn validate_display_name(raw: &str) -> Result<String, ProjectError> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty()
+        || trimmed.chars().count() > MAX_DISPLAY_NAME_CHARS
+        || trimmed.chars().any(char::is_control)
+    {
+        return Err(ProjectError::InvalidArgument);
+    }
+    Ok(trimmed.to_owned())
+}
+
 /// Minimal project manifest metadata exposed in Phase 0.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProjectMetadata {
@@ -88,6 +106,7 @@ pub struct ProjectRecord {
     pub use_clean_vocal: bool,
     pub has_bgm_instrumental: bool,
     pub has_clean_vocal: bool,
+    pub display_name: Option<String>,
 }
 
 /// Parameters controlling an offline stereo mixdown export.
@@ -155,6 +174,12 @@ pub trait ProjectRepositoryPort {
         use_clean_vocal: bool,
     ) -> Result<ProjectRecord, ProjectError>;
 
+    fn rename_manifest(
+        &self,
+        bundle_path: &str,
+        display_name: &str,
+    ) -> Result<ProjectRecord, ProjectError>;
+
     fn list_manifests(&self, parent_dir: &str) -> Result<Vec<(String, ProjectRecord)>, ProjectError>;
 }
 
@@ -200,6 +225,50 @@ mod tests {
         }
         assert_eq!(
             AccompanimentModeKind::parse("unknown"),
+            Err(ProjectError::InvalidArgument)
+        );
+    }
+
+    #[test]
+    fn display_name_validation_trims_and_enforces_bounds_and_control_chars() {
+        assert_eq!(
+            validate_display_name("  晴天（测试）  "),
+            Ok("晴天（测试）".to_owned())
+        );
+        assert_eq!(
+            validate_display_name("\u{3000}Take 1\u{3000}"),
+            Ok("Take 1".to_owned())
+        );
+        assert_eq!(validate_display_name("a"), Ok("a".to_owned()));
+        let max_utf8 = "晴".repeat(MAX_DISPLAY_NAME_CHARS);
+        assert_eq!(validate_display_name(&format!("  {max_utf8}  ")), Ok(max_utf8));
+
+        for bad in [
+            "",
+            "   ",
+            "\t\r\n",
+            "line1\nline2",
+            "line1\rline2",
+            "nul\0byte",
+            "\0leading",
+            "trailing\0",
+            "tab\tinside",
+            "del\u{007f}char",
+            "esc\u{001b}seq",
+            "nel\u{0085}char",
+        ] {
+            assert_eq!(
+                validate_display_name(bad),
+                Err(ProjectError::InvalidArgument),
+                "expected InvalidArgument for {bad:?}"
+            );
+        }
+        assert_eq!(
+            validate_display_name(&"a".repeat(MAX_DISPLAY_NAME_CHARS + 1)),
+            Err(ProjectError::InvalidArgument)
+        );
+        assert_eq!(
+            validate_display_name(&"晴".repeat(MAX_DISPLAY_NAME_CHARS + 1)),
             Err(ProjectError::InvalidArgument)
         );
     }

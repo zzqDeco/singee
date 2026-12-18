@@ -1,7 +1,10 @@
 //! Inbound driving boundary for `.singee` project operations.
 
 use crate::app;
-pub use crate::app::{list_manifests, load_manifest, save_manifest, validate_mix_params};
+pub use crate::app::{
+    list_manifests, load_manifest, rename_manifest, save_manifest, validate_display_name,
+    validate_mix_params,
+};
 pub use crate::domain::{
     AccompanimentModeKind, ExportConfig, ExportStats, ProjectError, ProjectId, ProjectMetadata,
     ProjectRecord, ProjectRepositoryPort, ProjectStorePort,

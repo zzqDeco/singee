@@ -1134,10 +1134,11 @@ public struct ProjectSummary: Equatable, Hashable {
     public var useCleanVocal: Bool
     public var hasBgmInstrumental: Bool
     public var hasCleanVocal: Bool
+    public var displayName: String?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(projectId: String, bundlePath: String, createdAt: String, sampleRateHz: UInt32, accompanimentMode: AccompanimentMode, alignmentOffsetMs: Double, hasBgm: Bool, vocalGainDb: Double, bgmGainDb: Double, vocalDurationMs: UInt64, bgmDurationMs: UInt64, originalVocalMix: Double, useCleanVocal: Bool, hasBgmInstrumental: Bool, hasCleanVocal: Bool) {
+    public init(projectId: String, bundlePath: String, createdAt: String, sampleRateHz: UInt32, accompanimentMode: AccompanimentMode, alignmentOffsetMs: Double, hasBgm: Bool, vocalGainDb: Double, bgmGainDb: Double, vocalDurationMs: UInt64, bgmDurationMs: UInt64, originalVocalMix: Double, useCleanVocal: Bool, hasBgmInstrumental: Bool, hasCleanVocal: Bool, displayName: String?) {
         self.projectId = projectId
         self.bundlePath = bundlePath
         self.createdAt = createdAt
@@ -1153,6 +1154,7 @@ public struct ProjectSummary: Equatable, Hashable {
         self.useCleanVocal = useCleanVocal
         self.hasBgmInstrumental = hasBgmInstrumental
         self.hasCleanVocal = hasCleanVocal
+        self.displayName = displayName
     }
 
     
@@ -1185,7 +1187,8 @@ public struct FfiConverterTypeProjectSummary: FfiConverterRustBuffer {
                 originalVocalMix: FfiConverterDouble.read(from: &buf), 
                 useCleanVocal: FfiConverterBool.read(from: &buf), 
                 hasBgmInstrumental: FfiConverterBool.read(from: &buf), 
-                hasCleanVocal: FfiConverterBool.read(from: &buf)
+                hasCleanVocal: FfiConverterBool.read(from: &buf), 
+                displayName: FfiConverterOptionString.read(from: &buf)
         )
     }
 
@@ -1205,6 +1208,7 @@ public struct FfiConverterTypeProjectSummary: FfiConverterRustBuffer {
         FfiConverterBool.write(value.useCleanVocal, into: &buf)
         FfiConverterBool.write(value.hasBgmInstrumental, into: &buf)
         FfiConverterBool.write(value.hasCleanVocal, into: &buf)
+        FfiConverterOptionString.write(value.displayName, into: &buf)
     }
 }
 
@@ -1570,6 +1574,30 @@ public func FfiConverterTypeTargetPlatform_lift(_ buf: RustBuffer) throws -> Tar
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionString: FfiConverterRustBuffer {
+    typealias SwiftType = String?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterString.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterString.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceFloat: FfiConverterRustBuffer {
     typealias SwiftType = [Float]
 
@@ -1684,6 +1712,18 @@ public func platformCapabilities(platform: TargetPlatform) -> PlatformCapabiliti
 })
 }
 /**
+ * Atomically updates `displayName` in `project.json` without renaming the bundle directory.
+ */
+public func renameProject(bundlePath: String, displayName: String)throws  -> ProjectSummary  {
+    return try  FfiConverterTypeProjectSummary_lift(try rustCallWithError(FfiConverterTypeBridgeError_lift) {
+        uniffiCallStatus in
+    uniffi_singee_bridge_fn_func_rename_project(
+        FfiConverterString.lower(bundlePath),
+        FfiConverterString.lower(displayName),uniffiCallStatus
+    )
+})
+}
+/**
  * Atomically updates non-destructive mix settings and alignment offset in `project.json`.
  */
 public func saveProjectMix(bundlePath: String, vocalGainDb: Double, bgmGainDb: Double, alignmentOffsetMs: Double, originalVocalMix: Double, useCleanVocal: Bool)throws  -> ProjectSummary  {
@@ -1746,6 +1786,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_singee_bridge_checksum_func_platform_capabilities() != 47690) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_singee_bridge_checksum_func_rename_project() != 53314) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_singee_bridge_checksum_func_save_project_mix() != 12872) {

@@ -114,6 +114,7 @@ pub struct ProjectSummary {
     pub use_clean_vocal: bool,
     pub has_bgm_instrumental: bool,
     pub has_clean_vocal: bool,
+    pub display_name: Option<String>,
 }
 
 /// Parameters controlling an offline stereo WAV mixdown export.
@@ -308,6 +309,7 @@ fn summary_from_record(bundle_path: String, record: project_adapter::ProjectReco
         use_clean_vocal: record.use_clean_vocal,
         has_bgm_instrumental: record.has_bgm_instrumental,
         has_clean_vocal: record.has_clean_vocal,
+        display_name: record.display_name,
     }
 }
 
@@ -428,6 +430,17 @@ pub fn save_project_mix(
         original_vocal_mix,
         use_clean_vocal,
     )?;
+    Ok(summary_from_record(bundle_path, record))
+}
+
+/// Atomically updates `displayName` in `project.json` without renaming the bundle directory.
+#[uniffi::export]
+pub fn rename_project(
+    bundle_path: String,
+    display_name: String,
+) -> Result<ProjectSummary, BridgeError> {
+    let record =
+        project_adapter::rename_manifest(&FsProjectRepository, &bundle_path, &display_name)?;
     Ok(summary_from_record(bundle_path, record))
 }
 
@@ -569,9 +582,33 @@ mod tests {
         assert!(!summary.use_clean_vocal);
         assert!(!summary.has_bgm_instrumental);
         assert!(!summary.has_clean_vocal);
+        assert_eq!(summary.display_name, None);
 
         let loaded = load_project(summary.bundle_path.clone()).unwrap();
         assert_eq!(loaded, summary);
+
+        let renamed = rename_project(
+            summary.bundle_path.clone(),
+            "  晴天（测试）  ".to_owned(),
+        )
+        .unwrap();
+        assert_eq!(renamed.display_name.as_deref(), Some("晴天（测试）"));
+        assert_eq!(renamed.bundle_path, summary.bundle_path);
+        assert_eq!(renamed.project_id, "bridge_take_01");
+        assert_eq!(load_project(summary.bundle_path.clone()).unwrap(), renamed);
+
+        assert_eq!(
+            rename_project(summary.bundle_path.clone(), "   ".to_owned()),
+            Err(BridgeError::InvalidArgument)
+        );
+        assert_eq!(
+            rename_project(summary.bundle_path.clone(), "bad\nname".to_owned()),
+            Err(BridgeError::InvalidArgument)
+        );
+        assert_eq!(
+            rename_project(summary.bundle_path.clone(), "a".repeat(121)),
+            Err(BridgeError::InvalidArgument)
+        );
 
         let saved =
             save_project_mix(summary.bundle_path.clone(), -2.0, 1.0, 2.5, 0.4, true).unwrap();
@@ -581,6 +618,7 @@ mod tests {
         assert!(saved.use_clean_vocal);
         assert!(!saved.has_bgm_instrumental);
         assert!(!saved.has_clean_vocal);
+        assert_eq!(saved.display_name.as_deref(), Some("晴天（测试）"));
 
         assert_eq!(
             save_project_mix(summary.bundle_path.clone(), -2.0, 1.0, 2.5, 1.2, false),
@@ -612,6 +650,7 @@ mod tests {
         let listed = list_projects(root.to_string_lossy().into_owned()).unwrap();
         assert_eq!(listed.len(), 1);
         assert_eq!(listed[0].project_id, "bridge_take_01");
+        assert_eq!(listed[0].display_name.as_deref(), Some("晴天（测试）"));
 
         let _ = std::fs::remove_dir_all(&root);
     }

@@ -309,6 +309,11 @@ RustBuffer uniffi_singee_bridge_fn_func_load_project(RustBuffer bundle_path, Rus
 RustBuffer uniffi_singee_bridge_fn_func_platform_capabilities(RustBuffer platform, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_FN_FUNC_RENAME_PROJECT
+#define UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_FN_FUNC_RENAME_PROJECT
+RustBuffer uniffi_singee_bridge_fn_func_rename_project(RustBuffer bundle_path, RustBuffer display_name, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_FN_FUNC_SAVE_PROJECT_MIX
 #define UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_FN_FUNC_SAVE_PROJECT_MIX
 RustBuffer uniffi_singee_bridge_fn_func_save_project_mix(RustBuffer bundle_path, double vocal_gain_db, double bgm_gain_db, double alignment_offset_ms, double original_vocal_mix, int8_t use_clean_vocal, RustCallStatus *_Nonnull out_status
@@ -612,6 +617,12 @@ uint16_t uniffi_singee_bridge_checksum_func_load_project(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_CHECKSUM_FUNC_PLATFORM_CAPABILITIES
 #define UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_CHECKSUM_FUNC_PLATFORM_CAPABILITIES
 uint16_t uniffi_singee_bridge_checksum_func_platform_capabilities(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_CHECKSUM_FUNC_RENAME_PROJECT
+#define UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_CHECKSUM_FUNC_RENAME_PROJECT
+uint16_t uniffi_singee_bridge_checksum_func_rename_project(void
     
 );
 #endif

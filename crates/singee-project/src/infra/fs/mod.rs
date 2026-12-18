@@ -17,7 +17,7 @@ use singee_core_shared::timebase::ms_to_frames;
 
 use crate::domain::{
     AccompanimentModeKind, ExportConfig, ExportStats, ProjectError, ProjectId, ProjectRecord,
-    ProjectRepositoryPort,
+    ProjectRepositoryPort, validate_display_name,
 };
 use crate::infra::wav::{
     WavFloatReader, WavFloatWriter, frames_to_duration_ms, inspect_wav_duration_ms,
@@ -38,6 +38,8 @@ const EXPORT_BLOCK_FRAMES: usize = 4096;
 struct ProjectManifestV1 {
     schema_version: u32,
     project_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    display_name: Option<String>,
     created_at: String,
     sample_rate_hz: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -145,7 +147,7 @@ fn parse_and_validate_manifest(bundle_path: &Path) -> Result<(ProjectManifestV1,
         return Err(ProjectError::UnsupportedSchema);
     }
 
-    let manifest: ProjectManifestV1 =
+    let mut manifest: ProjectManifestV1 =
         serde_json::from_value(value).map_err(|_| ProjectError::UnsupportedSchema)?;
 
     if manifest.sample_rate_hz != INTERNAL_SAMPLE_RATE_HZ
@@ -156,6 +158,13 @@ fn parse_and_validate_manifest(bundle_path: &Path) -> Result<(ProjectManifestV1,
     {
         return Err(ProjectError::UnsupportedSchema);
     }
+
+    manifest.display_name = match manifest.display_name.as_deref() {
+        Some(raw_name) => {
+            Some(validate_display_name(raw_name).map_err(|_| ProjectError::UnsupportedSchema)?)
+        }
+        None => None,
+    };
 
     let has_bgm = match manifest.tracks.bgm_raw.as_deref() {
         Some(BGM_RAW_FILE) => true,
@@ -262,6 +271,7 @@ fn build_record(
         use_clean_vocal: manifest.mix.use_clean_vocal.unwrap_or(false),
         has_bgm_instrumental,
         has_clean_vocal,
+        display_name: manifest.display_name.clone(),
     }
 }
 
@@ -417,6 +427,7 @@ impl FsTakeRecorder {
         let manifest = ProjectManifestV1 {
             schema_version: PROJECT_SCHEMA_V1,
             project_id: active.project_id,
+            display_name: None,
             created_at: active.created_at,
             sample_rate_hz: INTERNAL_SAMPLE_RATE_HZ,
             accompaniment_mode: Some(active.mode.as_str().to_owned()),
@@ -519,6 +530,34 @@ pub fn save_project_mix(
 
     let duration_ns = started.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64;
     log_event(LogLevel::Info, "singee-project", "mix_saved", "ok", duration_ns);
+
+    Ok(build_record(
+        &manifest,
+        mode,
+        has_bgm,
+        vocal_duration_ms,
+        bgm_duration_ms,
+        has_bgm_instrumental,
+        has_clean_vocal,
+    ))
+}
+
+/// Atomically updates `displayName` in `project.json` without renaming the `.singee` bundle.
+///
+/// Never modifies `vocal_raw.wav` or `bgm_raw.wav`, and never logs the title or bundle path.
+pub fn rename_project(bundle_path: &Path, display_name: &str) -> Result<ProjectRecord, ProjectError> {
+    let cleaned = validate_display_name(display_name)?;
+    let started = Instant::now();
+
+    let (mut manifest, mode, has_bgm) = parse_and_validate_manifest(bundle_path)?;
+    let (vocal_duration_ms, bgm_duration_ms) = inspect_bundle_durations(bundle_path, has_bgm)?;
+    let (has_bgm_instrumental, has_clean_vocal) = inspect_derived_caches(bundle_path);
+
+    manifest.display_name = Some(cleaned);
+    write_manifest_atomic(bundle_path, &manifest)?;
+
+    let duration_ns = started.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64;
+    log_event(LogLevel::Info, "singee-project", "project_renamed", "ok", duration_ns);
 
     Ok(build_record(
         &manifest,
@@ -790,6 +829,14 @@ impl ProjectRepositoryPort for FsProjectRepository {
             original_vocal_mix,
             use_clean_vocal,
         )
+    }
+
+    fn rename_manifest(
+        &self,
+        bundle_path: &str,
+        display_name: &str,
+    ) -> Result<ProjectRecord, ProjectError> {
+        rename_project(Path::new(bundle_path), display_name)
     }
 
     fn list_manifests(&self, parent_dir: &str) -> Result<Vec<(String, ProjectRecord)>, ProjectError> {
@@ -1562,5 +1609,135 @@ mod tests {
             .unwrap();
         assert!((stray_decoded[0] - 0.12).abs() < 1e-6);
         assert!((stray_decoded[1] - 0.12).abs() < 1e-6);
+    }
+
+    #[test]
+    fn rename_project_persists_utf8_preserves_across_mix_save_and_keeps_raw_immutable() {
+        let dir = TempDir::new("rename");
+        let id = ProjectId::parse("rename_take_01").unwrap();
+        let rec = FsTakeRecorder::start(
+            dir.path(),
+            &id,
+            "2026-12-18T13:00:00Z",
+            AccompanimentModeKind::SystemManagedMix,
+            true,
+        )
+        .unwrap();
+        rec.append_vocal(&[0.15, -0.25, 0.35, -0.45]).unwrap();
+        rec.append_bgm(&[0.2, -0.1, 0.3, -0.2, 0.4, -0.3, 0.5, -0.4])
+            .unwrap();
+        let initial = rec.finish(-3.0).unwrap();
+        assert_eq!(initial.display_name, None);
+
+        let bundle = rec.bundle_path();
+        let manifest_path = bundle.join(MANIFEST_FILE);
+        let initial_json: serde_json::Value =
+            serde_json::from_slice(&fs::read(&manifest_path).unwrap()).unwrap();
+        assert!(initial_json.get("displayName").is_none());
+
+        let vocal_before = fs::read(bundle.join(VOCAL_RAW_FILE)).unwrap();
+        let bgm_before = fs::read(bundle.join(BGM_RAW_FILE)).unwrap();
+
+        // UTF-8 Chinese rename trims surrounding whitespace and leaves folder/ID/WAVs untouched.
+        let renamed = rename_project(bundle, "  晴天（测试）  ").unwrap();
+        assert_eq!(renamed.display_name.as_deref(), Some("晴天（测试）"));
+        assert_eq!(renamed.project_id, "rename_take_01");
+        assert!(bundle.is_dir());
+        assert!(!bundle.join(MANIFEST_TMP_FILE).exists());
+        assert_eq!(fs::read(bundle.join(VOCAL_RAW_FILE)).unwrap(), vocal_before);
+        assert_eq!(fs::read(bundle.join(BGM_RAW_FILE)).unwrap(), bgm_before);
+
+        let (_, reloaded) = load_project_bundle(bundle).unwrap();
+        assert_eq!(reloaded.display_name.as_deref(), Some("晴天（测试）"));
+
+        // save_project_mix preserves displayName verbatim.
+        let saved = save_project_mix(bundle, -4.0, 1.5, 6.25, 0.3, true).unwrap();
+        assert_eq!(saved.display_name.as_deref(), Some("晴天（测试）"));
+        let (_, after_mix) = load_project_bundle(bundle).unwrap();
+        assert_eq!(after_mix.display_name.as_deref(), Some("晴天（测试）"));
+        assert_eq!(after_mix.vocal_gain_db, -4.0);
+        assert_eq!(after_mix.original_vocal_mix, 0.3);
+        assert!(after_mix.use_clean_vocal);
+
+        // Repository port routes rename_manifest and accepts 120 multi-byte UTF-8 chars.
+        let repo = FsProjectRepository;
+        let max_name = "音".repeat(120);
+        let via_repo = repo
+            .rename_manifest(&bundle.to_string_lossy(), &max_name)
+            .unwrap();
+        assert_eq!(via_repo.display_name.as_deref(), Some(max_name.as_str()));
+        let manifest_before_bad = fs::read(&manifest_path).unwrap();
+
+        // Invalid names return InvalidArgument without mutating project.json.
+        let too_long = "音".repeat(121);
+        for bad in [
+            "",
+            "   ",
+            "\t\n",
+            too_long.as_str(),
+            "bad\nname",
+            "bad\rname",
+            "bad\0name",
+            "bad\u{0007}bell",
+        ] {
+            assert_eq!(
+                rename_project(bundle, bad),
+                Err(ProjectError::InvalidArgument),
+                "expected InvalidArgument for {bad:?}"
+            );
+        }
+        assert_eq!(fs::read(&manifest_path).unwrap(), manifest_before_bad);
+
+        // Missing bundle returns NotFound.
+        assert_eq!(
+            rename_project(&dir.path().join("missing.singee"), "晴天"),
+            Err(ProjectError::NotFound)
+        );
+
+        // Legacy manifest without displayName loads cleanly with display_name: None.
+        fs::write(
+            &manifest_path,
+            br#"{"schemaVersion":1,"projectId":"rename_take_01","createdAt":"2026-12-18T13:00:00Z","sampleRateHz":48000,"tracks":{"vocalRaw":"vocal_raw.wav","bgmRaw":"bgm_raw.wav"},"mix":{"vocalGainDb":0,"bgmGainDb":0}}"#,
+        )
+        .unwrap();
+        let (_, legacy) = load_project_bundle(bundle).unwrap();
+        assert_eq!(legacy.display_name, None);
+
+        // Persisted whitespace-padded displayName loads trimmed.
+        fs::write(
+            &manifest_path,
+            r#"{"schemaVersion":1,"projectId":"rename_take_01","displayName":"  晴天  ","createdAt":"2026-12-18T13:00:00Z","sampleRateHz":48000,"tracks":{"vocalRaw":"vocal_raw.wav","bgmRaw":"bgm_raw.wav"},"mix":{"vocalGainDb":0,"bgmGainDb":0}}"#,
+        )
+        .unwrap();
+        let (_, padded) = load_project_bundle(bundle).unwrap();
+        assert_eq!(padded.display_name.as_deref(), Some("晴天"));
+
+        // Invalid persisted displayName values fail load with UnsupportedSchema.
+        let over_json = format!(r#""{}""#, "a".repeat(121));
+        for bad_json in [
+            r#""""#,
+            r#""   ""#,
+            over_json.as_str(),
+            r#""a\nb""#,
+            r#""a\rb""#,
+            r#""a\u0000b""#,
+            "123",
+            "true",
+            "[]",
+        ] {
+            let body = format!(
+                r#"{{"schemaVersion":1,"projectId":"rename_take_01","displayName":{bad_json},"createdAt":"2026-12-18T13:00:00Z","sampleRateHz":48000,"tracks":{{"vocalRaw":"vocal_raw.wav","bgmRaw":"bgm_raw.wav"}},"mix":{{"vocalGainDb":0,"bgmGainDb":0}}}}"#
+            );
+            fs::write(&manifest_path, body).unwrap();
+            assert_eq!(
+                load_project_bundle(bundle),
+                Err(ProjectError::UnsupportedSchema),
+                "expected UnsupportedSchema for displayName={bad_json}"
+            );
+        }
+
+        // Raw WAVs stayed byte-for-byte immutable throughout.
+        assert_eq!(fs::read(bundle.join(VOCAL_RAW_FILE)).unwrap(), vocal_before);
+        assert_eq!(fs::read(bundle.join(BGM_RAW_FILE)).unwrap(), bgm_before);
     }
 }

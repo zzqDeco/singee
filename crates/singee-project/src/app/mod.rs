@@ -1,15 +1,18 @@
 //! Use-case orchestration for loading, updating, and listing `.singee` project bundles.
 
+pub use crate::domain::validate_display_name;
 use crate::domain::{
     ProjectError, ProjectId, ProjectMetadata, ProjectRecord, ProjectRepositoryPort,
     ProjectStorePort,
 };
 use singee_core_shared::errors::{ErrorCode, SafeError};
 use singee_core_shared::limits::{
-    INTERNAL_SAMPLE_RATE_HZ, MAX_ALIGNMENT_OFFSET_MS, MAX_GAIN_DB, MAX_ORIGINAL_VOCAL_MIX,
-    MIN_ALIGNMENT_OFFSET_MS, MIN_GAIN_DB, MIN_ORIGINAL_VOCAL_MIX,
+    INTERNAL_SAMPLE_RATE_HZ, MAX_ALIGNMENT_OFFSET_MS, MAX_DISPLAY_NAME_CHARS, MAX_GAIN_DB,
+    MAX_ORIGINAL_VOCAL_MIX, MIN_ALIGNMENT_OFFSET_MS, MIN_GAIN_DB, MIN_ORIGINAL_VOCAL_MIX,
 };
 use singee_core_shared::schema::PROJECT_SCHEMA_V1;
+
+const _: () = assert!(crate::domain::MAX_DISPLAY_NAME_CHARS == MAX_DISPLAY_NAME_CHARS);
 
 /// Loads metadata for `project_id` and verifies it matches the supported schema version.
 pub fn load_project_metadata(
@@ -85,6 +88,16 @@ pub fn save_manifest(
         original_vocal_mix,
         use_clean_vocal,
     )
+}
+
+/// Validates `display_name` and atomically persists it via `repo` without renaming the bundle.
+pub fn rename_manifest(
+    repo: &dyn ProjectRepositoryPort,
+    bundle_path: &str,
+    display_name: &str,
+) -> Result<ProjectRecord, ProjectError> {
+    let cleaned = validate_display_name(display_name)?;
+    repo.rename_manifest(bundle_path, &cleaned)
 }
 
 /// Lists valid `.singee` project manifests in `parent_dir` via `repo`.
