@@ -6,10 +6,14 @@ import SwiftUI
 struct SingeeApp: App {
     var body: some Scene {
         WindowGroup {
+            #if os(macOS)
+            MacMainView()
+            #else
             RootView()
+            #endif
         }
         #if os(macOS)
-        .defaultSize(width: 680, height: 640)
+        .defaultSize(width: 980, height: 700)
         #endif
     }
 }

@@ -125,6 +125,7 @@ struct Phase0CoreBridgeStub: UniffiBridge {
                     .systemPassthrough,
                     .systemManagedMix,
                     .filePlayback,
+                    .externalMixVocalOnly,
                 ],
                 supportsProcessTap: true,
                 supportsManagedSystemMix: true,
