@@ -14,6 +14,84 @@ import UniformTypeIdentifiers
 enum PendingAIAction: Equatable, Sendable {
     case separateSelectedProject
     case separateLoadedFile
+    case processAllSelectedProject
+}
+
+/// Active audition-only solo state in the mix preview view (does not alter exported tracks).
+enum SoloTrack: Equatable, Sendable {
+    case none
+    case vocal
+    case bgm
+}
+
+/// FIFO async gate serializing CoreAI neural-network passes so two overlapping passes
+/// never double ANE/GPU memory, while pure-CPU stages (such as `OfflineEchoCanceller`)
+/// continue running in parallel.
+private actor CoreAIInferenceGate {
+    private var isLocked = false
+    private var waiters: [(id: UUID, continuation: CheckedContinuation<Void, Error>)] = []
+
+    nonisolated func withLock<T: Sendable>(
+        onWait: (@Sendable () -> Void)? = nil,
+        _ body: @Sendable () async throws -> T
+    ) async throws -> T {
+        try await acquire(onWait: onWait)
+        do {
+            try Task.checkCancellation()
+            let result = try await body()
+            await release()
+            return result
+        } catch {
+            await release()
+            throw error
+        }
+    }
+
+    private func acquire(onWait: (@Sendable () -> Void)?) async throws {
+        if !isLocked {
+            try Task.checkCancellation()
+            isLocked = true
+            return
+        }
+        try Task.checkCancellation()
+        onWait?()
+        let waiterID = UUID()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                if Task.isCancelled {
+                    continuation.resume(throwing: CancellationError())
+                    return
+                }
+                if !self.isLocked && self.waiters.isEmpty {
+                    self.isLocked = true
+                    continuation.resume(returning: ())
+                    return
+                }
+                self.waiters.append((id: waiterID, continuation: continuation))
+            }
+        } onCancel: {
+            Task {
+                await self.cancelWaiter(id: waiterID)
+            }
+        }
+    }
+
+    private func cancelWaiter(id: UUID) {
+        guard let index = waiters.firstIndex(where: { $0.id == id }) else { return }
+        let waiter = waiters.remove(at: index)
+        waiter.continuation.resume(throwing: CancellationError())
+    }
+
+    private func release() {
+        if !waiters.isEmpty {
+            let next = waiters.removeFirst()
+            // Keep `isLocked = true`; ownership transfers directly to `next`.
+            // If `next` was cancelled in flight, its `withLock` catch block releases immediately.
+            next.continuation.resume(returning: ())
+            return
+        }
+        isLocked = false
+    }
 }
 
 /// Outcome of the two-stage offline speaker-bleed extraction worker.
@@ -182,6 +260,7 @@ final class SingeeSessionStore {
     private let modelPackManager: ModelPackManager
     private let stemSeparator: CoreAIStemSeparator
     private let echoCanceller: OfflineEchoCanceller
+    private let coreAIGate = CoreAIInferenceGate()
     private let bridge: any UniffiBridge
     private let coreSupportsCoreAI: Bool
 
@@ -195,6 +274,7 @@ final class SingeeSessionStore {
     private var echoTask: Task<Void, Never>?
     private var activeStemJobID: UUID?
     private var activeEchoJobID: UUID?
+    private var lastSeekAt: ContinuousClock.Instant?
     private var loadedOriginalFileURL: URL?
     private var pendingAIAction: PendingAIAction? = nil
     private var hasBootstrapped = false
@@ -208,7 +288,6 @@ final class SingeeSessionStore {
     var bannerMessage: String?
     var bannerIsError = false
     var isFinishingRecording = false
-    var isExporting = false
     var lastExportNotice: String?
     var lastExportedURL: URL?
 
@@ -252,7 +331,10 @@ final class SingeeSessionStore {
     var mixAlignmentOffsetMs: Double = 0
     var mixOriginalVocalMix: Double = 1.0
     var mixUseCleanVocal: Bool = false
+    var mixVocalMuted = false
+    var mixBgmMuted = false
     var mixIncludeBgm = true
+    var soloTrack: SoloTrack = .none
     var selectedExportFormat: MacExportFormat = .m4a
     var isPlaying = false
     var playbackTime: Double = 0
@@ -266,16 +348,19 @@ final class SingeeSessionStore {
     var isImportingModelPack = false
     var modelPackErrorMessage: String? = nil
 
-    var isSeparatingStem = false
+    var separatingProjectID: String? = nil
+    var isSeparatingLoadedFile: Bool = false
     var stemProgress: Double = 0
     var stemStatusText = ""
 
-    var isCancellingEcho = false
+    var echoProjectID: String? = nil
     var echoProgress: Double = 0
     var echoStatusText = ""
     var echoUseAIResidualCleanup = true
     var lastEchoResults: [String: EchoCancellationResult] = [:]
     var lastEchoUsedAI: [String: Bool] = [:]
+
+    var exportingProjectID: String? = nil
 
     init(bridge: any UniffiBridge = UniffiCoreBridge()) {
         self.bridge = bridge
@@ -289,8 +374,15 @@ final class SingeeSessionStore {
         ).first ?? URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
             .appendingPathComponent("Library/Application Support", isDirectory: true)
         let singeeSupport = appSupport.appendingPathComponent("Singee", isDirectory: true)
-        self.projectsDirectoryURL = singeeSupport
-            .appendingPathComponent("Projects", isDirectory: true)
+        let projectsOverride = ProcessInfo.processInfo.environment["SINGEE_PROJECTS_DIR"]?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if let projectsOverride, !projectsOverride.isEmpty {
+            let expanded = (projectsOverride as NSString).expandingTildeInPath
+            self.projectsDirectoryURL = URL(fileURLWithPath: expanded, isDirectory: true)
+        } else {
+            self.projectsDirectoryURL = singeeSupport
+                .appendingPathComponent("Projects", isDirectory: true)
+        }
         self.separatedCacheDirectoryURL = singeeSupport
             .appendingPathComponent("SeparatedCache", isDirectory: true)
         self.modelPackManager = ModelPackManager()
@@ -374,8 +466,36 @@ final class SingeeSessionStore {
         coreSupportsCoreAI && AppleMLCapabilities.current.supportsCoreAI
     }
 
+    var isSeparatingStem: Bool {
+        separatingProjectID != nil || isSeparatingLoadedFile
+    }
+
+    var isCancellingEcho: Bool {
+        echoProjectID != nil
+    }
+
+    var isExporting: Bool {
+        exportingProjectID != nil
+    }
+
     var isBusyProcessingAudio: Bool {
         isSeparatingStem || isCancellingEcho || isExporting
+    }
+
+    func isSeparating(projectID: String) -> Bool {
+        separatingProjectID == projectID
+    }
+
+    func isCancellingEcho(projectID: String) -> Bool {
+        echoProjectID == projectID
+    }
+
+    func isProcessing(projectID: String) -> Bool {
+        separatingProjectID == projectID || echoProjectID == projectID || exportingProjectID == projectID
+    }
+
+    var isAnyAIBusyForSelectedProject: Bool {
+        selectedProjectID.map { separatingProjectID == $0 || echoProjectID == $0 } ?? false
     }
 
     var selectedProjectEchoResult: EchoCancellationResult? {
@@ -426,6 +546,13 @@ final class SingeeSessionStore {
         echoTask = nil
         activeStemJobID = nil
         activeEchoJobID = nil
+        separatingProjectID = nil
+        isSeparatingLoadedFile = false
+        echoProjectID = nil
+        stemProgress = 0
+        stemStatusText = ""
+        echoProgress = 0
+        echoStatusText = ""
         hasBootstrapped = false
 
         if isPlaying {
@@ -636,8 +763,8 @@ final class SingeeSessionStore {
             setError("录音中无法更换本地伴奏文件，请先停止录制。")
             return
         }
-        guard !isSeparatingStem else {
-            setError("正在进行 AI 去原唱，请等待完成或取消后再更换伴奏文件。")
+        guard !isSeparatingLoadedFile else {
+            setError("正在进行本地伴奏 AI 去原唱，请等待完成或取消后再更换伴奏文件。")
             return
         }
         let panel = NSOpenPanel()
@@ -800,7 +927,7 @@ final class SingeeSessionStore {
     }
 
     private func startRecording() async {
-        if selectedMode == .filePlayback && isSeparatingStem {
+        if selectedMode == .filePlayback && isSeparatingLoadedFile {
             setError("正在进行本地伴奏 AI 去原唱，请等待完成或取消后再开始录制。")
             return
         }
@@ -1039,11 +1166,15 @@ final class SingeeSessionStore {
         selectedProjectID = id
         lastExportNotice = nil
         lastExportedURL = nil
+        mixVocalMuted = false
+        mixBgmMuted = false
+        soloTrack = .none
         stopPlayback()
 
         guard let project = selectedProject else {
             mixOriginalVocalMix = 1.0
             mixUseCleanVocal = false
+            mixIncludeBgm = false
             playbackTime = 0
             playbackDuration = 0
             return
@@ -1160,6 +1291,23 @@ final class SingeeSessionStore {
 
     func updateMixIncludeBgm(_ include: Bool) {
         mixIncludeBgm = include
+        mixBgmMuted = !include
+        applyMixGainsToPlayer()
+    }
+
+    func toggleVocalMute() {
+        mixVocalMuted.toggle()
+        applyMixGainsToPlayer()
+    }
+
+    func toggleBgmMute() {
+        mixBgmMuted.toggle()
+        mixIncludeBgm = !mixBgmMuted
+        applyMixGainsToPlayer()
+    }
+
+    func toggleSolo(_ track: SoloTrack) {
+        soloTrack = (soloTrack == track) ? .none : track
         applyMixGainsToPlayer()
     }
 
@@ -1196,8 +1344,10 @@ final class SingeeSessionStore {
 
     private func applyMixGainsToPlayer() {
         let hasBgm = selectedProject?.hasBgm ?? false
-        let vocalLinear = Self.dbToLinear(mixVocalGainDb)
-        let bgmLinear = (hasBgm && mixIncludeBgm) ? Self.dbToLinear(mixBgmGainDb) : 0
+        let vocalAudible: Bool = (soloTrack == .none) ? !mixVocalMuted : (soloTrack == .vocal)
+        let bgmAudible: Bool = hasBgm && ((soloTrack == .none) ? !mixBgmMuted : (soloTrack == .bgm))
+        let vocalLinear = vocalAudible ? Self.dbToLinear(mixVocalGainDb) : 0
+        let bgmLinear = bgmAudible ? Self.dbToLinear(mixBgmGainDb) : 0
         mixPlayer.setGains(vocal: vocalLinear, bgm: bgmLinear)
     }
 
@@ -1281,11 +1431,13 @@ final class SingeeSessionStore {
         let clamped = seconds.isFinite ? Self.clamp(seconds, min: 0, max: maxDuration) : 0
         mixPlayer.seek(to: clamped)
         playbackTime = clamped
+        lastSeekAt = ContinuousClock.now
     }
 
     func stopPlayback() {
         playbackTask?.cancel()
         playbackTask = nil
+        lastSeekAt = nil
         mixPlayer.stop()
         isPlaying = false
         playbackTime = 0
@@ -1298,8 +1450,15 @@ final class SingeeSessionStore {
                 try? await Task.sleep(for: .milliseconds(50))
                 guard !Task.isCancelled, let self else { break }
 
+                let withinSeekGrace: Bool = if let lastSeekAt = self.lastSeekAt {
+                    (ContinuousClock.now - lastSeekAt) < .milliseconds(100)
+                } else {
+                    false
+                }
                 self.isPlaying = self.mixPlayer.isPlaying
-                self.playbackTime = self.mixPlayer.currentTime
+                if !withinSeekGrace {
+                    self.playbackTime = self.mixPlayer.currentTime
+                }
                 if self.mixPlayer.duration > 0 {
                     self.playbackDuration = self.mixPlayer.duration
                 }
@@ -1315,31 +1474,41 @@ final class SingeeSessionStore {
     }
 
     func exportSelectedProject(format: MacExportFormat) async {
-        guard let project = selectedProject, !isBusyProcessingAudio else { return }
+        guard let project = selectedProject,
+              !isProcessing(projectID: project.projectId),
+              !isExporting
+        else { return }
 
         let panel = NSSavePanel()
         panel.title = "导出作品"
         panel.canCreateDirectories = true
         panel.isExtensionHidden = false
-        panel.nameFieldStringValue = "\(project.projectId).\(format.fileExtension)"
+        let fileStem = Self.safeExportFileStem(Self.projectTitle(project), fallback: project.projectId)
+        panel.nameFieldStringValue = "\(fileStem).\(format.fileExtension)"
         panel.allowedContentTypes = [format.contentType]
 
         guard panel.runModal() == .OK, let destinationURL = panel.url else { return }
 
-        isExporting = true
+        exportingProjectID = project.projectId
         lastExportNotice = nil
         lastExportedURL = nil
-        defer { isExporting = false }
+        defer {
+            if exportingProjectID == project.projectId {
+                exportingProjectID = nil
+            }
+        }
 
         let bundlePath = project.bundlePath
-        let vocalGainDb = Self.clamp(mixVocalGainDb, min: Self.minGainDb, max: Self.maxGainDb)
+        let vocalGainDb = mixVocalMuted
+            ? Self.minGainDb
+            : Self.clamp(mixVocalGainDb, min: Self.minGainDb, max: Self.maxGainDb)
         let bgmGainDb = Self.clamp(mixBgmGainDb, min: Self.minGainDb, max: Self.maxGainDb)
         let alignmentOffsetMs = Self.clamp(
             mixAlignmentOffsetMs,
             min: Self.minAlignmentOffsetMs,
             max: Self.maxAlignmentOffsetMs
         )
-        let includeBgm = project.hasBgm && mixIncludeBgm
+        let includeBgm = project.hasBgm && !mixBgmMuted
         let originalVocalMix = Self.normalizeUnit(mixOriginalVocalMix, defaultValue: 1.0)
         let useCleanVocal = mixUseCleanVocal
 
@@ -1395,14 +1564,15 @@ final class SingeeSessionStore {
     }
 
     func deleteProject(id: String) {
-        guard !isBusyProcessingAudio else {
-            setError("正在处理音频或导出作品，请等待完成后再删除。")
+        guard !isProcessing(projectID: id) else {
+            setError("该作品正在处理中，请先取消后再删除。")
             return
         }
         guard let project = projects.first(where: { $0.projectId == id }) else { return }
 
+        let wasSelected = (selectedProjectID == id)
         let nextPreferredID: String?
-        if selectedProjectID == id {
+        if wasSelected {
             alignmentDebounceTask?.cancel()
             alignmentDebounceTask = nil
             stopPlayback()
@@ -1429,12 +1599,55 @@ final class SingeeSessionStore {
             try FileManager.default.trashItem(at: bundleURL, resultingItemURL: nil)
             lastEchoResults.removeValue(forKey: id)
             lastEchoUsedAI.removeValue(forKey: id)
-            reloadProjects(selecting: nextPreferredID)
+            if wasSelected {
+                reloadProjects(selecting: nextPreferredID)
+            } else {
+                projects.removeAll { $0.projectId == id }
+            }
             setInfo("已将作品移至废纸篓。")
         } catch {
-            reloadProjects(selecting: id)
-            setError("无法将作品移至废纸篓，请检查文件权限。")
+            if wasSelected {
+                reloadProjects(selecting: id)
+            }
+            setError("无法将作品移至废纸篓，请检查权限（也可在访达中手动删除）。")
         }
+    }
+
+    @discardableResult
+    func renameProject(id: String, newName: String) -> Bool {
+        guard let project = projects.first(where: { $0.projectId == id }) else { return false }
+        guard exportingProjectID != id else {
+            setError("该作品正在导出，请等待完成后再重命名。")
+            return false
+        }
+        let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            setError("作品名称不能为空。")
+            return false
+        }
+        do {
+            let updated = try SingeeCore.renameProject(
+                bundlePath: project.bundlePath,
+                displayName: trimmed
+            )
+            if let index = projects.firstIndex(where: { $0.projectId == id }) {
+                projects[index] = updated
+            }
+            setInfo("作品已重命名。")
+            return true
+        } catch let error as SingeeCore.BridgeError {
+            setError("重命名失败：\(Self.describeBridgeError(error))")
+            return false
+        } catch {
+            setError("重命名失败，请稍后重试。")
+            return false
+        }
+    }
+
+    func revealProjectInFinder(id: String) {
+        guard let project = projects.first(where: { $0.projectId == id }) else { return }
+        let url = URL(fileURLWithPath: project.bundlePath, isDirectory: true)
+        NSWorkspace.shared.activateFileViewerSelecting([url])
     }
 
     func revealSelectedProjectInFinder() {
@@ -1485,6 +1698,8 @@ final class SingeeSessionStore {
                 requestSeparateSelectedProjectBgm()
             case .separateLoadedFile:
                 requestSeparateLoadedFile()
+            case .processAllSelectedProject:
+                requestProcessAllAIForSelectedProject()
             case nil:
                 setInfo("已同意模型许可并启用离线 AI 伴奏分离模型包。")
             }
@@ -1555,13 +1770,42 @@ final class SingeeSessionStore {
         }
     }
 
+    func requestProcessAllAIForSelectedProject() {
+        guard let project = selectedProject, project.hasBgm else { return }
+        guard exportingProjectID != project.projectId else { return }
+        if supportsCoreAI && !stemPackState.isReady {
+            openModelPackSheet(pendingAction: .processAllSelectedProject)
+            return
+        }
+        if supportsCoreAI && !isSeparatingStem {
+            requestSeparateSelectedProjectBgm()
+        }
+        if !isCancellingEcho {
+            extractCleanVocalForSelectedProject()
+        }
+    }
+
+    func cancelAllAIForSelectedProject() {
+        guard let projectID = selectedProjectID else { return }
+        if separatingProjectID == projectID {
+            stemTask?.cancel()
+        }
+        if echoProjectID == projectID {
+            echoTask?.cancel()
+        }
+    }
+
     func requestSeparateSelectedProjectBgm() {
         guard supportsCoreAI else { return }
         guard case let .ready(modelURL, configURL) = stemPackState else {
             openModelPackSheet(pendingAction: .separateSelectedProject)
             return
         }
-        guard let project = selectedProject, project.hasBgm, !isBusyProcessingAudio else { return }
+        guard let project = selectedProject,
+              project.hasBgm,
+              !isSeparatingStem,
+              exportingProjectID != project.projectId
+        else { return }
         if isPlaying {
             stopPlayback()
         }
@@ -1572,20 +1816,13 @@ final class SingeeSessionStore {
         let bgmRawURL = bundleURL.appendingPathComponent("bgm_raw.wav")
         let renderCacheURL = bundleURL.appendingPathComponent("render_cache", isDirectory: true)
         let outputURL = renderCacheURL.appendingPathComponent("bgm_inst.wav")
-        let hadOtherUnsaved = hasUnsavedMixChanges
-        let vocalGainDb = Self.clamp(mixVocalGainDb, min: Self.minGainDb, max: Self.maxGainDb)
-        let bgmGainDb = Self.clamp(mixBgmGainDb, min: Self.minGainDb, max: Self.maxGainDb)
-        let alignmentOffsetMs = Self.clamp(
-            mixAlignmentOffsetMs,
-            min: Self.minAlignmentOffsetMs,
-            max: Self.maxAlignmentOffsetMs
-        )
-        let useCleanVocal = mixUseCleanVocal
         let separator = stemSeparator
+        let inferenceGate = coreAIGate
         let jobID = UUID()
         let gate = ProgressGate()
 
-        isSeparatingStem = true
+        separatingProjectID = projectID
+        isSeparatingLoadedFile = false
         activeStemJobID = jobID
         stemProgress = 0
         stemStatusText = Self.describeStemProgress(0)
@@ -1593,7 +1830,7 @@ final class SingeeSessionStore {
         stemTask = Task { @MainActor [weak self] in
             defer {
                 if let self, self.activeStemJobID == jobID {
-                    self.isSeparatingStem = false
+                    self.separatingProjectID = nil
                     self.activeStemJobID = nil
                     self.stemTask = nil
                     self.stemProgress = 0
@@ -1611,18 +1848,35 @@ final class SingeeSessionStore {
                 }
             }
 
+            let onWaitForGate: @Sendable () -> Void = { [weak self] in
+                Task { @MainActor [weak self] in
+                    guard let self, self.activeStemJobID == jobID else { return }
+                    self.stemStatusText = "等待模型就绪…"
+                }
+            }
+
+            let onStartInference: @Sendable () -> Void = { [weak self] in
+                Task { @MainActor [weak self] in
+                    guard let self, self.activeStemJobID == jobID else { return }
+                    self.stemStatusText = Self.describeStemProgress(0)
+                }
+            }
+
             let worker = Task.detached(priority: .userInitiated) {
                 let fileManager = FileManager()
                 try fileManager.createDirectory(at: renderCacheURL, withIntermediateDirectories: true)
                 let config = try configURL.map { try StemModelConfig.load(from: $0) } ?? .uvrMdxNetInstHQ3
-                return try await separator.separateInstrumental(
-                    inputURL: bgmRawURL,
-                    outputURL: outputURL,
-                    modelURL: modelURL,
-                    config: config,
-                    outputSampleRateHz: 48_000,
-                    onProgress: reportProgress
-                )
+                return try await inferenceGate.withLock(onWait: onWaitForGate) {
+                    onStartInference()
+                    return try await separator.separateInstrumental(
+                        inputURL: bgmRawURL,
+                        outputURL: outputURL,
+                        modelURL: modelURL,
+                        config: config,
+                        outputSampleRateHz: 48_000,
+                        onProgress: reportProgress
+                    )
+                }
             }
 
             do {
@@ -1634,28 +1888,34 @@ final class SingeeSessionStore {
                 try Task.checkCancellation()
                 guard let self else { return }
 
+                // Reload fresh metadata from disk so a concurrent clean-vocal save is never overwritten.
                 let reloaded = try SingeeCore.loadProject(bundlePath: bundlePath)
                 if let index = self.projects.firstIndex(where: { $0.projectId == projectID }) {
                     self.projects[index] = reloaded
                 }
-                if self.selectedProjectID == projectID {
-                    self.mixOriginalVocalMix = 0.0
-                    self.loadSelectedProjectIntoPlayer()
-                    if !hadOtherUnsaved,
-                       let saved = try? SingeeCore.saveProjectMix(
-                           bundlePath: bundlePath,
-                           vocalGainDb: vocalGainDb,
-                           bgmGainDb: bgmGainDb,
-                           alignmentOffsetMs: alignmentOffsetMs,
-                           originalVocalMix: 0.0,
-                           useCleanVocal: useCleanVocal
-                       )
-                    {
-                        if let index = self.projects.firstIndex(where: { $0.projectId == projectID }) {
-                            self.projects[index] = saved
-                        }
-                        self.mixOriginalVocalMix = Self.normalizeUnit(saved.originalVocalMix, defaultValue: 0.0)
+                let isSelected = (self.selectedProjectID == projectID)
+                let hasUnsavedGainOrAlign = isSelected && (
+                    abs(self.mixVocalGainDb - reloaded.vocalGainDb) > 0.01
+                        || abs(self.mixBgmGainDb - reloaded.bgmGainDb) > 0.01
+                        || abs(self.mixAlignmentOffsetMs - reloaded.alignmentOffsetMs) > 0.01
+                )
+                if !hasUnsavedGainOrAlign,
+                   let saved = try? SingeeCore.saveProjectMix(
+                       bundlePath: bundlePath,
+                       vocalGainDb: reloaded.vocalGainDb,
+                       bgmGainDb: reloaded.bgmGainDb,
+                       alignmentOffsetMs: reloaded.alignmentOffsetMs,
+                       originalVocalMix: 0.0,
+                       useCleanVocal: reloaded.useCleanVocal
+                   )
+                {
+                    if let index = self.projects.firstIndex(where: { $0.projectId == projectID }) {
+                        self.projects[index] = saved
                     }
+                }
+                if isSelected {
+                    self.mixOriginalVocalMix = 0.0
+                    self.loadSelectedProjectIntoPlayer(preservePosition: true)
                 }
                 self.setInfo(
                     String(
@@ -1676,7 +1936,7 @@ final class SingeeSessionStore {
     }
 
     func clearSelectedProjectStemCache() {
-        guard let project = selectedProject, !isBusyProcessingAudio else { return }
+        guard let project = selectedProject, !isProcessing(projectID: project.projectId) else { return }
         stopPlayback()
         let bundlePath = project.bundlePath
         let bundleURL = URL(fileURLWithPath: bundlePath, isDirectory: true)
@@ -1715,7 +1975,7 @@ final class SingeeSessionStore {
             openModelPackSheet(pendingAction: .separateLoadedFile)
             return
         }
-        guard !isRecording, !isBusyProcessingAudio, let sourceURL = loadedOriginalFileURL else { return }
+        guard !isRecording, !isSeparatingStem, let sourceURL = loadedOriginalFileURL else { return }
 
         let cacheURL = makeSeparatedCacheURL(for: sourceURL)
         let cachePath = cacheURL.path(percentEncoded: false)
@@ -1733,10 +1993,12 @@ final class SingeeSessionStore {
 
         let cacheDirURL = separatedCacheDirectoryURL
         let separator = stemSeparator
+        let inferenceGate = coreAIGate
         let jobID = UUID()
         let gate = ProgressGate()
 
-        isSeparatingStem = true
+        separatingProjectID = nil
+        isSeparatingLoadedFile = true
         activeStemJobID = jobID
         stemProgress = 0
         stemStatusText = Self.describeStemProgress(0)
@@ -1744,7 +2006,7 @@ final class SingeeSessionStore {
         stemTask = Task { @MainActor [weak self] in
             defer {
                 if let self, self.activeStemJobID == jobID {
-                    self.isSeparatingStem = false
+                    self.isSeparatingLoadedFile = false
                     self.activeStemJobID = nil
                     self.stemTask = nil
                     self.stemProgress = 0
@@ -1762,18 +2024,35 @@ final class SingeeSessionStore {
                 }
             }
 
+            let onWaitForGate: @Sendable () -> Void = { [weak self] in
+                Task { @MainActor [weak self] in
+                    guard let self, self.activeStemJobID == jobID else { return }
+                    self.stemStatusText = "等待模型就绪…"
+                }
+            }
+
+            let onStartInference: @Sendable () -> Void = { [weak self] in
+                Task { @MainActor [weak self] in
+                    guard let self, self.activeStemJobID == jobID else { return }
+                    self.stemStatusText = Self.describeStemProgress(0)
+                }
+            }
+
             let worker = Task.detached(priority: .userInitiated) {
                 let fileManager = FileManager()
                 try fileManager.createDirectory(at: cacheDirURL, withIntermediateDirectories: true)
                 let config = try configURL.map { try StemModelConfig.load(from: $0) } ?? .uvrMdxNetInstHQ3
-                return try await separator.separateInstrumental(
-                    inputURL: sourceURL,
-                    outputURL: cacheURL,
-                    modelURL: modelURL,
-                    config: config,
-                    outputSampleRateHz: 48_000,
-                    onProgress: reportProgress
-                )
+                return try await inferenceGate.withLock(onWait: onWaitForGate) {
+                    onStartInference()
+                    return try await separator.separateInstrumental(
+                        inputURL: sourceURL,
+                        outputURL: cacheURL,
+                        modelURL: modelURL,
+                        config: config,
+                        outputSampleRateHz: 48_000,
+                        onProgress: reportProgress
+                    )
+                }
             }
 
             do {
@@ -1805,7 +2084,7 @@ final class SingeeSessionStore {
     }
 
     func restoreOriginalLoadedFile() {
-        guard !isRecording, !isSeparatingStem, let url = loadedOriginalFileURL else { return }
+        guard !isRecording, !isSeparatingLoadedFile, let url = loadedOriginalFileURL else { return }
         do {
             let durationSec = try engine.loadAccompanimentFile(url: url)
             loadedFileDurationSec = durationSec
@@ -1817,7 +2096,11 @@ final class SingeeSessionStore {
     }
 
     func extractCleanVocalForSelectedProject() {
-        guard let project = selectedProject, project.hasBgm, !isBusyProcessingAudio else { return }
+        guard let project = selectedProject,
+              project.hasBgm,
+              !isCancellingEcho,
+              exportingProjectID != project.projectId
+        else { return }
         if isPlaying {
             stopPlayback()
         }
@@ -1841,21 +2124,13 @@ final class SingeeSessionStore {
         let vocalCleanURL = renderCacheURL.appendingPathComponent("vocal_clean.wav")
         let tempAecURL = renderCacheURL.appendingPathComponent(".vocal_aec.\(UUID().uuidString).wav")
         let hintDelayMs = -project.alignmentOffsetMs
-        let hadOtherUnsaved = hasUnsavedMixChanges
-        let vocalGainDb = Self.clamp(mixVocalGainDb, min: Self.minGainDb, max: Self.maxGainDb)
-        let bgmGainDb = Self.clamp(mixBgmGainDb, min: Self.minGainDb, max: Self.maxGainDb)
-        let alignmentOffsetMs = Self.clamp(
-            mixAlignmentOffsetMs,
-            min: Self.minAlignmentOffsetMs,
-            max: Self.maxAlignmentOffsetMs
-        )
-        let originalVocalMix = Self.normalizeUnit(mixOriginalVocalMix, defaultValue: 1.0)
         let canceller = echoCanceller
         let separator = stemSeparator
+        let inferenceGate = coreAIGate
         let jobID = UUID()
         let gate = ProgressGate()
 
-        isCancellingEcho = true
+        echoProjectID = projectID
         activeEchoJobID = jobID
         echoProgress = 0
         echoStatusText = "正在读取人声与伴奏轨…"
@@ -1863,7 +2138,7 @@ final class SingeeSessionStore {
         echoTask = Task { @MainActor [weak self] in
             defer {
                 if let self, self.activeEchoJobID == jobID {
-                    self.isCancellingEcho = false
+                    self.echoProjectID = nil
                     self.activeEchoJobID = nil
                     self.echoTask = nil
                     self.echoProgress = 0
@@ -1896,11 +2171,26 @@ final class SingeeSessionStore {
                 }
             }
 
+            let onWaitStage2: @Sendable () -> Void = { [weak self] in
+                Task { @MainActor [weak self] in
+                    guard let self, self.activeEchoJobID == jobID else { return }
+                    self.echoStatusText = "等待模型就绪…"
+                }
+            }
+
+            let onStartStage2: @Sendable () -> Void = { [weak self] in
+                Task { @MainActor [weak self] in
+                    guard let self, self.activeEchoJobID == jobID else { return }
+                    self.echoStatusText = Self.describeEchoStage2Progress(stage: 0, overall: 0.65)
+                }
+            }
+
             let worker = Task.detached(priority: .userInitiated) { () async throws -> EchoExtractionOutcome in
                 let fileManager = FileManager()
                 try fileManager.createDirectory(at: renderCacheURL, withIntermediateDirectories: true)
                 defer { try? fileManager.removeItem(at: tempAecURL) }
 
+                // Stage 1 is pure CPU vDSP; runs concurrently with any active CoreAI pass.
                 let stage1Output = hasAIStage ? tempAecURL : vocalCleanURL
                 let aecResult = try await canceller.cancelEcho(
                     vocalURL: vocalRawURL,
@@ -1921,14 +2211,17 @@ final class SingeeSessionStore {
                 do {
                     try Task.checkCancellation()
                     let config = try readyConfigURL.map { try StemModelConfig.load(from: $0) } ?? .uvrMdxNetInstHQ3
-                    _ = try await separator.extractVocalRemovingInstrumental(
-                        inputMonoOrStereoURL: tempAecURL,
-                        outputMonoURL: vocalCleanURL,
-                        modelURL: modelURL,
-                        config: config,
-                        outputSampleRateHz: 48_000,
-                        onProgress: reportStage2
-                    )
+                    _ = try await inferenceGate.withLock(onWait: onWaitStage2) {
+                        onStartStage2()
+                        return try await separator.extractVocalRemovingInstrumental(
+                            inputMonoOrStereoURL: tempAecURL,
+                            outputMonoURL: vocalCleanURL,
+                            modelURL: modelURL,
+                            config: config,
+                            outputSampleRateHz: 48_000,
+                            onProgress: reportStage2
+                        )
+                    }
                     return EchoExtractionOutcome(result: aecResult, didUseAI: true, aiFallbackSkipped: false)
                 } catch is CancellationError {
                     throw CancellationError()
@@ -1964,6 +2257,7 @@ final class SingeeSessionStore {
                     return
                 }
 
+                // Reload fresh metadata from disk so a concurrent BGM-separation save is never overwritten.
                 let reloaded = try SingeeCore.loadProject(bundlePath: bundlePath)
                 if let index = self.projects.firstIndex(where: { $0.projectId == projectID }) {
                     self.projects[index] = reloaded
@@ -1971,24 +2265,29 @@ final class SingeeSessionStore {
                 self.lastEchoResults[projectID] = result
                 self.lastEchoUsedAI[projectID] = outcome.didUseAI
 
-                if self.selectedProjectID == projectID {
-                    self.mixUseCleanVocal = true
-                    self.loadSelectedProjectIntoPlayer()
-                    if !hadOtherUnsaved,
-                       let saved = try? SingeeCore.saveProjectMix(
-                           bundlePath: bundlePath,
-                           vocalGainDb: vocalGainDb,
-                           bgmGainDb: bgmGainDb,
-                           alignmentOffsetMs: alignmentOffsetMs,
-                           originalVocalMix: originalVocalMix,
-                           useCleanVocal: true
-                       )
-                    {
-                        if let index = self.projects.firstIndex(where: { $0.projectId == projectID }) {
-                            self.projects[index] = saved
-                        }
-                        self.mixUseCleanVocal = saved.useCleanVocal
+                let isSelected = (self.selectedProjectID == projectID)
+                let hasUnsavedGainOrAlign = isSelected && (
+                    abs(self.mixVocalGainDb - reloaded.vocalGainDb) > 0.01
+                        || abs(self.mixBgmGainDb - reloaded.bgmGainDb) > 0.01
+                        || abs(self.mixAlignmentOffsetMs - reloaded.alignmentOffsetMs) > 0.01
+                )
+                if !hasUnsavedGainOrAlign,
+                   let saved = try? SingeeCore.saveProjectMix(
+                       bundlePath: bundlePath,
+                       vocalGainDb: reloaded.vocalGainDb,
+                       bgmGainDb: reloaded.bgmGainDb,
+                       alignmentOffsetMs: reloaded.alignmentOffsetMs,
+                       originalVocalMix: Self.normalizeUnit(reloaded.originalVocalMix, defaultValue: 1.0),
+                       useCleanVocal: true
+                   )
+                {
+                    if let index = self.projects.firstIndex(where: { $0.projectId == projectID }) {
+                        self.projects[index] = saved
                     }
+                }
+                if isSelected {
+                    self.mixUseCleanVocal = true
+                    self.loadSelectedProjectIntoPlayer(preservePosition: true)
                 }
 
                 let suffix: String = if outcome.didUseAI {
@@ -2007,6 +2306,7 @@ final class SingeeSessionStore {
                     )
                 )
             } catch is CancellationError {
+                Self.cleanupStaleAecTempFiles(in: renderCacheURL)
                 self?.setInfo("已取消外放人声提取。")
             } catch {
                 self?.setError("外放人声提取失败：\(Self.describeEchoError(error))")
@@ -2019,7 +2319,7 @@ final class SingeeSessionStore {
     }
 
     func clearSelectedProjectCleanVocalCache() {
-        guard let project = selectedProject, !isBusyProcessingAudio else { return }
+        guard let project = selectedProject, !isProcessing(projectID: project.projectId) else { return }
         stopPlayback()
         let projectID = project.projectId
         let bundlePath = project.bundlePath
@@ -2186,6 +2486,37 @@ final class SingeeSessionStore {
     private static func dbToLinear(_ db: Double) -> Float {
         guard db.isFinite, db > minGainDb else { return 0 }
         return Float(pow(10.0, clamp(db, min: minGainDb, max: maxGainDb) / 20.0))
+    }
+
+    private static func cleanupStaleAecTempFiles(in renderCacheURL: URL) {
+        let fileManager = FileManager.default
+        guard let items = try? fileManager.contentsOfDirectory(
+            at: renderCacheURL,
+            includingPropertiesForKeys: nil
+        ) else { return }
+        for item in items {
+            let name = item.lastPathComponent
+            if name.hasPrefix(".vocal_aec.") && name.hasSuffix(".wav") {
+                try? fileManager.removeItem(at: item)
+            }
+        }
+    }
+
+    static func projectTitle(_ project: SingeeCore.ProjectSummary) -> String {
+        if let trimmed = project.displayName?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !trimmed.isEmpty
+        {
+            return trimmed
+        }
+        return project.projectId
+    }
+
+    static func safeExportFileStem(_ title: String, fallback: String) -> String {
+        let forbidden = CharacterSet(charactersIn: "/:\0").union(.controlCharacters)
+        let sanitized = String(title.unicodeScalars.map { forbidden.contains($0) ? Character("_") : Character($0) })
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "."))
+        return sanitized.isEmpty ? fallback : sanitized
     }
 
     // MARK: - Formatting & Error Copy
@@ -2382,6 +2713,17 @@ final class SingeeSessionStore {
 }
 
 extension MacAccompanimentMode {
+    var compactSegmentTitle: String {
+        switch self {
+        case .systemPassthrough:
+            "直通"
+        case .systemManagedMix:
+            "调音"
+        case .filePlayback:
+            "本地"
+        }
+    }
+
     var localizedTitle: String {
         switch self {
         case .systemPassthrough:
