@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://singee.dev/schemas/model-manifest-v1.schema.json",
+  "title": "SingeeModelManifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "generatedAt", "packs"],
+  "properties": {
+    "schemaVersion": { "type": "integer", "const": 1 },
+    "generatedAt": { "type": "string", "format": "date-time" },
+    "packs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "version", "format", "sha256", "sizeBytes", "weightsLicense", "attribution", "minOsVersion", "nonCommercialOnly"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,63}$" },
+          "version": { "type": "string", "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$" },
+          "format": { "type": "string", "enum": ["aimodel", "aimodelc", "onnx"] },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "sizeBytes": { "type": "integer", "minimum": 1 },
+          "weightsLicense": { "type": "string", "minLength": 1 },
+          "attribution": { "type": "string", "minLength": 1 },
+          "minOsVersion": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+$" },
+          "nonCommercialOnly": { "type": "boolean" }
+        }
+      }
+    }
+  }
+}

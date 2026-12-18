@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://singee.dev/schemas/project-v1.schema.json",
+  "title": "SingeeProject",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "projectId", "createdAt", "sampleRateHz", "tracks", "mix"],
+  "properties": {
+    "schemaVersion": { "type": "integer", "const": 1 },
+    "projectId": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "createdAt": { "type": "string", "format": "date-time" },
+    "sampleRateHz": { "type": "integer", "enum": [48000] },
+    "accompanimentMode": {
+      "type": "string",
+      "enum": [
+        "file_playback",
+        "system_passthrough",
+        "system_managed_mix",
+        "external_mix_vocal_only",
+        "replaykit_broadcast"
+      ]
+    },
+    "alignmentOffsetMs": { "type": "number", "minimum": -1000, "maximum": 1000 },
+    "tracks": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["vocalRaw"],
+      "properties": {
+        "vocalRaw": { "type": "string", "const": "vocal_raw.wav" },
+        "bgmRaw": { "type": ["string", "null"], "enum": ["bgm_raw.wav", null] }
+      }
+    },
+    "mix": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["vocalGainDb", "bgmGainDb"],
+      "properties": {
+        "vocalGainDb": { "type": "number", "minimum": -60, "maximum": 24 },
+        "bgmGainDb": { "type": "number", "minimum": -60, "maximum": 24 }
+      }
+    }
+  }
+}

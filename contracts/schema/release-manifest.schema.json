@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://singee.dev/schemas/release-manifest-v1.schema.json",
+  "title": "SingeeReleaseManifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "repository", "version", "commitSha", "projectSchemaVersion", "artifacts"],
+  "properties": {
+    "schemaVersion": { "type": "integer", "const": 1 },
+    "repository": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$" },
+    "version": { "type": "string", "pattern": "^v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$" },
+    "commitSha": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "projectSchemaVersion": { "type": "integer", "minimum": 1 },
+    "artifacts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "platform", "sha256", "sizeBytes", "signed"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "platform": { "type": "string", "enum": ["macos-arm64", "macos-universal", "ios-arm64", "checksums"] },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "sizeBytes": { "type": "integer", "minimum": 0 },
+          "signed": { "type": "boolean" }
+        }
+      }
+    }
+  }
+}
