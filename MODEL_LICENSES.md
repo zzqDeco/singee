@@ -10,5 +10,6 @@ Singee does **not** commit AI model weights into Git or bundle non-commercial we
 | `pro-rmvpe` | Dream-High / RMVPE | Apache-2.0 | Apache-2.0 | Verify upstream release notice before redistribution |
 | `pro-vocoder-pc-nsf-hifigan` | OpenVPI / SingingVocoders & vocoders | MIT | **CC BY-NC-SA 4.0** | **Non-commercial only**; retain attribution and link to OpenVPI |
 | `pro-midi-game` | OpenVPI / GAME | MIT | **CC BY-NC-SA 4.0** | **Non-commercial only**; retain attribution and link to OpenVPI |
+| `stem-mdx-inst-hq-3` | KUIELab MDX-Net / Ultimate Vocal Remover (`UVR-MDX-NET-Inst_HQ_3`) | MIT | Upstream UVR / KUIELab MDX-Net (verify weight terms before commercial redistribution) | **Marked non-commercial only** conservatively because the upstream release asset does not bundle a standalone weight SPDX file; optional offline accompaniment/vocal separation pack |
 
 > Apple system frameworks (`CoreAI`, `MusicUnderstanding`, `BNNSGraph`, `Speech`, `FoundationModels`) are provided by macOS 27 / iOS 27 and governed by Apple's OS software terms.

@@ -146,6 +146,12 @@ mix_props = props["mix"]["properties"]
 assert set(mix.keys()) <= set(mix_props.keys())
 for key in ("vocalGainDb", "bgmGainDb"):
     assert mix_props[key]["minimum"] <= mix[key] <= mix_props[key]["maximum"]
+if "originalVocalMix" in mix:
+    ovm = mix["originalVocalMix"]
+    assert type(ovm) in (int, float), "mix.originalVocalMix must be numeric"
+    assert mix_props["originalVocalMix"]["minimum"] <= ovm <= mix_props["originalVocalMix"]["maximum"]
+if "useCleanVocal" in mix:
+    assert type(mix["useCleanVocal"]) is bool, "mix.useCleanVocal must be boolean"
 PY
 
 printf 'ci-acceptance: OK (offline synthetic acceptance passed).\n'

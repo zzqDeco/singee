@@ -256,6 +256,54 @@ if let projTab = findByIdentifier(win, "sidebar-tab-projects") {
 
     let projShot = "\(outDir)/projects.png"
     record("capture-projects-screenshot", captureWindow(pid: app.processIdentifier, to: projShot), projShot)
+
+    if !projRows.isEmpty {
+        let extractBtn = findByIdentifier(win, "btn-extract-vocal")
+        let separateBtn = findByIdentifier(win, "btn-separate-bgm")
+        let origMixSlider = findByIdentifier(win, "slider-orig-vocal-mix")
+        record(
+            "ai-processing-controls-present",
+            extractBtn != nil && (separateBtn != nil || origMixSlider != nil),
+            "extract=\(extractBtn != nil) separate=\(separateBtn != nil) slider=\(origMixSlider != nil)"
+        )
+
+        if let modelPackBtn = findByIdentifier(win, "btn-model-pack") {
+            let opened = press(modelPackBtn)
+            Thread.sleep(forTimeInterval: 0.4)
+            var closeBtn: AXUIElement?
+            if let sheets = attr(win, "AXSheets") as? [AXUIElement] {
+                for sheet in sheets where closeBtn == nil {
+                    closeBtn = findByIdentifier(sheet, "btn-close-model-sheet")
+                }
+            }
+            if closeBtn == nil {
+                closeBtn = findByIdentifier(win, "btn-close-model-sheet")
+            }
+            if closeBtn == nil, let wins = attr(axApp, kAXWindowsAttribute) as? [AXUIElement] {
+                for candidate in wins where closeBtn == nil {
+                    closeBtn = findByIdentifier(candidate, "btn-close-model-sheet")
+                }
+            }
+            if closeBtn == nil {
+                closeBtn = findByIdentifier(axApp, "btn-close-model-sheet")
+            }
+            let sheetShot = "\(outDir)/model_sheet.png"
+            var captured = false
+            var closed = false
+            if let cb = closeBtn {
+                captured = captureWindow(pid: app.processIdentifier, to: sheetShot)
+                closed = press(cb)
+                Thread.sleep(forTimeInterval: 0.3)
+            }
+            record(
+                "model-pack-sheet-opens-and-closes",
+                opened && closeBtn != nil && closed,
+                "opened=\(opened) foundClose=\(closeBtn != nil) closed=\(closed) shot=\(captured ? sheetShot : "none")"
+            )
+        } else {
+            record("model-pack-sheet-opens-and-closes", false, "btn-model-pack not found")
+        }
+    }
 } else {
     record("switch-to-projects-tab", false, "sidebar-tab-projects not found")
 }

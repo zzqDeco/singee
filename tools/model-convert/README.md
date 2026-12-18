@@ -1,11 +1,21 @@
 # Model Conversion Pipeline (`tools/model-convert`)
 
-> **Phase 0 scaffold:** Conversion scripts are added alongside Phase 1/2 optional model packs.
-
 This directory hosts reproducible offline scripts for converting upstream neural audio checkpoints into Singee's downloadable model packs:
 
-- **Apple 27 (`CoreAI`):** Export PyTorch checkpoints with `coreai-torch` to `.aimodel` and ahead-of-time compile with `coreai-build` to `.aimodelc`. Do **not** target legacy Core ML (`.mlpackage` / `.mlmodelc`).
+- **Apple 27 (`CoreAI`):** Export PyTorch checkpoints with `coreai-torch` to `.aimodel` (Apple's runtime `AIModel.specialize` caches the device-specialized artifact in `AIModelCache`, or optionally precompile with `coreai-build` to `.aimodelc`). Do **not** target legacy Core ML (`.mlpackage` / `.mlmodelc`).
 - **Future non-Apple ports (Windows/Android):** Export `.onnx` artifacts for the `ONNX Runtime` outbound adapter behind the same Rust domain ports.
+
+## Available Conversion Scripts
+
+### `convert_mdx_to_coreai.py` (`stem-mdx-inst-hq-3`)
+Downloads `UVR-MDX-NET-Inst_HQ_3.onnx` (verified against its pinned SHA-256), converts it via `onnx2torch` + `torch.export` + `coreai-torch` into a CoreAI `.aimodel` bundle (`~64 MiB`), emits `stem_config.json`, `pack_meta.json`, and a schema-compliant `model-manifest.json`, and can install it directly into `~/Library/Application Support/Singee/Models/stem-mdx-inst-hq-3/`:
+
+```sh
+uv venv --python 3.11 .runtime/ml-venv
+uv pip install --python .runtime/ml-venv/bin/python coreai-core coreai-torch torch numpy onnx onnx2torch
+.runtime/ml-venv/bin/python tools/model-convert/convert_mdx_to_coreai.py --install
+python3 ops/manifest.py verify-model-manifest --manifest .runtime/models/stem-mdx-inst-hq-3/model-manifest.json
+```
 
 ## Packaging & Governance Rules
 
