@@ -53,7 +53,7 @@ struct DualWaveformView: View {
 
                 let step = size.width / CGFloat(count)
                 let barWidth = max(1.5, step * 0.62)
-                let maxHalfHeight = max(2, (size.height - 16) / 2)
+                let maxHalfHeight = max(2, (size.height - 12) / 2)
 
                 for index in 0..<count {
                     let raw = Double(min(max(samples[index], 0), 1))
@@ -74,7 +74,7 @@ struct DualWaveformView: View {
                     )
                 }
             }
-            .frame(height: 66)
+            .frame(height: 56)
 
             HStack(spacing: 5) {
                 Circle()
@@ -87,7 +87,7 @@ struct DualWaveformView: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
             .background(.ultraThinMaterial, in: Capsule())
-            .padding(8)
+            .padding(6)
         }
     }
 }

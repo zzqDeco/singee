@@ -10,9 +10,11 @@ import SingeeCore
 import UniformTypeIdentifiers
 
 /// Top-level workspace destinations in the macOS Phase 1 UI.
-enum MacWorkspaceTab: String, Hashable, CaseIterable, Sendable {
+enum MacWorkspaceTab: String, Hashable, CaseIterable, Identifiable, Sendable {
     case record
     case projects
+
+    var id: Self { self }
 
     var title: String {
         switch self {
@@ -34,9 +36,11 @@ enum MacWorkspaceTab: String, Hashable, CaseIterable, Sendable {
 }
 
 /// Supported offline export audio formats.
-enum MacExportFormat: String, Hashable, CaseIterable, Sendable {
+enum MacExportFormat: String, Hashable, CaseIterable, Identifiable, Sendable {
     case m4a
     case wav
+
+    var id: Self { self }
 
     var title: String {
         switch self {
@@ -134,6 +138,10 @@ private final class RecorderPcmSink: MacAudioPcmSink, @unchecked Sendable {
 final class SingeeSessionStore {
     static let internalSampleRateHz: Double = 48_000
     static let waveHistoryCapacity = 180
+    static let minGainDb: Double = -60.0
+    static let maxGainDb: Double = 24.0
+    static let minAlignmentOffsetMs: Double = -10_000.0
+    static let maxAlignmentOffsetMs: Double = 10_000.0
 
     private let engine: MacAudioEngine
     private let mixPlayer: MacMixPlayer
@@ -143,9 +151,11 @@ final class SingeeSessionStore {
     private var activeRecorderSink: RecorderPcmSink?
     private var telemetryTask: Task<Void, Never>?
     private var playbackTask: Task<Void, Never>?
+    private var alignmentDebounceTask: Task<Void, Never>?
     private var hasBootstrapped = false
     private var isTransitioningAudio = false
     private var healthPollCounter = 0
+    private var lastOutputWasBluetooth = false
 
     // MARK: - Navigation & Status
 
@@ -162,6 +172,7 @@ final class SingeeSessionStore {
     var availableModes: [MacAccompanimentMode]
     var inputDevices: [AudioDeviceInfo] = []
     var outputDevices: [AudioDeviceInfo] = []
+    private(set) var preferredNonBluetoothMic: AudioDeviceInfo?
     var selectedInputID: AudioObjectID?
     var selectedOutputID: AudioObjectID?
     var runningApps: [RunningAudioAppInfo] = []
@@ -226,7 +237,10 @@ final class SingeeSessionStore {
         let initialHealth = engine.healthSnapshot()
         self.health = initialHealth
         self.telemetry = engine.telemetry()
-        self.monitorEnabled = !initialHealth.monitoringLockedOff
+        self.lastOutputWasBluetooth = initialHealth.isBluetoothOutput
+        let initialMonitor = !(initialHealth.monitoringLockedOff || initialHealth.isBluetoothOutput)
+        self.monitorEnabled = initialMonitor
+        engine.setMonitorEnabled(initialMonitor)
         self.vocalWaveHistory = Array(repeating: 0, count: Self.waveHistoryCapacity)
         self.bgmWaveHistory = Array(repeating: 0, count: Self.waveHistoryCapacity)
     }
@@ -311,6 +325,9 @@ final class SingeeSessionStore {
         telemetryTask = nil
         playbackTask?.cancel()
         playbackTask = nil
+        alignmentDebounceTask?.cancel()
+        alignmentDebounceTask = nil
+        hasBootstrapped = false
 
         if isPlaying {
             mixPlayer.stop()
@@ -326,12 +343,19 @@ final class SingeeSessionStore {
         if engine.telemetry().isMonitoring {
             engine.stopMonitoring()
         }
+        resetMeters()
         telemetry = engine.telemetry()
     }
 
     func selectTab(_ tab: MacWorkspaceTab) {
         if activeTab == .projects && tab != .projects && isPlaying {
             stopPlayback()
+        }
+        if tab == .projects && !isRecording && isMonitoring {
+            engine.stopMonitoring()
+            stopTelemetryLoop()
+            resetMeters()
+            telemetry = engine.telemetry()
         }
         activeTab = tab
     }
@@ -346,6 +370,7 @@ final class SingeeSessionStore {
     func refreshDevices() {
         inputDevices = engine.listInputDevices()
         outputDevices = engine.listOutputDevices()
+        preferredNonBluetoothMic = Self.resolvePreferredNonBluetoothMic(from: inputDevices)
         let snapshot = engine.healthSnapshot()
         applyHealthSnapshot(snapshot)
 
@@ -379,6 +404,21 @@ final class SingeeSessionStore {
                 try? engine.setMode(selectedMode, target: .allSystemExcludingSelf)
             }
         }
+    }
+
+    func switchToPreferredNonBluetoothMic() {
+        guard !isRecording else {
+            setError("录音中无法切换音频设备，请先停止录制。")
+            return
+        }
+        if inputDevices.isEmpty {
+            refreshDevices()
+        }
+        guard let target = preferredNonBluetoothMic else {
+            setError("未检测到可用的内置或有线麦克风。")
+            return
+        }
+        selectInputDevice(target.id)
     }
 
     func selectInputDevice(_ inputID: AudioObjectID?) {
@@ -538,21 +578,24 @@ final class SingeeSessionStore {
     }
 
     func setReverbWet(_ wet: Float) {
-        let clamped = min(max(wet, 0), 0.6)
-        reverbWet = clamped
-        engine.setReverbWet(clamped)
+        let clamped = min(max(wet.isFinite ? wet : 0, 0), 0.6)
+        let rounded = (clamped * 100).rounded() / 100
+        reverbWet = rounded
+        engine.setReverbWet(rounded)
     }
 
     func setVocalMonitorGain(_ gain: Float) {
-        let clamped = min(max(gain, 0), 2)
-        vocalMonitorGain = clamped
-        engine.setVocalMonitorGain(clamped)
+        let clamped = min(max(gain.isFinite ? gain : 0, 0), 2)
+        let rounded = (clamped * 100).rounded() / 100
+        vocalMonitorGain = rounded
+        engine.setVocalMonitorGain(rounded)
     }
 
     func setBgmMonitorGain(_ gain: Float) {
-        let clamped = min(max(gain, 0), 2)
-        bgmMonitorGain = clamped
-        engine.setBgmMonitorGain(clamped)
+        let clamped = min(max(gain.isFinite ? gain : 0, 0), 2)
+        let rounded = (clamped * 100).rounded() / 100
+        bgmMonitorGain = rounded
+        engine.setBgmMonitorGain(rounded)
     }
 
     func clearEmergencyMute() {
@@ -735,11 +778,10 @@ final class SingeeSessionStore {
         let timing = engine.stopRecording()
         let sink = activeRecorderSink
         activeRecorderSink = nil
+        engine.stopMonitoring()
+        stopTelemetryLoop()
+        resetMeters()
         telemetry = engine.telemetry()
-
-        if !telemetry.isMonitoring && !telemetry.isRecording {
-            stopTelemetryLoop()
-        }
 
         guard let sink else { return }
 
@@ -761,6 +803,8 @@ final class SingeeSessionStore {
             activeTab = .projects
             if sink.hadWriteError {
                 setError("录音已保存，但写入过程中出现局部错误，请试听确认完整度。")
+            } else if !timing.hasBgm {
+                setInfo("录制完成，但本次未捕获到伴奏声音（仅保存了人声干声）。")
             } else {
                 setInfo("录制完成，已自动保存并估算人声对齐偏移 \(Self.formatSignedMs(summary.alignmentOffsetMs))。")
             }
@@ -833,8 +877,10 @@ final class SingeeSessionStore {
     }
 
     private func applyHealthSnapshot(_ snapshot: HardwareHealthSnapshot) {
+        let switchedToBluetooth = snapshot.isBluetoothOutput && !lastOutputWasBluetooth
+        lastOutputWasBluetooth = snapshot.isBluetoothOutput
         health = snapshot
-        if snapshot.monitoringLockedOff && monitorEnabled {
+        if (snapshot.monitoringLockedOff || switchedToBluetooth) && monitorEnabled {
             monitorEnabled = false
             engine.setMonitorEnabled(false)
         }
@@ -879,6 +925,8 @@ final class SingeeSessionStore {
 
     func selectProject(id: String?, reloadPlayer: Bool = true) {
         if !reloadPlayer && id == selectedProjectID { return }
+        alignmentDebounceTask?.cancel()
+        alignmentDebounceTask = nil
         selectedProjectID = id
         lastExportNotice = nil
         lastExportedURL = nil
@@ -922,19 +970,44 @@ final class SingeeSessionStore {
     }
 
     func updateMixVocalGainDb(_ db: Double) {
-        mixVocalGainDb = Self.clamp(db, min: -60, max: 24)
+        let clamped = Self.clamp(db.isFinite ? db : 0, min: Self.minGainDb, max: Self.maxGainDb)
+        let rounded = (clamped * 2).rounded() / 2
+        mixVocalGainDb = rounded == 0 ? 0 : rounded
         applyMixGainsToPlayer()
     }
 
     func updateMixBgmGainDb(_ db: Double) {
-        mixBgmGainDb = Self.clamp(db, min: -60, max: 24)
+        let clamped = Self.clamp(db.isFinite ? db : 0, min: Self.minGainDb, max: Self.maxGainDb)
+        let rounded = (clamped * 2).rounded() / 2
+        mixBgmGainDb = rounded == 0 ? 0 : rounded
         applyMixGainsToPlayer()
     }
 
-    func updateMixAlignmentOffsetMs(_ ms: Double) {
-        let clamped = Self.clamp(ms, min: -1_000, max: 1_000)
-        mixAlignmentOffsetMs = clamped
-        mixPlayer.setAlignmentOffsetMs(clamped)
+    func updateMixAlignmentOffsetMs(_ ms: Double, immediate: Bool = false) {
+        let rounded = ms.isFinite ? ms.rounded() : 0
+        let clamped = Self.clamp(rounded, min: Self.minAlignmentOffsetMs, max: Self.maxAlignmentOffsetMs)
+        let normalized = clamped == 0 ? 0 : clamped
+        mixAlignmentOffsetMs = normalized
+        alignmentDebounceTask?.cancel()
+        alignmentDebounceTask = nil
+
+        if immediate {
+            mixPlayer.setAlignmentOffsetMs(normalized)
+            if mixPlayer.duration > 0 {
+                playbackDuration = mixPlayer.duration
+            }
+            return
+        }
+
+        alignmentDebounceTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(60))
+            guard !Task.isCancelled, let self else { return }
+            self.alignmentDebounceTask = nil
+            self.mixPlayer.setAlignmentOffsetMs(normalized)
+            if self.mixPlayer.duration > 0 {
+                self.playbackDuration = self.mixPlayer.duration
+            }
+        }
     }
 
     func updateMixIncludeBgm(_ include: Bool) {
@@ -946,17 +1019,20 @@ final class SingeeSessionStore {
         let hasBgm = selectedProject?.hasBgm ?? false
         let vocalLinear = Self.dbToLinear(mixVocalGainDb)
         let bgmLinear = (hasBgm && mixIncludeBgm) ? Self.dbToLinear(mixBgmGainDb) : 0
-        // AVAudioPlayer.volume clamps to 1.0, so scale both tracks down proportionally
-        // when either track is boosted above 0 dB to preserve relative balance in preview.
-        let scale = max(Float(1.0), vocalLinear, bgmLinear)
-        mixPlayer.setGains(vocal: vocalLinear / scale, bgm: bgmLinear / scale)
+        mixPlayer.setGains(vocal: vocalLinear, bgm: bgmLinear)
     }
 
     func saveSelectedProjectMix() {
         guard let project = selectedProject else { return }
-        let vocalGainDb = Self.clamp(mixVocalGainDb, min: -60, max: 24)
-        let bgmGainDb = Self.clamp(mixBgmGainDb, min: -60, max: 24)
-        let alignmentOffsetMs = Self.clamp(mixAlignmentOffsetMs, min: -1_000, max: 1_000)
+        alignmentDebounceTask?.cancel()
+        alignmentDebounceTask = nil
+        let vocalGainDb = Self.clamp(mixVocalGainDb, min: Self.minGainDb, max: Self.maxGainDb)
+        let bgmGainDb = Self.clamp(mixBgmGainDb, min: Self.minGainDb, max: Self.maxGainDb)
+        let alignmentOffsetMs = Self.clamp(
+            mixAlignmentOffsetMs,
+            min: Self.minAlignmentOffsetMs,
+            max: Self.maxAlignmentOffsetMs
+        )
 
         do {
             let updated = try SingeeCore.saveProjectMix(
@@ -994,7 +1070,15 @@ final class SingeeSessionStore {
             setError("录音中无法试听其他作品，请先停止录制。")
             return
         }
+        if isMonitoring {
+            engine.stopMonitoring()
+            stopTelemetryLoop()
+            resetMeters()
+            telemetry = engine.telemetry()
+        }
 
+        alignmentDebounceTask?.cancel()
+        alignmentDebounceTask = nil
         applyMixGainsToPlayer()
         mixPlayer.setAlignmentOffsetMs(mixAlignmentOffsetMs)
         mixPlayer.play()
@@ -1003,6 +1087,14 @@ final class SingeeSessionStore {
         if isPlaying {
             startPlaybackLoop()
         }
+    }
+
+    func seekPlayback(to seconds: Double) {
+        guard selectedProject != nil else { return }
+        let maxDuration = max(mixPlayer.duration, playbackDuration)
+        let clamped = seconds.isFinite ? Self.clamp(seconds, min: 0, max: maxDuration) : 0
+        mixPlayer.seek(to: clamped)
+        playbackTime = clamped
     }
 
     func stopPlayback() {
@@ -1054,9 +1146,13 @@ final class SingeeSessionStore {
         defer { isExporting = false }
 
         let bundlePath = project.bundlePath
-        let vocalGainDb = Self.clamp(mixVocalGainDb, min: -60, max: 24)
-        let bgmGainDb = Self.clamp(mixBgmGainDb, min: -60, max: 24)
-        let alignmentOffsetMs = Self.clamp(mixAlignmentOffsetMs, min: -1_000, max: 1_000)
+        let vocalGainDb = Self.clamp(mixVocalGainDb, min: Self.minGainDb, max: Self.maxGainDb)
+        let bgmGainDb = Self.clamp(mixBgmGainDb, min: Self.minGainDb, max: Self.maxGainDb)
+        let alignmentOffsetMs = Self.clamp(
+            mixAlignmentOffsetMs,
+            min: Self.minAlignmentOffsetMs,
+            max: Self.maxAlignmentOffsetMs
+        )
         let includeBgm = project.hasBgm && mixIncludeBgm
 
         do {
@@ -1105,6 +1201,47 @@ final class SingeeSessionStore {
             setError("导出失败：\(Self.describeBridgeError(error))")
         } catch {
             setError("导出失败，请检查目标目录权限与磁盘空间。")
+        }
+    }
+
+    func deleteProject(id: String) {
+        guard !isExporting else {
+            setError("正在导出作品，请等待完成后再删除。")
+            return
+        }
+        guard let project = projects.first(where: { $0.projectId == id }) else { return }
+
+        let nextPreferredID: String?
+        if selectedProjectID == id {
+            alignmentDebounceTask?.cancel()
+            alignmentDebounceTask = nil
+            stopPlayback()
+            if let index = projects.firstIndex(where: { $0.projectId == id }) {
+                if index + 1 < projects.count {
+                    nextPreferredID = projects[index + 1].projectId
+                } else if index > 0 {
+                    nextPreferredID = projects[index - 1].projectId
+                } else {
+                    nextPreferredID = nil
+                }
+            } else {
+                nextPreferredID = nil
+            }
+            selectedProjectID = nil
+            lastExportNotice = nil
+            lastExportedURL = nil
+        } else {
+            nextPreferredID = selectedProjectID
+        }
+
+        let bundleURL = URL(fileURLWithPath: project.bundlePath, isDirectory: true)
+        do {
+            try FileManager.default.trashItem(at: bundleURL, resultingItemURL: nil)
+            reloadProjects(selecting: nextPreferredID)
+            setInfo("已将作品移至废纸篓。")
+        } catch {
+            reloadProjects(selecting: id)
+            setError("无法将作品移至废纸篓，请检查文件权限。")
         }
     }
 
@@ -1175,8 +1312,64 @@ final class SingeeSessionStore {
         Swift.min(Swift.max(value, lower), upper)
     }
 
+    private static func resolvePreferredNonBluetoothMic(from devices: [AudioDeviceInfo]) -> AudioDeviceInfo? {
+        let candidates = devices.filter { !$0.isBluetooth }
+        guard !candidates.isEmpty else { return nil }
+        if let builtIn = candidates.first(where: { isBuiltInDevice($0) }) {
+            return builtIn
+        }
+        if let physical = candidates.first(where: { !isVirtualDevice($0) }) {
+            return physical
+        }
+        return candidates.first
+    }
+
+    private static func transportType(for deviceID: AudioObjectID) -> UInt32? {
+        guard deviceID != AudioObjectID(kAudioObjectUnknown) else { return nil }
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyTransportType,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var value: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        let status = AudioObjectGetPropertyData(deviceID, &address, 0, nil, &size, &value)
+        return status == noErr ? value : nil
+    }
+
+    private static func isBuiltInDevice(_ device: AudioDeviceInfo) -> Bool {
+        if let transport = transportType(for: device.id) {
+            return transport == kAudioDeviceTransportTypeBuiltIn
+        }
+        let combined = "\(device.uid) \(device.name)".lowercased()
+        return combined.contains("builtin")
+            || combined.contains("built-in")
+            || combined.contains("macbook")
+            || combined.contains("内置")
+    }
+
+    private static func isVirtualDevice(_ device: AudioDeviceInfo) -> Bool {
+        if let transport = transportType(for: device.id) {
+            if transport == kAudioDeviceTransportTypeVirtual
+                || transport == kAudioDeviceTransportTypeAggregate
+            {
+                return true
+            }
+            if transport != 0 && transport != kAudioDeviceTransportTypeUnknown {
+                return false
+            }
+        }
+        let combined = "\(device.uid) \(device.name)".lowercased()
+        let virtualTokens = [
+            "blackhole", "soundflower", "loopback", "virtual", "aggregate",
+            "zoomaudio", "teamsaudio", "krisp",
+        ]
+        return virtualTokens.contains(where: { combined.contains($0) })
+    }
+
     private static func dbToLinear(_ db: Double) -> Float {
-        Float(pow(10.0, db / 20.0))
+        guard db.isFinite, db > minGainDb else { return 0 }
+        return Float(pow(10.0, clamp(db, min: minGainDb, max: maxGainDb) / 20.0))
     }
 
     // MARK: - Formatting & Error Copy
@@ -1201,6 +1394,7 @@ final class SingeeSessionStore {
     }
 
     static func formatSignedDb(_ db: Double) -> String {
+        if !db.isFinite || db <= minGainDb + 0.05 { return "-∞ dB" }
         if abs(db) < 0.05 { return "0.0 dB" }
         return String(format: "%+.1f dB", db)
     }

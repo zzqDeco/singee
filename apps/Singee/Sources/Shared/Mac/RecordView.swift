@@ -13,7 +13,7 @@ struct RecordView: View {
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 10) {
                     if let message = store.bannerMessage {
                         statusBanner(message: message, isError: store.bannerIsError)
                     }
@@ -23,7 +23,7 @@ struct RecordView: View {
                     liveMixerSection
                     waveformSection
                 }
-                .padding(18)
+                .padding(14)
             }
 
             Divider()
@@ -54,7 +54,7 @@ struct RecordView: View {
             .help("关闭提示")
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 9)
+        .padding(.vertical, 7)
         .background(
             (isError ? Color.red : Color.accentColor).opacity(0.10),
             in: RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -68,8 +68,8 @@ struct RecordView: View {
     // MARK: - Hardware Health
 
     private var hardwareHealthCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 12) {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
                 HStack(spacing: 6) {
                     Image(systemName: "mic")
                         .foregroundStyle(.secondary)
@@ -77,14 +77,14 @@ struct RecordView: View {
                         if store.inputDevices.isEmpty {
                             Text("未检测到麦克风").tag(AudioObjectID?.none)
                         } else {
-                            ForEach(store.inputDevices, id: \.id) { device in
+                            ForEach(store.inputDevices, id: \.self) { device in
                                 Text(deviceLabel(device)).tag(Optional(device.id))
                             }
                         }
                     }
                     .labelsHidden()
                     .disabled(store.isRecording || store.inputDevices.isEmpty)
-                    .frame(minWidth: 150, maxWidth: 230)
+                    .frame(minWidth: 130, maxWidth: 210)
                 }
 
                 HStack(spacing: 6) {
@@ -94,14 +94,14 @@ struct RecordView: View {
                         if store.outputDevices.isEmpty {
                             Text("未检测到输出设备").tag(AudioObjectID?.none)
                         } else {
-                            ForEach(store.outputDevices, id: \.id) { device in
+                            ForEach(store.outputDevices, id: \.self) { device in
                                 Text(deviceLabel(device)).tag(Optional(device.id))
                             }
                         }
                     }
                     .labelsHidden()
                     .disabled(store.isRecording || store.outputDevices.isEmpty)
-                    .frame(minWidth: 150, maxWidth: 230)
+                    .frame(minWidth: 130, maxWidth: 210)
                 }
 
                 Button {
@@ -153,35 +153,73 @@ struct RecordView: View {
                 alertStrip(
                     icon: "lock.shield.fill",
                     tint: .orange,
-                    message: "当前使用内置扬声器，为防止啸叫已锁定关闭耳返，建议佩戴有线耳机。"
+                    message: "当前使用内置扬声器，已锁定关闭耳返以防啸叫，请佩戴耳机。"
                 ) {
                     EmptyView()
                 }
             }
 
-            if store.health.isBluetoothOutput || store.health.isBluetoothInput {
+            if store.health.isBluetoothOutput && store.health.isBluetoothInput {
                 alertStrip(
                     icon: "wave.3.right",
                     tint: .orange,
-                    message: "检测到蓝牙音频设备，往返延迟较高，建议换用有线耳机或关闭耳返以获得更自然的试唱体验。"
+                    message: "已连接蓝牙耳机与蓝牙麦克风：无线延迟较高（已自动关闭耳返，可改用通透模式），且蓝牙麦会降质为通话音质。"
+                ) {
+                    switchNonBluetoothMicButton
+                }
+            } else if store.health.isBluetoothOutput && !store.health.isBluetoothInput {
+                alertStrip(
+                    icon: "wave.3.right",
+                    tint: .orange,
+                    message: "当前使用蓝牙耳机，往返延迟较高，已自动关闭软件耳返（建议开启耳机通透模式，录完将自动对齐）。"
+                ) {
+                    EmptyView()
+                }
+            } else if !store.health.isBluetoothOutput && store.health.isBluetoothInput {
+                alertStrip(
+                    icon: "wave.3.right",
+                    tint: .orange,
+                    message: "当前使用蓝牙麦克风，可能触发通话降质，建议切换为内置或有线麦克风。"
+                ) {
+                    switchNonBluetoothMicButton
+                }
+            }
+
+            if store.health.inputDevice == nil {
+                alertStrip(
+                    icon: "mic.slash.fill",
+                    tint: .orange,
+                    message: "未检测到可用麦克风。"
                 ) {
                     EmptyView()
                 }
             }
 
-            if !store.health.warnings.isEmpty {
-                VStack(alignment: .leading, spacing: 3) {
-                    ForEach(Array(store.health.warnings.enumerated()), id: \.offset) { _, warning in
-                        Label(warning, systemImage: "info.circle")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
+            if store.health.outputDevice == nil {
+                alertStrip(
+                    icon: "speaker.slash.fill",
+                    tint: .orange,
+                    message: "未检测到可用输出设备。"
+                ) {
+                    EmptyView()
                 }
-                .padding(.top, 2)
             }
         }
-        .padding(14)
+        .padding(12)
         .cardSurface()
+    }
+
+    @ViewBuilder
+    private var switchNonBluetoothMicButton: some View {
+        if store.preferredNonBluetoothMic != nil {
+            Button("改用内置/有线麦克风") {
+                store.switchToPreferredNonBluetoothMic()
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .disabled(store.isRecording)
+            .accessibilityIdentifier("btn-switch-non-bt-mic")
+        }
     }
 
     private var latencyBadge: some View {
@@ -210,6 +248,7 @@ struct RecordView: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
         .background(tint.opacity(0.12), in: Capsule())
+        .accessibilityIdentifier("latency-badge")
         .help(
             store.selectedMode == .systemManagedMix && store.health.tapToMixMs > 0
                 ? String(format: "往返监听约 %.1f ms，伴奏采集混音额外延迟约 %.1f ms", ms, store.health.tapToMixMs)
@@ -230,11 +269,12 @@ struct RecordView: View {
             Text(message)
                 .font(.caption)
                 .foregroundStyle(.primary)
+                .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
             action()
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 7)
+        .padding(.vertical, 6)
         .background(tint.opacity(0.11), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 
@@ -251,7 +291,7 @@ struct RecordView: View {
     // MARK: - Accompaniment Mode
 
     private var accompanimentModeCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text("伴奏模式")
                     .font(.headline)
@@ -267,13 +307,15 @@ struct RecordView: View {
             }
 
             Picker("伴奏模式", selection: modeBinding) {
-                ForEach(store.availableModes, id: \.rawValue) { mode in
+                ForEach(store.availableModes, id: \.self) { mode in
                     Text(mode.localizedTitle).tag(mode)
                 }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
+            .frame(maxWidth: .infinity, alignment: .leading)
             .disabled(store.isRecording)
+            .accessibilityIdentifier("picker-mode")
 
             Text(store.selectedMode.localizedSummary)
                 .font(.caption)
@@ -293,7 +335,7 @@ struct RecordView: View {
                         Text("全部电脑声音（自动排除 Singee）").tag(AudioObjectID?.none)
                         if !store.runningApps.isEmpty {
                             Divider()
-                            ForEach(store.runningApps, id: \.id) { app in
+                            ForEach(store.runningApps, id: \.self) { app in
                                 Text(app.name).tag(Optional(app.id))
                             }
                         }
@@ -350,21 +392,21 @@ struct RecordView: View {
                 }
             }
         }
-        .padding(14)
+        .padding(12)
         .cardSurface()
     }
 
     // MARK: - Live Dual-Fader Mixer
 
     private var liveMixerSection: some View {
-        HStack(alignment: .top, spacing: 14) {
+        HStack(alignment: .top, spacing: 12) {
             vocalMixerCard
             bgmMixerCard
         }
     }
 
     private var vocalMixerCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Label("我的声音（耳返）", systemImage: "mic.fill")
                     .font(.headline)
@@ -384,6 +426,7 @@ struct RecordView: View {
                     .toggleStyle(.switch)
                     .controlSize(.small)
                     .disabled(store.health.monitoringLockedOff)
+                    .accessibilityIdentifier("toggle-monitor")
 
                 if store.health.monitoringLockedOff {
                     Label("外放已防啸叫锁定", systemImage: "lock.fill")
@@ -403,11 +446,11 @@ struct RecordView: View {
                         .font(.caption.weight(.medium).monospacedDigit())
                         .foregroundStyle(.primary)
                 }
-                Slider(value: vocalGainBinding, in: 0.0...2.0, step: 0.05)
+                Slider(value: vocalGainBinding, in: 0.0...2.0)
                     .disabled(store.health.monitoringLockedOff || !store.monitorEnabled)
             }
 
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 4) {
                 HStack {
                     Toggle("轻混响", isOn: reverbEnabledBinding)
                         .toggleStyle(.switch)
@@ -420,7 +463,7 @@ struct RecordView: View {
                     }
                 }
                 if store.reverbEnabled {
-                    Slider(value: reverbWetBinding, in: 0.0...1.0, step: 0.02)
+                    Slider(value: reverbWetBinding, in: 0.0...0.6)
                         .controlSize(.small)
                 }
                 Text("混响与耳返音量仅作用于监听，原始干声始终保持纯净。")
@@ -437,13 +480,13 @@ struct RecordView: View {
                 clipped: store.telemetry.vocalClipped
             )
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, minHeight: 196, alignment: .topLeading)
+        .padding(12)
+        .frame(maxWidth: .infinity, minHeight: 162, alignment: .topLeading)
         .cardSurface()
     }
 
     private var bgmMixerCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Label(store.selectedMode == .filePlayback ? "本地伴奏" : "电脑伴奏", systemImage: "music.note")
                     .font(.headline)
@@ -468,7 +511,7 @@ struct RecordView: View {
                             .font(.caption.weight(.medium).monospacedDigit())
                             .foregroundStyle(.primary)
                     }
-                    Slider(value: bgmGainBinding, in: 0.0...2.0, step: 0.05)
+                    Slider(value: bgmGainBinding, in: 0.0...2.0)
                 }
 
                 Text(
@@ -511,8 +554,8 @@ struct RecordView: View {
                 clipped: false
             )
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, minHeight: 196, alignment: .topLeading)
+        .padding(12)
+        .frame(maxWidth: .infinity, minHeight: 162, alignment: .topLeading)
         .cardSurface()
     }
 
@@ -526,6 +569,9 @@ struct RecordView: View {
             isRecording: store.isRecording,
             bgmLabel: store.selectedMode == .filePlayback ? "本地伴奏" : "电脑伴奏"
         )
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("双轨实时波形")
+        .accessibilityIdentifier("waveform-dual")
     }
 
     // MARK: - Bottom Transport Bar
@@ -544,6 +590,7 @@ struct RecordView: View {
             .buttonStyle(.bordered)
             .controlSize(.large)
             .disabled(!store.canToggleAudio || store.isRecording)
+            .accessibilityIdentifier("btn-monitor-toggle")
 
             Spacer()
 
@@ -554,7 +601,7 @@ struct RecordView: View {
                     ZStack {
                         Circle()
                             .strokeBorder(Color.red.opacity(0.45), lineWidth: 2.5)
-                            .frame(width: 44, height: 44)
+                            .frame(width: 40, height: 40)
 
                         if store.isFinishingRecording {
                             ProgressView()
@@ -562,11 +609,11 @@ struct RecordView: View {
                         } else if store.isRecording {
                             RoundedRectangle(cornerRadius: 4, style: .continuous)
                                 .fill(Color.red)
-                                .frame(width: 16, height: 16)
+                                .frame(width: 14, height: 14)
                         } else {
                             Circle()
                                 .fill(Color.red)
-                                .frame(width: 30, height: 30)
+                                .frame(width: 26, height: 26)
                         }
                     }
 
@@ -583,6 +630,7 @@ struct RecordView: View {
             }
             .buttonStyle(.plain)
             .disabled(!store.canToggleAudio)
+            .accessibilityIdentifier("btn-record-toggle")
             .accessibilityLabel(store.isRecording ? "停止录制" : "开始录制")
 
             Spacer()
@@ -616,8 +664,8 @@ struct RecordView: View {
             }
             .frame(minWidth: 136, alignment: .trailing)
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 12)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 10)
         .background(.bar)
     }
 

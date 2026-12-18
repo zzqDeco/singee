@@ -10,10 +10,16 @@ import SwiftUI
 struct MixExportView: View {
     let store: SingeeSessionStore
 
+    @State private var hoveredProjectID: String?
+    @State private var isSeeking = false
+    @State private var seekDraftTime: Double = 0
+    @State private var wideAlignmentRange = false
+    @State private var showDeleteConfirmation = false
+
     var body: some View {
         HStack(spacing: 0) {
             projectListColumn
-                .frame(width: 262)
+                .frame(width: 248)
 
             Divider()
 
@@ -22,6 +28,26 @@ struct MixExportView: View {
         }
         .background(Color(nsColor: .windowBackgroundColor))
         .navigationTitle("作品与导出")
+        .onAppear {
+            syncProjectViewState(for: store.selectedProject)
+        }
+        .onChange(of: store.selectedProjectID) { _, _ in
+            syncProjectViewState(for: store.selectedProject)
+        }
+        .confirmationDialog(
+            "将作品移至废纸篓？",
+            isPresented: $showDeleteConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("移至废纸篓", role: .destructive) {
+                if let id = store.selectedProjectID {
+                    store.deleteProject(id: id)
+                }
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("该作品的原始干声与伴奏文件将被移至废纸篓，如有需要可随时从废纸篓恢复。")
+        }
     }
 
     // MARK: - Left Project List
@@ -67,23 +93,66 @@ struct MixExportView: View {
                     .controlSize(.small)
                 }
             } else {
-                List(selection: selectedProjectBinding) {
-                    ForEach(store.projects, id: \.projectId) { project in
-                        projectRow(project)
-                            .tag(project.projectId)
+                ScrollView {
+                    LazyVStack(spacing: 6) {
+                        ForEach(store.projects, id: \.projectId) { project in
+                            projectRowButton(project)
+                        }
                     }
+                    .padding(8)
                 }
-                .listStyle(.inset)
+                .accessibilityIdentifier("project-list")
             }
         }
     }
 
-    private func projectRow(_ project: SingeeCore.ProjectSummary) -> some View {
+    private func projectRowButton(_ project: SingeeCore.ProjectSummary) -> some View {
+        let isSelected = store.selectedProjectID == project.projectId
+        let isHovered = hoveredProjectID == project.projectId
+        return Button {
+            store.selectProject(id: project.projectId, reloadPlayer: true)
+        } label: {
+            projectRow(project, isSelected: isSelected)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(
+                            isSelected
+                                ? Color.accentColor.opacity(0.16)
+                                : (isHovered ? Color.primary.opacity(0.05) : Color.clear)
+                        )
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .strokeBorder(
+                            isSelected ? Color.accentColor.opacity(0.45) : Color.clear,
+                            lineWidth: 1
+                        )
+                )
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            if hovering {
+                hoveredProjectID = project.projectId
+            } else if hoveredProjectID == project.projectId {
+                hoveredProjectID = nil
+            }
+        }
+        .accessibilityIdentifier("project-row-\(project.projectId)")
+        .accessibilityLabel(project.projectId)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private func projectRow(_ project: SingeeCore.ProjectSummary, isSelected: Bool) -> some View {
         let totalMs = max(project.vocalDurationMs, project.bgmDurationMs)
         return VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline) {
                 Text(project.projectId)
-                    .font(.subheadline.weight(.medium))
+                    .font(.subheadline.weight(isSelected ? .semibold : .medium))
+                    .foregroundStyle(isSelected ? Color.accentColor : Color.primary)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Spacer(minLength: 6)
@@ -92,16 +161,18 @@ struct MixExportView: View {
                     .foregroundStyle(.secondary)
             }
 
-            HStack(spacing: 6) {
+            HStack(spacing: 5) {
                 Text(SingeeSessionStore.formatCreatedAt(project.createdAt))
                     .font(.caption2.monospacedDigit())
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
                 Text("·")
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
                 Text(project.accompanimentMode.localizedShortLabel)
                     .font(.caption2)
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
                 if project.hasBgm {
                     Text("双轨")
                         .font(.caption2)
@@ -112,14 +183,13 @@ struct MixExportView: View {
                 }
             }
         }
-        .padding(.vertical, 3)
     }
 
     // MARK: - Right Detail Panel
 
     private var detailColumn: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 12) {
                 if let message = store.bannerMessage {
                     statusBanner(message: message, isError: store.bannerIsError)
                 }
@@ -144,7 +214,7 @@ struct MixExportView: View {
                     .frame(maxWidth: .infinity, minHeight: 420)
                 }
             }
-            .padding(18)
+            .padding(14)
         }
     }
 
@@ -177,6 +247,8 @@ struct MixExportView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(project.projectId)
                     .font(.title3.weight(.semibold))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
                 HStack(spacing: 8) {
                     Text(SingeeSessionStore.formatCreatedAt(project.createdAt))
                     Text("·")
@@ -197,20 +269,43 @@ struct MixExportView: View {
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
+
+            Button(role: .destructive) {
+                showDeleteConfirmation = true
+            } label: {
+                Label("删除", systemImage: "trash")
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .disabled(store.isExporting)
+            .accessibilityIdentifier("btn-delete-project")
+            .help("将此作品移至废纸篓")
         }
         .padding(14)
         .mixCardSurface()
     }
 
     private var playbackCard: some View {
-        let total = max(store.playbackDuration, 0.001)
-        let current = min(max(store.playbackTime, 0), total)
+        let total = max(store.playbackDuration, 0)
+        let sliderMax = max(total, 0.001)
+        let displayedTime = min(max(isSeeking ? seekDraftTime : store.playbackTime, 0), sliderMax)
+
+        let seekBinding = Binding<Double>(
+            get: { displayedTime },
+            set: { newValue in
+                let clamped = min(max(newValue, 0), sliderMax)
+                seekDraftTime = clamped
+                if !isSeeking {
+                    store.seekPlayback(to: clamped)
+                }
+            }
+        )
 
         return VStack(alignment: .leading, spacing: 10) {
             Text("试听预览")
                 .font(.headline)
 
-            HStack(spacing: 12) {
+            HStack(spacing: 10) {
                 Button {
                     store.togglePlayback()
                 } label: {
@@ -219,9 +314,12 @@ struct MixExportView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
+                .accessibilityIdentifier("btn-play-toggle")
                 .help(store.isPlaying ? "暂停" : "播放")
 
                 Button {
+                    isSeeking = false
+                    seekDraftTime = 0
                     store.stopPlayback()
                 } label: {
                     Image(systemName: "stop.fill")
@@ -232,11 +330,53 @@ struct MixExportView: View {
                 .disabled(!store.isPlaying && store.playbackTime <= 0.01)
                 .help("停止并回到开头")
 
-                ProgressView(value: current, total: total)
-                    .progressViewStyle(.linear)
+                Button {
+                    let target = max(0, store.playbackTime - 5)
+                    isSeeking = false
+                    seekDraftTime = target
+                    store.seekPlayback(to: target)
+                } label: {
+                    Image(systemName: "gobackward.5")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.regular)
+                .disabled(total <= 0.01)
+                .help("快退 5 秒")
+                .accessibilityLabel("快退 5 秒")
+
+                Button {
+                    let target = min(total, store.playbackTime + 5)
+                    isSeeking = false
+                    seekDraftTime = target
+                    store.seekPlayback(to: target)
+                } label: {
+                    Image(systemName: "goforward.5")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.regular)
+                .disabled(total <= 0.01)
+                .help("快进 5 秒")
+                .accessibilityLabel("快进 5 秒")
+
+                Slider(
+                    value: seekBinding,
+                    in: 0...sliderMax,
+                    onEditingChanged: { editing in
+                        if editing {
+                            seekDraftTime = store.playbackTime
+                            isSeeking = true
+                        } else {
+                            isSeeking = false
+                            store.seekPlayback(to: seekDraftTime)
+                        }
+                    }
+                )
+                .disabled(total <= 0.01)
+                .accessibilityIdentifier("slider-seek")
+                .accessibilityLabel("播放进度")
 
                 Text(
-                    "\(SingeeSessionStore.formatDuration(seconds: current)) / \(SingeeSessionStore.formatDuration(seconds: store.playbackDuration))"
+                    "\(SingeeSessionStore.formatDuration(seconds: displayedTime)) / \(SingeeSessionStore.formatDuration(seconds: total))"
                 )
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
@@ -248,10 +388,16 @@ struct MixExportView: View {
     }
 
     private func mixCard(_ project: SingeeCore.ProjectSummary) -> some View {
-        let vocalRange = min(-36.0, max(-60.0, floor(store.mixVocalGainDb)))...max(12.0, min(24.0, ceil(store.mixVocalGainDb)))
-        let bgmRange = min(-36.0, max(-60.0, floor(store.mixBgmGainDb)))...max(12.0, min(24.0, ceil(store.mixBgmGainDb)))
-        let alignMin = min(-200.0, max(-1_000.0, floor(store.mixAlignmentOffsetMs)))
-        let alignMax = max(200.0, min(1_000.0, ceil(store.mixAlignmentOffsetMs)))
+        let alignmentRange: ClosedRange<Double> = wideAlignmentRange
+            ? SingeeSessionStore.minAlignmentOffsetMs...SingeeSessionStore.maxAlignmentOffsetMs
+            : -1_000.0...1_000.0
+        let clampedAlignmentBinding = Binding<Double>(
+            get: { min(max(store.mixAlignmentOffsetMs, alignmentRange.lowerBound), alignmentRange.upperBound) },
+            set: { store.updateMixAlignmentOffsetMs($0) }
+        )
+        let vocalMs = Int64(clamping: project.vocalDurationMs)
+        let bgmMs = Int64(clamping: project.bgmDurationMs)
+        let durationDeltaMs = abs(vocalMs - bgmMs)
 
         return VStack(alignment: .leading, spacing: 14) {
             HStack {
@@ -264,6 +410,7 @@ struct MixExportView: View {
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
                 .disabled(!store.hasUnsavedMixChanges)
+                .accessibilityIdentifier("btn-save-mix")
             }
 
             VStack(alignment: .leading, spacing: 5) {
@@ -280,7 +427,7 @@ struct MixExportView: View {
                     .font(.caption)
                     .disabled(abs(store.mixVocalGainDb) < 0.05)
                 }
-                Slider(value: vocalDbBinding, in: vocalRange, step: 0.5)
+                Slider(value: vocalDbBinding, in: -60.0...18.0)
             }
 
             if project.hasBgm {
@@ -298,46 +445,106 @@ struct MixExportView: View {
                         .font(.caption)
                         .disabled(abs(store.mixBgmGainDb) < 0.05)
                     }
-                    Slider(value: bgmDbBinding, in: bgmRange, step: 0.5)
+                    Slider(value: bgmDbBinding, in: -60.0...18.0)
                 }
 
                 Divider()
                     .opacity(0.6)
 
-                VStack(alignment: .leading, spacing: 5) {
-                    HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 4) {
                         Text("人声对齐")
                             .font(.subheadline)
-                        Spacer()
-                        Button("-1") {
-                            store.updateMixAlignmentOffsetMs(store.mixAlignmentOffsetMs - 1)
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.mini)
+                        Spacer(minLength: 6)
+
+                        Button("-100") { nudgeAlignment(by: -100) }
+                            .buttonStyle(.bordered)
+                            .controlSize(.mini)
+
+                        Button("-10") { nudgeAlignment(by: -10) }
+                            .buttonStyle(.bordered)
+                            .controlSize(.mini)
+                            .accessibilityIdentifier("btn-align-minus-10")
+
+                        Button("-1") { nudgeAlignment(by: -1) }
+                            .buttonStyle(.bordered)
+                            .controlSize(.mini)
 
                         Text(SingeeSessionStore.formatSignedMs(store.mixAlignmentOffsetMs))
                             .font(.caption.weight(.medium).monospacedDigit())
-                            .frame(minWidth: 56, alignment: .center)
+                            .frame(minWidth: 64, alignment: .center)
+                            .accessibilityIdentifier("label-alignment-ms")
 
-                        Button("+1") {
-                            store.updateMixAlignmentOffsetMs(store.mixAlignmentOffsetMs + 1)
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.mini)
+                        Button("+1") { nudgeAlignment(by: 1) }
+                            .buttonStyle(.bordered)
+                            .controlSize(.mini)
+
+                        Button("+10") { nudgeAlignment(by: 10) }
+                            .buttonStyle(.bordered)
+                            .controlSize(.mini)
+                            .accessibilityIdentifier("btn-align-plus-10")
+
+                        Button("+100") { nudgeAlignment(by: 100) }
+                            .buttonStyle(.bordered)
+                            .controlSize(.mini)
 
                         Button("重置") {
-                            store.updateMixAlignmentOffsetMs(project.alignmentOffsetMs)
+                            setAlignmentImmediate(project.alignmentOffsetMs)
                         }
                         .buttonStyle(.borderless)
                         .font(.caption)
+                        .padding(.leading, 4)
                         .disabled(abs(store.mixAlignmentOffsetMs - project.alignmentOffsetMs) < 0.05)
                     }
 
-                    Slider(value: alignmentBinding, in: alignMin...alignMax, step: 1)
+                    Slider(
+                        value: clampedAlignmentBinding,
+                        in: alignmentRange,
+                        onEditingChanged: { editing in
+                            if !editing {
+                                store.updateMixAlignmentOffsetMs(store.mixAlignmentOffsetMs, immediate: true)
+                            }
+                        }
+                    )
+                    .accessibilityIdentifier("slider-alignment")
+                    .accessibilityLabel("人声对齐偏移")
 
-                    Text("负值提前、正值延后（支持 ±200 ms 精调；录制结束时已按设备延迟自动估算初值）。")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
+                    HStack(spacing: 8) {
+                        Text("负值提前、正值延后（录制结束时已按设备延迟自动估算初值）。")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                        Spacer(minLength: 6)
+                        Toggle("大范围 ±10s", isOn: $wideAlignmentRange)
+                            .toggleStyle(.button)
+                            .controlSize(.mini)
+                    }
+
+                    if durationDeltaMs > 1_500 {
+                        let estimatedOffset = Double(bgmMs - vocalMs) - 180.0
+                        HStack(spacing: 8) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .foregroundStyle(.orange)
+                                .font(.caption)
+                            Text(
+                                String(
+                                    format: "人声与伴奏时长相差 %.1f 秒，可能是伴奏延迟启动所致。",
+                                    Double(durationDeltaMs) / 1_000.0
+                                )
+                            )
+                            .font(.caption)
+                            .foregroundStyle(.primary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 8)
+                            Button("按尾端估算对齐") {
+                                setAlignmentImmediate(estimatedOffset)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Color.orange.opacity(0.11), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    }
                 }
             }
         }
@@ -356,7 +563,7 @@ struct MixExportView: View {
                     .foregroundStyle(.secondary)
 
                 Picker("导出格式", selection: exportFormatBinding) {
-                    ForEach(MacExportFormat.allCases, id: \.rawValue) { format in
+                    ForEach(MacExportFormat.allCases, id: \.self) { format in
                         Text(format.title).tag(format)
                     }
                 }
@@ -391,6 +598,7 @@ struct MixExportView: View {
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
                 .disabled(store.isExporting)
+                .accessibilityIdentifier("btn-export")
 
                 if let notice = store.lastExportNotice {
                     HStack(spacing: 6) {
@@ -415,33 +623,45 @@ struct MixExportView: View {
         .mixCardSurface()
     }
 
-    // MARK: - Bindings
+    // MARK: - Helpers & Bindings
 
-    private var selectedProjectBinding: Binding<String?> {
-        Binding(
-            get: { store.selectedProjectID },
-            set: { store.selectProject(id: $0, reloadPlayer: false) }
+    private func syncProjectViewState(for project: SingeeCore.ProjectSummary?) {
+        isSeeking = false
+        seekDraftTime = 0
+        showDeleteConfirmation = false
+        if let project {
+            wideAlignmentRange = abs(project.alignmentOffsetMs) > 1_000
+        } else {
+            wideAlignmentRange = false
+        }
+    }
+
+    private func nudgeAlignment(by deltaMs: Double) {
+        setAlignmentImmediate(store.mixAlignmentOffsetMs + deltaMs)
+    }
+
+    private func setAlignmentImmediate(_ offsetMs: Double) {
+        let clamped = min(
+            max(offsetMs.rounded(), SingeeSessionStore.minAlignmentOffsetMs),
+            SingeeSessionStore.maxAlignmentOffsetMs
         )
+        if abs(clamped) > 1_000 {
+            wideAlignmentRange = true
+        }
+        store.updateMixAlignmentOffsetMs(clamped, immediate: true)
     }
 
     private var vocalDbBinding: Binding<Double> {
         Binding(
-            get: { store.mixVocalGainDb },
+            get: { min(max(store.mixVocalGainDb, -60.0), 18.0) },
             set: { store.updateMixVocalGainDb($0) }
         )
     }
 
     private var bgmDbBinding: Binding<Double> {
         Binding(
-            get: { store.mixBgmGainDb },
+            get: { min(max(store.mixBgmGainDb, -60.0), 18.0) },
             set: { store.updateMixBgmGainDb($0) }
-        )
-    }
-
-    private var alignmentBinding: Binding<Double> {
-        Binding(
-            get: { store.mixAlignmentOffsetMs },
-            set: { store.updateMixAlignmentOffsetMs($0) }
         )
     }
 
