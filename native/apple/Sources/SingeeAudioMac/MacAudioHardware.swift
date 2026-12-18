@@ -116,7 +116,9 @@ enum MacAudioHardware {
                     dataSource != dataSourceLineOut &&
                     dataSource != dataSourceSPDIF
             } else {
-                isBuiltInSpeaker = !name.localizedCaseInsensitiveContains("headphone")
+                isBuiltInSpeaker =
+                    !name.localizedCaseInsensitiveContains("headphone") &&
+                    !name.localizedCaseInsensitiveContains("耳机")
             }
         } else {
             isBuiltInSpeaker = false
@@ -140,6 +142,7 @@ enum MacAudioHardware {
             scope: scope,
             defaultValue: UInt32(0)
         )
+        let streamLatencyFrames = maxStreamLatencyFrames(deviceID: deviceID, scope: scope)
 
         return AudioDeviceInfo(
             id: deviceID,
@@ -149,8 +152,44 @@ enum MacAudioHardware {
             isBuiltInSpeaker: isBuiltInSpeaker,
             nominalSampleRate: nominalSampleRate,
             latencyFrames: latencyFrames,
-            safetyOffsetFrames: safetyOffsetFrames
+            safetyOffsetFrames: safetyOffsetFrames,
+            streamLatencyFrames: streamLatencyFrames
         )
+    }
+
+    static func maxStreamLatencyFrames(
+        deviceID: AudioObjectID,
+        scope: AudioObjectPropertyScope
+    ) -> UInt32 {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyStreams,
+            mScope: scope,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var dataSize: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(deviceID, &address, 0, nil, &dataSize) == noErr,
+              dataSize > 0 else {
+            return 0
+        }
+        let count = Int(dataSize) / MemoryLayout<AudioStreamID>.size
+        guard count > 0 else { return 0 }
+        var streamIDs = Array(repeating: AudioStreamID(kAudioObjectUnknown), count: count)
+        guard AudioObjectGetPropertyData(deviceID, &address, 0, nil, &dataSize, &streamIDs) == noErr else {
+            return 0
+        }
+        var maxLatency: UInt32 = 0
+        for streamID in streamIDs where streamID != AudioStreamID(kAudioObjectUnknown) {
+            let latency = scalarProperty(
+                objectID: streamID,
+                selector: kAudioStreamPropertyLatency,
+                scope: kAudioObjectPropertyScopeGlobal,
+                defaultValue: UInt32(0)
+            )
+            if latency > maxLatency {
+                maxLatency = latency
+            }
+        }
+        return maxLatency
     }
 
     static func bufferFrameSize(

@@ -5,7 +5,15 @@
 
 #if TARGET_OS_OSX
 
+#include <mach/mach_time.h>
 #include <string.h>
+
+static inline uint64_t singee_rt_macos_resolve_host_time(const AudioTimeStamp *ts) {
+    if (ts != NULL && (ts->mFlags & kAudioTimeStampHostTimeValid) != 0u && ts->mHostTime != 0u) {
+        return ts->mHostTime;
+    }
+    return mach_absolute_time();
+}
 
 void singee_rt_macos_set_input_unit(SingeeRTContext *ctx, AudioUnit unit) {
     if (!ctx) {
@@ -61,9 +69,12 @@ OSStatus singee_rt_macos_input_cb(
         &abl
     );
     if (status == noErr) {
-        const uint64_t host_time =
-            ((inTimeStamp->mFlags & kAudioTimeStampHostTimeValid) != 0u) ? inTimeStamp->mHostTime : 0u;
-        singee_rt_process_input_block(ctx, ctx->mic_scratch, frames, host_time);
+        const UInt32 actual_frames = abl.mBuffers[0].mDataByteSize / (1u * (UInt32)sizeof(float));
+        const UInt32 rendered = (actual_frames <= frames) ? actual_frames : frames;
+        if (rendered > 0u) {
+            const uint64_t host_time = singee_rt_macos_resolve_host_time(inTimeStamp);
+            singee_rt_process_input_block(ctx, ctx->mic_scratch, rendered, host_time);
+        }
     }
 
     atomic_fetch_sub_explicit(&ctx->input_cb_in_flight, 1u, memory_order_release);
@@ -103,9 +114,12 @@ OSStatus singee_rt_macos_tap_cb(
         &abl
     );
     if (status == noErr) {
-        const uint64_t host_time =
-            ((inTimeStamp->mFlags & kAudioTimeStampHostTimeValid) != 0u) ? inTimeStamp->mHostTime : 0u;
-        singee_rt_process_tap_block(ctx, ctx->tap_interleaved_scratch, frames, host_time);
+        const UInt32 actual_frames = abl.mBuffers[0].mDataByteSize / (2u * (UInt32)sizeof(float));
+        const UInt32 rendered = (actual_frames <= frames) ? actual_frames : frames;
+        if (rendered > 0u) {
+            const uint64_t host_time = singee_rt_macos_resolve_host_time(inTimeStamp);
+            singee_rt_process_tap_block(ctx, ctx->tap_interleaved_scratch, rendered, host_time);
+        }
     }
 
     atomic_fetch_sub_explicit(&ctx->tap_cb_in_flight, 1u, memory_order_release);
@@ -129,10 +143,7 @@ OSStatus singee_rt_macos_output_cb(
 
     atomic_fetch_add_explicit(&ctx->output_cb_in_flight, 1u, memory_order_acquire);
 
-    const uint64_t host_time =
-        (inTimeStamp != NULL && (inTimeStamp->mFlags & kAudioTimeStampHostTimeValid) != 0u)
-            ? inTimeStamp->mHostTime
-            : 0u;
+    const uint64_t host_time = singee_rt_macos_resolve_host_time(inTimeStamp);
 
     if (ioData->mNumberBuffers == 1u) {
         float *out = (float *)ioData->mBuffers[0].mData;

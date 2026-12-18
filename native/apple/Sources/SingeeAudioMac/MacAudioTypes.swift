@@ -14,6 +14,7 @@ public struct AudioDeviceInfo: Sendable, Equatable, Hashable, Identifiable {
     public let nominalSampleRate: Double
     public let latencyFrames: UInt32
     public let safetyOffsetFrames: UInt32
+    public let streamLatencyFrames: UInt32
 
     public init(
         id: AudioObjectID,
@@ -23,7 +24,8 @@ public struct AudioDeviceInfo: Sendable, Equatable, Hashable, Identifiable {
         isBuiltInSpeaker: Bool,
         nominalSampleRate: Double,
         latencyFrames: UInt32,
-        safetyOffsetFrames: UInt32
+        safetyOffsetFrames: UInt32,
+        streamLatencyFrames: UInt32 = 0
     ) {
         self.id = id
         self.uid = uid
@@ -33,6 +35,7 @@ public struct AudioDeviceInfo: Sendable, Equatable, Hashable, Identifiable {
         self.nominalSampleRate = nominalSampleRate
         self.latencyFrames = latencyFrames
         self.safetyOffsetFrames = safetyOffsetFrames
+        self.streamLatencyFrames = streamLatencyFrames
     }
 }
 
@@ -151,8 +154,8 @@ public struct CapturedStreamTiming: Sendable, Equatable {
     public let inputLatencyMs: Double
     public let outputLatencyMs: Double
     public let tapToMixLatencyMs: Double
-    /// Host-time delta (`firstVocalHostTime - firstBgmHostTime`) in milliseconds.
-    /// Positive when the first vocal capture block arrived after the first BGM block.
+    /// Residual host-time delta (`vocalResidualMs - bgmResidualMs`) in milliseconds
+    /// after host-time timeline anchoring and leading silence padding.
     public let streamStartDeltaMs: Double
     public let hasBgm: Bool
 

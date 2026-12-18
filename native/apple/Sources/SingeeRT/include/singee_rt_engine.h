@@ -54,6 +54,21 @@ typedef struct SingeeRTSpscRing {
     _Atomic uint64_t dropped_samples;
 } SingeeRTSpscRing;
 
+typedef struct SingeeRTChunkMeta {
+    uint64_t host_time;
+    uint32_t frames;
+    uint32_t reserved;
+} SingeeRTChunkMeta;
+
+// Lock-free, wait-free single-producer / single-consumer chunk metadata ring buffer.
+typedef struct SingeeRTChunkMetaRing {
+    SingeeRTChunkMeta * SINGEE_RT_NULLABLE storage;
+    uint32_t mask;
+    _Atomic uint32_t head;
+    _Atomic uint32_t tail;
+    _Atomic uint64_t dropped_chunks;
+} SingeeRTChunkMetaRing;
+
 typedef struct SingeeRTBiquad {
     double b0;
     double b1;
@@ -112,6 +127,8 @@ typedef struct SingeeRTContext {
     SingeeRTSpscRing bgm_capture;
     SingeeRTSpscRing bgm_monitor;
     SingeeRTSpscRing mic_to_out;
+    SingeeRTChunkMetaRing vocal_meta;
+    SingeeRTChunkMetaRing bgm_meta;
 
     SingeeRTMonitorDsp dsp;
 
@@ -201,6 +218,23 @@ uint32_t singee_rt_ring_discard(
 uint32_t singee_rt_ring_available_read(SingeeRTSpscRing * SINGEE_RT_NULLABLE ring);
 uint64_t singee_rt_ring_dropped(SingeeRTSpscRing * SINGEE_RT_NULLABLE ring);
 
+// --- SPSC chunk metadata ring buffer ---
+
+bool singee_rt_meta_ring_init(
+    SingeeRTChunkMetaRing * SINGEE_RT_NULLABLE ring,
+    SingeeRTChunkMeta * SINGEE_RT_NULLABLE storage,
+    uint32_t capacity_pow2
+);
+void singee_rt_meta_ring_reset(SingeeRTChunkMetaRing * SINGEE_RT_NULLABLE ring);
+bool singee_rt_meta_ring_push(
+    SingeeRTChunkMetaRing * SINGEE_RT_NULLABLE ring,
+    SingeeRTChunkMeta meta
+);
+bool singee_rt_meta_ring_pop(
+    SingeeRTChunkMetaRing * SINGEE_RT_NULLABLE ring,
+    SingeeRTChunkMeta * SINGEE_RT_NULLABLE out_meta
+);
+
 // --- Context lifecycle & control (control thread only unless noted) ---
 
 bool singee_rt_ctx_init(
@@ -214,6 +248,14 @@ bool singee_rt_ctx_init(
     uint32_t bgm_monitor_capacity_pow2,
     float * SINGEE_RT_NULLABLE mic_to_out_storage,
     uint32_t mic_to_out_capacity_pow2
+);
+
+// Optional chunk metadata rings for host-time alignment (control thread only while idle).
+bool singee_rt_ctx_attach_meta_rings(
+    SingeeRTContext * SINGEE_RT_NULLABLE ctx,
+    SingeeRTChunkMeta * SINGEE_RT_NULLABLE vocal_meta_storage,
+    SingeeRTChunkMeta * SINGEE_RT_NULLABLE bgm_meta_storage,
+    uint32_t capacity_pow2
 );
 
 void singee_rt_ctx_reset_dsp(SingeeRTContext * SINGEE_RT_NULLABLE ctx);
@@ -269,6 +311,18 @@ uint32_t singee_rt_ctx_pop_bgm_capture(
     SingeeRTContext * SINGEE_RT_NULLABLE ctx,
     float * SINGEE_RT_NULLABLE dst,
     uint32_t count
+);
+uint32_t singee_rt_ctx_pop_vocal_chunk(
+    SingeeRTContext * SINGEE_RT_NULLABLE ctx,
+    float * SINGEE_RT_NULLABLE dst_mono,
+    uint32_t max_frames,
+    uint64_t * SINGEE_RT_NULLABLE out_host_time
+);
+uint32_t singee_rt_ctx_pop_bgm_chunk(
+    SingeeRTContext * SINGEE_RT_NULLABLE ctx,
+    float * SINGEE_RT_NULLABLE dst_interleaved,
+    uint32_t max_frames,
+    uint64_t * SINGEE_RT_NULLABLE out_host_time
 );
 uint32_t singee_rt_ctx_push_mic_to_out(
     SingeeRTContext * SINGEE_RT_NULLABLE ctx,

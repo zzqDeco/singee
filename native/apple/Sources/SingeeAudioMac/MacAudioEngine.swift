@@ -23,7 +23,126 @@ private let singeeRegisterTapExitCleanup: Void = {
     }
 }()
 
+/// Anchors a single captured audio stream to a shared recording-start `mach_absolute_time`
+/// and computes leading silent frames to pad on late starts or mid-stream pauses/stalls.
+internal struct HostTimeTimelineAligner: Sendable {
+    static let defaultSampleRateHz: Double = Double(SINGEE_RT_SAMPLE_RATE)
+    static let defaultJitterToleranceFrames: Int64 = 1_200 // 25 ms @ 48 kHz
+    static let maxGapFrames: Int64 = Int64(SINGEE_RT_SAMPLE_RATE) * 600 // 10 min
+
+    let anchorHostTime: UInt64
+    let timebaseNumer: UInt32
+    let timebaseDenom: UInt32
+    let sampleRateHz: Double
+    let jitterToleranceFrames: Int64
+
+    private(set) var emittedFrames: UInt64 = 0
+    private(set) var hasEmittedAny: Bool = false
+    private(set) var hasTimestampedChunk: Bool = false
+    private(set) var initialPreAnchorFrames: Int64 = 0
+    private(set) var firstResidualMs: Double = 0.0
+
+    init(
+        anchorHostTime: UInt64,
+        timebaseNumer: UInt32,
+        timebaseDenom: UInt32,
+        sampleRateHz: Double = Self.defaultSampleRateHz,
+        jitterToleranceFrames: Int64 = Self.defaultJitterToleranceFrames
+    ) {
+        self.anchorHostTime = anchorHostTime
+        self.timebaseNumer = timebaseNumer == 0 ? 1 : timebaseNumer
+        self.timebaseDenom = max(timebaseDenom, 1)
+        self.sampleRateHz = sampleRateHz > 0 ? sampleRateHz : Self.defaultSampleRateHz
+        self.jitterToleranceFrames = max(jitterToleranceFrames, 0)
+    }
+
+    static func currentTimebase() -> (numer: UInt32, denom: UInt32) {
+        var info = mach_timebase_info_data_t()
+        mach_timebase_info(&info)
+        return (info.numer == 0 ? 1 : info.numer, max(info.denom, 1))
+    }
+
+    mutating func leadingSilenceFrames(hostTime: UInt64, frames: Int) -> Int {
+        guard frames > 0 else { return 0 }
+
+        if hostTime == 0 {
+            emittedFrames += UInt64(frames)
+            hasEmittedAny = true
+            return 0
+        }
+
+        let deltaNs = signedDeltaNanoseconds(from: anchorHostTime, to: hostTime)
+        let rawDeltaFrames = (deltaNs * sampleRateHz) / 1_000_000_000.0
+        let deltaFrames = clampedFrameOffset(rawDeltaFrames.rounded())
+
+        var silenceFrames: Int64 = 0
+        if !hasEmittedAny {
+            hasTimestampedChunk = true
+            let deltaMs = deltaNs / 1_000_000.0
+            if deltaFrames > 0 {
+                silenceFrames = min(deltaFrames, Self.maxGapFrames)
+                initialPreAnchorFrames = deltaFrames - silenceFrames
+                let paddedMs = (Double(silenceFrames) / sampleRateHz) * 1_000.0
+                firstResidualMs = deltaMs - paddedMs
+            } else {
+                initialPreAnchorFrames = deltaFrames
+                firstResidualMs = deltaMs
+            }
+        } else {
+            let actualOffset = deltaFrames - initialPreAnchorFrames
+            let expectedOffset = Int64(min(emittedFrames, UInt64(Self.frameOffsetLimit)))
+            let gap = actualOffset - expectedOffset
+            if gap > jitterToleranceFrames {
+                silenceFrames = min(gap, Self.maxGapFrames)
+            }
+        }
+
+        if silenceFrames > 0 {
+            emittedFrames += UInt64(silenceFrames)
+        }
+        emittedFrames += UInt64(frames)
+        hasEmittedAny = true
+        return Int(silenceFrames)
+    }
+
+    private static let frameOffsetLimit: Int64 = 100_000_000_000_000 // ~66 years @ 48 kHz
+
+    private func signedDeltaNanoseconds(from start: UInt64, to end: UInt64) -> Double {
+        let numer = Double(timebaseNumer)
+        let denom = Double(timebaseDenom)
+        if end >= start {
+            return (Double(end - start) * numer) / denom
+        } else {
+            return -(Double(start - end) * numer) / denom
+        }
+    }
+
+    private func clampedFrameOffset(_ value: Double) -> Int64 {
+        guard value.isFinite else { return 0 }
+        let limit = Double(Self.frameOffsetLimit)
+        if value >= limit { return Self.frameOffsetLimit }
+        if value <= -limit { return -Self.frameOffsetLimit }
+        return Int64(value)
+    }
+}
+
 private final class PCMDrainCoordinator: @unchecked Sendable {
+    struct DrainRecordingSummary: Sendable {
+        let vocalResidualMs: Double
+        let bgmResidualMs: Double
+        let hasAnyBgmChunk: Bool
+        let hasTimestampedVocal: Bool
+        let hasTimestampedBgm: Bool
+
+        static let empty = DrainRecordingSummary(
+            vocalResidualMs: 0.0,
+            bgmResidualMs: 0.0,
+            hasAnyBgmChunk: false,
+            hasTimestampedVocal: false,
+            hasTimestampedBgm: false
+        )
+    }
+
     private let rtCtx: UnsafeMutablePointer<SingeeRTContext>
     private let condition = NSCondition()
     private var shouldExit = false
@@ -33,7 +152,12 @@ private final class PCMDrainCoordinator: @unchecked Sendable {
     private var sink: (any MacAudioPcmSink)?
     private var thread: Thread?
 
-    private static let chunkSamples = 4096
+    private var vocalAligner = HostTimeTimelineAligner(anchorHostTime: 0, timebaseNumer: 1, timebaseDenom: 1)
+    private var bgmAligner = HostTimeTimelineAligner(anchorHostTime: 0, timebaseNumer: 1, timebaseDenom: 1)
+    private var hasAnyBgmChunk = false
+
+    private static let chunkFrames = Int(SINGEE_RT_MAX_FRAMES)
+    private static let maxBatchesPerWake = 64
 
     init(rtCtx: UnsafeMutablePointer<SingeeRTContext>) {
         self.rtCtx = rtCtx
@@ -53,9 +177,25 @@ private final class PCMDrainCoordinator: @unchecked Sendable {
         worker.start()
     }
 
-    func beginRecording(sink: any MacAudioPcmSink) {
+    func beginRecording(
+        sink: any MacAudioPcmSink,
+        anchorHostTime: UInt64,
+        timebaseNumer: UInt32,
+        timebaseDenom: UInt32
+    ) {
         condition.lock()
         self.sink = sink
+        self.vocalAligner = HostTimeTimelineAligner(
+            anchorHostTime: anchorHostTime,
+            timebaseNumer: timebaseNumer,
+            timebaseDenom: timebaseDenom
+        )
+        self.bgmAligner = HostTimeTimelineAligner(
+            anchorHostTime: anchorHostTime,
+            timebaseNumer: timebaseNumer,
+            timebaseDenom: timebaseDenom
+        )
+        self.hasAnyBgmChunk = false
         self.isRecording = true
         self.flushRequested = false
         self.flushCompleted = false
@@ -63,7 +203,7 @@ private final class PCMDrainCoordinator: @unchecked Sendable {
         condition.unlock()
     }
 
-    func flushAndEndRecording() {
+    func flushAndEndRecording() -> DrainRecordingSummary {
         condition.lock()
         isRecording = false
         if thread != nil {
@@ -74,8 +214,21 @@ private final class PCMDrainCoordinator: @unchecked Sendable {
                 condition.wait()
             }
         }
+        let summary: DrainRecordingSummary
+        if flushCompleted {
+            summary = DrainRecordingSummary(
+                vocalResidualMs: vocalAligner.firstResidualMs,
+                bgmResidualMs: bgmAligner.firstResidualMs,
+                hasAnyBgmChunk: hasAnyBgmChunk,
+                hasTimestampedVocal: vocalAligner.hasTimestampedChunk,
+                hasTimestampedBgm: bgmAligner.hasTimestampedChunk
+            )
+        } else {
+            summary = .empty
+        }
         sink = nil
         condition.unlock()
+        return summary
     }
 
     func stop() {
@@ -99,8 +252,10 @@ private final class PCMDrainCoordinator: @unchecked Sendable {
     }
 
     private func runLoop() {
-        var vocalScratch = Array(repeating: Float(0), count: Self.chunkSamples)
-        var bgmScratch = Array(repeating: Float(0), count: Self.chunkSamples * 2)
+        var vocalScratch = Array(repeating: Float(0), count: Self.chunkFrames)
+        var bgmScratch = Array(repeating: Float(0), count: Self.chunkFrames * 2)
+        let vocalSilence = Array(repeating: Float(0), count: Self.chunkFrames)
+        let bgmSilence = Array(repeating: Float(0), count: Self.chunkFrames * 2)
 
         while true {
             condition.lock()
@@ -116,10 +271,12 @@ private final class PCMDrainCoordinator: @unchecked Sendable {
             let recording = isRecording
             condition.unlock()
 
-            drainAvailable(
+            let hitBatchLimit = drainAvailable(
                 sink: currentSink,
                 vocalScratch: &vocalScratch,
                 bgmScratch: &bgmScratch,
+                vocalSilence: vocalSilence,
+                bgmSilence: bgmSilence,
                 untilEmpty: flushing
             )
 
@@ -129,7 +286,7 @@ private final class PCMDrainCoordinator: @unchecked Sendable {
                 flushCompleted = true
                 condition.broadcast()
                 condition.unlock()
-            } else if recording {
+            } else if recording && !hitBatchLimit {
                 condition.lock()
                 if !shouldExit && isRecording && !flushRequested {
                     _ = condition.wait(until: Date().addingTimeInterval(0.005))
@@ -143,31 +300,86 @@ private final class PCMDrainCoordinator: @unchecked Sendable {
         sink: (any MacAudioPcmSink)?,
         vocalScratch: inout [Float],
         bgmScratch: inout [Float],
+        vocalSilence: [Float],
+        bgmSilence: [Float],
         untilEmpty: Bool
-    ) {
+    ) -> Bool {
+        var batches = 0
         while true {
-            let vocalRead = Int(
+            var vocalHostTime: UInt64 = 0
+            let vocalFrames = Int(
                 vocalScratch.withUnsafeMutableBufferPointer { buf in
-                    singee_rt_ctx_pop_vocal_capture(rtCtx, buf.baseAddress, UInt32(buf.count))
+                    singee_rt_ctx_pop_vocal_chunk(
+                        rtCtx,
+                        buf.baseAddress,
+                        UInt32(Self.chunkFrames),
+                        &vocalHostTime
+                    )
                 }
             )
-            let bgmRead = Int(
+            var bgmHostTime: UInt64 = 0
+            let bgmFrames = Int(
                 bgmScratch.withUnsafeMutableBufferPointer { buf in
-                    singee_rt_ctx_pop_bgm_capture(rtCtx, buf.baseAddress, UInt32(buf.count))
+                    singee_rt_ctx_pop_bgm_chunk(
+                        rtCtx,
+                        buf.baseAddress,
+                        UInt32(Self.chunkFrames),
+                        &bgmHostTime
+                    )
                 }
             )
-            if vocalRead > 0, let sink {
-                sink.onVocalPcm(Array(vocalScratch.prefix(vocalRead)))
+
+            if vocalFrames > 0 {
+                let silenceFrames = vocalAligner.leadingSilenceFrames(
+                    hostTime: vocalHostTime,
+                    frames: vocalFrames
+                )
+                if let sink {
+                    emitVocalSilence(frames: silenceFrames, buffer: vocalSilence, sink: sink)
+                    sink.onVocalPcm(Array(vocalScratch.prefix(vocalFrames)))
+                }
             }
-            if bgmRead > 0, let sink {
-                sink.onBgmPcm(Array(bgmScratch.prefix(bgmRead)))
+            if bgmFrames > 0 {
+                hasAnyBgmChunk = true
+                let silenceFrames = bgmAligner.leadingSilenceFrames(
+                    hostTime: bgmHostTime,
+                    frames: bgmFrames
+                )
+                if let sink {
+                    emitBgmSilence(frames: silenceFrames, buffer: bgmSilence, sink: sink)
+                    sink.onBgmPcm(Array(bgmScratch.prefix(bgmFrames * 2)))
+                }
             }
-            if vocalRead == 0 && bgmRead == 0 {
-                break
+            if vocalFrames == 0 && bgmFrames == 0 {
+                return false
             }
-            if !untilEmpty && vocalRead < vocalScratch.count && bgmRead < bgmScratch.count {
-                break
+            batches += 1
+            if !untilEmpty && batches >= Self.maxBatchesPerWake {
+                return true
             }
+        }
+    }
+
+    private func emitVocalSilence(frames: Int, buffer: [Float], sink: any MacAudioPcmSink) {
+        var remaining = frames
+        while remaining >= buffer.count {
+            sink.onVocalPcm(buffer)
+            remaining -= buffer.count
+        }
+        if remaining > 0 {
+            sink.onVocalPcm(Array(buffer.prefix(remaining)))
+        }
+    }
+
+    private func emitBgmSilence(frames: Int, buffer: [Float], sink: any MacAudioPcmSink) {
+        let blockFrames = buffer.count / 2
+        var remaining = frames
+        while remaining >= blockFrames {
+            sink.onBgmPcm(buffer)
+            remaining -= blockFrames
+        }
+        if remaining > 0 {
+            sink.onBgmPcm(Array(buffer.prefix(remaining * 2)))
         }
     }
 }
@@ -196,6 +408,7 @@ public final class MacAudioEngine: @unchecked Sendable {
     private static let bgmCaptureCapacity: UInt32 = 1 << 18   // 262,144 stereo floats (~2.73 s)
     private static let bgmMonitorCapacity: UInt32 = 1 << 14   // 16,384 stereo floats (~170 ms)
     private static let micToOutCapacity: UInt32 = 1 << 13     // 8,192 mono samples (~170 ms)
+    private static let metaRingCapacity: UInt32 = 1 << 13     // 8,192 chunk metadata entries
 
     private let stateLock = NSLock()
     private let rtCtx: UnsafeMutablePointer<SingeeRTContext>
@@ -203,6 +416,8 @@ public final class MacAudioEngine: @unchecked Sendable {
     private let bgmCaptureStorage: UnsafeMutablePointer<Float>
     private let bgmMonitorStorage: UnsafeMutablePointer<Float>
     private let micToOutStorage: UnsafeMutablePointer<Float>
+    private let vocalMetaStorage: UnsafeMutablePointer<SingeeRTChunkMeta>
+    private let bgmMetaStorage: UnsafeMutablePointer<SingeeRTChunkMeta>
     private let drainCoordinator: PCMDrainCoordinator
 
     private var fileBgmBuffer: UnsafeMutableBufferPointer<Float>?
@@ -233,6 +448,8 @@ public final class MacAudioEngine: @unchecked Sendable {
         bgmCaptureStorage = UnsafeMutablePointer<Float>.allocate(capacity: Int(Self.bgmCaptureCapacity))
         bgmMonitorStorage = UnsafeMutablePointer<Float>.allocate(capacity: Int(Self.bgmMonitorCapacity))
         micToOutStorage = UnsafeMutablePointer<Float>.allocate(capacity: Int(Self.micToOutCapacity))
+        vocalMetaStorage = UnsafeMutablePointer<SingeeRTChunkMeta>.allocate(capacity: Int(Self.metaRingCapacity))
+        bgmMetaStorage = UnsafeMutablePointer<SingeeRTChunkMeta>.allocate(capacity: Int(Self.metaRingCapacity))
 
         let initialized = singee_rt_ctx_init(
             rtCtx,
@@ -247,6 +464,13 @@ public final class MacAudioEngine: @unchecked Sendable {
             Self.micToOutCapacity
         )
         precondition(initialized, "Failed to initialize SingeeRTContext with power-of-two rings")
+        let metaAttached = singee_rt_ctx_attach_meta_rings(
+            rtCtx,
+            vocalMetaStorage,
+            bgmMetaStorage,
+            Self.metaRingCapacity
+        )
+        precondition(metaAttached, "Failed to attach SingeeRT chunk metadata rings")
         drainCoordinator = PCMDrainCoordinator(rtCtx: rtCtx)
     }
 
@@ -256,6 +480,8 @@ public final class MacAudioEngine: @unchecked Sendable {
             buffer.deallocate()
             fileBgmBuffer = nil
         }
+        bgmMetaStorage.deallocate()
+        vocalMetaStorage.deallocate()
         micToOutStorage.deallocate()
         bgmMonitorStorage.deallocate()
         bgmCaptureStorage.deallocate()
@@ -464,8 +690,15 @@ public final class MacAudioEngine: @unchecked Sendable {
         waitForAllCaptureCallbacksQuiescence()
         singee_rt_ctx_reset_recording_state(rtCtx)
 
+        let timebase = HostTimeTimelineAligner.currentTimebase()
         drainCoordinator.start()
-        drainCoordinator.beginRecording(sink: sink)
+        let startHostTime = mach_absolute_time()
+        drainCoordinator.beginRecording(
+            sink: sink,
+            anchorHostTime: startHostTime,
+            timebaseNumer: timebase.numer,
+            timebaseDenom: timebase.denom
+        )
 
         if activeMode == .filePlayback && fileBgmFrameCount > 0 {
             singee_rt_ctx_set_file_playback_active(rtCtx, true, 0)
@@ -485,24 +718,20 @@ public final class MacAudioEngine: @unchecked Sendable {
         singee_rt_ctx_set_file_playback_active(rtCtx, false, 0)
         stateLock.unlock()
 
+        let drainSummary: PCMDrainCoordinator.DrainRecordingSummary
         if wasRecording {
             waitForAllCaptureCallbacksQuiescence()
-            drainCoordinator.flushAndEndRecording()
+            drainSummary = drainCoordinator.flushAndEndRecording()
+        } else {
+            drainSummary = .empty
         }
 
-        let firstVocal = singee_rt_ctx_first_vocal_host_time(rtCtx)
-        let firstBgm = singee_rt_ctx_first_bgm_host_time(rtCtx)
         let recordedBgm = singee_rt_ctx_recorded_bgm_frames(rtCtx)
+        let hasBgm = drainSummary.hasAnyBgmChunk || recordedBgm > 0
 
         let streamStartDeltaMs: Double
-        if firstVocal != 0 && firstBgm != 0 {
-            var timebase = mach_timebase_info_data_t()
-            mach_timebase_info(&timebase)
-            let scaleNs = Double(timebase.numer) / Double(max(timebase.denom, 1))
-            let deltaTicks = firstVocal >= firstBgm
-                ? Double(firstVocal - firstBgm)
-                : -Double(firstBgm - firstVocal)
-            streamStartDeltaMs = (deltaTicks * scaleNs) / 1_000_000.0
+        if drainSummary.hasTimestampedVocal && drainSummary.hasTimestampedBgm {
+            streamStartDeltaMs = drainSummary.vocalResidualMs - drainSummary.bgmResidualMs
         } else {
             streamStartDeltaMs = 0.0
         }
@@ -514,7 +743,7 @@ public final class MacAudioEngine: @unchecked Sendable {
             outputLatencyMs: latencies.outputMs,
             tapToMixLatencyMs: latencies.tapToMixMs,
             streamStartDeltaMs: streamStartDeltaMs,
-            hasBgm: recordedBgm > 0
+            hasBgm: hasBgm
         )
     }
 
@@ -651,7 +880,7 @@ public final class MacAudioEngine: @unchecked Sendable {
             singee_rt_ctx_set_recording_active(rtCtx, false)
             singee_rt_ctx_set_file_playback_active(rtCtx, false, 0)
             waitForAllCaptureCallbacksQuiescence()
-            drainCoordinator.flushAndEndRecording()
+            _ = drainCoordinator.flushAndEndRecording()
         } else {
             singee_rt_ctx_set_recording_active(rtCtx, false)
             singee_rt_ctx_set_file_playback_active(rtCtx, false, 0)
@@ -838,10 +1067,20 @@ public final class MacAudioEngine: @unchecked Sendable {
         let safeOutSr = outSr > 0 ? outSr : MacAudioHardware.internalSampleRate
 
         let inMs = input.map {
-            Double($0.latencyFrames + $0.safetyOffsetFrames + inBuf) / safeInSr * 1000.0
+            let totalFrames =
+                UInt64($0.latencyFrames) +
+                UInt64($0.streamLatencyFrames) +
+                UInt64($0.safetyOffsetFrames) +
+                UInt64(inBuf)
+            return Double(totalFrames) / safeInSr * 1000.0
         } ?? 0.0
         let outMs = output.map {
-            Double($0.latencyFrames + $0.safetyOffsetFrames + outBuf) / safeOutSr * 1000.0
+            let totalFrames =
+                UInt64($0.latencyFrames) +
+                UInt64($0.streamLatencyFrames) +
+                UInt64($0.safetyOffsetFrames) +
+                UInt64(outBuf)
+            return Double(totalFrames) / safeOutSr * 1000.0
         } ?? 0.0
         let tapToMixMs = mode == .systemManagedMix ? (Double(2 * outBuf) / 48.0) : 0.0
         return LatencyEstimate(inputMs: inMs, outputMs: outMs, tapToMixMs: tapToMixMs)
@@ -873,10 +1112,10 @@ public final class MacAudioEngine: @unchecked Sendable {
             warnings.append("Live vocal monitoring is locked off on built-in speakers to prevent feedback. Connect wired headphones to monitor.")
         }
         if isBluetoothOutput {
-            warnings.append("Bluetooth output adds significant latency. Live monitoring is disabled by default; wired headphones are recommended.")
+            warnings.append("检测到蓝牙输出，建议关闭耳返或使用通透模式/有线耳机。")
         }
         if isBluetoothInput {
-            warnings.append("Bluetooth microphone input triggers low-quality hands-free (HFP) mode. Switch to a built-in or wired microphone for clean recording.")
+            warnings.append("检测到蓝牙麦克风，可能触发通话降质，建议改用内置或有线麦克风。")
         }
         if input == nil {
             warnings.append("No audio input device is available.")

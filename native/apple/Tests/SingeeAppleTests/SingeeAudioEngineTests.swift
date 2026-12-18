@@ -8,6 +8,7 @@ import XCTest
 #if os(macOS)
 import AVFAudio
 import CoreAudio
+@testable import SingeeAudioMac
 #endif
 
 private final class RTTestHarness {
@@ -366,6 +367,198 @@ final class SingeeRTEngineTests: XCTestCase {
         XCTAssertEqual(tapID, 0)
         XCTAssertEqual(aggID, 0)
     }
+
+    func testChunkMetaRingWrapAroundResetAndFullRejectionKeepsPcmInSync() {
+        let metaRing = UnsafeMutablePointer<SingeeRTChunkMetaRing>.allocate(capacity: 1)
+        let metaStorage = UnsafeMutablePointer<SingeeRTChunkMeta>.allocate(capacity: 4)
+        defer {
+            metaStorage.deallocate()
+            metaRing.deallocate()
+        }
+
+        XCTAssertFalse(singee_rt_meta_ring_init(nil, metaStorage, 4))
+        XCTAssertFalse(singee_rt_meta_ring_init(metaRing, nil, 4))
+        XCTAssertFalse(singee_rt_meta_ring_init(metaRing, metaStorage, 0))
+        XCTAssertFalse(singee_rt_meta_ring_init(metaRing, metaStorage, 3))
+        XCTAssertTrue(singee_rt_meta_ring_init(metaRing, metaStorage, 4))
+
+        for i in 1...4 {
+            XCTAssertTrue(
+                singee_rt_meta_ring_push(
+                    metaRing,
+                    SingeeRTChunkMeta(host_time: UInt64(i * 100), frames: UInt32(i * 10), reserved: 0)
+                )
+            )
+        }
+        // 5th push must fail when full.
+        XCTAssertFalse(
+            singee_rt_meta_ring_push(
+                metaRing,
+                SingeeRTChunkMeta(host_time: 999, frames: 99, reserved: 0)
+            )
+        )
+
+        var popped = SingeeRTChunkMeta()
+        XCTAssertTrue(singee_rt_meta_ring_pop(metaRing, &popped))
+        XCTAssertEqual(popped.host_time, 100)
+        XCTAssertEqual(popped.frames, 10)
+        XCTAssertTrue(singee_rt_meta_ring_pop(metaRing, &popped))
+        XCTAssertEqual(popped.host_time, 200)
+        XCTAssertEqual(popped.frames, 20)
+
+        // Wrap around past capacity 4.
+        XCTAssertTrue(
+            singee_rt_meta_ring_push(
+                metaRing,
+                SingeeRTChunkMeta(host_time: 500, frames: 50, reserved: 0)
+            )
+        )
+        XCTAssertTrue(
+            singee_rt_meta_ring_push(
+                metaRing,
+                SingeeRTChunkMeta(host_time: 600, frames: 60, reserved: 0)
+            )
+        )
+        XCTAssertFalse(
+            singee_rt_meta_ring_push(
+                metaRing,
+                SingeeRTChunkMeta(host_time: 700, frames: 70, reserved: 0)
+            )
+        )
+
+        let expected: [(UInt64, UInt32)] = [(300, 30), (400, 40), (500, 50), (600, 60)]
+        for (ht, frames) in expected {
+            XCTAssertTrue(singee_rt_meta_ring_pop(metaRing, &popped))
+            XCTAssertEqual(popped.host_time, ht)
+            XCTAssertEqual(popped.frames, frames)
+        }
+        XCTAssertFalse(singee_rt_meta_ring_pop(metaRing, &popped))
+
+        XCTAssertTrue(singee_rt_meta_ring_push(metaRing, SingeeRTChunkMeta(host_time: 42, frames: 8, reserved: 0)))
+        singee_rt_meta_ring_reset(metaRing)
+        XCTAssertFalse(singee_rt_meta_ring_pop(metaRing, &popped))
+
+        // Verify full meta ring rejects PCM write so vocal_capture stays strictly in lockstep.
+        let h = RTTestHarness(vocalCapSize: 64, bgmCapSize: 64, bgmMonSize: 16, micOutSize: 64)
+        let vocalMeta = UnsafeMutablePointer<SingeeRTChunkMeta>.allocate(capacity: 2)
+        let bgmMeta = UnsafeMutablePointer<SingeeRTChunkMeta>.allocate(capacity: 2)
+        defer {
+            bgmMeta.deallocate()
+            vocalMeta.deallocate()
+        }
+        XCTAssertFalse(singee_rt_ctx_attach_meta_rings(h.ctx, vocalMeta, bgmMeta, 3))
+        XCTAssertFalse(singee_rt_ctx_attach_meta_rings(h.ctx, vocalMeta, nil, 2))
+        XCTAssertNil(h.ctx.pointee.vocal_meta.storage)
+        XCTAssertTrue(singee_rt_ctx_attach_meta_rings(h.ctx, vocalMeta, bgmMeta, 2))
+
+        singee_rt_ctx_set_recording_active(h.ctx, true)
+        let c1: [Float] = [1, 2, 3, 4]
+        let c2: [Float] = [5, 6, 7, 8]
+        let c3: [Float] = [9, 10, 11, 12] // Must be rejected because meta capacity is 2.
+        singee_rt_process_input_block(h.ctx, c1, 4, 1000)
+        singee_rt_process_input_block(h.ctx, c2, 4, 2000)
+        let pcmAvailBeforeReject = singee_rt_ring_available_read(&h.ctx.pointee.vocal_capture)
+        singee_rt_process_input_block(h.ctx, c3, 4, 3000)
+
+        XCTAssertEqual(pcmAvailBeforeReject, 8)
+        XCTAssertEqual(singee_rt_ring_available_read(&h.ctx.pointee.vocal_capture), 8)
+        XCTAssertEqual(singee_rt_ctx_recorded_vocal_frames(h.ctx), 8)
+        XCTAssertEqual(singee_rt_ring_dropped(&h.ctx.pointee.vocal_capture), 4)
+
+        var out = Array(repeating: Float(0), count: 8)
+        var ht: UInt64 = 0
+        // Buffer smaller than chunk must return 0 without popping or desyncing.
+        XCTAssertEqual(singee_rt_ctx_pop_vocal_chunk(h.ctx, &out, 2, &ht), 0)
+        XCTAssertEqual(singee_rt_ring_available_read(&h.ctx.pointee.vocal_capture), 8)
+
+        XCTAssertEqual(singee_rt_ctx_pop_vocal_chunk(h.ctx, &out, 8, &ht), 4)
+        XCTAssertEqual(ht, 1000)
+        XCTAssertEqual(Array(out.prefix(4)), c1)
+
+        XCTAssertEqual(singee_rt_ctx_pop_vocal_chunk(h.ctx, &out, 8, &ht), 4)
+        XCTAssertEqual(ht, 2000)
+        XCTAssertEqual(Array(out.prefix(4)), c2)
+
+        XCTAssertEqual(singee_rt_ctx_pop_vocal_chunk(h.ctx, &out, 8, &ht), 0)
+        XCTAssertEqual(singee_rt_ring_available_read(&h.ctx.pointee.vocal_capture), 0)
+
+        // Reset recording state clears meta rings as well.
+        singee_rt_process_input_block(h.ctx, c3, 4, 4000)
+        singee_rt_ctx_reset_recording_state(h.ctx)
+        XCTAssertEqual(singee_rt_ctx_pop_vocal_chunk(h.ctx, &out, 8, &ht), 0)
+    }
+
+    func testBgmChunkPopRoundTripAndStereoOddCapacityPrevention() {
+        let h = RTTestHarness(vocalCapSize: 16, bgmCapSize: 16, bgmMonSize: 16, micOutSize: 16)
+        let vocalMeta = UnsafeMutablePointer<SingeeRTChunkMeta>.allocate(capacity: 8)
+        let bgmMeta = UnsafeMutablePointer<SingeeRTChunkMeta>.allocate(capacity: 8)
+        defer {
+            bgmMeta.deallocate()
+            vocalMeta.deallocate()
+        }
+        XCTAssertTrue(singee_rt_ctx_attach_meta_rings(h.ctx, vocalMeta, bgmMeta, 8))
+        singee_rt_ctx_set_recording_active(h.ctx, true)
+
+        // Normal round-trip of 3 stereo frames.
+        let chunkA: [Float] = [0.1, -0.1, 0.2, -0.2, 0.3, -0.3]
+        singee_rt_process_tap_block(h.ctx, chunkA, 3, 12_345_678)
+        var outA = Array(repeating: Float(0), count: 16)
+        var htA: UInt64 = 0
+        XCTAssertEqual(singee_rt_ctx_pop_bgm_chunk(h.ctx, &outA, 8, &htA), 3)
+        XCTAssertEqual(htA, 12_345_678)
+        XCTAssertEqual(Array(outA.prefix(6)), chunkA)
+
+        // File playback path also attaches chunk metadata with exact host_time.
+        let fileBgm: [Float] = [0.5, -0.5, 0.6, -0.6]
+        fileBgm.withUnsafeBufferPointer { buf in
+            singee_rt_ctx_set_file_bgm(h.ctx, buf.baseAddress, 2)
+            singee_rt_ctx_set_file_playback_active(h.ctx, true, 0)
+            var mixOut = Array(repeating: Float(0), count: 4)
+            singee_rt_process_output_block_with_host_time(h.ctx, &mixOut, 2, 98_765_432)
+            var poppedFile = Array(repeating: Float(0), count: 4)
+            var htFile: UInt64 = 0
+            XCTAssertEqual(singee_rt_ctx_pop_bgm_chunk(h.ctx, &poppedFile, 2, &htFile), 2)
+            XCTAssertEqual(htFile, 98_765_432)
+            XCTAssertEqual(poppedFile, fileBgm)
+            singee_rt_ctx_set_file_bgm(h.ctx, nil, 0)
+        }
+
+        // Reset and pre-fill 1 sentinel float so writable space is odd (15 out of 16).
+        singee_rt_ctx_reset_recording_state(h.ctx)
+        let sentinel: [Float] = [99.0]
+        XCTAssertEqual(singee_rt_ring_push(&h.ctx.pointee.bgm_capture, sentinel, 1), 1)
+
+        var eightFrames = Array(repeating: Float(0), count: 16)
+        for f in 0..<8 {
+            eightFrames[f * 2] = Float(f + 1)
+            eightFrames[f * 2 + 1] = -Float(f + 1)
+        }
+        singee_rt_process_tap_block(h.ctx, eightFrames, 8, 55_555)
+        // Only 7 complete stereo frames (14 floats) may be written; 1 float stays free so no frame splits.
+        XCTAssertEqual(singee_rt_ring_available_read(&h.ctx.pointee.bgm_capture), 15)
+        XCTAssertEqual(singee_rt_ctx_recorded_bgm_frames(h.ctx), 7)
+        XCTAssertEqual(singee_rt_ring_dropped(&h.ctx.pointee.bgm_capture), 2)
+
+        // With only 1 float remaining writable, another stereo push must write 0 samples and 0 meta entries.
+        let oneFrame: [Float] = [42.0, -42.0]
+        singee_rt_process_tap_block(h.ctx, oneFrame, 1, 66_666)
+        XCTAssertEqual(singee_rt_ring_available_read(&h.ctx.pointee.bgm_capture), 15)
+        XCTAssertEqual(singee_rt_ctx_recorded_bgm_frames(h.ctx), 7)
+        XCTAssertEqual(singee_rt_ring_dropped(&h.ctx.pointee.bgm_capture), 4)
+
+        // Remove the 1 sentinel float and confirm exact 7-frame stereo chunk and metadata pop cleanly.
+        var poppedSentinel: Float = 0
+        XCTAssertEqual(singee_rt_ring_pop(&h.ctx.pointee.bgm_capture, &poppedSentinel, 1), 1)
+        XCTAssertEqual(poppedSentinel, 99.0)
+
+        var outStereo = Array(repeating: Float(0), count: 16)
+        var htStereo: UInt64 = 0
+        XCTAssertEqual(singee_rt_ctx_pop_bgm_chunk(h.ctx, &outStereo, 8, &htStereo), 7)
+        XCTAssertEqual(htStereo, 55_555)
+        XCTAssertEqual(Array(outStereo.prefix(14)), Array(eightFrames.prefix(14)))
+        XCTAssertEqual(singee_rt_ctx_pop_bgm_chunk(h.ctx, &outStereo, 8, &htStereo), 0)
+        XCTAssertEqual(singee_rt_ring_available_read(&h.ctx.pointee.bgm_capture), 0)
+    }
 }
 
 #if os(macOS)
@@ -456,6 +649,145 @@ final class SingeeAudioMacEngineTests: XCTestCase {
         player.setAlignmentOffsetMs(20.0)
         XCTAssertEqual(player.duration, 0.22, accuracy: 0.01)
         player.stop()
+    }
+
+    func testHostTimeTimelineAlignerLateStartPauseJitterAndPreAnchor() {
+        // Apple Silicon 24 MHz mach timebase (125 / 3 ns per tick -> 500 ticks per 48 kHz frame).
+        let numer: UInt32 = 125
+        let denom: UInt32 = 3
+        let ticksPerFrame: UInt64 = 500
+        let anchor: UInt64 = 1_000_000_000
+
+        var vocal = HostTimeTimelineAligner(anchorHostTime: anchor, timebaseNumer: numer, timebaseDenom: denom)
+        var bgm = HostTimeTimelineAligner(anchorHostTime: anchor, timebaseNumer: numer, timebaseDenom: denom)
+
+        // Vocal runs continuously from t = 0 for 10.0 s (480,000 frames) in 480-frame (10 ms) blocks.
+        let totalFrames = 480_000
+        let block = 480
+        for f in stride(from: 0, to: totalFrames, by: block) {
+            let silence = vocal.leadingSilenceFrames(
+                hostTime: anchor + UInt64(f) * ticksPerFrame,
+                frames: block
+            )
+            XCTAssertEqual(silence, 0)
+        }
+        XCTAssertEqual(vocal.emittedFrames, UInt64(totalFrames))
+
+        // Reproduces take-20261218-194307.singee: BGM starts 4.57 s late (219,360 frames),
+        // plays 2.0 s (96,000 frames), pauses 2.0 s (96,000 frames), resumes to 10.0 s.
+        let lateStartFrames = 219_360
+        let firstSegmentFrames = 96_000
+        let pauseFrames = 96_000
+        let resumeStartFrame = lateStartFrames + firstSegmentFrames + pauseFrames // 411,360
+
+        for f in stride(from: lateStartFrames, to: lateStartFrames + firstSegmentFrames, by: block) {
+            let silence = bgm.leadingSilenceFrames(
+                hostTime: anchor + UInt64(f) * ticksPerFrame,
+                frames: block
+            )
+            XCTAssertEqual(silence, f == lateStartFrames ? lateStartFrames : 0)
+        }
+
+        for f in stride(from: resumeStartFrame, to: totalFrames, by: block) {
+            let silence = bgm.leadingSilenceFrames(
+                hostTime: anchor + UInt64(f) * ticksPerFrame,
+                frames: block
+            )
+            XCTAssertEqual(silence, f == resumeStartFrame ? pauseFrames : 0)
+        }
+
+        XCTAssertEqual(bgm.emittedFrames, vocal.emittedFrames)
+        XCTAssertEqual(bgm.emittedFrames, UInt64(totalFrames))
+        XCTAssertEqual(vocal.firstResidualMs - bgm.firstResidualMs, 0.0, accuracy: 1e-6)
+
+        // Jitter of 3 ms (144 frames <= 1200) and exact 25 ms boundary (1200 frames) insert 0 silence;
+        // 1201 frames exceeds tolerance and pads 1201 frames.
+        var jitter = HostTimeTimelineAligner(anchorHostTime: anchor, timebaseNumer: numer, timebaseDenom: denom)
+        XCTAssertEqual(jitter.leadingSilenceFrames(hostTime: anchor, frames: 512), 0)
+        XCTAssertEqual(jitter.leadingSilenceFrames(hostTime: anchor + (512 + 144) * ticksPerFrame, frames: 512), 0)
+        XCTAssertEqual(jitter.leadingSilenceFrames(hostTime: anchor + (1024 + 1200) * ticksPerFrame, frames: 512), 0)
+        XCTAssertEqual(jitter.leadingSilenceFrames(hostTime: anchor + (1536 + 1201) * ticksPerFrame, frames: 512), 1201)
+
+        // Zero hostTime appends contiguously without shifting expected frame count for later chunks.
+        var zeroTs = HostTimeTimelineAligner(anchorHostTime: anchor, timebaseNumer: numer, timebaseDenom: denom)
+        XCTAssertEqual(zeroTs.leadingSilenceFrames(hostTime: anchor, frames: 4096), 0)
+        XCTAssertEqual(zeroTs.leadingSilenceFrames(hostTime: 0, frames: 1024), 0)
+        XCTAssertEqual(zeroTs.leadingSilenceFrames(hostTime: anchor + 5120 * ticksPerFrame, frames: 512), 0)
+        XCTAssertEqual(zeroTs.emittedFrames, 5632)
+
+        // Pre-anchor vocal (-5 ms) + late BGM (+4570 ms) yields tiny -5 ms residual delta, not -4575 ms.
+        var preVocal = HostTimeTimelineAligner(anchorHostTime: anchor, timebaseNumer: numer, timebaseDenom: denom)
+        var lateBgm = HostTimeTimelineAligner(anchorHostTime: anchor, timebaseNumer: numer, timebaseDenom: denom)
+        XCTAssertEqual(preVocal.leadingSilenceFrames(hostTime: anchor - 240 * ticksPerFrame, frames: 128), 0)
+        XCTAssertEqual(preVocal.leadingSilenceFrames(hostTime: anchor - 112 * ticksPerFrame, frames: 128), 0)
+        XCTAssertEqual(lateBgm.leadingSilenceFrames(hostTime: anchor + 219_360 * ticksPerFrame, frames: 512), 219_360)
+        XCTAssertEqual(preVocal.firstResidualMs - lateBgm.firstResidualMs, -5.0, accuracy: 1e-3)
+    }
+
+    func testMixPlayerSeekLargeOffsetsAndBoostGains() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let vocalWav = dir.appendingPathComponent("vocal_raw.wav")
+        let bgmWav = dir.appendingPathComponent("bgm_raw.wav")
+        try writeFloatWav(url: vocalWav, channels: 1, frames: 24_000) // 0.5 s
+        try writeFloatWav(url: bgmWav, channels: 2, frames: 24_000)   // 0.5 s
+
+        let player = MacMixPlayer()
+        defer { player.stop() }
+        try player.load(vocalURL: vocalWav, bgmURL: bgmWav, alignmentOffsetMs: 0.0)
+        XCTAssertEqual(player.duration, 0.5, accuracy: 1e-3)
+
+        player.seek(to: 0.25)
+        XCTAssertEqual(player.currentTime, 0.25, accuracy: 1e-6)
+        player.seek(to: -1.0)
+        XCTAssertEqual(player.currentTime, 0.0, accuracy: 1e-6)
+        player.seek(to: 99.0)
+        XCTAssertEqual(player.currentTime, 0.5, accuracy: 1e-3)
+        player.seek(to: 0.25)
+
+        // Large negative offset clamps vocal contribution to 0, leaving BGM duration (0.5 s).
+        player.setAlignmentOffsetMs(-4570.0)
+        XCTAssertEqual(player.duration, 0.5, accuracy: 1e-3)
+
+        // Positive offset extends duration to vocal + offset (0.68 s).
+        player.setAlignmentOffsetMs(180.0)
+        XCTAssertEqual(player.duration, 0.68, accuracy: 1e-3)
+
+        // Gain boost > 0 dB is retained without clamping to 1.0, and clamped safely to 0...16.
+        player.setGains(vocal: 4.0, bgm: 0.5)
+        XCTAssertEqual(player.appliedGains.vocal, 4.0, accuracy: 1e-5)
+        XCTAssertEqual(player.appliedGains.bgm, 0.5, accuracy: 1e-5)
+        player.setGains(vocal: 99.0, bgm: -2.0)
+        XCTAssertEqual(player.appliedGains.vocal, 16.0, accuracy: 1e-5)
+        XCTAssertEqual(player.appliedGains.bgm, 0.0, accuracy: 1e-5)
+        player.setGains(vocal: .nan, bgm: .infinity)
+        XCTAssertEqual(player.appliedGains.vocal, 0.0, accuracy: 1e-5)
+        XCTAssertEqual(player.appliedGains.bgm, 0.0, accuracy: 1e-5)
+
+        // Exercise live playback, seek, offset retargeting, pause, and stop (if output device exists).
+        player.setGains(vocal: 4.0, bgm: 0.5)
+        player.seek(to: 0.25)
+        player.play()
+        if player.isPlaying {
+            player.setAlignmentOffsetMs(-4570.0)
+            XCTAssertEqual(player.duration, 0.5, accuracy: 1e-3)
+            player.setAlignmentOffsetMs(180.0)
+            XCTAssertEqual(player.duration, 0.68, accuracy: 1e-3)
+            player.seek(to: 0.25)
+            XCTAssertTrue(player.isPlaying)
+            player.pause()
+            XCTAssertFalse(player.isPlaying)
+            XCTAssertGreaterThanOrEqual(player.currentTime, 0.25)
+            XCTAssertLessThanOrEqual(player.currentTime, 0.68)
+        }
+        player.stop()
+        XCTAssertFalse(player.isPlaying)
+        XCTAssertEqual(player.currentTime, 0.0, accuracy: 1e-6)
+
+        // Vocal-only load ignores alignment offset for duration.
+        try player.load(vocalURL: vocalWav, bgmURL: nil, alignmentOffsetMs: -4570.0)
+        XCTAssertEqual(player.duration, 0.5, accuracy: 1e-3)
     }
 
     func testEngineHealthSnapshotTelemetryAndFileLoad() throws {

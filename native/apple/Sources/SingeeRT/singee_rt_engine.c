@@ -301,6 +301,193 @@ uint64_t singee_rt_ring_dropped(SingeeRTSpscRing *ring) {
     return atomic_load_explicit(&ring->dropped_samples, memory_order_relaxed);
 }
 
+static inline uint32_t singee_rt_ring_writable(SingeeRTSpscRing *ring) {
+    const uint32_t capacity = ring->mask + 1u;
+    const uint32_t head = atomic_load_explicit(&ring->head, memory_order_relaxed);
+    const uint32_t tail = atomic_load_explicit(&ring->tail, memory_order_acquire);
+    const uint32_t used = head - tail;
+    return (used <= capacity) ? (capacity - used) : 0u;
+}
+
+// --- SPSC chunk metadata ring buffer ---
+
+bool singee_rt_meta_ring_init(
+    SingeeRTChunkMetaRing *ring,
+    SingeeRTChunkMeta *storage,
+    uint32_t capacity_pow2
+) {
+    if (!ring || !storage || capacity_pow2 == 0u) {
+        return false;
+    }
+    if ((capacity_pow2 & (capacity_pow2 - 1u)) != 0u) {
+        return false;
+    }
+    ring->storage = storage;
+    ring->mask = capacity_pow2 - 1u;
+    atomic_init(&ring->head, 0u);
+    atomic_init(&ring->tail, 0u);
+    atomic_init(&ring->dropped_chunks, 0u);
+    return true;
+}
+
+void singee_rt_meta_ring_reset(SingeeRTChunkMetaRing *ring) {
+    if (!ring) {
+        return;
+    }
+    atomic_store_explicit(&ring->head, 0u, memory_order_relaxed);
+    atomic_store_explicit(&ring->tail, 0u, memory_order_relaxed);
+    atomic_store_explicit(&ring->dropped_chunks, 0u, memory_order_relaxed);
+}
+
+static inline bool singee_rt_meta_ring_has_space(SingeeRTChunkMetaRing *ring) {
+    if (!ring || !ring->storage) {
+        return false;
+    }
+    const uint32_t capacity = ring->mask + 1u;
+    const uint32_t head = atomic_load_explicit(&ring->head, memory_order_relaxed);
+    const uint32_t tail = atomic_load_explicit(&ring->tail, memory_order_acquire);
+    return (head - tail) < capacity;
+}
+
+bool singee_rt_meta_ring_push(SingeeRTChunkMetaRing *ring, SingeeRTChunkMeta meta) {
+    if (!ring || !ring->storage) {
+        return false;
+    }
+    const uint32_t capacity = ring->mask + 1u;
+    const uint32_t head = atomic_load_explicit(&ring->head, memory_order_relaxed);
+    const uint32_t tail = atomic_load_explicit(&ring->tail, memory_order_acquire);
+    if ((head - tail) >= capacity) {
+        atomic_fetch_add_explicit(&ring->dropped_chunks, 1u, memory_order_relaxed);
+        return false;
+    }
+    ring->storage[head & ring->mask] = meta;
+    atomic_store_explicit(&ring->head, head + 1u, memory_order_release);
+    return true;
+}
+
+static inline bool singee_rt_meta_ring_peek(
+    SingeeRTChunkMetaRing *ring,
+    SingeeRTChunkMeta *out_meta
+) {
+    if (!ring || !ring->storage || !out_meta) {
+        return false;
+    }
+    const uint32_t tail = atomic_load_explicit(&ring->tail, memory_order_relaxed);
+    const uint32_t head = atomic_load_explicit(&ring->head, memory_order_acquire);
+    if (head == tail) {
+        return false;
+    }
+    *out_meta = ring->storage[tail & ring->mask];
+    return true;
+}
+
+bool singee_rt_meta_ring_pop(SingeeRTChunkMetaRing *ring, SingeeRTChunkMeta *out_meta) {
+    if (!ring || !ring->storage || !out_meta) {
+        return false;
+    }
+    const uint32_t tail = atomic_load_explicit(&ring->tail, memory_order_relaxed);
+    const uint32_t head = atomic_load_explicit(&ring->head, memory_order_acquire);
+    if (head == tail) {
+        return false;
+    }
+    *out_meta = ring->storage[tail & ring->mask];
+    atomic_store_explicit(&ring->tail, tail + 1u, memory_order_release);
+    return true;
+}
+
+// Producer-only helper keeping PCM and metadata rings strictly in lockstep
+// and ensuring interleaved multi-channel frames are never split mid-frame.
+static uint32_t singee_rt_push_capture_chunk(
+    SingeeRTSpscRing *pcm_ring,
+    SingeeRTChunkMetaRing *meta_ring,
+    const float *src,
+    uint32_t num_frames,
+    uint32_t channels,
+    uint64_t host_time
+) {
+    if (num_frames == 0u || channels == 0u || !pcm_ring || !pcm_ring->storage || !src) {
+        return 0u;
+    }
+    const uint32_t requested_samples = num_frames * channels;
+    const bool track_meta = (meta_ring != NULL && meta_ring->storage != NULL);
+    if (track_meta && !singee_rt_meta_ring_has_space(meta_ring)) {
+        atomic_fetch_add_explicit(&meta_ring->dropped_chunks, 1u, memory_order_relaxed);
+        atomic_fetch_add_explicit(
+            &pcm_ring->dropped_samples,
+            (uint64_t)requested_samples,
+            memory_order_relaxed
+        );
+        return 0u;
+    }
+
+    uint32_t samples_to_push = requested_samples;
+    if (channels > 1u) {
+        const uint32_t writable = singee_rt_ring_writable(pcm_ring);
+        const uint32_t aligned_writable = (writable / channels) * channels;
+        if (samples_to_push > aligned_writable) {
+            atomic_fetch_add_explicit(
+                &pcm_ring->dropped_samples,
+                (uint64_t)(samples_to_push - aligned_writable),
+                memory_order_relaxed
+            );
+            samples_to_push = aligned_writable;
+        }
+    }
+    if (samples_to_push == 0u) {
+        return 0u;
+    }
+
+    const uint32_t written_samples = singee_rt_ring_push(pcm_ring, src, samples_to_push);
+    const uint32_t written_frames = written_samples / channels;
+    if (track_meta && written_frames > 0u) {
+        const SingeeRTChunkMeta meta = {
+            .host_time = host_time,
+            .frames = written_frames,
+            .reserved = 0u,
+        };
+        (void)singee_rt_meta_ring_push(meta_ring, meta);
+    }
+    return written_frames;
+}
+
+static uint32_t singee_rt_push_capture_frames(
+    SingeeRTSpscRing *pcm_ring,
+    SingeeRTChunkMetaRing *meta_ring,
+    const float *src,
+    uint32_t num_frames,
+    uint32_t channels,
+    uint64_t host_time
+) {
+    uint32_t total_written = 0u;
+    uint32_t offset = 0u;
+    while (offset < num_frames) {
+        const uint32_t rem = num_frames - offset;
+        const uint32_t chunk = (rem <= SINGEE_RT_MAX_FRAMES) ? rem : SINGEE_RT_MAX_FRAMES;
+        const uint32_t written = singee_rt_push_capture_chunk(
+            pcm_ring,
+            meta_ring,
+            src + ((size_t)offset * (size_t)channels),
+            chunk,
+            channels,
+            (offset == 0u) ? host_time : 0u
+        );
+        total_written += written;
+        if (written < chunk) {
+            const uint32_t tail_frames = num_frames - (offset + chunk);
+            if (tail_frames > 0u) {
+                atomic_fetch_add_explicit(
+                    &pcm_ring->dropped_samples,
+                    (uint64_t)tail_frames * (uint64_t)channels,
+                    memory_order_relaxed
+                );
+            }
+            break;
+        }
+        offset += chunk;
+    }
+    return total_written;
+}
+
 // --- Context lifecycle & control ---
 
 bool singee_rt_ctx_init(
@@ -332,6 +519,13 @@ bool singee_rt_ctx_init(
     }
 
     singee_rt_dsp_init_buffers(&ctx->dsp, sample_rate);
+
+    atomic_init(&ctx->vocal_meta.head, 0u);
+    atomic_init(&ctx->vocal_meta.tail, 0u);
+    atomic_init(&ctx->vocal_meta.dropped_chunks, 0u);
+    atomic_init(&ctx->bgm_meta.head, 0u);
+    atomic_init(&ctx->bgm_meta.tail, 0u);
+    atomic_init(&ctx->bgm_meta.dropped_chunks, 0u);
 
     atomic_init(&ctx->file_bgm_total_frames, 0u);
     atomic_init(&ctx->file_bgm_cursor_frame, 0u);
@@ -366,6 +560,21 @@ bool singee_rt_ctx_init(
     return true;
 }
 
+bool singee_rt_ctx_attach_meta_rings(
+    SingeeRTContext *ctx,
+    SingeeRTChunkMeta *vocal_meta_storage,
+    SingeeRTChunkMeta *bgm_meta_storage,
+    uint32_t capacity_pow2
+) {
+    if (!ctx || !vocal_meta_storage || !bgm_meta_storage || capacity_pow2 == 0u ||
+        (capacity_pow2 & (capacity_pow2 - 1u)) != 0u) {
+        return false;
+    }
+    (void)singee_rt_meta_ring_init(&ctx->vocal_meta, vocal_meta_storage, capacity_pow2);
+    (void)singee_rt_meta_ring_init(&ctx->bgm_meta, bgm_meta_storage, capacity_pow2);
+    return true;
+}
+
 void singee_rt_ctx_reset_dsp(SingeeRTContext *ctx) {
     if (!ctx) {
         return;
@@ -394,6 +603,8 @@ void singee_rt_ctx_reset_recording_state(SingeeRTContext *ctx) {
     }
     singee_rt_ring_reset(&ctx->vocal_capture);
     singee_rt_ring_reset(&ctx->bgm_capture);
+    singee_rt_meta_ring_reset(&ctx->vocal_meta);
+    singee_rt_meta_ring_reset(&ctx->bgm_meta);
     atomic_store_explicit(&ctx->first_vocal_host_time, 0u, memory_order_relaxed);
     atomic_store_explicit(&ctx->first_bgm_host_time, 0u, memory_order_relaxed);
     atomic_store_explicit(&ctx->recorded_vocal_frames, 0u, memory_order_relaxed);
@@ -618,6 +829,79 @@ uint32_t singee_rt_ctx_pop_bgm_capture(SingeeRTContext *ctx, float *dst, uint32_
     return ctx ? singee_rt_ring_pop(&ctx->bgm_capture, dst, count) : 0u;
 }
 
+static uint32_t singee_rt_pop_capture_chunk(
+    SingeeRTSpscRing *pcm_ring,
+    SingeeRTChunkMetaRing *meta_ring,
+    float *dst,
+    uint32_t max_frames,
+    uint32_t channels,
+    uint64_t *out_host_time
+) {
+    if (out_host_time) {
+        *out_host_time = 0u;
+    }
+    if (!pcm_ring || !meta_ring || !dst || max_frames == 0u || channels == 0u) {
+        return 0u;
+    }
+    SingeeRTChunkMeta meta = { 0u, 0u, 0u };
+    if (!singee_rt_meta_ring_peek(meta_ring, &meta) || meta.frames > max_frames) {
+        return 0u;
+    }
+    if (!singee_rt_meta_ring_pop(meta_ring, &meta)) {
+        return 0u;
+    }
+    const uint32_t samples_needed = meta.frames * channels;
+    const uint32_t samples_read = singee_rt_ring_pop(pcm_ring, dst, samples_needed);
+    if (out_host_time) {
+        *out_host_time = meta.host_time;
+    }
+    return samples_read / channels;
+}
+
+uint32_t singee_rt_ctx_pop_vocal_chunk(
+    SingeeRTContext *ctx,
+    float *dst_mono,
+    uint32_t max_frames,
+    uint64_t *out_host_time
+) {
+    if (!ctx) {
+        if (out_host_time) {
+            *out_host_time = 0u;
+        }
+        return 0u;
+    }
+    return singee_rt_pop_capture_chunk(
+        &ctx->vocal_capture,
+        &ctx->vocal_meta,
+        dst_mono,
+        max_frames,
+        1u,
+        out_host_time
+    );
+}
+
+uint32_t singee_rt_ctx_pop_bgm_chunk(
+    SingeeRTContext *ctx,
+    float *dst_interleaved,
+    uint32_t max_frames,
+    uint64_t *out_host_time
+) {
+    if (!ctx) {
+        if (out_host_time) {
+            *out_host_time = 0u;
+        }
+        return 0u;
+    }
+    return singee_rt_pop_capture_chunk(
+        &ctx->bgm_capture,
+        &ctx->bgm_meta,
+        dst_interleaved,
+        max_frames,
+        2u,
+        out_host_time
+    );
+}
+
 uint32_t singee_rt_ctx_push_mic_to_out(SingeeRTContext *ctx, const float *src, uint32_t count) {
     return ctx ? singee_rt_ring_push(&ctx->mic_to_out, src, count) : 0u;
 }
@@ -641,9 +925,22 @@ void singee_rt_process_input_block(
     (void)singee_rt_ring_push(&ctx->mic_to_out, mono_in, num_frames);
 
     if (atomic_load_explicit(&ctx->recording_active, memory_order_acquire) != 0u) {
-        singee_rt_record_first_host_time(&ctx->first_vocal_host_time, host_time);
-        const uint32_t written = singee_rt_ring_push(&ctx->vocal_capture, mono_in, num_frames);
-        atomic_fetch_add_explicit(&ctx->recorded_vocal_frames, (uint64_t)written, memory_order_relaxed);
+        const uint32_t written_frames = singee_rt_push_capture_frames(
+            &ctx->vocal_capture,
+            &ctx->vocal_meta,
+            mono_in,
+            num_frames,
+            1u,
+            host_time
+        );
+        if (written_frames > 0u) {
+            singee_rt_record_first_host_time(&ctx->first_vocal_host_time, host_time);
+            atomic_fetch_add_explicit(
+                &ctx->recorded_vocal_frames,
+                (uint64_t)written_frames,
+                memory_order_relaxed
+            );
+        }
     }
 
     float peak = 0.0f;
@@ -676,9 +973,22 @@ void singee_rt_process_tap_block(
     const uint32_t total_samples = num_frames * 2u;
 
     if (atomic_load_explicit(&ctx->recording_active, memory_order_acquire) != 0u) {
-        singee_rt_record_first_host_time(&ctx->first_bgm_host_time, host_time);
-        const uint32_t written = singee_rt_ring_push(&ctx->bgm_capture, interleaved_in, total_samples);
-        atomic_fetch_add_explicit(&ctx->recorded_bgm_frames, (uint64_t)(written / 2u), memory_order_relaxed);
+        const uint32_t written_frames = singee_rt_push_capture_frames(
+            &ctx->bgm_capture,
+            &ctx->bgm_meta,
+            interleaved_in,
+            num_frames,
+            2u,
+            host_time
+        );
+        if (written_frames > 0u) {
+            singee_rt_record_first_host_time(&ctx->first_bgm_host_time, host_time);
+            atomic_fetch_add_explicit(
+                &ctx->recorded_bgm_frames,
+                (uint64_t)written_frames,
+                memory_order_relaxed
+            );
+        }
     }
 
     if (atomic_load_explicit(&ctx->managed_mix_active, memory_order_acquire) != 0u) {
@@ -767,10 +1077,22 @@ static void singee_rt_process_output_chunk(
             );
         }
         if (recording_active && copy_frames > 0u) {
-            singee_rt_record_first_host_time(&ctx->first_bgm_host_time, host_time);
-            const uint32_t written =
-                singee_rt_ring_push(&ctx->bgm_capture, ctx->out_bgm_scratch, copy_frames * 2u);
-            atomic_fetch_add_explicit(&ctx->recorded_bgm_frames, (uint64_t)(written / 2u), memory_order_relaxed);
+            const uint32_t written_frames = singee_rt_push_capture_frames(
+                &ctx->bgm_capture,
+                &ctx->bgm_meta,
+                ctx->out_bgm_scratch,
+                copy_frames,
+                2u,
+                host_time
+            );
+            if (written_frames > 0u) {
+                singee_rt_record_first_host_time(&ctx->first_bgm_host_time, host_time);
+                atomic_fetch_add_explicit(
+                    &ctx->recorded_bgm_frames,
+                    (uint64_t)written_frames,
+                    memory_order_relaxed
+                );
+            }
         }
         float b_peak = 0.0f;
         double b_sum_sq = 0.0;

@@ -57,6 +57,7 @@ let package = Package(
             name: "SingeeAppleTests",
             dependencies: [
                 "SingeeApple",
+                "SingeeAudioMac",
                 "SingeeRT",
             ]
         ),
