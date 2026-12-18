@@ -125,7 +125,7 @@ public struct AppleMLCapabilities: Sendable, Equatable, Codable {
                 AppleMLAdapterDescriptor(
                     id: "core-ai-offline",
                     framework: .coreAI,
-                    role: "Offline neural inference (.aimodel / .aimodelc)",
+                    role: "Offline neural inference and MDX-Net vocal removal (.aimodel / .aimodelc)",
                     targetPhase: 2,
                     isRealTimeSafe: false,
                     isCompiledIn: hasCoreAI,

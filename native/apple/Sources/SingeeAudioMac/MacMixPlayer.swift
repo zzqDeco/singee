@@ -6,8 +6,9 @@ import AVFAudio
 import Darwin
 import Foundation
 
-/// Synchronized dual-track preview player for `vocal_raw.wav` and optional `bgm_raw.wav`
-/// backed by a single `AVAudioEngine` for sample-accurate start alignment, fast seeking,
+/// Synchronized multi-track preview player for `vocal_raw.wav`, optional `bgm_raw.wav`,
+/// and optional separated `bgm_inst.wav` backed by a single `AVAudioEngine` for
+/// sample-accurate start alignment, real-time original-vocal blending, fast seeking,
 /// and lossless `> 0 dB` boost (up to `+24 dB`) protected by an output peak limiter.
 ///
 /// Matches `singee-project::export_mix_wav` alignment: `vocal[m]` aligns with `bgm[m + offset]`
@@ -22,6 +23,7 @@ public final class MacMixPlayer: @unchecked Sendable {
     private let engine = AVAudioEngine()
     private let vocalNode = AVAudioPlayerNode()
     private let bgmNode = AVAudioPlayerNode()
+    private let bgmInstNode = AVAudioPlayerNode()
     private let mixNode = AVAudioMixerNode()
     private let limiterNode: AVAudioUnitEffect?
     private let timebaseNumer: UInt32
@@ -29,9 +31,11 @@ public final class MacMixPlayer: @unchecked Sendable {
 
     private var vocalFile: AVAudioFile?
     private var bgmFile: AVAudioFile?
+    private var bgmInstFile: AVAudioFile?
     private var alignmentOffsetMs: Double = 0.0
     private var vocalGainLinear: Float = 1.0
     private var bgmGainLinear: Float = 1.0
+    private var originalVocalMix: Float = 1.0
     private var anchorTimelineTime: TimeInterval = 0.0
     private var scheduledStartHostTime: UInt64?
     private var playing: Bool = false
@@ -44,6 +48,7 @@ public final class MacMixPlayer: @unchecked Sendable {
 
         engine.attach(vocalNode)
         engine.attach(bgmNode)
+        engine.attach(bgmInstNode)
         engine.attach(mixNode)
 
         var limiterDesc = AudioComponentDescription(
@@ -77,8 +82,7 @@ public final class MacMixPlayer: @unchecked Sendable {
             limiterNode = nil
         }
 
-        vocalNode.volume = vocalGainLinear
-        bgmNode.volume = bgmGainLinear
+        applyVolumesLocked()
     }
 
     deinit {
@@ -88,10 +92,13 @@ public final class MacMixPlayer: @unchecked Sendable {
     public func load(
         vocalURL: URL,
         bgmURL: URL?,
-        alignmentOffsetMs: Double = 0.0
+        bgmInstURL: URL? = nil,
+        alignmentOffsetMs: Double = 0.0,
+        originalVocalMix: Float = 1.0
     ) throws {
         let vocal = try AVAudioFile(forReading: vocalURL)
         let bgm: AVAudioFile? = try bgmURL.map { try AVAudioFile(forReading: $0) }
+        let bgmInst: AVAudioFile? = try bgmInstURL.map { try AVAudioFile(forReading: $0) }
 
         lock.lock()
         defer { lock.unlock() }
@@ -102,23 +109,29 @@ public final class MacMixPlayer: @unchecked Sendable {
         }
         self.vocalFile = nil
         self.bgmFile = nil
+        self.bgmInstFile = nil
         self.anchorTimelineTime = 0.0
         self.scheduledStartHostTime = nil
         self.playing = false
         engine.disconnectNodeOutput(vocalNode)
         engine.disconnectNodeOutput(bgmNode)
+        engine.disconnectNodeOutput(bgmInstNode)
 
         try engine.connectNode(vocalNode, to: mixNode, format: vocal.processingFormat)
         if let bgm {
             try engine.connectNode(bgmNode, to: mixNode, format: bgm.processingFormat)
         }
+        if let bgmInst {
+            try engine.connectNode(bgmInstNode, to: mixNode, format: bgmInst.processingFormat)
+        }
         limiterNode?.reset()
 
         self.vocalFile = vocal
         self.bgmFile = bgm
+        self.bgmInstFile = bgmInst
         self.alignmentOffsetMs = alignmentOffsetMs.isFinite ? alignmentOffsetMs : 0.0
-        vocalNode.volume = clampVolume(vocalGainLinear)
-        bgmNode.volume = clampVolume(bgmGainLinear)
+        self.originalVocalMix = clampMix(originalVocalMix)
+        applyVolumesLocked()
         engine.prepare()
     }
 
@@ -127,8 +140,63 @@ public final class MacMixPlayer: @unchecked Sendable {
         defer { lock.unlock() }
         vocalGainLinear = clampVolume(vocal.isFinite ? vocal : 0.0)
         bgmGainLinear = clampVolume(bgm.isFinite ? bgm : 0.0)
-        vocalNode.volume = vocalGainLinear
-        bgmNode.volume = bgmGainLinear
+        applyVolumesLocked()
+    }
+
+    public func setOriginalVocalMix(_ mix: Float) {
+        lock.lock()
+        defer { lock.unlock() }
+        originalVocalMix = clampMix(mix)
+        applyVolumesLocked()
+    }
+
+    /// Swaps the active vocal track (e.g. raw vs. echo-cancelled) while preserving
+    /// the current timeline position and play/pause state for instant A/B comparison.
+    public func replaceVocalTrack(url: URL) throws {
+        let newVocal = try AVAudioFile(forReading: url)
+
+        lock.lock()
+        defer { lock.unlock() }
+
+        let wasPlaying = isPlayingLocked()
+        let resumeTime = wasPlaying ? currentTimeLocked() : anchorTimelineTime
+        let previousVocal = vocalFile
+
+        stopNodesLocked()
+        if engine.isRunning {
+            engine.stop()
+        }
+        engine.disconnectNodeOutput(vocalNode)
+
+        do {
+            try engine.connectNode(vocalNode, to: mixNode, format: newVocal.processingFormat)
+        } catch {
+            if let previousVocal {
+                try? engine.connectNode(vocalNode, to: mixNode, format: previousVocal.processingFormat)
+            }
+            anchorTimelineTime = min(durationLocked(), max(0.0, resumeTime))
+            scheduledStartHostTime = nil
+            playing = false
+            throw error
+        }
+
+        vocalFile = newVocal
+        applyVolumesLocked()
+        engine.prepare()
+
+        let updatedTotal = durationLocked()
+        let clampedResume = min(updatedTotal, max(0.0, resumeTime))
+        if wasPlaying {
+            if clampedResume >= updatedTotal {
+                finishPlaybackLocked(at: updatedTotal)
+            } else {
+                schedulePlaybackLocked(from: clampedResume)
+            }
+        } else {
+            anchorTimelineTime = clampedResume
+            scheduledStartHostTime = nil
+            playing = false
+        }
     }
 
     public func setAlignmentOffsetMs(_ offsetMs: Double) {
@@ -238,11 +306,29 @@ public final class MacMixPlayer: @unchecked Sendable {
         return (vocalNode.volume, bgmNode.volume)
     }
 
+    internal var appliedBgmSplitGains: (raw: Float, inst: Float) {
+        lock.lock()
+        defer { lock.unlock() }
+        return (bgmNode.volume, bgmInstNode.volume)
+    }
+
     // MARK: - Helpers (caller holds lock)
+
+    private func applyVolumesLocked() {
+        vocalNode.volume = clampVolume(vocalGainLinear)
+        if bgmInstFile != nil {
+            bgmNode.volume = clampVolume(bgmGainLinear * originalVocalMix)
+            bgmInstNode.volume = clampVolume(bgmGainLinear * (1.0 - originalVocalMix))
+        } else {
+            bgmNode.volume = clampVolume(bgmGainLinear)
+            bgmInstNode.volume = 0.0
+        }
+    }
 
     private func stopNodesLocked() {
         vocalNode.stop()
         bgmNode.stop()
+        bgmInstNode.stop()
     }
 
     private func finishPlaybackLocked(at time: TimeInterval) {
@@ -264,9 +350,13 @@ public final class MacMixPlayer: @unchecked Sendable {
     private func durationLocked() -> TimeInterval {
         guard let vocal = vocalFile else { return 0.0 }
         let vocalDuration = Self.fileDuration(vocal)
-        if let bgm = bgmFile {
+        let hasBgm = bgmFile != nil || bgmInstFile != nil
+        if hasBgm {
             let offsetSec = alignmentOffsetMs / 1000.0
-            let bgmDuration = Self.fileDuration(bgm)
+            let bgmDuration = max(
+                bgmFile.map(Self.fileDuration) ?? 0.0,
+                bgmInstFile.map(Self.fileDuration) ?? 0.0
+            )
             return max(0.0, max(vocalDuration + offsetSec, bgmDuration))
         }
         return vocalDuration
@@ -300,15 +390,18 @@ public final class MacMixPlayer: @unchecked Sendable {
 
         stopNodesLocked()
         let clampedTimeline = max(0.0, timelineTime)
-        let offsetSec = bgmFile != nil ? (alignmentOffsetMs / 1000.0) : 0.0
+        let hasBgm = bgmFile != nil || bgmInstFile != nil
+        let offsetSec = hasBgm ? (alignmentOffsetMs / 1000.0) : 0.0
 
         let vocalPosSec = clampedTimeline - offsetSec
         let vocalDuration = Self.fileDuration(vocal)
         let bgmDuration = bgmFile.map(Self.fileDuration) ?? 0.0
+        let bgmInstDuration = bgmInstFile.map(Self.fileDuration) ?? 0.0
         let canPlayVocal = vocal.length > 0 && vocalPosSec < vocalDuration
         let canPlayBgm = (bgmFile?.length ?? 0) > 0 && clampedTimeline < bgmDuration
+        let canPlayBgmInst = (bgmInstFile?.length ?? 0) > 0 && clampedTimeline < bgmInstDuration
 
-        guard canPlayVocal || canPlayBgm else {
+        guard canPlayVocal || canPlayBgm || canPlayBgmInst else {
             anchorTimelineTime = min(durationLocked(), clampedTimeline)
             scheduledStartHostTime = nil
             playing = false
@@ -342,6 +435,15 @@ public final class MacMixPlayer: @unchecked Sendable {
             startedAny = scheduleTrack(
                 node: bgmNode,
                 file: bgm,
+                trackPosSec: clampedTimeline,
+                baseStartHostTime: startHostTime
+            ) || startedAny
+        }
+
+        if let bgmInst = bgmInstFile, canPlayBgmInst {
+            startedAny = scheduleTrack(
+                node: bgmInstNode,
+                file: bgmInst,
                 trackPosSec: clampedTimeline,
                 baseStartHostTime: startHostTime
             ) || startedAny
@@ -431,6 +533,11 @@ public final class MacMixPlayer: @unchecked Sendable {
 
     private func clampVolume(_ gain: Float) -> Float {
         max(0.0, min(gain, Self.maxLinearGain))
+    }
+
+    private func clampMix(_ mix: Float) -> Float {
+        guard mix.isFinite else { return 1.0 }
+        return max(0.0, min(mix, 1.0))
     }
 }
 #endif
