@@ -14,14 +14,9 @@ members = [
 version = "0.1.0"
 edition = "2024"
 license = "Apache-2.0"
-authors = ["Ziqian Zhao"]
-repository = "https://github.com/zhaoziqian/singee"
+publish = false
 
 [workspace.dependencies]
 uniffi = "0.33"
 singee-core-shared = { path = "crates/singee-core-shared" }
 singee-audio = { path = "crates/singee-audio" }
-singee-project = { path = "crates/singee-project" }
-singee-pitch = { path = "crates/singee-pitch" }
-singee-mix = { path = "crates/singee-mix" }
-singee-models = { path = "crates/singee-models" }

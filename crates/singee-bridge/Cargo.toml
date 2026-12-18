@@ -1,0 +1,23 @@
+[package]
+name = "singee-bridge"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "singee_bridge"
+crate-type = ["lib", "staticlib", "cdylib"]
+
+[features]
+cli = ["uniffi/cli"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+required-features = ["cli"]
+
+[dependencies]
+uniffi = { workspace = true }
+singee-core-shared = { workspace = true }
+singee-audio = { workspace = true }
