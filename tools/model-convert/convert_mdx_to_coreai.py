@@ -30,7 +30,7 @@ from typing import Any
 
 PRESETS: dict[str, dict[str, Any]] = {
     "stem-mdx-inst-hq-3": {
-        "version": "1.0.0",
+        "version": "1.1.0",
         "onnx_filename": "UVR-MDX-NET-Inst_HQ_3.onnx",
         "onnx_url": (
             "https://github.com/TRvlvr/model_repo/releases/download/"
@@ -149,21 +149,41 @@ def convert_to_aimodel(
     input_name: str,
     output_name: str,
     function_name: str,
+    precision: str = "fp16",
 ) -> None:
     import onnx2torch
     import torch
     from coreai_torch import TorchConverter, get_decomp_table
 
+    class _FP16CoreWrapper(torch.nn.Module):
+        """Runs the MDX-Net backbone in float16 (unlocking the 16-core Apple Neural
+        Engine and halving weight size) while keeping external I/O float32."""
+
+        def __init__(self, inner: torch.nn.Module) -> None:
+            super().__init__()
+            self.inner = inner.half()
+
+        def forward(self, x: torch.Tensor) -> torch.Tensor:
+            return self.inner(x.to(torch.float16)).to(torch.float32)
+
     print(f"Loading ONNX via onnx2torch: {onnx_path.name}")
     pt_model = onnx2torch.convert(str(onnx_path)).eval()
+    if precision == "fp16":
+        model_to_export: torch.nn.Module = _FP16CoreWrapper(pt_model).eval()
+    elif precision == "fp32":
+        model_to_export = pt_model
+    else:
+        raise ValueError(f"Unsupported precision: {precision}")
+
     example = torch.zeros((1, 4, dim_f, dim_t), dtype=torch.float32)
 
-    print("Exporting PyTorch graph (torch.export + CoreAI decompositions)...")
-    exported = torch.export.export(pt_model, (example,)).run_decompositions(
+    # Trace symbolically via torch.export (do not run eager CPU FP16 Conv2d forward).
+    print(f"Exporting PyTorch graph ({precision}, torch.export + CoreAI decompositions)...")
+    exported = torch.export.export(model_to_export, (example,)).run_decompositions(
         get_decomp_table()
     )
 
-    print("Converting to Apple CoreAI (.aimodel, minimum OS 27)...")
+    print(f"Converting to Apple CoreAI (.aimodel, {precision}, minimum OS 27)...")
     converter = TorchConverter()
     converter.add_exported_program(
         exported,
@@ -212,6 +232,12 @@ def main() -> int:
         help="Destination directory for the converted model pack (defaults to .runtime/models/<preset>).",
     )
     parser.add_argument(
+        "--precision",
+        choices=["fp16", "fp32"],
+        default="fp16",
+        help="Weight/compute precision inside the exported CoreAI model (default: fp16 for ANE acceleration).",
+    )
+    parser.add_argument(
         "--install",
         action="store_true",
         help="Also install the pack atomically into ~/Library/Application Support/Singee/Models/<preset>.",
@@ -220,6 +246,11 @@ def main() -> int:
         "--accept-license",
         action="store_true",
         help="Record licenseAccepted=true in pack_meta.json (by default false so the app prompts once).",
+    )
+    parser.add_argument(
+        "--reset-license",
+        action="store_true",
+        help="When used with --install, do not preserve an existing licenseAccepted=true decision.",
     )
     args = parser.parse_args()
 
@@ -238,6 +269,7 @@ def main() -> int:
         input_name=DEFAULT_INPUT_NAME,
         output_name=DEFAULT_OUTPUT_NAME,
         function_name=DEFAULT_FUNCTION_NAME,
+        precision=args.precision,
     )
 
     digest, total_bytes = canonical_sha256_and_size(aimodel_path)
@@ -303,16 +335,36 @@ def main() -> int:
         install_root = default_install_root()
         install_root.mkdir(parents=True, exist_ok=True)
         install_dir = install_root / args.preset
+        installed_pack_meta = dict(pack_meta)
+        preserved_license = False
+        if not args.reset_license and not args.accept_license:
+            existing_meta_path = install_dir / "pack_meta.json"
+            if existing_meta_path.is_file():
+                try:
+                    existing_meta = json.loads(existing_meta_path.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError):
+                    existing_meta = None
+                if (
+                    isinstance(existing_meta, dict)
+                    and existing_meta.get("id") == args.preset
+                    and existing_meta.get("licenseAccepted") is True
+                ):
+                    installed_pack_meta["licenseAccepted"] = True
+                    installed_pack_meta["acceptedAt"] = existing_meta.get("acceptedAt") or now_iso
+                    preserved_license = True
         if install_dir.resolve() != out_dir:
             tmp_dir = Path(tempfile.mkdtemp(prefix=f".{args.preset}.tmp.", dir=install_root))
             try:
-                for item in ("model.aimodel", "stem_config.json", "pack_meta.json", "model-manifest.json"):
+                for item in ("model.aimodel", "stem_config.json", "model-manifest.json"):
                     src = out_dir / item
                     dst = tmp_dir / item
                     if src.is_dir():
                         shutil.copytree(src, dst)
                     else:
                         shutil.copy2(src, dst)
+                (tmp_dir / "pack_meta.json").write_text(
+                    json.dumps(installed_pack_meta, indent=2) + "\n", encoding="utf-8"
+                )
                 if install_dir.exists():
                     shutil.rmtree(install_dir)
                 os.chmod(tmp_dir, 0o755)
@@ -322,7 +374,9 @@ def main() -> int:
                     shutil.rmtree(tmp_dir)
                 raise
         print(f"Installed to: {install_dir}")
-        if not args.accept_license:
+        if preserved_license:
+            print("Preserved existing licenseAccepted=true from previous installation.")
+        elif not args.accept_license:
             print("Note: licenseAccepted=false; review and accept the license once inside Singee.")
 
     return 0
