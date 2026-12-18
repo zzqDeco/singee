@@ -356,7 +356,7 @@ final class SingeeSessionStore {
     var echoProjectID: String? = nil
     var echoProgress: Double = 0
     var echoStatusText = ""
-    var echoUseAIResidualCleanup = true
+    var echoUseAIResidualCleanup = false
     var lastEchoResults: [String: EchoCancellationResult] = [:]
     var lastEchoUsedAI: [String: Bool] = [:]
 
