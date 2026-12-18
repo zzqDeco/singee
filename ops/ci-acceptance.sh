@@ -128,6 +128,10 @@ if schema.get("additionalProperties") is False:
 assert doc["schemaVersion"] == props["schemaVersion"]["const"]
 assert doc["sampleRateHz"] in props["sampleRateHz"]["enum"]
 assert props["projectId"]["minLength"] <= len(doc["projectId"]) <= props["projectId"]["maxLength"]
+if "displayName" in doc:
+    dn = doc["displayName"]
+    assert type(dn) is str, "displayName must be string"
+    assert props["displayName"]["minLength"] <= len(dn) <= props["displayName"]["maxLength"]
 assert type(doc["createdAt"]) is str and doc["createdAt"]
 if "accompanimentMode" in doc:
     assert doc["accompanimentMode"] in props["accompanimentMode"]["enum"]

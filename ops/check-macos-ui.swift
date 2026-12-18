@@ -17,7 +17,11 @@ struct CheckResult {
 }
 
 let args = CommandLine.arguments
-let rawAppPath = args.count > 1 ? args[1] : ".runtime/DerivedData/Build/Products/Debug/Singee.app"
+let defaultReleasePath = ".runtime/DerivedData/Build/Products/Release/Singee.app"
+let defaultDebugPath = ".runtime/DerivedData/Build/Products/Debug/Singee.app"
+let rawAppPath = args.count > 1
+    ? args[1]
+    : (FileManager.default.fileExists(atPath: defaultReleasePath) ? defaultReleasePath : defaultDebugPath)
 let appPath = URL(fileURLWithPath: rawAppPath).standardizedFileURL.path
 let outDir = args.count > 2 ? args[2] : ".runtime/regression"
 let bundleID = "dev.singee.mac"
@@ -75,6 +79,65 @@ func findAllMatching(_ root: AXUIElement, _ predicate: (AXUIElement) -> Bool) ->
 
 func press(_ el: AXUIElement) -> Bool {
     AXUIElementPerformAction(el, kAXPressAction as CFString) == .success
+}
+
+func boolAttr(_ el: AXUIElement, _ key: String) -> Bool? {
+    (attr(el, key) as? NSNumber)?.boolValue
+}
+
+func doubleAttr(_ el: AXUIElement, _ key: String) -> Double? {
+    (attr(el, key) as? NSNumber)?.doubleValue
+}
+
+func allStaticTexts(_ root: AXUIElement) -> [String] {
+    findAllMatching(root) { stringAttr($0, kAXRoleAttribute) == "AXStaticText" }
+        .map { stringAttr($0, kAXValueAttribute) }
+}
+
+func clickPoint(_ pt: CGPoint) -> Bool {
+    guard let src = CGEventSource(stateID: .hidSystemState),
+          let move = CGEvent(mouseEventSource: src, mouseType: .mouseMoved, mouseCursorPosition: pt, mouseButton: .left),
+          let down = CGEvent(mouseEventSource: src, mouseType: .leftMouseDown, mouseCursorPosition: pt, mouseButton: .left),
+          let up = CGEvent(mouseEventSource: src, mouseType: .leftMouseUp, mouseCursorPosition: pt, mouseButton: .left)
+    else {
+        return false
+    }
+    move.post(tap: .cghidEventTap)
+    Thread.sleep(forTimeInterval: 0.05)
+    down.post(tap: .cghidEventTap)
+    Thread.sleep(forTimeInterval: 0.05)
+    up.post(tap: .cghidEventTap)
+    return true
+}
+
+func parseClockSeconds(_ mmss: String) -> Int? {
+    let trimmed = mmss.trimmingCharacters(in: .whitespacesAndNewlines)
+    let parts = trimmed.split(separator: ":")
+    guard parts.count == 2, let m = Int(parts[0]), let s = Int(parts[1]) else { return nil }
+    return m * 60 + s
+}
+
+func parseTotalDurationSeconds(_ label: String) -> Int? {
+    let parts = label.split(separator: "/")
+    guard parts.count == 2 else { return nil }
+    return parseClockSeconds(String(parts[1]))
+}
+
+func findInSheetsOrModals(_ win: AXUIElement, _ axApp: AXUIElement, _ predicate: (AXUIElement) -> Bool) -> AXUIElement? {
+    if let sheets = attr(win, "AXSheets") as? [AXUIElement] {
+        for sheet in sheets {
+            if let hit = findAllMatching(sheet, predicate).first { return hit }
+        }
+    }
+    if let wins = attr(axApp, kAXWindowsAttribute) as? [AXUIElement] {
+        for candidate in wins where !CFEqual(candidate, win) {
+            if let hit = findAllMatching(candidate, predicate).first { return hit }
+        }
+    }
+    if let hit = findAllMatching(win, { stringAttr($0, kAXRoleAttribute) == "AXSheet" }).first {
+        if let inner = findAllMatching(hit, predicate).first { return inner }
+    }
+    return nil
 }
 
 func setWindowSize(_ win: AXUIElement, width: CGFloat, height: CGFloat) {
@@ -170,8 +233,7 @@ record("default-window-size", wf.width >= 960 && wf.height >= 720, "\(Int(wf.wid
 let title0 = stringAttr(win, kAXTitleAttribute)
 record("initial-tab-record", title0 == "录音" || title0 == "Singee", "title=\(title0)")
 
-let allTexts = findAllMatching(win) { stringAttr($0, kAXRoleAttribute) == "AXStaticText" }
-    .map { stringAttr($0, kAXValueAttribute) }
+let allTexts = allStaticTexts(win)
 let hasRawEnglishWarning = allTexts.contains {
     $0.contains("Bluetooth output adds") || $0.contains("Live monitoring is disabled") || $0.contains("triggers low-quality")
 }
@@ -223,49 +285,216 @@ if let projTab = findByIdentifier(win, "sidebar-tab-projects") {
     )
 
     if projRows.count >= 2 {
-        let label0 = findByIdentifier(win, "label-alignment-ms").map { stringAttr($0, kAXValueAttribute) } ?? ""
+        let titleBefore = findByIdentifier(win, "label-project-title").map { stringAttr($0, kAXValueAttribute) } ?? ""
         let p2 = press(projRows[1])
         Thread.sleep(forTimeInterval: 0.45)
-        let label1 = findByIdentifier(win, "label-alignment-ms").map { stringAttr($0, kAXValueAttribute) } ?? ""
+        let titleAfter = findByIdentifier(win, "label-project-title").map { stringAttr($0, kAXValueAttribute) } ?? ""
         let row2Shot = "\(outDir)/projects_row2.png"
         _ = captureWindow(pid: app.processIdentifier, to: row2Shot)
         let refreshedRows = findAllMatching(win) { stringAttr($0, kAXIdentifierAttribute).hasPrefix("project-row-") }
         let p1 = refreshedRows.isEmpty ? false : press(refreshedRows[0])
         Thread.sleep(forTimeInterval: 0.45)
-        record("select-multiple-project-rows", p1 && p2, "rows=\(projRows.count) offset0=\(label0) offset1=\(label1)")
+        record("select-multiple-project-rows", p1 && p2, "rows=\(projRows.count) title0=\(titleBefore) title1=\(titleAfter)")
     }
 
-    if let seek = findByIdentifier(win, "slider-seek"),
-       let alignSlider = findByIdentifier(win, "slider-alignment"),
-       let alignLabel = findByIdentifier(win, "label-alignment-ms"),
-       let plus10 = findByIdentifier(win, "btn-align-plus-10"),
-       let minus10 = findByIdentifier(win, "btn-align-minus-10")
-    {
-        record("projects-controls-present", frameOf(seek).width > 80 && frameOf(alignSlider).width > 80, "seekW=\(Int(frameOf(seek).width)) alignW=\(Int(frameOf(alignSlider).width))")
-        let before = stringAttr(alignLabel, kAXValueAttribute)
-        _ = press(plus10)
-        Thread.sleep(forTimeInterval: 0.2)
-        let after = stringAttr(alignLabel, kAXValueAttribute)
-        _ = press(minus10)
-        Thread.sleep(forTimeInterval: 0.2)
-        let restored = stringAttr(alignLabel, kAXValueAttribute)
-        record("alignment-stepper-updates", before != after && before == restored, "before=\(before) after=\(after) restored=\(restored)")
-    } else if !projRows.isEmpty {
-        record("projects-controls-present", false, "missing seek/alignment controls")
-    }
-
+    // Capture collapsed default Projects tab screenshot BEFORE expanding drawers.
     let projShot = "\(outDir)/projects.png"
     record("capture-projects-screenshot", captureWindow(pid: app.processIdentifier, to: projShot), projShot)
 
     if !projRows.isEmpty {
+        // 2a. Scrubber click seeks and does not snap back to 00:00.
+        if let seek = findByIdentifier(win, "slider-seek"),
+           let timeLabel = findByIdentifier(win, "label-playback-time")
+        {
+            let sf = frameOf(seek)
+            if let stopBtn = findByIdentifier(win, "btn-stop-playback"), boolAttr(stopBtn, kAXEnabledAttribute) == true {
+                _ = press(stopBtn)
+                Thread.sleep(forTimeInterval: 0.15)
+            }
+            let before = stringAttr(timeLabel, kAXValueAttribute)
+            let totalSec = parseTotalDurationSeconds(before) ?? 0
+            if sf.width > 80 && totalSec >= 4 {
+                runShell("/usr/bin/osascript", ["-e", "tell application id \"\(bundleID)\" to activate"])
+                _ = AXUIElementPerformAction(win, kAXRaiseAction as CFString)
+                Thread.sleep(forTimeInterval: 0.35)
+                let midPt = CGPoint(x: sf.midX, y: sf.midY)
+                let posted = clickPoint(midPt)
+                Thread.sleep(forTimeInterval: 0.18)
+                let afterClick = findByIdentifier(win, "label-playback-time").map { stringAttr($0, kAXValueAttribute) } ?? ""
+                Thread.sleep(forTimeInterval: 0.35)
+                let afterHold = findByIdentifier(win, "label-playback-time").map { stringAttr($0, kAXValueAttribute) } ?? ""
+                let cgMoved = posted && !afterClick.hasPrefix("00:00") && !afterHold.hasPrefix("00:00")
+
+                var axDetail = ""
+                var axOK = false
+                if let seekFresh = findByIdentifier(win, "slider-seek"),
+                   let maxVal = doubleAttr(seekFresh, kAXMaxValueAttribute), maxVal >= 8
+                {
+                    let half = maxVal * 0.50
+                    let errHalf = AXUIElementSetAttributeValue(seekFresh, kAXValueAttribute as CFString, NSNumber(value: half))
+                    Thread.sleep(forTimeInterval: 0.15)
+                    let afterHalf = findByIdentifier(win, "label-playback-time").map { stringAttr($0, kAXValueAttribute) } ?? ""
+                    Thread.sleep(forTimeInterval: 0.35)
+                    let afterHalfHold = findByIdentifier(win, "label-playback-time").map { stringAttr($0, kAXValueAttribute) } ?? ""
+                    let quarter = maxVal * 0.25
+                    let errQ = AXUIElementSetAttributeValue(seekFresh, kAXValueAttribute as CFString, NSNumber(value: quarter))
+                    Thread.sleep(forTimeInterval: 0.15)
+                    let afterQ = findByIdentifier(win, "label-playback-time").map { stringAttr($0, kAXValueAttribute) } ?? ""
+                    if errHalf == .success && errQ == .success {
+                        axOK = !afterHalf.hasPrefix("00:00") && afterHalf == afterHalfHold && !afterQ.hasPrefix("00:00") && afterQ != afterHalf
+                        axDetail = " axHalf=\(afterHalf) axHold=\(afterHalfHold) axQuarter=\(afterQ)"
+                    } else {
+                        axDetail = " axErr=\(errHalf.rawValue)/\(errQ.rawValue)"
+                    }
+                }
+
+                if let stopBtn = findByIdentifier(win, "btn-stop-playback") {
+                    _ = press(stopBtn)
+                    Thread.sleep(forTimeInterval: 0.15)
+                }
+                let isFrontmost = NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier
+                record(
+                    "scrubber-click-seeks-and-stays",
+                    axOK && (cgMoved || !isFrontmost),
+                    "seekW=\(Int(sf.width)) frontmost=\(isFrontmost) before=\(before) cgClick=\(afterClick) cgHold=\(afterHold)\(axDetail)"
+                )
+            } else {
+                record(
+                    "scrubber-click-seeks-and-stays",
+                    false,
+                    "seekW=\(Int(sf.width)) before=\(before) totalSec=\(totalSec)"
+                )
+            }
+        } else {
+            record("scrubber-click-seeks-and-stays", false, "missing slider-seek or label-playback-time")
+        }
+
+        // 2b. Solo & mute buttons present and solo pill toggles cleanly.
+        let soloVocal = findByIdentifier(win, "btn-solo-vocal")
+        let muteVocal = findByIdentifier(win, "btn-mute-vocal")
+        let soloBgm = findByIdentifier(win, "btn-solo-bgm")
+        let muteBgm = findByIdentifier(win, "btn-mute-bgm")
+        if let sv = soloVocal, muteVocal != nil, soloBgm != nil, muteBgm != nil {
+            let pOn = press(sv)
+            Thread.sleep(forTimeInterval: 0.25)
+            let pillOn = allStaticTexts(win).contains { $0.contains("独奏中") }
+            let pOff = press(findByIdentifier(win, "btn-solo-vocal") ?? sv)
+            Thread.sleep(forTimeInterval: 0.25)
+            let pillOff = !allStaticTexts(win).contains { $0.contains("独奏中") }
+            record(
+                "solo-and-mute-buttons-present",
+                pOn && pOff && pillOn && pillOff,
+                "pillOn=\(pillOn) pillOff=\(pillOff)"
+            )
+        } else {
+            record(
+                "solo-and-mute-buttons-present",
+                false,
+                "soloV=\(soloVocal != nil) muteV=\(muteVocal != nil) soloB=\(soloBgm != nil) muteB=\(muteBgm != nil)"
+            )
+        }
+
+        // 2c. One-click AI bar & collapsible track drawers.
+        let aiAllBtn = findByIdentifier(win, "btn-ai-process-all")
+        let aiCancelBtn = findByIdentifier(win, "btn-ai-cancel-all")
+        let expandVocal = findByIdentifier(win, "btn-expand-vocal")
+        let expandBgm = findByIdentifier(win, "btn-expand-bgm")
+        if let ev = expandVocal {
+            _ = press(ev)
+            Thread.sleep(forTimeInterval: 0.35)
+        }
+        if let seek = findByIdentifier(win, "slider-seek"),
+           let alignSlider = findByIdentifier(win, "slider-alignment"),
+           let alignLabel = findByIdentifier(win, "label-alignment-ms"),
+           let plus10 = findByIdentifier(win, "btn-align-plus-10"),
+           let minus10 = findByIdentifier(win, "btn-align-minus-10")
+        {
+            record("projects-controls-present", frameOf(seek).width > 80 && frameOf(alignSlider).width > 80, "seekW=\(Int(frameOf(seek).width)) alignW=\(Int(frameOf(alignSlider).width))")
+            let before = stringAttr(alignLabel, kAXValueAttribute)
+            _ = press(plus10)
+            Thread.sleep(forTimeInterval: 0.2)
+            let after = stringAttr(findByIdentifier(win, "label-alignment-ms") ?? alignLabel, kAXValueAttribute)
+            _ = press(minus10)
+            Thread.sleep(forTimeInterval: 0.2)
+            let restored = stringAttr(findByIdentifier(win, "label-alignment-ms") ?? alignLabel, kAXValueAttribute)
+            record("alignment-stepper-updates", before != after && before == restored, "before=\(before) after=\(after) restored=\(restored)")
+        } else {
+            record("projects-controls-present", false, "missing seek/alignment controls after expanding vocal drawer")
+        }
+
+        if let eb = expandBgm {
+            _ = press(eb)
+            Thread.sleep(forTimeInterval: 0.35)
+        }
         let extractBtn = findByIdentifier(win, "btn-extract-vocal")
         let separateBtn = findByIdentifier(win, "btn-separate-bgm")
         let origMixSlider = findByIdentifier(win, "slider-orig-vocal-mix")
+        let expandedShot = "\(outDir)/projects_expanded.png"
+        let capturedExpanded = captureWindow(pid: app.processIdentifier, to: expandedShot)
         record(
-            "ai-processing-controls-present",
-            extractBtn != nil && (separateBtn != nil || origMixSlider != nil),
-            "extract=\(extractBtn != nil) separate=\(separateBtn != nil) slider=\(origMixSlider != nil)"
+            "one-click-ai-and-drawers",
+            (aiAllBtn != nil || aiCancelBtn != nil)
+                && (extractBtn != nil || aiCancelBtn != nil)
+                && (separateBtn != nil || origMixSlider != nil || aiCancelBtn != nil),
+            "aiAll=\(aiAllBtn != nil) cancelAll=\(aiCancelBtn != nil) extract=\(extractBtn != nil) separate=\(separateBtn != nil) origSlider=\(origMixSlider != nil) shot=\(capturedExpanded ? expandedShot : "none")"
         )
+
+        // 2d. Rename & delete native alerts open and cancel cleanly without mutating takes.
+        var renameOK = false
+        var renameDetail = ""
+        if let renameBtn = findByIdentifier(win, "btn-rename-project") {
+            let opened = press(renameBtn)
+            Thread.sleep(forTimeInterval: 0.45)
+            let textField = findInSheetsOrModals(win, axApp) { stringAttr($0, kAXRoleAttribute) == "AXTextField" }
+                ?? findAllMatching(win) { stringAttr($0, kAXRoleAttribute) == "AXTextField" }.first
+            let cancelBtn = findInSheetsOrModals(win, axApp) {
+                stringAttr($0, kAXRoleAttribute) == "AXButton"
+                    && (stringAttr($0, kAXTitleAttribute) == "取消" || stringAttr($0, kAXDescriptionAttribute) == "取消")
+            }
+            var closed = false
+            if let cb = cancelBtn {
+                let pressedOK = press(cb)
+                Thread.sleep(forTimeInterval: 0.45)
+                let stillOpen = findInSheetsOrModals(win, axApp) { stringAttr($0, kAXRoleAttribute) == "AXSheet" } != nil
+                closed = pressedOK || !stillOpen
+            }
+            renameOK = opened && textField != nil && closed
+            renameDetail = "rename(open=\(opened) field=\(textField != nil) cancel=\(closed))"
+        } else {
+            renameDetail = "rename(missing)"
+        }
+
+        var deleteOK = false
+        var deleteDetail = ""
+        if let deleteBtn = findByIdentifier(win, "btn-delete-project") {
+            let enabled = boolAttr(deleteBtn, kAXEnabledAttribute) ?? true
+            if enabled {
+                let opened = press(deleteBtn)
+                Thread.sleep(forTimeInterval: 0.45)
+                let trashBtn = findInSheetsOrModals(win, axApp) {
+                    stringAttr($0, kAXRoleAttribute) == "AXButton"
+                        && (stringAttr($0, kAXTitleAttribute) == "移至废纸篓" || stringAttr($0, kAXDescriptionAttribute) == "移至废纸篓")
+                }
+                let cancelBtn = findInSheetsOrModals(win, axApp) {
+                    stringAttr($0, kAXRoleAttribute) == "AXButton"
+                        && (stringAttr($0, kAXTitleAttribute) == "取消" || stringAttr($0, kAXDescriptionAttribute) == "取消")
+                }
+                var closed = false
+                if let cb = cancelBtn {
+                    let pressedOK = press(cb)
+                    Thread.sleep(forTimeInterval: 0.45)
+                    let stillOpen = findInSheetsOrModals(win, axApp) { stringAttr($0, kAXRoleAttribute) == "AXSheet" } != nil
+                    closed = pressedOK || !stillOpen
+                }
+                deleteOK = opened && trashBtn != nil && closed
+                deleteDetail = "delete(open=\(opened) trash=\(trashBtn != nil) cancel=\(closed))"
+            } else {
+                deleteDetail = "delete(disabled-processing)"
+            }
+        } else {
+            deleteDetail = "delete(missing)"
+        }
+        record("rename-and-delete-alerts-work", renameOK && deleteOK, "\(renameDetail) \(deleteDetail)")
 
         if let modelPackBtn = findByIdentifier(win, "btn-model-pack") {
             let opened = press(modelPackBtn)
