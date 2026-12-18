@@ -16,19 +16,29 @@ use singee_core_shared::schema::PROJECT_SCHEMA_V1;
 use singee_core_shared::timebase::ms_to_frames;
 
 use crate::domain::{
-    AccompanimentModeKind, ExportConfig, ExportStats, ProjectError, ProjectId, ProjectRecord,
-    ProjectRepositoryPort, validate_display_name,
+    AccompanimentModeKind, ExportConfig, ExportStats, NoteEditModeKind, NoteEditRecord,
+    PolishPresetKind, ProjectError, ProjectId, ProjectRecord, ProjectRepositoryPort, ScaleModeKind,
+    VocalPolishSettings, validate_display_name, validate_polish_settings,
 };
 use crate::infra::wav::{
     WavFloatReader, WavFloatWriter, frames_to_duration_ms, inspect_wav_duration_ms,
 };
 
 const MANIFEST_FILE: &str = "project.json";
+#[cfg(test)]
 const MANIFEST_TMP_FILE: &str = "project.json.tmp";
 const VOCAL_RAW_FILE: &str = "vocal_raw.wav";
 const BGM_RAW_FILE: &str = "bgm_raw.wav";
-const BGM_INST_CACHE_FILE: &str = "render_cache/bgm_inst.wav";
-const VOCAL_CLEAN_CACHE_FILE: &str = "render_cache/vocal_clean.wav";
+/// Relative bundle path for the optional disposable 48 kHz stereo separated instrumental WAV.
+pub const BGM_INST_CACHE_FILE: &str = "render_cache/bgm_inst.wav";
+/// Alias for [`BGM_INST_CACHE_FILE`].
+pub const BGM_INSTRUMENTAL_CACHE_FILE: &str = BGM_INST_CACHE_FILE;
+/// Relative bundle path for the optional disposable 48 kHz mono cleaned vocal WAV.
+pub const VOCAL_CLEAN_CACHE_FILE: &str = "render_cache/vocal_clean.wav";
+/// Relative bundle path for the optional disposable 48 kHz mono/stereo polished vocal WAV.
+pub const VOCAL_POLISHED_CACHE_FILE: &str = "render_cache/vocal_polished.wav";
+/// Relative bundle path for the optional disposable regenerable F0 pitch contour JSON cache.
+pub const PITCH_F0_CACHE_FILE: &str = "render_cache/pitch_f0_cache.json";
 const DEFAULT_ORIGINAL_VOCAL_MIX: f64 = 1.0;
 const ORIGINAL_VOCAL_MIX_DEFAULT_EPS: f64 = 1e-9;
 const EXPORT_BLOCK_FRAMES: usize = 4096;
@@ -48,6 +58,8 @@ struct ProjectManifestV1 {
     alignment_offset_ms: Option<f64>,
     tracks: TracksManifestV1,
     mix: MixManifestV1,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    polish: Option<PolishManifest>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -67,6 +79,179 @@ struct MixManifestV1 {
     original_vocal_mix: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     use_clean_vocal: Option<bool>,
+    #[serde(rename = "usePolishedVocal", default, skip_serializing_if = "is_false")]
+    use_polished_vocal: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum PolishPresetManifest {
+    Natural,
+    PopKtv,
+    Studio,
+    WarmFolk,
+    LightElectro,
+    Custom,
+}
+
+impl From<PolishPresetKind> for PolishPresetManifest {
+    fn from(kind: PolishPresetKind) -> Self {
+        match kind {
+            PolishPresetKind::Natural => Self::Natural,
+            PolishPresetKind::PopKtv => Self::PopKtv,
+            PolishPresetKind::Studio => Self::Studio,
+            PolishPresetKind::WarmFolk => Self::WarmFolk,
+            PolishPresetKind::LightElectro => Self::LightElectro,
+            PolishPresetKind::Custom => Self::Custom,
+        }
+    }
+}
+
+impl From<PolishPresetManifest> for PolishPresetKind {
+    fn from(manifest: PolishPresetManifest) -> Self {
+        match manifest {
+            PolishPresetManifest::Natural => Self::Natural,
+            PolishPresetManifest::PopKtv => Self::PopKtv,
+            PolishPresetManifest::Studio => Self::Studio,
+            PolishPresetManifest::WarmFolk => Self::WarmFolk,
+            PolishPresetManifest::LightElectro => Self::LightElectro,
+            PolishPresetManifest::Custom => Self::Custom,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum ScaleModeManifest {
+    #[default]
+    Major,
+    Minor,
+    Chromatic,
+}
+
+impl From<ScaleModeKind> for ScaleModeManifest {
+    fn from(kind: ScaleModeKind) -> Self {
+        match kind {
+            ScaleModeKind::Major => Self::Major,
+            ScaleModeKind::Minor => Self::Minor,
+            ScaleModeKind::Chromatic => Self::Chromatic,
+        }
+    }
+}
+
+impl From<ScaleModeManifest> for ScaleModeKind {
+    fn from(manifest: ScaleModeManifest) -> Self {
+        match manifest {
+            ScaleModeManifest::Major => Self::Major,
+            ScaleModeManifest::Minor => Self::Minor,
+            ScaleModeManifest::Chromatic => Self::Chromatic,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum NoteEditModeManifest {
+    Auto,
+    Flatten,
+    Bypass,
+}
+
+impl From<NoteEditModeKind> for NoteEditModeManifest {
+    fn from(kind: NoteEditModeKind) -> Self {
+        match kind {
+            NoteEditModeKind::Auto => Self::Auto,
+            NoteEditModeKind::Flatten => Self::Flatten,
+            NoteEditModeKind::Bypass => Self::Bypass,
+        }
+    }
+}
+
+impl From<NoteEditModeManifest> for NoteEditModeKind {
+    fn from(manifest: NoteEditModeManifest) -> Self {
+        match manifest {
+            NoteEditModeManifest::Auto => Self::Auto,
+            NoteEditModeManifest::Flatten => Self::Flatten,
+            NoteEditModeManifest::Bypass => Self::Bypass,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct NoteEditManifest {
+    note_id: u32,
+    semitone_offset: i32,
+    mode: NoteEditModeManifest,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct PolishManifest {
+    preset: PolishPresetManifest,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    key_root: Option<u8>,
+    #[serde(default)]
+    scale: ScaleModeManifest,
+    #[serde(default)]
+    key_manual: bool,
+    pitch_amount: f64,
+    pitch_speed: f64,
+    clarity: f64,
+    reverb: f64,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    note_edits: Vec<NoteEditManifest>,
+}
+
+impl PolishManifest {
+    fn from_domain(settings: &VocalPolishSettings) -> Self {
+        Self {
+            preset: settings.preset.into(),
+            key_root: settings.key_root,
+            scale: settings.scale.into(),
+            key_manual: settings.key_manual,
+            pitch_amount: normalize_zero(settings.pitch_amount),
+            pitch_speed: normalize_zero(settings.pitch_speed),
+            clarity: normalize_zero(settings.clarity),
+            reverb: normalize_zero(settings.reverb),
+            note_edits: settings
+                .note_edits
+                .iter()
+                .map(|edit| NoteEditManifest {
+                    note_id: edit.note_id,
+                    semitone_offset: edit.semitone_offset,
+                    mode: edit.mode.into(),
+                })
+                .collect(),
+        }
+    }
+
+    fn to_domain(&self) -> VocalPolishSettings {
+        VocalPolishSettings {
+            preset: self.preset.into(),
+            key_root: self.key_root,
+            scale: self.scale.into(),
+            key_manual: self.key_manual,
+            pitch_amount: normalize_zero(self.pitch_amount),
+            pitch_speed: normalize_zero(self.pitch_speed),
+            clarity: normalize_zero(self.clarity),
+            reverb: normalize_zero(self.reverb),
+            note_edits: self
+                .note_edits
+                .iter()
+                .map(|edit| NoteEditRecord {
+                    note_id: edit.note_id,
+                    semitone_offset: edit.semitone_offset,
+                    mode: edit.mode.into(),
+                })
+                .collect(),
+        }
+    }
+}
+
+#[inline]
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 #[inline]
@@ -106,16 +291,27 @@ fn map_io_err(err: io::Error) -> ProjectError {
     }
 }
 
-fn write_manifest_atomic(bundle_dir: &Path, manifest: &ProjectManifestV1) -> Result<(), ProjectError> {
-    let mut bytes = serde_json::to_vec_pretty(manifest).map_err(|_| ProjectError::InvalidArgument)?;
-    bytes.push(b'\n');
+/// Atomically writes `bytes` to `path` via `<path>.tmp`, `sync_all`, and `rename`.
+///
+/// Creates missing parent directories when needed.
+pub fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> Result<(), ProjectError> {
+    if path.as_os_str().is_empty() || path.file_name().is_none() {
+        return Err(ProjectError::InvalidArgument);
+    }
 
-    let tmp_path = bundle_dir.join(MANIFEST_TMP_FILE);
-    let final_path = bundle_dir.join(MANIFEST_FILE);
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent).map_err(map_io_err)?;
+    }
+
+    let mut tmp_os = path.as_os_str().to_os_string();
+    tmp_os.push(".tmp");
+    let tmp_path = PathBuf::from(tmp_os);
 
     let write_res = (|| -> io::Result<()> {
         let mut file = File::create(&tmp_path)?;
-        file.write_all(&bytes)?;
+        file.write_all(bytes)?;
         file.sync_all()?;
         Ok(())
     })();
@@ -125,12 +321,18 @@ fn write_manifest_atomic(bundle_dir: &Path, manifest: &ProjectManifestV1) -> Res
         return Err(map_io_err(err));
     }
 
-    if let Err(err) = fs::rename(&tmp_path, &final_path) {
+    if let Err(err) = fs::rename(&tmp_path, path) {
         let _ = fs::remove_file(&tmp_path);
         return Err(map_io_err(err));
     }
 
     Ok(())
+}
+
+fn write_manifest_atomic(bundle_dir: &Path, manifest: &ProjectManifestV1) -> Result<(), ProjectError> {
+    let mut bytes = serde_json::to_vec_pretty(manifest).map_err(|_| ProjectError::InvalidArgument)?;
+    bytes.push(b'\n');
+    write_bytes_atomic(&bundle_dir.join(MANIFEST_FILE), &bytes)
 }
 
 fn parse_and_validate_manifest(bundle_path: &Path) -> Result<(ProjectManifestV1, AccompanimentModeKind, bool), ProjectError> {
@@ -145,6 +347,15 @@ fn parse_and_validate_manifest(bundle_path: &Path) -> Result<(ProjectManifestV1,
         .ok_or(ProjectError::UnsupportedSchema)?;
     if schema_version != u64::from(PROJECT_SCHEMA_V1) {
         return Err(ProjectError::UnsupportedSchema);
+    }
+
+    if let Some(polish_val) = value.as_object().and_then(|obj| obj.get("polish")) {
+        let Some(polish_obj) = polish_val.as_object() else {
+            return Err(ProjectError::UnsupportedSchema);
+        };
+        if matches!(polish_obj.get("keyRoot"), Some(serde_json::Value::Null)) {
+            return Err(ProjectError::UnsupportedSchema);
+        }
     }
 
     let mut manifest: ProjectManifestV1 =
@@ -189,6 +400,10 @@ fn parse_and_validate_manifest(bundle_path: &Path) -> Result<(ProjectManifestV1,
         || validate_gain(manifest.mix.vocal_gain_db).is_err()
         || validate_gain(manifest.mix.bgm_gain_db).is_err()
         || validate_original_vocal_mix(original_vocal_mix).is_err()
+        || manifest
+            .polish
+            .as_ref()
+            .is_some_and(|polish| validate_polish_settings(&polish.to_domain()).is_err())
     {
         return Err(ProjectError::UnsupportedSchema);
     }
@@ -233,12 +448,37 @@ fn open_valid_cache_wav(path: &Path, expected_channels: u16) -> Option<WavFloatR
     }
 }
 
-fn inspect_derived_caches(bundle_path: &Path) -> (bool, bool) {
-    let has_bgm_instrumental =
-        open_valid_cache_wav(&bundle_path.join(BGM_INST_CACHE_FILE), 2).is_some();
-    let has_clean_vocal =
-        open_valid_cache_wav(&bundle_path.join(VOCAL_CLEAN_CACHE_FILE), 1).is_some();
-    (has_bgm_instrumental, has_clean_vocal)
+fn open_valid_polished_vocal_wav(path: &Path) -> Option<WavFloatReader> {
+    let reader = WavFloatReader::open(path).ok()?;
+    let meta = reader.metadata();
+    if (meta.channels == 1 || meta.channels == 2)
+        && meta.sample_rate_hz == INTERNAL_SAMPLE_RATE_HZ
+        && meta.total_frames > 0
+    {
+        Some(reader)
+    } else {
+        None
+    }
+}
+
+#[derive(Debug, Default, Clone, Copy)]
+struct DerivedCaches {
+    has_bgm_instrumental: bool,
+    has_clean_vocal: bool,
+    has_polished_vocal: bool,
+}
+
+fn inspect_derived_caches(bundle_path: &Path) -> DerivedCaches {
+    DerivedCaches {
+        has_bgm_instrumental: open_valid_cache_wav(&bundle_path.join(BGM_INST_CACHE_FILE), 2)
+            .is_some(),
+        has_clean_vocal: open_valid_cache_wav(&bundle_path.join(VOCAL_CLEAN_CACHE_FILE), 1)
+            .is_some(),
+        has_polished_vocal: open_valid_polished_vocal_wav(
+            &bundle_path.join(VOCAL_POLISHED_CACHE_FILE),
+        )
+        .is_some(),
+    }
 }
 
 fn build_record(
@@ -247,8 +487,7 @@ fn build_record(
     has_bgm: bool,
     vocal_duration_ms: u64,
     bgm_duration_ms: u64,
-    has_bgm_instrumental: bool,
-    has_clean_vocal: bool,
+    caches: DerivedCaches,
 ) -> ProjectRecord {
     ProjectRecord {
         schema_version: manifest.schema_version,
@@ -269,9 +508,15 @@ fn build_record(
                 .unwrap_or(DEFAULT_ORIGINAL_VOCAL_MIX),
         ),
         use_clean_vocal: manifest.mix.use_clean_vocal.unwrap_or(false),
-        has_bgm_instrumental,
-        has_clean_vocal,
+        has_bgm_instrumental: caches.has_bgm_instrumental,
+        has_clean_vocal: caches.has_clean_vocal,
         display_name: manifest.display_name.clone(),
+        use_polished_vocal: manifest.mix.use_polished_vocal,
+        has_polished_vocal: caches.has_polished_vocal,
+        polish: manifest
+            .polish
+            .as_ref()
+            .map_or_else(VocalPolishSettings::default, PolishManifest::to_domain),
     }
 }
 
@@ -441,7 +686,9 @@ impl FsTakeRecorder {
                 bgm_gain_db: 0.0,
                 original_vocal_mix: None,
                 use_clean_vocal: None,
+                use_polished_vocal: false,
             },
+            polish: None,
         };
 
         write_manifest_atomic(&active.bundle_dir, &manifest)?;
@@ -457,8 +704,7 @@ impl FsTakeRecorder {
             has_bgm,
             vocal_duration_ms,
             bgm_duration_ms,
-            false,
-            false,
+            DerivedCaches::default(),
         ))
     }
 
@@ -481,15 +727,14 @@ impl FsTakeRecorder {
 pub fn load_project_bundle(bundle_path: &Path) -> Result<(String, ProjectRecord), ProjectError> {
     let (manifest, mode, has_bgm) = parse_and_validate_manifest(bundle_path)?;
     let (vocal_duration_ms, bgm_duration_ms) = inspect_bundle_durations(bundle_path, has_bgm)?;
-    let (has_bgm_instrumental, has_clean_vocal) = inspect_derived_caches(bundle_path);
+    let caches = inspect_derived_caches(bundle_path);
     let record = build_record(
         &manifest,
         mode,
         has_bgm,
         vocal_duration_ms,
         bgm_duration_ms,
-        has_bgm_instrumental,
-        has_clean_vocal,
+        caches,
     );
     Ok((bundle_path.to_string_lossy().into_owned(), record))
 }
@@ -513,7 +758,7 @@ pub fn save_project_mix(
 
     let (mut manifest, mode, has_bgm) = parse_and_validate_manifest(bundle_path)?;
     let (vocal_duration_ms, bgm_duration_ms) = inspect_bundle_durations(bundle_path, has_bgm)?;
-    let (has_bgm_instrumental, has_clean_vocal) = inspect_derived_caches(bundle_path);
+    let caches = inspect_derived_caches(bundle_path);
 
     manifest.mix.vocal_gain_db = vocal_gain;
     manifest.mix.bgm_gain_db = bgm_gain;
@@ -537,8 +782,7 @@ pub fn save_project_mix(
         has_bgm,
         vocal_duration_ms,
         bgm_duration_ms,
-        has_bgm_instrumental,
-        has_clean_vocal,
+        caches,
     ))
 }
 
@@ -551,7 +795,7 @@ pub fn rename_project(bundle_path: &Path, display_name: &str) -> Result<ProjectR
 
     let (mut manifest, mode, has_bgm) = parse_and_validate_manifest(bundle_path)?;
     let (vocal_duration_ms, bgm_duration_ms) = inspect_bundle_durations(bundle_path, has_bgm)?;
-    let (has_bgm_instrumental, has_clean_vocal) = inspect_derived_caches(bundle_path);
+    let caches = inspect_derived_caches(bundle_path);
 
     manifest.display_name = Some(cleaned);
     write_manifest_atomic(bundle_path, &manifest)?;
@@ -565,8 +809,45 @@ pub fn rename_project(bundle_path: &Path, display_name: &str) -> Result<ProjectR
         has_bgm,
         vocal_duration_ms,
         bgm_duration_ms,
-        has_bgm_instrumental,
-        has_clean_vocal,
+        caches,
+    ))
+}
+
+/// Atomically updates `mix.usePolishedVocal` and non-destructive `polish` settings in `project.json`.
+///
+/// Elides `polish` when `use_polished_vocal` is `false` and `polish` matches [`VocalPolishSettings::default`].
+/// Never modifies `vocal_raw.wav` or `bgm_raw.wav`.
+pub fn save_project_polish(
+    bundle_path: &Path,
+    use_polished_vocal: bool,
+    polish: &VocalPolishSettings,
+) -> Result<ProjectRecord, ProjectError> {
+    validate_polish_settings(polish)?;
+    let started = Instant::now();
+
+    let (mut manifest, mode, has_bgm) = parse_and_validate_manifest(bundle_path)?;
+    let (vocal_duration_ms, bgm_duration_ms) = inspect_bundle_durations(bundle_path, has_bgm)?;
+    let caches = inspect_derived_caches(bundle_path);
+
+    manifest.mix.use_polished_vocal = use_polished_vocal;
+    manifest.polish = if !use_polished_vocal && *polish == VocalPolishSettings::default() {
+        None
+    } else {
+        Some(PolishManifest::from_domain(polish))
+    };
+
+    write_manifest_atomic(bundle_path, &manifest)?;
+
+    let duration_ns = started.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64;
+    log_event(LogLevel::Info, "singee-project", "polish_saved", "ok", duration_ns);
+
+    Ok(build_record(
+        &manifest,
+        mode,
+        has_bgm,
+        vocal_duration_ms,
+        bgm_duration_ms,
+        caches,
     ))
 }
 
@@ -630,6 +911,8 @@ pub fn export_mix_wav(
         MANIFEST_FILE,
         BGM_INST_CACHE_FILE,
         VOCAL_CLEAN_CACHE_FILE,
+        VOCAL_POLISHED_CACHE_FILE,
+        PITCH_F0_CACHE_FILE,
     ] {
         if same_target_file(output_wav_path, &bundle_path.join(protected)) {
             return Err(ProjectError::InvalidArgument);
@@ -639,14 +922,22 @@ pub fn export_mix_wav(
     let started = Instant::now();
     let (_, record) = load_project_bundle(bundle_path)?;
 
-    let mut vocal_reader = if config.use_clean_vocal
+    let mut vocal_reader = if config.use_polished_vocal
+        && let Some(reader) =
+            open_valid_polished_vocal_wav(&bundle_path.join(VOCAL_POLISHED_CACHE_FILE))
+    {
+        reader
+    } else if config.use_clean_vocal
         && let Some(reader) = open_valid_cache_wav(&bundle_path.join(VOCAL_CLEAN_CACHE_FILE), 1)
     {
         reader
     } else {
         WavFloatReader::open(bundle_path.join(VOCAL_RAW_FILE)).map_err(map_io_err)?
     };
-    let vocal_frames = vocal_reader.metadata().total_frames;
+    let vocal_meta = vocal_reader.metadata();
+    let vocal_channels = usize::from(vocal_meta.channels);
+    debug_assert!(vocal_channels == 1 || vocal_channels == 2);
+    let vocal_frames = vocal_meta.total_frames;
 
     let mut bgm_reader = if config.include_bgm && record.has_bgm {
         Some(WavFloatReader::open(bundle_path.join(BGM_RAW_FILE)).map_err(map_io_err)?)
@@ -683,9 +974,9 @@ pub fn export_mix_wav(
     let mut writer =
         WavFloatWriter::create(&tmp_path, 2, INTERNAL_SAMPLE_RATE_HZ).map_err(map_io_err)?;
 
-    let mut vocal_block = vec![0.0_f32; EXPORT_BLOCK_FRAMES];
-    let mut vocal_read = Vec::with_capacity(EXPORT_BLOCK_FRAMES);
-    let mut vocal_raw = Vec::with_capacity(EXPORT_BLOCK_FRAMES * 4);
+    let mut vocal_block = vec![0.0_f32; EXPORT_BLOCK_FRAMES * vocal_channels];
+    let mut vocal_read = Vec::with_capacity(EXPORT_BLOCK_FRAMES * vocal_channels);
+    let mut vocal_raw = Vec::with_capacity(EXPORT_BLOCK_FRAMES * vocal_channels * 4);
     let mut bgm_read = Vec::with_capacity(EXPORT_BLOCK_FRAMES * 2);
     let mut bgm_raw = Vec::with_capacity(EXPORT_BLOCK_FRAMES * 8);
     let inst_cap = if bgm_inst_reader.is_some() {
@@ -706,7 +997,7 @@ pub fn export_mix_wav(
 
         while block_start < total_frames {
             let block_len = (total_frames - block_start).min(EXPORT_BLOCK_FRAMES as u64) as usize;
-            vocal_block[..block_len].fill(0.0);
+            vocal_block[..block_len * vocal_channels].fill(0.0);
 
             let req_start = i128::from(block_start) - offset_i128;
             let req_end = req_start + (block_len as i128);
@@ -721,7 +1012,10 @@ pub fn export_mix_wav(
                     &mut vocal_read,
                     &mut vocal_raw,
                 )?;
-                vocal_block[dest_offset..dest_offset + read].copy_from_slice(&vocal_read[..read]);
+                let dst_start = dest_offset * vocal_channels;
+                let sample_count = read * vocal_channels;
+                vocal_block[dst_start..dst_start + sample_count]
+                    .copy_from_slice(&vocal_read[..sample_count]);
             }
 
             let bgm_read_frames = match bgm_reader.as_mut() {
@@ -742,8 +1036,16 @@ pub fn export_mix_wav(
             };
 
             mix_block.clear();
-            for (idx, &vocal_sample) in vocal_block[..block_len].iter().enumerate() {
-                let v = vocal_sample * vocal_lin;
+            for idx in 0..block_len {
+                let (v_l, v_r) = if vocal_channels == 2 {
+                    (
+                        vocal_block[idx * 2] * vocal_lin,
+                        vocal_block[idx * 2 + 1] * vocal_lin,
+                    )
+                } else {
+                    let v = vocal_block[idx] * vocal_lin;
+                    (v, v)
+                };
                 let (bgm_l, bgm_r) = if idx < bgm_read_frames {
                     let raw_l = bgm_read[idx * 2];
                     let raw_r = bgm_read[idx * 2 + 1];
@@ -760,8 +1062,8 @@ pub fn export_mix_wav(
                 } else {
                     (0.0, 0.0)
                 };
-                let left = soft_limit_export(v + bgm_l);
-                let right = soft_limit_export(v + bgm_r);
+                let left = soft_limit_export(v_l + bgm_l);
+                let right = soft_limit_export(v_r + bgm_r);
                 peak_linear = peak_linear.max(left.abs()).max(right.abs());
                 mix_block.push(left);
                 mix_block.push(right);
@@ -837,6 +1139,15 @@ impl ProjectRepositoryPort for FsProjectRepository {
         display_name: &str,
     ) -> Result<ProjectRecord, ProjectError> {
         rename_project(Path::new(bundle_path), display_name)
+    }
+
+    fn save_manifest_polish(
+        &self,
+        bundle_path: &str,
+        use_polished_vocal: bool,
+        polish: &VocalPolishSettings,
+    ) -> Result<ProjectRecord, ProjectError> {
+        save_project_polish(Path::new(bundle_path), use_polished_vocal, polish)
     }
 
     fn list_manifests(&self, parent_dir: &str) -> Result<Vec<(String, ProjectRecord)>, ProjectError> {
@@ -915,6 +1226,7 @@ mod tests {
                 include_bgm: true,
                 original_vocal_mix: 1.0,
                 use_clean_vocal: false,
+                use_polished_vocal: false,
             },
         )
         .unwrap();
@@ -958,6 +1270,7 @@ mod tests {
                 include_bgm: true,
                 original_vocal_mix: 1.0,
                 use_clean_vocal: false,
+                use_polished_vocal: false,
             },
         )
         .unwrap();
@@ -1005,6 +1318,7 @@ mod tests {
                 include_bgm: true,
                 original_vocal_mix: 1.0,
                 use_clean_vocal: false,
+                use_polished_vocal: false,
             },
         )
         .unwrap();
@@ -1094,6 +1408,7 @@ mod tests {
                     include_bgm: false,
                     original_vocal_mix: 1.0,
                     use_clean_vocal: false,
+                    use_polished_vocal: false,
                 },
             ),
             Err(ProjectError::InvalidArgument)
@@ -1438,6 +1753,7 @@ mod tests {
                         include_bgm: true,
                         original_vocal_mix: bad,
                         use_clean_vocal: false,
+                        use_polished_vocal: false,
                     },
                 ),
                 Err(ProjectError::InvalidArgument)
@@ -1457,6 +1773,7 @@ mod tests {
                         include_bgm: true,
                         original_vocal_mix: 1.0,
                         use_clean_vocal: false,
+                        use_polished_vocal: false,
                     },
                 ),
                 Err(ProjectError::InvalidArgument)
@@ -1479,6 +1796,7 @@ mod tests {
                 include_bgm: true,
                 original_vocal_mix: 0.25,
                 use_clean_vocal: true,
+                use_polished_vocal: false,
             },
         )
         .unwrap();
@@ -1515,6 +1833,7 @@ mod tests {
                 include_bgm: true,
                 original_vocal_mix: 1.0,
                 use_clean_vocal: false,
+                use_polished_vocal: false,
             },
         )
         .unwrap();
@@ -1537,6 +1856,7 @@ mod tests {
                 include_bgm: false,
                 original_vocal_mix: 0.0,
                 use_clean_vocal: true,
+                use_polished_vocal: false,
             },
         )
         .unwrap();
@@ -1561,6 +1881,7 @@ mod tests {
                 include_bgm: true,
                 original_vocal_mix: 0.0,
                 use_clean_vocal: true,
+                use_polished_vocal: false,
             },
         )
         .unwrap();
@@ -1600,6 +1921,7 @@ mod tests {
                 include_bgm: true,
                 original_vocal_mix: 0.0,
                 use_clean_vocal: false,
+                use_polished_vocal: false,
             },
         )
         .unwrap();
@@ -1739,5 +2061,538 @@ mod tests {
         // Raw WAVs stayed byte-for-byte immutable throughout.
         assert_eq!(fs::read(bundle.join(VOCAL_RAW_FILE)).unwrap(), vocal_before);
         assert_eq!(fs::read(bundle.join(BGM_RAW_FILE)).unwrap(), bgm_before);
+    }
+
+    #[test]
+    fn save_polish_round_trip_elision_validation_and_preservation() {
+        let dir = TempDir::new("phase2-polish");
+        let id = ProjectId::parse("polish_take_01").unwrap();
+        let rec = FsTakeRecorder::start(
+            dir.path(),
+            &id,
+            "2026-12-18T14:00:00Z",
+            AccompanimentModeKind::SystemManagedMix,
+            true,
+        )
+        .unwrap();
+        rec.append_vocal(&[0.1, -0.2, 0.3, -0.4]).unwrap();
+        rec.append_bgm(&[0.2, 0.1, -0.2, -0.1, 0.3, 0.2, -0.3, -0.2])
+            .unwrap();
+        let initial = rec.finish(-2.5).unwrap();
+        assert!(!initial.use_polished_vocal);
+        assert!(!initial.has_polished_vocal);
+        assert_eq!(initial.polish, VocalPolishSettings::default());
+
+        let bundle = rec.bundle_path();
+        let manifest_path = bundle.join(MANIFEST_FILE);
+        let vocal_before = fs::read(bundle.join(VOCAL_RAW_FILE)).unwrap();
+        let bgm_before = fs::read(bundle.join(BGM_RAW_FILE)).unwrap();
+
+        let initial_json: serde_json::Value =
+            serde_json::from_slice(&fs::read(&manifest_path).unwrap()).unwrap();
+        assert!(initial_json.get("polish").is_none());
+        assert!(initial_json["mix"].get("usePolishedVocal").is_none());
+
+        // Set mix and displayName first to verify polish updates preserve them.
+        save_project_mix(bundle, -3.0, 1.0, 5.5, 0.4, true).unwrap();
+        rename_project(bundle, "夜曲").unwrap();
+
+        // Round-trip non-default polish with note_edits and -0.0 normalization.
+        let custom = VocalPolishSettings {
+            preset: PolishPresetKind::LightElectro,
+            key_root: Some(9),
+            scale: ScaleModeKind::Minor,
+            key_manual: true,
+            pitch_amount: 0.9,
+            pitch_speed: 0.15,
+            clarity: -0.0,
+            reverb: 0.52,
+            note_edits: vec![
+                NoteEditRecord {
+                    note_id: 0,
+                    semitone_offset: -12,
+                    mode: NoteEditModeKind::Flatten,
+                },
+                NoteEditRecord {
+                    note_id: 7,
+                    semitone_offset: 3,
+                    mode: NoteEditModeKind::Bypass,
+                },
+                NoteEditRecord {
+                    note_id: 42,
+                    semitone_offset: 0,
+                    mode: NoteEditModeKind::Auto,
+                },
+            ],
+        };
+        let saved = save_project_polish(bundle, true, &custom).unwrap();
+        assert!(saved.use_polished_vocal);
+        assert!(!saved.has_polished_vocal);
+        assert_eq!(saved.polish, custom);
+        assert_eq!(saved.polish.clarity.to_bits(), 0.0_f64.to_bits());
+        assert_eq!(saved.display_name.as_deref(), Some("夜曲"));
+        assert_eq!(saved.vocal_gain_db, -3.0);
+        assert_eq!(saved.original_vocal_mix, 0.4);
+        assert!(saved.use_clean_vocal);
+        assert!(!bundle.join(MANIFEST_TMP_FILE).exists());
+
+        let saved_json: serde_json::Value =
+            serde_json::from_slice(&fs::read(&manifest_path).unwrap()).unwrap();
+        assert_eq!(saved_json["mix"]["usePolishedVocal"], serde_json::json!(true));
+        assert_eq!(saved_json["polish"]["preset"], serde_json::json!("light_electro"));
+        assert_eq!(saved_json["polish"]["keyRoot"], serde_json::json!(9));
+        assert_eq!(saved_json["polish"]["scale"], serde_json::json!("minor"));
+        assert_eq!(saved_json["polish"]["keyManual"], serde_json::json!(true));
+        assert_eq!(saved_json["polish"]["clarity"].as_f64(), Some(0.0));
+        assert_eq!(saved_json["polish"]["noteEdits"][0]["noteId"], serde_json::json!(0));
+        assert_eq!(
+            saved_json["polish"]["noteEdits"][0]["semitoneOffset"],
+            serde_json::json!(-12)
+        );
+        assert_eq!(saved_json["polish"]["noteEdits"][0]["mode"], serde_json::json!("flatten"));
+        assert_eq!(saved_json["polish"]["noteEdits"][1]["mode"], serde_json::json!("bypass"));
+        assert_eq!(saved_json["polish"]["noteEdits"][2]["mode"], serde_json::json!("auto"));
+
+        let (_, reloaded) = load_project_bundle(bundle).unwrap();
+        assert!(reloaded.use_polished_vocal);
+        assert_eq!(reloaded.polish, custom);
+
+        // Verify all preset/scale snake_case strings serialize cleanly.
+        for (preset, expected_str) in [
+            (PolishPresetKind::Natural, "natural"),
+            (PolishPresetKind::PopKtv, "pop_ktv"),
+            (PolishPresetKind::Studio, "studio"),
+            (PolishPresetKind::WarmFolk, "warm_folk"),
+            (PolishPresetKind::LightElectro, "light_electro"),
+            (PolishPresetKind::Custom, "custom"),
+        ] {
+            let s = VocalPolishSettings {
+                preset,
+                ..Default::default()
+            };
+            save_project_polish(bundle, true, &s).unwrap();
+            let v: serde_json::Value =
+                serde_json::from_slice(&fs::read(&manifest_path).unwrap()).unwrap();
+            assert_eq!(v["polish"]["preset"], serde_json::json!(expected_str));
+            assert!(v["polish"].get("keyRoot").is_none());
+            assert!(v["polish"].get("noteEdits").is_none());
+        }
+
+        // Restore custom polish and verify preservation across save_project_mix and rename_project.
+        let repo = FsProjectRepository;
+        repo.save_manifest_polish(&bundle.to_string_lossy(), true, &custom)
+            .unwrap();
+        let after_mix = save_project_mix(bundle, -1.5, 2.5, -8.0, 0.75, false).unwrap();
+        assert!(after_mix.use_polished_vocal);
+        assert_eq!(after_mix.polish, custom);
+        let after_rename = rename_project(bundle, "七里香").unwrap();
+        assert!(after_rename.use_polished_vocal);
+        assert_eq!(after_rename.polish, custom);
+        assert_eq!(after_rename.display_name.as_deref(), Some("七里香"));
+
+        // Non-default polish with use_polished_vocal = false elides usePolishedVocal but retains polish.
+        let bypassed = save_project_polish(bundle, false, &custom).unwrap();
+        assert!(!bypassed.use_polished_vocal);
+        assert_eq!(bypassed.polish, custom);
+        let bypassed_json: serde_json::Value =
+            serde_json::from_slice(&fs::read(&manifest_path).unwrap()).unwrap();
+        assert!(bypassed_json["mix"].get("usePolishedVocal").is_none());
+        assert!(bypassed_json.get("polish").is_some());
+
+        // Default polish with use_polished_vocal = true persists polish and usePolishedVocal.
+        let default_on =
+            save_project_polish(bundle, true, &VocalPolishSettings::default()).unwrap();
+        assert!(default_on.use_polished_vocal);
+        assert_eq!(default_on.polish, VocalPolishSettings::default());
+        let default_on_json: serde_json::Value =
+            serde_json::from_slice(&fs::read(&manifest_path).unwrap()).unwrap();
+        assert_eq!(default_on_json["mix"]["usePolishedVocal"], serde_json::json!(true));
+        assert!(default_on_json.get("polish").is_some());
+        assert!(default_on_json["polish"].get("keyRoot").is_none());
+        assert!(default_on_json["polish"].get("noteEdits").is_none());
+
+        // Default polish with use_polished_vocal = false elides both polish and usePolishedVocal.
+        let reset = save_project_polish(bundle, false, &VocalPolishSettings::default()).unwrap();
+        assert!(!reset.use_polished_vocal);
+        assert_eq!(reset.polish, VocalPolishSettings::default());
+        let reset_json: serde_json::Value =
+            serde_json::from_slice(&fs::read(&manifest_path).unwrap()).unwrap();
+        assert!(reset_json["mix"].get("usePolishedVocal").is_none());
+        assert!(reset_json.get("polish").is_none());
+
+        // Validation errors return InvalidArgument without mutating project.json.
+        let manifest_before_bad = fs::read(&manifest_path).unwrap();
+        let bad_slider = VocalPolishSettings {
+            pitch_amount: 1.01,
+            ..Default::default()
+        };
+        let bad_nan = VocalPolishSettings {
+            reverb: f64::NAN,
+            ..Default::default()
+        };
+        let bad_root = VocalPolishSettings {
+            key_root: Some(12),
+            ..Default::default()
+        };
+        let bad_semi = VocalPolishSettings {
+            note_edits: vec![NoteEditRecord {
+                note_id: 1,
+                semitone_offset: 25,
+                mode: NoteEditModeKind::Auto,
+            }],
+            ..Default::default()
+        };
+        let too_many = VocalPolishSettings {
+            note_edits: vec![
+                NoteEditRecord {
+                    note_id: 0,
+                    semitone_offset: 0,
+                    mode: NoteEditModeKind::Auto,
+                };
+                4097
+            ],
+            ..Default::default()
+        };
+        for bad in [&bad_slider, &bad_nan, &bad_root, &bad_semi, &too_many] {
+            assert_eq!(
+                save_project_polish(bundle, true, bad),
+                Err(ProjectError::InvalidArgument)
+            );
+        }
+        assert_eq!(fs::read(&manifest_path).unwrap(), manifest_before_bad);
+
+        // Legacy manifest without polish / usePolishedVocal loads cleanly with defaults.
+        fs::write(
+            &manifest_path,
+            br#"{"schemaVersion":1,"projectId":"polish_take_01","createdAt":"2026-12-18T14:00:00Z","sampleRateHz":48000,"tracks":{"vocalRaw":"vocal_raw.wav","bgmRaw":"bgm_raw.wav"},"mix":{"vocalGainDb":0,"bgmGainDb":0}}"#,
+        )
+        .unwrap();
+        let (_, legacy) = load_project_bundle(bundle).unwrap();
+        assert!(!legacy.use_polished_vocal);
+        assert_eq!(legacy.polish, VocalPolishSettings::default());
+
+        // Minimal polish object omitting optional scale, keyManual, keyRoot, noteEdits loads cleanly.
+        fs::write(
+            &manifest_path,
+            br#"{"schemaVersion":1,"projectId":"polish_take_01","createdAt":"2026-12-18T14:00:00Z","sampleRateHz":48000,"tracks":{"vocalRaw":"vocal_raw.wav","bgmRaw":"bgm_raw.wav"},"mix":{"vocalGainDb":0,"bgmGainDb":0},"polish":{"preset":"natural","pitchAmount":0.3,"pitchSpeed":0.2,"clarity":0.4,"reverb":0.1}}"#,
+        )
+        .unwrap();
+        let (_, minimal) = load_project_bundle(bundle).unwrap();
+        assert_eq!(minimal.polish.preset, PolishPresetKind::Natural);
+        assert_eq!(minimal.polish.key_root, None);
+        assert_eq!(minimal.polish.scale, ScaleModeKind::Major);
+        assert!(!minimal.polish.key_manual);
+        assert!(minimal.polish.note_edits.is_empty());
+
+        // Invalid persisted polish / usePolishedVocal fail with UnsupportedSchema.
+        let base_prefix = r#"{"schemaVersion":1,"projectId":"polish_take_01","createdAt":"2026-12-18T14:00:00Z","sampleRateHz":48000,"tracks":{"vocalRaw":"vocal_raw.wav","bgmRaw":"bgm_raw.wav"},"#;
+        let valid_mix = r#""mix":{"vocalGainDb":0,"bgmGainDb":0}"#;
+        for body in [
+            format!(r#"{base_prefix}"mix":{{"vocalGainDb":0,"bgmGainDb":0,"usePolishedVocal":1}}}}"#),
+            format!(r#"{base_prefix}"mix":{{"vocalGainDb":0,"bgmGainDb":0,"usePolishedVocal":"true"}}}}"#),
+            format!(r#"{base_prefix}"mix":{{"vocalGainDb":0,"bgmGainDb":0,"usePolishedVocal":null}}}}"#),
+            format!(r#"{base_prefix}{valid_mix},"polish":null}}"#),
+            format!(r#"{base_prefix}{valid_mix},"polish":{{}}}}"#),
+            format!(r#"{base_prefix}{valid_mix},"polish":{{"preset":"unknown","pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5}}}}"#),
+            format!(r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","pitchAmount":1.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5}}}}"#),
+            format!(r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","pitchAmount":-0.1,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5}}}}"#),
+            format!(r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","keyRoot":12,"pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5}}}}"#),
+            format!(r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","keyRoot":null,"pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5}}}}"#),
+            format!(r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","keyRoot":1.5,"pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5}}}}"#),
+            format!(r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","scale":"dorian","pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5}}}}"#),
+            format!(r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","extra":1,"pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5}}}}"#),
+            format!(r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5,"noteEdits":[{{"noteId":-1,"semitoneOffset":0,"mode":"auto"}}]}}}}"#),
+            format!(r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5,"noteEdits":[{{"noteId":0,"semitoneOffset":-25,"mode":"auto"}}]}}}}"#),
+            format!(r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5,"noteEdits":[{{"noteId":0,"semitoneOffset":0,"mode":"bogus"}}]}}}}"#),
+            format!(r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5,"noteEdits":[{{"noteId":0,"semitoneOffset":0,"mode":"auto","extra":true}}]}}}}"#),
+        ] {
+            fs::write(&manifest_path, &body).unwrap();
+            assert_eq!(
+                load_project_bundle(bundle),
+                Err(ProjectError::UnsupportedSchema),
+                "expected UnsupportedSchema for {body}"
+            );
+        }
+
+        // write_bytes_atomic creates nested parent directories and leaves no .tmp file.
+        assert_eq!(
+            write_bytes_atomic(Path::new(""), b"{}"),
+            Err(ProjectError::InvalidArgument)
+        );
+        let f0_path = bundle.join(PITCH_F0_CACHE_FILE);
+        write_bytes_atomic(&f0_path, br#"{"frames":[]}"#).unwrap();
+        assert_eq!(fs::read(&f0_path).unwrap(), br#"{"frames":[]}"#);
+        assert!(!bundle.join("render_cache/pitch_f0_cache.json.tmp").exists());
+
+        // Raw WAVs remain byte-for-byte immutable.
+        assert_eq!(fs::read(bundle.join(VOCAL_RAW_FILE)).unwrap(), vocal_before);
+        assert_eq!(fs::read(bundle.join(BGM_RAW_FILE)).unwrap(), bgm_before);
+    }
+
+    #[test]
+    fn export_stereo_and_mono_polished_vocal_offsets_fallbacks_and_protection() {
+        let dir = TempDir::new("phase2-export");
+        let id = ProjectId::parse("polish_export").unwrap();
+        let rec = FsTakeRecorder::start(
+            dir.path(),
+            &id,
+            "2026-12-18T14:10:00Z",
+            AccompanimentModeKind::FilePlayback,
+            true,
+        )
+        .unwrap();
+
+        let raw_len = EXPORT_BLOCK_FRAMES + 32;
+        let polished_len = raw_len + 48; // simulates reverb tail extending past raw vocal
+        let bgm_len = raw_len;
+
+        rec.append_vocal(&vec![0.10_f32; raw_len]).unwrap();
+        let mut bgm_raw = vec![0.0_f32; bgm_len * 2];
+        for i in 0..bgm_len {
+            bgm_raw[i * 2] = 0.05;
+            bgm_raw[i * 2 + 1] = 0.07;
+        }
+        rec.append_bgm(&bgm_raw).unwrap();
+        rec.finish(0.0).unwrap();
+
+        let bundle = rec.bundle_path();
+        let clean_path = bundle.join(VOCAL_CLEAN_CACHE_FILE);
+        let polished_path = bundle.join(VOCAL_POLISHED_CACHE_FILE);
+        let f0_path = bundle.join(PITCH_F0_CACHE_FILE);
+        write_wav(&clean_path, 1, 48_000, &vec![0.03_f32; raw_len]);
+        write_bytes_atomic(&f0_path, br#"{"v":1}"#).unwrap();
+
+        // Missing / corrupt / 0-frame / wrong-rate / PCM16 vocal_polished.wav -> has_polished_vocal = false.
+        assert!(!load_project_bundle(bundle).unwrap().1.has_polished_vocal);
+        fs::write(&polished_path, b"corrupt").unwrap();
+        assert!(!load_project_bundle(bundle).unwrap().1.has_polished_vocal);
+        write_wav(&polished_path, 2, 48_000, &[]);
+        assert!(!load_project_bundle(bundle).unwrap().1.has_polished_vocal);
+        write_wav(&polished_path, 2, 44_100, &[0.1, 0.2]);
+        assert!(!load_project_bundle(bundle).unwrap().1.has_polished_vocal);
+        write_pcm16_wav(&polished_path, 2, 48_000);
+        assert!(!load_project_bundle(bundle).unwrap().1.has_polished_vocal);
+
+        // When vocal_polished.wav is invalid and use_polished_vocal = true, falls back to clean -> raw.
+        let out_fb_clean = dir.path().join("fb_clean.wav");
+        export_mix_wav(
+            bundle,
+            &out_fb_clean,
+            ExportConfig {
+                vocal_gain_db: 0.0,
+                bgm_gain_db: 0.0,
+                alignment_offset_ms: 0.0,
+                include_bgm: false,
+                original_vocal_mix: 1.0,
+                use_clean_vocal: true,
+                use_polished_vocal: true,
+            },
+        )
+        .unwrap();
+        let fb_clean = WavFloatReader::open(&out_fb_clean)
+            .unwrap()
+            .read_frame_chunk(0, 1)
+            .unwrap();
+        assert!((fb_clean[0] - 0.03).abs() < 1e-6);
+        assert!((fb_clean[1] - 0.03).abs() < 1e-6);
+
+        let out_fb_raw = dir.path().join("fb_raw.wav");
+        export_mix_wav(
+            bundle,
+            &out_fb_raw,
+            ExportConfig {
+                vocal_gain_db: 0.0,
+                bgm_gain_db: 0.0,
+                alignment_offset_ms: 0.0,
+                include_bgm: false,
+                original_vocal_mix: 1.0,
+                use_clean_vocal: false,
+                use_polished_vocal: true,
+            },
+        )
+        .unwrap();
+        let fb_raw = WavFloatReader::open(&out_fb_raw)
+            .unwrap()
+            .read_frame_chunk(0, 1)
+            .unwrap();
+        assert!((fb_raw[0] - 0.10).abs() < 1e-6);
+        assert!((fb_raw[1] - 0.10).abs() < 1e-6);
+
+        // Valid mono vocal_polished.wav is detected and duplicated to L/R.
+        write_wav(&polished_path, 1, 48_000, &vec![0.18_f32; raw_len]);
+        assert!(load_project_bundle(bundle).unwrap().1.has_polished_vocal);
+        let out_mono = dir.path().join("mono_polish.wav");
+        export_mix_wav(
+            bundle,
+            &out_mono,
+            ExportConfig {
+                vocal_gain_db: 0.0,
+                bgm_gain_db: 0.0,
+                alignment_offset_ms: 0.0,
+                include_bgm: true,
+                original_vocal_mix: 1.0,
+                use_clean_vocal: true,
+                use_polished_vocal: true,
+            },
+        )
+        .unwrap();
+        let mono_dec = WavFloatReader::open(&out_mono)
+            .unwrap()
+            .read_frame_chunk(0, 1)
+            .unwrap();
+        assert!((mono_dec[0] - 0.23).abs() < 1e-6);
+        assert!((mono_dec[1] - 0.25).abs() < 1e-6);
+
+        // Valid stereo vocal_polished.wav preserves distinct L != R channels across block boundary and tail.
+        let mut stereo_polish = vec![0.0_f32; polished_len * 2];
+        for i in 0..polished_len {
+            stereo_polish[i * 2] = if i < raw_len { 0.12 } else { 0.04 };
+            stereo_polish[i * 2 + 1] = if i < raw_len { -0.22 } else { -0.06 };
+        }
+        write_wav(&polished_path, 2, 48_000, &stereo_polish);
+        assert!(load_project_bundle(bundle).unwrap().1.has_polished_vocal);
+        let polished_bytes = fs::read(&polished_path).unwrap();
+        let f0_bytes = fs::read(&f0_path).unwrap();
+
+        // Protect vocal_polished.wav and pitch_f0_cache.json from export overwrite (including non-normalized path).
+        let unnormalized_polish = bundle
+            .join("render_cache")
+            .join("..")
+            .join("render_cache")
+            .join("vocal_polished.wav");
+        for target in [&polished_path, &f0_path, &unnormalized_polish] {
+            assert_eq!(
+                export_mix_wav(
+                    bundle,
+                    target,
+                    ExportConfig {
+                        vocal_gain_db: 0.0,
+                        bgm_gain_db: 0.0,
+                        alignment_offset_ms: 0.0,
+                        include_bgm: true,
+                        original_vocal_mix: 1.0,
+                        use_clean_vocal: false,
+                        use_polished_vocal: true,
+                    },
+                ),
+                Err(ProjectError::InvalidArgument)
+            );
+        }
+        assert_eq!(fs::read(&polished_path).unwrap(), polished_bytes);
+        assert_eq!(fs::read(&f0_path).unwrap(), f0_bytes);
+
+        // use_polished_vocal = false ignores valid vocal_polished.wav.
+        let out_disabled = dir.path().join("disabled_polish.wav");
+        export_mix_wav(
+            bundle,
+            &out_disabled,
+            ExportConfig {
+                vocal_gain_db: 0.0,
+                bgm_gain_db: 0.0,
+                alignment_offset_ms: 0.0,
+                include_bgm: false,
+                original_vocal_mix: 1.0,
+                use_clean_vocal: true,
+                use_polished_vocal: false,
+            },
+        )
+        .unwrap();
+        let disabled_dec = WavFloatReader::open(&out_disabled)
+            .unwrap()
+            .read_frame_chunk(0, 1)
+            .unwrap();
+        assert!((disabled_dec[0] - 0.03).abs() < 1e-6);
+
+        // Zero offset stereo blend with BGM and reverb tail.
+        let out_stereo = dir.path().join("stereo_polish.wav");
+        let stats = export_mix_wav(
+            bundle,
+            &out_stereo,
+            ExportConfig {
+                vocal_gain_db: 0.0,
+                bgm_gain_db: 0.0,
+                alignment_offset_ms: 0.0,
+                include_bgm: true,
+                original_vocal_mix: 1.0,
+                use_clean_vocal: true,
+                use_polished_vocal: true,
+            },
+        )
+        .unwrap();
+        assert_eq!(stats.output_frames, polished_len as u64);
+        let stereo_dec = WavFloatReader::open(&out_stereo)
+            .unwrap()
+            .read_frame_chunk(0, polished_len)
+            .unwrap();
+        for idx in [0, EXPORT_BLOCK_FRAMES, raw_len - 1] {
+            assert!((stereo_dec[idx * 2] - (0.12 + 0.05)).abs() < 1e-6);
+            assert!((stereo_dec[idx * 2 + 1] - (-0.22 + 0.07)).abs() < 1e-6);
+        }
+        // Tail past bgm_len has vocal stereo tail only.
+        for idx in [raw_len, polished_len - 1] {
+            assert!((stereo_dec[idx * 2] - 0.04).abs() < 1e-6);
+            assert!((stereo_dec[idx * 2 + 1] - (-0.06)).abs() < 1e-6);
+        }
+
+        // Positive offset (+10 ms = +480 frames) with stereo vocal impulse straddling block boundary.
+        let mut stereo_imp = vec![0.0_f32; polished_len * 2];
+        stereo_imp[0] = 0.20;
+        stereo_imp[1] = -0.35;
+        stereo_imp[4095 * 2] = 0.14;
+        stereo_imp[4095 * 2 + 1] = -0.28;
+        write_wav(&polished_path, 2, 48_000, &stereo_imp);
+
+        let out_pos = dir.path().join("stereo_pos.wav");
+        let pos_stats = export_mix_wav(
+            bundle,
+            &out_pos,
+            ExportConfig {
+                vocal_gain_db: 0.0,
+                bgm_gain_db: 0.0,
+                alignment_offset_ms: 10.0,
+                include_bgm: false,
+                original_vocal_mix: 1.0,
+                use_clean_vocal: false,
+                use_polished_vocal: true,
+            },
+        )
+        .unwrap();
+        assert_eq!(pos_stats.output_frames, (polished_len + 480) as u64);
+        let pos_dec = WavFloatReader::open(&out_pos)
+            .unwrap()
+            .read_frame_chunk(0, polished_len + 480)
+            .unwrap();
+        assert_eq!(pos_dec[0], 0.0);
+        assert_eq!(pos_dec[1], 0.0);
+        assert!((pos_dec[480 * 2] - 0.20).abs() < 1e-6);
+        assert!((pos_dec[480 * 2 + 1] - (-0.35)).abs() < 1e-6);
+        assert!((pos_dec[(4095 + 480) * 2] - 0.14).abs() < 1e-6);
+        assert!((pos_dec[(4095 + 480) * 2 + 1] - (-0.28)).abs() < 1e-6);
+
+        // Negative offset (-10 ms = -480 frames) shifts vocal earlier while keeping L != R intact.
+        let out_neg = dir.path().join("stereo_neg.wav");
+        let neg_stats = export_mix_wav(
+            bundle,
+            &out_neg,
+            ExportConfig {
+                vocal_gain_db: 0.0,
+                bgm_gain_db: 0.0,
+                alignment_offset_ms: -10.0,
+                include_bgm: false,
+                original_vocal_mix: 1.0,
+                use_clean_vocal: false,
+                use_polished_vocal: true,
+            },
+        )
+        .unwrap();
+        assert_eq!(neg_stats.output_frames, (polished_len - 480) as u64);
+        let neg_dec = WavFloatReader::open(&out_neg)
+            .unwrap()
+            .read_frame_chunk(0, polished_len - 480)
+            .unwrap();
+        assert_eq!(neg_dec[0], 0.0);
+        assert_eq!(neg_dec[1], 0.0);
+        assert!((neg_dec[(4095 - 480) * 2] - 0.14).abs() < 1e-6);
+        assert!((neg_dec[(4095 - 480) * 2 + 1] - (-0.28)).abs() < 1e-6);
     }
 }

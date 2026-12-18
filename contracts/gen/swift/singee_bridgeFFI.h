@@ -309,14 +309,29 @@ RustBuffer uniffi_singee_bridge_fn_func_load_project(RustBuffer bundle_path, Rus
 RustBuffer uniffi_singee_bridge_fn_func_platform_capabilities(RustBuffer platform, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_FN_FUNC_PRESET_DEFAULT_VOCAL_POLISH_CONFIG
+#define UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_FN_FUNC_PRESET_DEFAULT_VOCAL_POLISH_CONFIG
+RustBuffer uniffi_singee_bridge_fn_func_preset_default_vocal_polish_config(RustBuffer preset, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_FN_FUNC_RENAME_PROJECT
 #define UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_FN_FUNC_RENAME_PROJECT
 RustBuffer uniffi_singee_bridge_fn_func_rename_project(RustBuffer bundle_path, RustBuffer display_name, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_FN_FUNC_RENDER_PROJECT_VOCAL_POLISH
+#define UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_FN_FUNC_RENDER_PROJECT_VOCAL_POLISH
+RustBuffer uniffi_singee_bridge_fn_func_render_project_vocal_polish(RustBuffer bundle_path, RustBuffer config, RustBuffer key_segments, RustBuffer bgm_lufs_db, int8_t use_clean_vocal, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_FN_FUNC_SAVE_PROJECT_MIX
 #define UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_FN_FUNC_SAVE_PROJECT_MIX
 RustBuffer uniffi_singee_bridge_fn_func_save_project_mix(RustBuffer bundle_path, double vocal_gain_db, double bgm_gain_db, double alignment_offset_ms, double original_vocal_mix, int8_t use_clean_vocal, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_FN_FUNC_SAVE_PROJECT_VOCAL_POLISH_STATE
+#define UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_FN_FUNC_SAVE_PROJECT_VOCAL_POLISH_STATE
+RustBuffer uniffi_singee_bridge_fn_func_save_project_vocal_polish_state(RustBuffer bundle_path, RustBuffer config, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_FN_FUNC_VALIDATE_MODE_SWITCH
@@ -620,15 +635,33 @@ uint16_t uniffi_singee_bridge_checksum_func_platform_capabilities(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_CHECKSUM_FUNC_PRESET_DEFAULT_VOCAL_POLISH_CONFIG
+#define UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_CHECKSUM_FUNC_PRESET_DEFAULT_VOCAL_POLISH_CONFIG
+uint16_t uniffi_singee_bridge_checksum_func_preset_default_vocal_polish_config(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_CHECKSUM_FUNC_RENAME_PROJECT
 #define UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_CHECKSUM_FUNC_RENAME_PROJECT
 uint16_t uniffi_singee_bridge_checksum_func_rename_project(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_CHECKSUM_FUNC_RENDER_PROJECT_VOCAL_POLISH
+#define UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_CHECKSUM_FUNC_RENDER_PROJECT_VOCAL_POLISH
+uint16_t uniffi_singee_bridge_checksum_func_render_project_vocal_polish(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_CHECKSUM_FUNC_SAVE_PROJECT_MIX
 #define UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_CHECKSUM_FUNC_SAVE_PROJECT_MIX
 uint16_t uniffi_singee_bridge_checksum_func_save_project_mix(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_CHECKSUM_FUNC_SAVE_PROJECT_VOCAL_POLISH_STATE
+#define UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_CHECKSUM_FUNC_SAVE_PROJECT_VOCAL_POLISH_STATE
+uint16_t uniffi_singee_bridge_checksum_func_save_project_vocal_polish_state(void
     
 );
 #endif

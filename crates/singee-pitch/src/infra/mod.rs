@@ -1,6 +1,16 @@
-//! Outbound driven stub implementations for pitch and music analysis ports.
+//! Outbound driven implementations for pitch estimation, key analysis, FFT, and pitch shifting.
+
+mod chroma;
+mod fft;
+mod shifter;
+pub(crate) mod yin;
 
 use crate::domain::{KeyEstimate, MusicAnalyzerPort, PitchError, PitchEstimatorPort, PitchFrame};
+
+pub use chroma::ChromaKeyAnalyzer;
+pub use fft::Radix2Fft;
+pub use shifter::FormantPreservingPitchShifter;
+pub use yin::YinViterbiPitchEstimator;
 
 /// Phase 0 stub pitch estimator reporting the engine as unavailable.
 #[derive(Debug, Default, Clone, Copy)]

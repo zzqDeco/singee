@@ -1,6 +1,9 @@
 //! Use-case orchestration for loading, updating, and listing `.singee` project bundles.
 
-pub use crate::domain::validate_display_name;
+pub use crate::domain::{
+    NoteEditModeKind, NoteEditRecord, PolishPresetKind, ScaleModeKind, VocalPolishSettings,
+    validate_display_name, validate_polish_settings,
+};
 use crate::domain::{
     ProjectError, ProjectId, ProjectMetadata, ProjectRecord, ProjectRepositoryPort,
     ProjectStorePort,
@@ -100,6 +103,17 @@ pub fn rename_manifest(
     repo.rename_manifest(bundle_path, &cleaned)
 }
 
+/// Validates `polish` settings and atomically persists vocal polish state via `repo`.
+pub fn save_manifest_polish(
+    repo: &dyn ProjectRepositoryPort,
+    bundle_path: &str,
+    use_polished_vocal: bool,
+    polish: &VocalPolishSettings,
+) -> Result<ProjectRecord, ProjectError> {
+    validate_polish_settings(polish)?;
+    repo.save_manifest_polish(bundle_path, use_polished_vocal, polish)
+}
+
 /// Lists valid `.singee` project manifests in `parent_dir` via `repo`.
 pub fn list_manifests(
     repo: &dyn ProjectRepositoryPort,
@@ -141,5 +155,49 @@ mod tests {
                 Err(ProjectError::InvalidArgument)
             );
         }
+    }
+
+    #[test]
+    fn save_manifest_polish_rejects_invalid_settings_before_calling_repo() {
+        struct PanicRepo;
+        impl ProjectRepositoryPort for PanicRepo {
+            fn load_manifest(&self, _: &str) -> Result<(String, ProjectRecord), ProjectError> {
+                unreachable!()
+            }
+            fn save_manifest(
+                &self,
+                _: &str,
+                _: f64,
+                _: f64,
+                _: f64,
+                _: f64,
+                _: bool,
+            ) -> Result<ProjectRecord, ProjectError> {
+                unreachable!()
+            }
+            fn rename_manifest(&self, _: &str, _: &str) -> Result<ProjectRecord, ProjectError> {
+                unreachable!()
+            }
+            fn save_manifest_polish(
+                &self,
+                _: &str,
+                _: bool,
+                _: &VocalPolishSettings,
+            ) -> Result<ProjectRecord, ProjectError> {
+                unreachable!("repo must not be called for invalid polish settings")
+            }
+            fn list_manifests(&self, _: &str) -> Result<Vec<(String, ProjectRecord)>, ProjectError> {
+                unreachable!()
+            }
+        }
+
+        let bad = VocalPolishSettings {
+            key_root: Some(12),
+            ..Default::default()
+        };
+        assert_eq!(
+            save_manifest_polish(&PanicRepo, "/unused", true, &bad),
+            Err(ProjectError::InvalidArgument)
+        );
     }
 }

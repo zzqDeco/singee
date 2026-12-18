@@ -487,6 +487,22 @@ fileprivate final class UniffiHandleMap<T>: @unchecked Sendable {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterUInt8: FfiConverterPrimitive {
+    typealias FfiType = UInt8
+    typealias SwiftType = UInt8
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UInt8 {
+        return try lift(readInt(&buf))
+    }
+
+    public static func write(_ value: UInt8, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterUInt32: FfiConverterPrimitive {
     typealias FfiType = UInt32
     typealias SwiftType = UInt32
@@ -496,6 +512,22 @@ fileprivate struct FfiConverterUInt32: FfiConverterPrimitive {
     }
 
     public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterInt32: FfiConverterPrimitive {
+    typealias FfiType = Int32
+    typealias SwiftType = Int32
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Int32 {
+        return try lift(readInt(&buf))
+    }
+
+    public static func write(_ value: Int32, into buf: inout [UInt8]) {
         writeInt(&buf, lower(value))
     }
 }
@@ -885,6 +917,87 @@ public func FfiConverterTypeAlignmentInputs_lift(_ buf: RustBuffer) throws -> Al
 
 
 /**
+ * Detected sung note span and tuning metadata returned for manual note editing.
+ */
+public struct DetectedVocalNote: Equatable, Hashable {
+    public var noteId: UInt32
+    public var startMs: Double
+    public var endMs: Double
+    public var medianMidi: Float
+    public var autoTargetMidi: Int32
+    public var effectiveTargetMidi: Int32
+    public var mode: NoteEditMode
+    public var chromaticPreserved: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(noteId: UInt32, startMs: Double, endMs: Double, medianMidi: Float, autoTargetMidi: Int32, effectiveTargetMidi: Int32, mode: NoteEditMode, chromaticPreserved: Bool) {
+        self.noteId = noteId
+        self.startMs = startMs
+        self.endMs = endMs
+        self.medianMidi = medianMidi
+        self.autoTargetMidi = autoTargetMidi
+        self.effectiveTargetMidi = effectiveTargetMidi
+        self.mode = mode
+        self.chromaticPreserved = chromaticPreserved
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DetectedVocalNote: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDetectedVocalNote: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DetectedVocalNote {
+        return
+            try DetectedVocalNote(
+                noteId: FfiConverterUInt32.read(from: &buf), 
+                startMs: FfiConverterDouble.read(from: &buf), 
+                endMs: FfiConverterDouble.read(from: &buf), 
+                medianMidi: FfiConverterFloat.read(from: &buf), 
+                autoTargetMidi: FfiConverterInt32.read(from: &buf), 
+                effectiveTargetMidi: FfiConverterInt32.read(from: &buf), 
+                mode: FfiConverterTypeNoteEditMode.read(from: &buf), 
+                chromaticPreserved: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DetectedVocalNote, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.noteId, into: &buf)
+        FfiConverterDouble.write(value.startMs, into: &buf)
+        FfiConverterDouble.write(value.endMs, into: &buf)
+        FfiConverterFloat.write(value.medianMidi, into: &buf)
+        FfiConverterInt32.write(value.autoTargetMidi, into: &buf)
+        FfiConverterInt32.write(value.effectiveTargetMidi, into: &buf)
+        FfiConverterTypeNoteEditMode.write(value.mode, into: &buf)
+        FfiConverterBool.write(value.chromaticPreserved, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDetectedVocalNote_lift(_ buf: RustBuffer) throws -> DetectedVocalNote {
+    return try FfiConverterTypeDetectedVocalNote.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeDetectedVocalNote_lower(_ value: DetectedVocalNote) -> RustBuffer {
+    return FfiConverterTypeDetectedVocalNote.lower(value)
+}
+
+
+/**
  * Parameters controlling an offline stereo WAV mixdown export.
  */
 public struct ExportRequest: Equatable, Hashable {
@@ -894,16 +1007,18 @@ public struct ExportRequest: Equatable, Hashable {
     public var includeBgm: Bool
     public var originalVocalMix: Double
     public var useCleanVocal: Bool
+    public var usePolishedVocal: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(vocalGainDb: Double, bgmGainDb: Double, alignmentOffsetMs: Double, includeBgm: Bool, originalVocalMix: Double, useCleanVocal: Bool) {
+    public init(vocalGainDb: Double, bgmGainDb: Double, alignmentOffsetMs: Double, includeBgm: Bool, originalVocalMix: Double, useCleanVocal: Bool, usePolishedVocal: Bool) {
         self.vocalGainDb = vocalGainDb
         self.bgmGainDb = bgmGainDb
         self.alignmentOffsetMs = alignmentOffsetMs
         self.includeBgm = includeBgm
         self.originalVocalMix = originalVocalMix
         self.useCleanVocal = useCleanVocal
+        self.usePolishedVocal = usePolishedVocal
     }
 
     
@@ -927,7 +1042,8 @@ public struct FfiConverterTypeExportRequest: FfiConverterRustBuffer {
                 alignmentOffsetMs: FfiConverterDouble.read(from: &buf), 
                 includeBgm: FfiConverterBool.read(from: &buf), 
                 originalVocalMix: FfiConverterDouble.read(from: &buf), 
-                useCleanVocal: FfiConverterBool.read(from: &buf)
+                useCleanVocal: FfiConverterBool.read(from: &buf), 
+                usePolishedVocal: FfiConverterBool.read(from: &buf)
         )
     }
 
@@ -938,6 +1054,7 @@ public struct FfiConverterTypeExportRequest: FfiConverterRustBuffer {
         FfiConverterBool.write(value.includeBgm, into: &buf)
         FfiConverterDouble.write(value.originalVocalMix, into: &buf)
         FfiConverterBool.write(value.useCleanVocal, into: &buf)
+        FfiConverterBool.write(value.usePolishedVocal, into: &buf)
     }
 }
 
@@ -1019,6 +1136,197 @@ public func FfiConverterTypeExportResult_lift(_ buf: RustBuffer) throws -> Expor
 #endif
 @Sendable public func FfiConverterTypeExportResult_lower(_ value: ExportResult) -> RustBuffer {
     return FfiConverterTypeExportResult.lower(value)
+}
+
+
+/**
+ * Time-bounded musical key hint segment supplied by Apple `MusicUnderstanding` or callers.
+ */
+public struct KeySegmentInput: Equatable, Hashable {
+    public var startMs: Double
+    public var endMs: Double
+    public var rootPitchClass: UInt8
+    public var scale: MusicalScale
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(startMs: Double, endMs: Double, rootPitchClass: UInt8, scale: MusicalScale) {
+        self.startMs = startMs
+        self.endMs = endMs
+        self.rootPitchClass = rootPitchClass
+        self.scale = scale
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension KeySegmentInput: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeKeySegmentInput: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> KeySegmentInput {
+        return
+            try KeySegmentInput(
+                startMs: FfiConverterDouble.read(from: &buf), 
+                endMs: FfiConverterDouble.read(from: &buf), 
+                rootPitchClass: FfiConverterUInt8.read(from: &buf), 
+                scale: FfiConverterTypeMusicalScale.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: KeySegmentInput, into buf: inout [UInt8]) {
+        FfiConverterDouble.write(value.startMs, into: &buf)
+        FfiConverterDouble.write(value.endMs, into: &buf)
+        FfiConverterUInt8.write(value.rootPitchClass, into: &buf)
+        FfiConverterTypeMusicalScale.write(value.scale, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeKeySegmentInput_lift(_ buf: RustBuffer) throws -> KeySegmentInput {
+    return try FfiConverterTypeKeySegmentInput.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeKeySegmentInput_lower(_ value: KeySegmentInput) -> RustBuffer {
+    return FfiConverterTypeKeySegmentInput.lower(value)
+}
+
+
+/**
+ * Manual pitch override applied to a single detected vocal note.
+ */
+public struct NoteEdit: Equatable, Hashable {
+    public var noteId: UInt32
+    public var semitoneOffset: Int32
+    public var mode: NoteEditMode
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(noteId: UInt32, semitoneOffset: Int32, mode: NoteEditMode) {
+        self.noteId = noteId
+        self.semitoneOffset = semitoneOffset
+        self.mode = mode
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension NoteEdit: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNoteEdit: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NoteEdit {
+        return
+            try NoteEdit(
+                noteId: FfiConverterUInt32.read(from: &buf), 
+                semitoneOffset: FfiConverterInt32.read(from: &buf), 
+                mode: FfiConverterTypeNoteEditMode.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: NoteEdit, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.noteId, into: &buf)
+        FfiConverterInt32.write(value.semitoneOffset, into: &buf)
+        FfiConverterTypeNoteEditMode.write(value.mode, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNoteEdit_lift(_ buf: RustBuffer) throws -> NoteEdit {
+    return try FfiConverterTypeNoteEdit.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeNoteEdit_lower(_ value: NoteEdit) -> RustBuffer {
+    return FfiConverterTypeNoteEdit.lower(value)
+}
+
+
+/**
+ * Downsampled F0 contour point returned for visual pitch-trace display.
+ */
+public struct PitchContourPoint: Equatable, Hashable {
+    public var timeMs: Double
+    public var rawMidi: Float
+    public var targetMidi: Float
+    public var voiced: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(timeMs: Double, rawMidi: Float, targetMidi: Float, voiced: Bool) {
+        self.timeMs = timeMs
+        self.rawMidi = rawMidi
+        self.targetMidi = targetMidi
+        self.voiced = voiced
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PitchContourPoint: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePitchContourPoint: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PitchContourPoint {
+        return
+            try PitchContourPoint(
+                timeMs: FfiConverterDouble.read(from: &buf), 
+                rawMidi: FfiConverterFloat.read(from: &buf), 
+                targetMidi: FfiConverterFloat.read(from: &buf), 
+                voiced: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PitchContourPoint, into buf: inout [UInt8]) {
+        FfiConverterDouble.write(value.timeMs, into: &buf)
+        FfiConverterFloat.write(value.rawMidi, into: &buf)
+        FfiConverterFloat.write(value.targetMidi, into: &buf)
+        FfiConverterBool.write(value.voiced, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePitchContourPoint_lift(_ buf: RustBuffer) throws -> PitchContourPoint {
+    return try FfiConverterTypePitchContourPoint.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypePitchContourPoint_lower(_ value: PitchContourPoint) -> RustBuffer {
+    return FfiConverterTypePitchContourPoint.lower(value)
 }
 
 
@@ -1135,10 +1443,13 @@ public struct ProjectSummary: Equatable, Hashable {
     public var hasBgmInstrumental: Bool
     public var hasCleanVocal: Bool
     public var displayName: String?
+    public var usePolishedVocal: Bool
+    public var hasPolishedVocal: Bool
+    public var polishConfig: VocalPolishConfig
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(projectId: String, bundlePath: String, createdAt: String, sampleRateHz: UInt32, accompanimentMode: AccompanimentMode, alignmentOffsetMs: Double, hasBgm: Bool, vocalGainDb: Double, bgmGainDb: Double, vocalDurationMs: UInt64, bgmDurationMs: UInt64, originalVocalMix: Double, useCleanVocal: Bool, hasBgmInstrumental: Bool, hasCleanVocal: Bool, displayName: String?) {
+    public init(projectId: String, bundlePath: String, createdAt: String, sampleRateHz: UInt32, accompanimentMode: AccompanimentMode, alignmentOffsetMs: Double, hasBgm: Bool, vocalGainDb: Double, bgmGainDb: Double, vocalDurationMs: UInt64, bgmDurationMs: UInt64, originalVocalMix: Double, useCleanVocal: Bool, hasBgmInstrumental: Bool, hasCleanVocal: Bool, displayName: String?, usePolishedVocal: Bool, hasPolishedVocal: Bool, polishConfig: VocalPolishConfig) {
         self.projectId = projectId
         self.bundlePath = bundlePath
         self.createdAt = createdAt
@@ -1155,6 +1466,9 @@ public struct ProjectSummary: Equatable, Hashable {
         self.hasBgmInstrumental = hasBgmInstrumental
         self.hasCleanVocal = hasCleanVocal
         self.displayName = displayName
+        self.usePolishedVocal = usePolishedVocal
+        self.hasPolishedVocal = hasPolishedVocal
+        self.polishConfig = polishConfig
     }
 
     
@@ -1188,7 +1502,10 @@ public struct FfiConverterTypeProjectSummary: FfiConverterRustBuffer {
                 useCleanVocal: FfiConverterBool.read(from: &buf), 
                 hasBgmInstrumental: FfiConverterBool.read(from: &buf), 
                 hasCleanVocal: FfiConverterBool.read(from: &buf), 
-                displayName: FfiConverterOptionString.read(from: &buf)
+                displayName: FfiConverterOptionString.read(from: &buf), 
+                usePolishedVocal: FfiConverterBool.read(from: &buf), 
+                hasPolishedVocal: FfiConverterBool.read(from: &buf), 
+                polishConfig: FfiConverterTypeVocalPolishConfig.read(from: &buf)
         )
     }
 
@@ -1209,6 +1526,9 @@ public struct FfiConverterTypeProjectSummary: FfiConverterRustBuffer {
         FfiConverterBool.write(value.hasBgmInstrumental, into: &buf)
         FfiConverterBool.write(value.hasCleanVocal, into: &buf)
         FfiConverterOptionString.write(value.displayName, into: &buf)
+        FfiConverterBool.write(value.usePolishedVocal, into: &buf)
+        FfiConverterBool.write(value.hasPolishedVocal, into: &buf)
+        FfiConverterTypeVocalPolishConfig.write(value.polishConfig, into: &buf)
     }
 }
 
@@ -1225,6 +1545,204 @@ public func FfiConverterTypeProjectSummary_lift(_ buf: RustBuffer) throws -> Pro
 #endif
 @Sendable public func FfiConverterTypeProjectSummary_lower(_ value: ProjectSummary) -> RustBuffer {
     return FfiConverterTypeProjectSummary.lower(value)
+}
+
+
+/**
+ * Persisted and rendered configuration for non-destructive vocal auto-tune and polish.
+ */
+public struct VocalPolishConfig: Equatable, Hashable {
+    public var enabled: Bool
+    public var preset: VocalPolishPreset
+    public var keyRoot: UInt8?
+    public var scale: MusicalScale
+    public var keyManual: Bool
+    public var pitchAmount: Float
+    public var pitchSpeed: Float
+    public var clarity: Float
+    public var reverb: Float
+    public var noteEdits: [NoteEdit]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(enabled: Bool, preset: VocalPolishPreset, keyRoot: UInt8?, scale: MusicalScale, keyManual: Bool, pitchAmount: Float, pitchSpeed: Float, clarity: Float, reverb: Float, noteEdits: [NoteEdit]) {
+        self.enabled = enabled
+        self.preset = preset
+        self.keyRoot = keyRoot
+        self.scale = scale
+        self.keyManual = keyManual
+        self.pitchAmount = pitchAmount
+        self.pitchSpeed = pitchSpeed
+        self.clarity = clarity
+        self.reverb = reverb
+        self.noteEdits = noteEdits
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension VocalPolishConfig: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVocalPolishConfig: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VocalPolishConfig {
+        return
+            try VocalPolishConfig(
+                enabled: FfiConverterBool.read(from: &buf), 
+                preset: FfiConverterTypeVocalPolishPreset.read(from: &buf), 
+                keyRoot: FfiConverterOptionUInt8.read(from: &buf), 
+                scale: FfiConverterTypeMusicalScale.read(from: &buf), 
+                keyManual: FfiConverterBool.read(from: &buf), 
+                pitchAmount: FfiConverterFloat.read(from: &buf), 
+                pitchSpeed: FfiConverterFloat.read(from: &buf), 
+                clarity: FfiConverterFloat.read(from: &buf), 
+                reverb: FfiConverterFloat.read(from: &buf), 
+                noteEdits: FfiConverterSequenceTypeNoteEdit.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: VocalPolishConfig, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.enabled, into: &buf)
+        FfiConverterTypeVocalPolishPreset.write(value.preset, into: &buf)
+        FfiConverterOptionUInt8.write(value.keyRoot, into: &buf)
+        FfiConverterTypeMusicalScale.write(value.scale, into: &buf)
+        FfiConverterBool.write(value.keyManual, into: &buf)
+        FfiConverterFloat.write(value.pitchAmount, into: &buf)
+        FfiConverterFloat.write(value.pitchSpeed, into: &buf)
+        FfiConverterFloat.write(value.clarity, into: &buf)
+        FfiConverterFloat.write(value.reverb, into: &buf)
+        FfiConverterSequenceTypeNoteEdit.write(value.noteEdits, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVocalPolishConfig_lift(_ buf: RustBuffer) throws -> VocalPolishConfig {
+    return try FfiConverterTypeVocalPolishConfig.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeVocalPolishConfig_lower(_ value: VocalPolishConfig) -> RustBuffer {
+    return FfiConverterTypeVocalPolishConfig.lower(value)
+}
+
+
+/**
+ * Outcome of rendering `render_cache/vocal_polished.wav` and saving polish metadata.
+ */
+public struct VocalPolishResult: Equatable, Hashable {
+    public var summary: ProjectSummary
+    public var detectedKeyRootPitchClass: UInt8
+    public var detectedScale: MusicalScale
+    public var detectedKeyConfidence: Float
+    public var medianAbsCentsBefore: Float
+    public var medianAbsCentsAfter: Float
+    public var activeVocalRmsDb: Double
+    public var bgmRmsDb: Double?
+    public var recommendedVocalGainDb: Double
+    public var recommendedBgmGainDb: Double
+    public var usedF0Cache: Bool
+    public var usedCleanVocalSource: Bool
+    public var renderDurationMs: UInt64
+    public var notes: [DetectedVocalNote]
+    public var contour: [PitchContourPoint]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(summary: ProjectSummary, detectedKeyRootPitchClass: UInt8, detectedScale: MusicalScale, detectedKeyConfidence: Float, medianAbsCentsBefore: Float, medianAbsCentsAfter: Float, activeVocalRmsDb: Double, bgmRmsDb: Double?, recommendedVocalGainDb: Double, recommendedBgmGainDb: Double, usedF0Cache: Bool, usedCleanVocalSource: Bool, renderDurationMs: UInt64, notes: [DetectedVocalNote], contour: [PitchContourPoint]) {
+        self.summary = summary
+        self.detectedKeyRootPitchClass = detectedKeyRootPitchClass
+        self.detectedScale = detectedScale
+        self.detectedKeyConfidence = detectedKeyConfidence
+        self.medianAbsCentsBefore = medianAbsCentsBefore
+        self.medianAbsCentsAfter = medianAbsCentsAfter
+        self.activeVocalRmsDb = activeVocalRmsDb
+        self.bgmRmsDb = bgmRmsDb
+        self.recommendedVocalGainDb = recommendedVocalGainDb
+        self.recommendedBgmGainDb = recommendedBgmGainDb
+        self.usedF0Cache = usedF0Cache
+        self.usedCleanVocalSource = usedCleanVocalSource
+        self.renderDurationMs = renderDurationMs
+        self.notes = notes
+        self.contour = contour
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension VocalPolishResult: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVocalPolishResult: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VocalPolishResult {
+        return
+            try VocalPolishResult(
+                summary: FfiConverterTypeProjectSummary.read(from: &buf), 
+                detectedKeyRootPitchClass: FfiConverterUInt8.read(from: &buf), 
+                detectedScale: FfiConverterTypeMusicalScale.read(from: &buf), 
+                detectedKeyConfidence: FfiConverterFloat.read(from: &buf), 
+                medianAbsCentsBefore: FfiConverterFloat.read(from: &buf), 
+                medianAbsCentsAfter: FfiConverterFloat.read(from: &buf), 
+                activeVocalRmsDb: FfiConverterDouble.read(from: &buf), 
+                bgmRmsDb: FfiConverterOptionDouble.read(from: &buf), 
+                recommendedVocalGainDb: FfiConverterDouble.read(from: &buf), 
+                recommendedBgmGainDb: FfiConverterDouble.read(from: &buf), 
+                usedF0Cache: FfiConverterBool.read(from: &buf), 
+                usedCleanVocalSource: FfiConverterBool.read(from: &buf), 
+                renderDurationMs: FfiConverterUInt64.read(from: &buf), 
+                notes: FfiConverterSequenceTypeDetectedVocalNote.read(from: &buf), 
+                contour: FfiConverterSequenceTypePitchContourPoint.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: VocalPolishResult, into buf: inout [UInt8]) {
+        FfiConverterTypeProjectSummary.write(value.summary, into: &buf)
+        FfiConverterUInt8.write(value.detectedKeyRootPitchClass, into: &buf)
+        FfiConverterTypeMusicalScale.write(value.detectedScale, into: &buf)
+        FfiConverterFloat.write(value.detectedKeyConfidence, into: &buf)
+        FfiConverterFloat.write(value.medianAbsCentsBefore, into: &buf)
+        FfiConverterFloat.write(value.medianAbsCentsAfter, into: &buf)
+        FfiConverterDouble.write(value.activeVocalRmsDb, into: &buf)
+        FfiConverterOptionDouble.write(value.bgmRmsDb, into: &buf)
+        FfiConverterDouble.write(value.recommendedVocalGainDb, into: &buf)
+        FfiConverterDouble.write(value.recommendedBgmGainDb, into: &buf)
+        FfiConverterBool.write(value.usedF0Cache, into: &buf)
+        FfiConverterBool.write(value.usedCleanVocalSource, into: &buf)
+        FfiConverterUInt64.write(value.renderDurationMs, into: &buf)
+        FfiConverterSequenceTypeDetectedVocalNote.write(value.notes, into: &buf)
+        FfiConverterSequenceTypePitchContourPoint.write(value.contour, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVocalPolishResult_lift(_ buf: RustBuffer) throws -> VocalPolishResult {
+    return try FfiConverterTypeVocalPolishResult.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeVocalPolishResult_lower(_ value: VocalPolishResult) -> RustBuffer {
+    return FfiConverterTypeVocalPolishResult.lower(value)
 }
 
 
@@ -1428,6 +1946,158 @@ public func FfiConverterTypeBridgeError_lift(_ buf: RustBuffer) throws -> Bridge
 
 
 /**
+ * Musical scale mode used when snapping detected notes.
+ */
+
+public enum MusicalScale: Equatable, Hashable {
+    
+    case major
+    case minor
+    case chromatic
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension MusicalScale: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMusicalScale: FfiConverterRustBuffer {
+    typealias SwiftType = MusicalScale
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MusicalScale {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .major
+        
+        case 2: return .minor
+        
+        case 3: return .chromatic
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: MusicalScale, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .major:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .minor:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .chromatic:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMusicalScale_lift(_ buf: RustBuffer) throws -> MusicalScale {
+    return try FfiConverterTypeMusicalScale.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeMusicalScale_lower(_ value: MusicalScale) -> RustBuffer {
+    return FfiConverterTypeMusicalScale.lower(value)
+}
+
+
+
+/**
+ * Per-note pitch-correction behavior override.
+ */
+
+public enum NoteEditMode: Equatable, Hashable {
+    
+    case auto
+    case flatten
+    case bypass
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension NoteEditMode: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNoteEditMode: FfiConverterRustBuffer {
+    typealias SwiftType = NoteEditMode
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NoteEditMode {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .auto
+        
+        case 2: return .flatten
+        
+        case 3: return .bypass
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: NoteEditMode, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .auto:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .flatten:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .bypass:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNoteEditMode_lift(_ buf: RustBuffer) throws -> NoteEditMode {
+    return try FfiConverterTypeNoteEditMode.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeNoteEditMode_lower(_ value: NoteEditMode) -> RustBuffer {
+    return FfiConverterTypeNoteEditMode.lower(value)
+}
+
+
+
+/**
  * Active transport state of a recording session.
  */
 
@@ -1571,6 +2241,151 @@ public func FfiConverterTypeTargetPlatform_lift(_ buf: RustBuffer) throws -> Tar
 }
 
 
+
+/**
+ * Named vocal auto-tune and polish style preset.
+ */
+
+public enum VocalPolishPreset: Equatable, Hashable {
+    
+    case natural
+    case popKtv
+    case studio
+    case warmFolk
+    case lightElectro
+    case custom
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension VocalPolishPreset: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVocalPolishPreset: FfiConverterRustBuffer {
+    typealias SwiftType = VocalPolishPreset
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VocalPolishPreset {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .natural
+        
+        case 2: return .popKtv
+        
+        case 3: return .studio
+        
+        case 4: return .warmFolk
+        
+        case 5: return .lightElectro
+        
+        case 6: return .custom
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: VocalPolishPreset, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .natural:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .popKtv:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .studio:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .warmFolk:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .lightElectro:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .custom:
+            writeInt(&buf, Int32(6))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVocalPolishPreset_lift(_ buf: RustBuffer) throws -> VocalPolishPreset {
+    return try FfiConverterTypeVocalPolishPreset.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeVocalPolishPreset_lower(_ value: VocalPolishPreset) -> RustBuffer {
+    return FfiConverterTypeVocalPolishPreset.lower(value)
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionUInt8: FfiConverterRustBuffer {
+    typealias SwiftType = UInt8?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterUInt8.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterUInt8.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionDouble: FfiConverterRustBuffer {
+    typealias SwiftType = Double?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterDouble.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterDouble.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
@@ -1615,6 +2430,106 @@ fileprivate struct FfiConverterSequenceFloat: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterFloat.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeDetectedVocalNote: FfiConverterRustBuffer {
+    typealias SwiftType = [DetectedVocalNote]
+
+    public static func write(_ value: [DetectedVocalNote], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeDetectedVocalNote.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [DetectedVocalNote] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [DetectedVocalNote]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeDetectedVocalNote.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeKeySegmentInput: FfiConverterRustBuffer {
+    typealias SwiftType = [KeySegmentInput]
+
+    public static func write(_ value: [KeySegmentInput], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeKeySegmentInput.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [KeySegmentInput] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [KeySegmentInput]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeKeySegmentInput.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeNoteEdit: FfiConverterRustBuffer {
+    typealias SwiftType = [NoteEdit]
+
+    public static func write(_ value: [NoteEdit], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeNoteEdit.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [NoteEdit] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [NoteEdit]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeNoteEdit.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypePitchContourPoint: FfiConverterRustBuffer {
+    typealias SwiftType = [PitchContourPoint]
+
+    public static func write(_ value: [PitchContourPoint], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypePitchContourPoint.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [PitchContourPoint] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [PitchContourPoint]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypePitchContourPoint.read(from: &buf))
         }
         return seq
     }
@@ -1712,6 +2627,17 @@ public func platformCapabilities(platform: TargetPlatform) -> PlatformCapabiliti
 })
 }
 /**
+ * Returns the default improvisation-safe vocal polish configuration for `preset`.
+ */
+public func presetDefaultVocalPolishConfig(preset: VocalPolishPreset) -> VocalPolishConfig  {
+    return try!  FfiConverterTypeVocalPolishConfig_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_singee_bridge_fn_func_preset_default_vocal_polish_config(
+        FfiConverterTypeVocalPolishPreset_lower(preset),uniffiCallStatus
+    )
+})
+}
+/**
  * Atomically updates `displayName` in `project.json` without renaming the bundle directory.
  */
 public func renameProject(bundlePath: String, displayName: String)throws  -> ProjectSummary  {
@@ -1720,6 +2646,22 @@ public func renameProject(bundlePath: String, displayName: String)throws  -> Pro
     uniffi_singee_bridge_fn_func_rename_project(
         FfiConverterString.lower(bundlePath),
         FfiConverterString.lower(displayName),uniffiCallStatus
+    )
+})
+}
+/**
+ * Renders non-destructive improvisation-safe auto-tune and 6-stage vocal polish to
+ * `render_cache/vocal_polished.wav`, caching F0 frames in `render_cache/pitch_f0_cache.json`.
+ */
+public func renderProjectVocalPolish(bundlePath: String, config: VocalPolishConfig, keySegments: [KeySegmentInput], bgmLufsDb: Double?, useCleanVocal: Bool)throws  -> VocalPolishResult  {
+    return try  FfiConverterTypeVocalPolishResult_lift(try rustCallWithError(FfiConverterTypeBridgeError_lift) {
+        uniffiCallStatus in
+    uniffi_singee_bridge_fn_func_render_project_vocal_polish(
+        FfiConverterString.lower(bundlePath),
+        FfiConverterTypeVocalPolishConfig_lower(config),
+        FfiConverterSequenceTypeKeySegmentInput.lower(keySegments),
+        FfiConverterOptionDouble.lower(bgmLufsDb),
+        FfiConverterBool.lower(useCleanVocal),uniffiCallStatus
     )
 })
 }
@@ -1736,6 +2678,18 @@ public func saveProjectMix(bundlePath: String, vocalGainDb: Double, bgmGainDb: D
         FfiConverterDouble.lower(alignmentOffsetMs),
         FfiConverterDouble.lower(originalVocalMix),
         FfiConverterBool.lower(useCleanVocal),uniffiCallStatus
+    )
+})
+}
+/**
+ * Atomically persists vocal polish state and toggle in `project.json` without touching raw WAVs.
+ */
+public func saveProjectVocalPolishState(bundlePath: String, config: VocalPolishConfig)throws  -> ProjectSummary  {
+    return try  FfiConverterTypeProjectSummary_lift(try rustCallWithError(FfiConverterTypeBridgeError_lift) {
+        uniffiCallStatus in
+    uniffi_singee_bridge_fn_func_save_project_vocal_polish_state(
+        FfiConverterString.lower(bundlePath),
+        FfiConverterTypeVocalPolishConfig_lower(config),uniffiCallStatus
     )
 })
 }
@@ -1788,10 +2742,19 @@ private let initializationResult: InitializationResult = {
     if (uniffi_singee_bridge_checksum_func_platform_capabilities() != 47690) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_singee_bridge_checksum_func_preset_default_vocal_polish_config() != 32287) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_singee_bridge_checksum_func_rename_project() != 53314) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_singee_bridge_checksum_func_render_project_vocal_polish() != 47724) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_singee_bridge_checksum_func_save_project_mix() != 12872) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_singee_bridge_checksum_func_save_project_vocal_polish_state() != 32917) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_singee_bridge_checksum_func_validate_mode_switch() != 7863) {

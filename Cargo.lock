@@ -483,7 +483,12 @@ dependencies = [
 name = "singee-bridge"
 version = "0.1.0"
 dependencies = [
+ "serde",
+ "serde_json",
  "singee-audio",
+ "singee-core-shared",
+ "singee-mix",
+ "singee-pitch",
  "singee-project",
  "uniffi",
 ]

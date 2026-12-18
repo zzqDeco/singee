@@ -6,8 +6,13 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
-use singee_project::domain::{AccompanimentModeKind, ProjectId};
-use singee_project::infra::fs::{FsTakeRecorder, rename_project, save_project_mix};
+use singee_project::domain::{
+    AccompanimentModeKind, NoteEditModeKind, NoteEditRecord, PolishPresetKind, ProjectId,
+    ScaleModeKind, VocalPolishSettings,
+};
+use singee_project::infra::fs::{
+    FsTakeRecorder, rename_project, save_project_mix, save_project_polish,
+};
 
 fn validate_against_schema(manifest: &Value, schema: &Value) {
     let obj = manifest.as_object().expect("manifest must be a JSON object");
@@ -111,6 +116,77 @@ fn validate_against_schema(manifest: &Value, schema: &Value) {
     if let Some(clean) = mix.get("useCleanVocal") {
         assert!(clean.is_boolean(), "useCleanVocal must be boolean");
     }
+    if let Some(polished) = mix.get("usePolishedVocal") {
+        assert!(polished.is_boolean(), "usePolishedVocal must be boolean");
+    }
+
+    if let Some(polish_val) = obj.get("polish") {
+        let polish = polish_val.as_object().expect("polish must be object");
+        let polish_schema = &props["polish"];
+        let polish_required: BTreeSet<&str> = polish_schema["required"]
+            .as_array()
+            .expect("polish.required must be array")
+            .iter()
+            .map(|v| v.as_str().expect("polish required key must be string"))
+            .collect();
+        for key in &polish_required {
+            assert!(
+                polish.contains_key(*key),
+                "polish missing required key '{key}'"
+            );
+        }
+        let polish_props = polish_schema["properties"].as_object().unwrap();
+        if polish_schema["additionalProperties"] == Value::Bool(false) {
+            for key in polish.keys() {
+                assert!(polish_props.contains_key(key), "unexpected polish.{key}");
+            }
+        }
+        let allowed_presets = polish_props["preset"]["enum"].as_array().unwrap();
+        assert!(allowed_presets.contains(&polish["preset"]));
+        if let Some(key_root) = polish.get("keyRoot") {
+            let kr = key_root.as_u64().expect("polish.keyRoot must be uint");
+            let min = polish_props["keyRoot"]["minimum"].as_u64().unwrap();
+            let max = polish_props["keyRoot"]["maximum"].as_u64().unwrap();
+            assert!((min..=max).contains(&kr));
+        }
+        if let Some(scale) = polish.get("scale") {
+            let allowed_scales = polish_props["scale"]["enum"].as_array().unwrap();
+            assert!(allowed_scales.contains(scale));
+        }
+        if let Some(key_manual) = polish.get("keyManual") {
+            assert!(key_manual.is_boolean(), "polish.keyManual must be boolean");
+        }
+        for field in ["pitchAmount", "pitchSpeed", "clarity", "reverb"] {
+            let val = polish[field].as_f64().expect("polish slider must be number");
+            let min = polish_props[field]["minimum"].as_f64().unwrap();
+            let max = polish_props[field]["maximum"].as_f64().unwrap();
+            assert!((min..=max).contains(&val));
+        }
+        if let Some(edits_val) = polish.get("noteEdits") {
+            let edits = edits_val.as_array().expect("polish.noteEdits must be array");
+            let max_items = polish_props["noteEdits"]["maxItems"].as_u64().unwrap() as usize;
+            assert!(edits.len() <= max_items);
+            let item_schema = &polish_props["noteEdits"]["items"];
+            let item_props = item_schema["properties"].as_object().unwrap();
+            for item_val in edits {
+                let item = item_val.as_object().expect("noteEdit must be object");
+                if item_schema["additionalProperties"] == Value::Bool(false) {
+                    for key in item.keys() {
+                        assert!(item_props.contains_key(key), "unexpected noteEdit.{key}");
+                    }
+                }
+                let _nid = item["noteId"].as_u64().expect("noteId must be uint");
+                let semi = item["semitoneOffset"]
+                    .as_i64()
+                    .expect("semitoneOffset must be int");
+                let min = item_props["semitoneOffset"]["minimum"].as_i64().unwrap();
+                let max = item_props["semitoneOffset"]["maximum"].as_i64().unwrap();
+                assert!((min..=max).contains(&semi));
+                let allowed_modes = item_props["mode"]["enum"].as_array().unwrap();
+                assert!(allowed_modes.contains(&item["mode"]));
+            }
+        }
+    }
 }
 
 fn schema_path() -> PathBuf {
@@ -149,8 +225,10 @@ fn recorded_manifests_conform_to_project_schema() {
         let manifest: Value = serde_json::from_slice(&raw).unwrap();
         validate_against_schema(&manifest, &schema);
         assert!(manifest.get("displayName").is_none());
+        assert!(manifest.get("polish").is_none());
         assert!(manifest["mix"].get("originalVocalMix").is_none());
         assert!(manifest["mix"].get("useCleanVocal").is_none());
+        assert!(manifest["mix"].get("usePolishedVocal").is_none());
 
         save_project_mix(rec.bundle_path(), -2.0, 1.5, 4.25, 1.0, false).unwrap();
         let default_raw = fs::read(&manifest_path).unwrap();
@@ -173,11 +251,44 @@ fn recorded_manifests_conform_to_project_schema() {
         validate_against_schema(&renamed, &schema);
         assert_eq!(renamed["displayName"].as_str(), Some("晴天（测试）"));
 
+        save_project_polish(rec.bundle_path(), false, &VocalPolishSettings::default()).unwrap();
+        let polish_default_raw = fs::read(&manifest_path).unwrap();
+        let polish_default: Value = serde_json::from_slice(&polish_default_raw).unwrap();
+        validate_against_schema(&polish_default, &schema);
+        assert!(polish_default.get("polish").is_none());
+        assert!(polish_default["mix"].get("usePolishedVocal").is_none());
+
+        save_project_polish(
+            rec.bundle_path(),
+            true,
+            &VocalPolishSettings {
+                preset: PolishPresetKind::WarmFolk,
+                key_root: Some(4),
+                scale: ScaleModeKind::Minor,
+                key_manual: true,
+                pitch_amount: 0.45,
+                pitch_speed: 0.30,
+                clarity: 0.55,
+                reverb: 0.28,
+                note_edits: vec![NoteEditRecord {
+                    note_id: 2,
+                    semitone_offset: -2,
+                    mode: NoteEditModeKind::Flatten,
+                }],
+            },
+        )
+        .unwrap();
+        let polished_raw = fs::read(&manifest_path).unwrap();
+        let polished: Value = serde_json::from_slice(&polished_raw).unwrap();
+        validate_against_schema(&polished, &schema);
+        assert_eq!(polished["mix"]["usePolishedVocal"].as_bool(), Some(true));
+        assert_eq!(polished["polish"]["preset"].as_str(), Some("warm_folk"));
+
         if name == "with_bgm"
             && let Ok(dump_path) = std::env::var("SINGEE_SCHEMA_DUMP_PATH")
             && !dump_path.is_empty()
         {
-            fs::write(&dump_path, &renamed_raw).unwrap();
+            fs::write(&dump_path, &polished_raw).unwrap();
         }
     }
 

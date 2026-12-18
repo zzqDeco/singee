@@ -2,6 +2,17 @@
 
 use std::fmt;
 
+const ACTIVE_RMS_BLOCK_MS: f64 = 20.0;
+const ACTIVE_RMS_PERCENTILE: f64 = 0.90;
+const ACTIVE_RMS_RELATIVE_GATE_DB: f64 = -24.0;
+const ACTIVE_RMS_MIN_GATE: f64 = 1e-4;
+
+const TARGET_VOCAL_DBFS: f64 = -18.0;
+const TARGET_BGM_DBFS: f64 = -20.5;
+const VOCAL_LEAD_POCKET_DB: f64 = TARGET_VOCAL_DBFS - TARGET_BGM_DBFS;
+const AUTO_BALANCE_MIN_GAIN_DB: f64 = -15.0;
+const AUTO_BALANCE_MAX_GAIN_DB: f64 = 15.0;
+
 /// Non-destructive track gain settings in decibels.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct GainSettings {
@@ -27,7 +38,218 @@ impl fmt::Display for MixError {
 
 impl std::error::Error for MixError {}
 
+/// Built-in vocal polish chain preset identifiers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum VocalChainPreset {
+    Natural,
+    #[default]
+    PopKtv,
+    Studio,
+    WarmFolk,
+    LightElectro,
+    Custom,
+}
+
+/// Normalized user-facing parameters driving the studio vocal polish chain.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct VocalPolishChainParams {
+    pub preset_warmth: f32,
+    pub clarity: f32,
+    pub reverb: f32,
+    pub denoise: f32,
+}
+
+impl VocalPolishChainParams {
+    /// Returns the default normalized parameters for the given [`VocalChainPreset`].
+    pub const fn for_preset(preset: VocalChainPreset) -> Self {
+        match preset {
+            VocalChainPreset::Natural => Self {
+                preset_warmth: 0.40,
+                clarity: 0.50,
+                reverb: 0.30,
+                denoise: 0.55,
+            },
+            VocalChainPreset::PopKtv | VocalChainPreset::Custom => Self {
+                preset_warmth: 0.45,
+                clarity: 0.60,
+                reverb: 0.36,
+                denoise: 0.65,
+            },
+            VocalChainPreset::Studio => Self {
+                preset_warmth: 0.50,
+                clarity: 0.70,
+                reverb: 0.24,
+                denoise: 0.70,
+            },
+            VocalChainPreset::WarmFolk => Self {
+                preset_warmth: 0.80,
+                clarity: 0.42,
+                reverb: 0.32,
+                denoise: 0.55,
+            },
+            VocalChainPreset::LightElectro => Self {
+                preset_warmth: 0.30,
+                clarity: 0.80,
+                reverb: 0.44,
+                denoise: 0.70,
+            },
+        }
+    }
+
+    /// Sanitizes non-finite fields to `0.0` and clamps every field into `[0.0, 1.0]`.
+    pub fn clamped(self) -> Self {
+        Self {
+            preset_warmth: sanitize_unit(self.preset_warmth),
+            clarity: sanitize_unit(self.clarity),
+            reverb: sanitize_unit(self.reverb),
+            denoise: sanitize_unit(self.denoise),
+        }
+    }
+}
+
+impl Default for VocalPolishChainParams {
+    fn default() -> Self {
+        Self::for_preset(VocalChainPreset::default())
+    }
+}
+
+/// Recommended non-destructive vocal and accompaniment gain adjustments in decibels.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AutoBalanceRecommendation {
+    pub vocal_gain_db: f64,
+    pub bgm_gain_db: f64,
+}
+
+/// Computes active-voiced linear RMS across `20 ms` blocks using a gated 90th-percentile floor.
+///
+/// Non-finite samples are treated as `0.0`. Blocks whose RMS is at least
+/// `(p90 * 10^(-24/20)).max(1e-4)` are combined via root-mean-square. Returns `0.0` for empty,
+/// zero-sample-rate, or silent buffers.
+pub fn compute_active_rms(samples: &[f32], sample_rate_hz: u32) -> f64 {
+    if samples.is_empty() || sample_rate_hz == 0 {
+        return 0.0;
+    }
+    let block_len = ((f64::from(sample_rate_hz) * ACTIVE_RMS_BLOCK_MS) / 1_000.0)
+        .round()
+        .max(1.0) as usize;
+    let mut block_rms = Vec::with_capacity(samples.len().div_ceil(block_len));
+    for chunk in samples.chunks(block_len) {
+        let mut sum_sq = 0.0_f64;
+        for &sample in chunk {
+            if sample.is_finite() {
+                let s = f64::from(sample);
+                sum_sq += s * s;
+            }
+        }
+        block_rms.push((sum_sq / chunk.len() as f64).sqrt());
+    }
+    if block_rms.is_empty() {
+        return 0.0;
+    }
+
+    block_rms.sort_by(f64::total_cmp);
+    let p90 = percentile_sorted(&block_rms, ACTIVE_RMS_PERCENTILE);
+    let gate = (p90 * 10.0_f64.powf(ACTIVE_RMS_RELATIVE_GATE_DB / 20.0)).max(ACTIVE_RMS_MIN_GATE);
+
+    let mut active_sum_sq = 0.0_f64;
+    let mut active_count = 0usize;
+    for rms in block_rms {
+        if rms >= gate {
+            active_sum_sq += rms * rms;
+            active_count += 1;
+        }
+    }
+    if active_count == 0 {
+        return 0.0;
+    }
+    (active_sum_sq / active_count as f64).sqrt()
+}
+
+/// Recommends vocal and accompaniment gains targeting `-18.0 dBFS` vocal and `-20.5 dBFS` BGM.
+///
+/// Both gains are clamped to `[-15.0, +15.0] dB`. When either track saturates its gain clamp in a
+/// direction that would collapse or exaggerate the `+2.5 dB` vocal lead pocket (quiet BGM hitting
+/// `+15.0 dB` below `-20.5 dBFS`, or loud vocal hitting `-15.0 dB` above `-18.0 dBFS`), the
+/// companion track is shifted within its clamp to preserve the `+2.5 dB` separation.
+pub fn compute_auto_balance(
+    active_vocal_rms: f64,
+    bgm_lufs_or_rms_db: Option<f64>,
+) -> AutoBalanceRecommendation {
+    let vocal_db = if active_vocal_rms.is_finite() && active_vocal_rms > 0.0 {
+        Some(20.0 * active_vocal_rms.log10())
+    } else {
+        None
+    };
+    let bgm_db = bgm_lufs_or_rms_db.filter(|value| value.is_finite());
+
+    let mut vocal_gain_db = vocal_db
+        .map(|db| clamp_gain_db(TARGET_VOCAL_DBFS - db))
+        .unwrap_or(0.0);
+    let mut bgm_gain_db = bgm_db
+        .map(|db| clamp_gain_db(TARGET_BGM_DBFS - db))
+        .unwrap_or(0.0);
+
+    if let (Some(v_db), Some(b_db)) = (vocal_db, bgm_db) {
+        let effective_bgm_db = b_db + bgm_gain_db;
+        if effective_bgm_db < TARGET_BGM_DBFS {
+            vocal_gain_db = clamp_gain_db(effective_bgm_db + VOCAL_LEAD_POCKET_DB - v_db);
+        }
+        let effective_vocal_db = v_db + vocal_gain_db;
+        if effective_vocal_db > TARGET_VOCAL_DBFS {
+            bgm_gain_db = clamp_gain_db(effective_vocal_db - VOCAL_LEAD_POCKET_DB - b_db);
+        }
+    }
+
+    AutoBalanceRecommendation {
+        vocal_gain_db,
+        bgm_gain_db,
+    }
+}
+
 /// Outbound port for offline vocal denoising.
 pub trait DenoiserPort {
     fn denoise(&self, samples: &[f32], sample_rate_hz: u32) -> Result<Vec<f32>, MixError>;
+}
+
+/// Outbound port for mono-to-stereo vocal polish processing.
+pub trait VocalPolishPort {
+    fn process_mono_to_stereo(
+        &self,
+        input: &[f32],
+        sample_rate_hz: u32,
+        params: &VocalPolishChainParams,
+    ) -> Result<Vec<f32>, MixError>;
+}
+
+#[inline]
+fn sanitize_unit(value: f32) -> f32 {
+    if !value.is_finite() || value <= 0.0 {
+        0.0
+    } else if value >= 1.0 {
+        1.0
+    } else {
+        value
+    }
+}
+
+#[inline]
+fn clamp_gain_db(db: f64) -> f64 {
+    if !db.is_finite() {
+        return 0.0;
+    }
+    db.clamp(AUTO_BALANCE_MIN_GAIN_DB, AUTO_BALANCE_MAX_GAIN_DB)
+}
+
+fn percentile_sorted(sorted: &[f64], fraction: f64) -> f64 {
+    if sorted.is_empty() {
+        return 0.0;
+    }
+    if sorted.len() == 1 {
+        return sorted[0];
+    }
+    let pos = ((sorted.len() - 1) as f64) * fraction.clamp(0.0, 1.0);
+    let lo = pos.floor() as usize;
+    let hi = (lo + 1).min(sorted.len() - 1);
+    let t = pos - lo as f64;
+    sorted[lo] * (1.0 - t) + sorted[hi] * t
 }

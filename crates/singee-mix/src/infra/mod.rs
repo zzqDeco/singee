@@ -1,4 +1,10 @@
-//! Outbound driven stub implementations for mixing and denoising ports.
+//! Outbound driven implementations for mixing, vocal polish DSP, and denoising ports.
+
+pub mod biquad;
+pub mod vocal_chain;
+
+pub use biquad::Biquad;
+pub use vocal_chain::StudioVocalChainProcessor;
 
 use crate::domain::{DenoiserPort, MixError};
 

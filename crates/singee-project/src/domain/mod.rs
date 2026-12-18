@@ -80,6 +80,106 @@ pub fn validate_display_name(raw: &str) -> Result<String, ProjectError> {
     Ok(trimmed.to_owned())
 }
 
+/// Maximum allowed manual note-edit entries in a project's vocal polish settings.
+pub const MAX_POLISH_NOTE_EDITS: usize = 4096;
+
+/// Minimum allowed manual semitone transpose offset for a note edit.
+pub const MIN_NOTE_SEMITONE_OFFSET: i32 = -24;
+
+/// Maximum allowed manual semitone transpose offset for a note edit.
+pub const MAX_NOTE_SEMITONE_OFFSET: i32 = 24;
+
+/// Number of chromatic pitch classes (`0..12`, where `0` is C and `11` is B).
+pub const PITCH_CLASS_COUNT: u8 = 12;
+
+/// Vocal polish preset serialized in `project.json` (`polish.preset`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PolishPresetKind {
+    Natural,
+    PopKtv,
+    Studio,
+    WarmFolk,
+    LightElectro,
+    Custom,
+}
+
+/// Musical scale mode serialized in `project.json` (`polish.scale`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScaleModeKind {
+    Major,
+    Minor,
+    Chromatic,
+}
+
+/// Per-note pitch correction behavior serialized in `project.json` (`polish.noteEdits[].mode`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoteEditModeKind {
+    Auto,
+    Flatten,
+    Bypass,
+}
+
+/// Non-destructive manual pitch edit targeting a single detected vocal note.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NoteEditRecord {
+    pub note_id: u32,
+    pub semitone_offset: i32,
+    pub mode: NoteEditModeKind,
+}
+
+/// Non-destructive vocal polish configuration persisted in `project.json` (`polish`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct VocalPolishSettings {
+    pub preset: PolishPresetKind,
+    pub key_root: Option<u8>,
+    pub scale: ScaleModeKind,
+    pub key_manual: bool,
+    pub pitch_amount: f64,
+    pub pitch_speed: f64,
+    pub clarity: f64,
+    pub reverb: f64,
+    pub note_edits: Vec<NoteEditRecord>,
+}
+
+impl Default for VocalPolishSettings {
+    fn default() -> Self {
+        Self {
+            preset: PolishPresetKind::PopKtv,
+            key_root: None,
+            scale: ScaleModeKind::Major,
+            key_manual: false,
+            pitch_amount: 0.65,
+            pitch_speed: 0.45,
+            clarity: 0.60,
+            reverb: 0.36,
+            note_edits: Vec::new(),
+        }
+    }
+}
+
+/// Validates vocal polish slider bounds, pitch class range, and manual note edit limits.
+pub fn validate_polish_settings(polish: &VocalPolishSettings) -> Result<(), ProjectError> {
+    let sliders_ok = [
+        polish.pitch_amount,
+        polish.pitch_speed,
+        polish.clarity,
+        polish.reverb,
+    ]
+    .into_iter()
+    .all(|value| value.is_finite() && (0.0..=1.0).contains(&value));
+
+    if !sliders_ok
+        || !polish.key_root.is_none_or(|root| root < PITCH_CLASS_COUNT)
+        || polish.note_edits.len() > MAX_POLISH_NOTE_EDITS
+        || !polish.note_edits.iter().all(|edit| {
+            (MIN_NOTE_SEMITONE_OFFSET..=MAX_NOTE_SEMITONE_OFFSET).contains(&edit.semitone_offset)
+        })
+    {
+        return Err(ProjectError::InvalidArgument);
+    }
+    Ok(())
+}
+
 /// Minimal project manifest metadata exposed in Phase 0.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProjectMetadata {
@@ -107,6 +207,9 @@ pub struct ProjectRecord {
     pub has_bgm_instrumental: bool,
     pub has_clean_vocal: bool,
     pub display_name: Option<String>,
+    pub use_polished_vocal: bool,
+    pub has_polished_vocal: bool,
+    pub polish: VocalPolishSettings,
 }
 
 /// Parameters controlling an offline stereo mixdown export.
@@ -118,6 +221,7 @@ pub struct ExportConfig {
     pub include_bgm: bool,
     pub original_vocal_mix: f64,
     pub use_clean_vocal: bool,
+    pub use_polished_vocal: bool,
 }
 
 /// Summary statistics returned after a successful stereo mixdown export.
@@ -178,6 +282,13 @@ pub trait ProjectRepositoryPort {
         &self,
         bundle_path: &str,
         display_name: &str,
+    ) -> Result<ProjectRecord, ProjectError>;
+
+    fn save_manifest_polish(
+        &self,
+        bundle_path: &str,
+        use_polished_vocal: bool,
+        polish: &VocalPolishSettings,
     ) -> Result<ProjectRecord, ProjectError>;
 
     fn list_manifests(&self, parent_dir: &str) -> Result<Vec<(String, ProjectRecord)>, ProjectError>;
@@ -271,5 +382,85 @@ mod tests {
             validate_display_name(&"晴".repeat(MAX_DISPLAY_NAME_CHARS + 1)),
             Err(ProjectError::InvalidArgument)
         );
+    }
+
+    #[test]
+    fn vocal_polish_settings_defaults_and_validation() {
+        let defaults = VocalPolishSettings::default();
+        assert_eq!(defaults.preset, PolishPresetKind::PopKtv);
+        assert_eq!(defaults.key_root, None);
+        assert_eq!(defaults.scale, ScaleModeKind::Major);
+        assert!(!defaults.key_manual);
+        assert_eq!(defaults.pitch_amount, 0.65);
+        assert_eq!(defaults.pitch_speed, 0.45);
+        assert_eq!(defaults.clarity, 0.60);
+        assert_eq!(defaults.reverb, 0.36);
+        assert!(defaults.note_edits.is_empty());
+        assert_eq!(validate_polish_settings(&defaults), Ok(()));
+
+        let mut valid = VocalPolishSettings {
+            preset: PolishPresetKind::Custom,
+            key_root: Some(11),
+            scale: ScaleModeKind::Chromatic,
+            key_manual: true,
+            pitch_amount: 0.0,
+            pitch_speed: 1.0,
+            clarity: -0.0,
+            reverb: 1.0,
+            note_edits: vec![
+                NoteEditRecord {
+                    note_id: 0,
+                    semitone_offset: -24,
+                    mode: NoteEditModeKind::Auto,
+                },
+                NoteEditRecord {
+                    note_id: u32::MAX,
+                    semitone_offset: 24,
+                    mode: NoteEditModeKind::Bypass,
+                },
+            ],
+        };
+        assert_eq!(validate_polish_settings(&valid), Ok(()));
+
+        for bad in [-0.001, 1.001, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            let mut s = defaults.clone();
+            s.pitch_amount = bad;
+            assert_eq!(validate_polish_settings(&s), Err(ProjectError::InvalidArgument));
+            let mut s = defaults.clone();
+            s.pitch_speed = bad;
+            assert_eq!(validate_polish_settings(&s), Err(ProjectError::InvalidArgument));
+            let mut s = defaults.clone();
+            s.clarity = bad;
+            assert_eq!(validate_polish_settings(&s), Err(ProjectError::InvalidArgument));
+            let mut s = defaults.clone();
+            s.reverb = bad;
+            assert_eq!(validate_polish_settings(&s), Err(ProjectError::InvalidArgument));
+        }
+
+        valid.key_root = Some(12);
+        assert_eq!(validate_polish_settings(&valid), Err(ProjectError::InvalidArgument));
+        valid.key_root = Some(0);
+
+        valid.note_edits[0].semitone_offset = -25;
+        assert_eq!(validate_polish_settings(&valid), Err(ProjectError::InvalidArgument));
+        valid.note_edits[0].semitone_offset = 25;
+        assert_eq!(validate_polish_settings(&valid), Err(ProjectError::InvalidArgument));
+
+        valid.note_edits = vec![
+            NoteEditRecord {
+                note_id: 1,
+                semitone_offset: 0,
+                mode: NoteEditModeKind::Flatten,
+            };
+            MAX_POLISH_NOTE_EDITS
+        ];
+        assert_eq!(validate_polish_settings(&valid), Ok(()));
+
+        valid.note_edits.push(NoteEditRecord {
+            note_id: 2,
+            semitone_offset: 0,
+            mode: NoteEditModeKind::Auto,
+        });
+        assert_eq!(validate_polish_settings(&valid), Err(ProjectError::InvalidArgument));
     }
 }

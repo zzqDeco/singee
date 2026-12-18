@@ -19,5 +19,10 @@ required-features = ["cli"]
 
 [dependencies]
 uniffi = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+singee-core-shared = { workspace = true }
 singee-audio = { workspace = true }
 singee-project = { workspace = true }
+singee-pitch = { workspace = true }
+singee-mix = { workspace = true }

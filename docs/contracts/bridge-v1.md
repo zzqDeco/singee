@@ -23,8 +23,8 @@ The control plane crosses between SwiftUI (`apps/Singee`) and the Rust compositi
 
 ### Records
 - `AlignmentInputs { mode, input_latency_ms, output_latency_ms, tap_to_mix_latency_ms, stream_start_delta_ms }`
-- `ProjectSummary { project_id, bundle_path, created_at, sample_rate_hz, accompaniment_mode, alignment_offset_ms, has_bgm, vocal_gain_db, bgm_gain_db, vocal_duration_ms, bgm_duration_ms, original_vocal_mix, use_clean_vocal, has_bgm_instrumental, has_clean_vocal, display_name: Option<String> }`
-- `ExportRequest { vocal_gain_db, bgm_gain_db, alignment_offset_ms, include_bgm, original_vocal_mix, use_clean_vocal }`
+- `ProjectSummary { project_id, bundle_path, created_at, sample_rate_hz, accompaniment_mode, alignment_offset_ms, has_bgm, vocal_gain_db, bgm_gain_db, vocal_duration_ms, bgm_duration_ms, original_vocal_mix, use_clean_vocal, has_bgm_instrumental, has_clean_vocal, display_name: Option<String>, use_polished_vocal, has_polished_vocal, polish_config }`
+- `ExportRequest { vocal_gain_db, bgm_gain_db, alignment_offset_ms, include_bgm, original_vocal_mix, use_clean_vocal, use_polished_vocal }`
 - `ExportResult { output_frames, duration_ms, peak_linear, sample_rate_hz }`
 
 ### Objects
@@ -39,7 +39,31 @@ The control plane crosses between SwiftUI (`apps/Singee`) and the Rust compositi
 - `validate_mode_switch(platform, current_mode, recording_state, next_mode, self_process_excluded) -> Result<AccompanimentMode, BridgeError>`
 - `compute_alignment_offset_ms(inputs: AlignmentInputs) -> f64` (sanitizes non-finite inputs, clamps to `[-10000.0, 10000.0]`)
 - `load_project(bundle_path: String) -> Result<ProjectSummary, BridgeError>`
-- `save_project_mix(bundle_path: String, vocal_gain_db: f64, bgm_gain_db: f64, alignment_offset_ms: f64, original_vocal_mix: f64, use_clean_vocal: bool) -> Result<ProjectSummary, BridgeError>` (updates `project.json` atomically; raw WAV files stay untouched)
-- `rename_project(bundle_path: String, display_name: String) -> Result<ProjectSummary, BridgeError>` (trims and validates a 1–120 character UTF-8 title without control characters, then atomically updates `displayName` in `project.json`; never renames the `.singee` directory, modifies raw WAV files, or logs the title or path)
-- `export_mix_wav(bundle_path: String, output_wav_path: String, request: ExportRequest) -> Result<ExportResult, BridgeError>` (streaming 48 kHz stereo float32 mixdown soft-limited to `-1.0 dBTP`, atomic rename from `.tmp`; optionally uses `render_cache/vocal_clean.wav` and blends `render_cache/bgm_inst.wav` with `bgm_raw.wav` when present and valid)
+- `save_project_mix(bundle_path: String, vocal_gain_db: f64, bgm_gain_db: f64, alignment_offset_ms: f64, original_vocal_mix: f64, use_clean_vocal: bool) -> Result<ProjectSummary, BridgeError>` (updates `project.json` atomically while preserving `displayName`, `usePolishedVocal`, and `polish`; raw WAV files stay untouched)
+- `rename_project(bundle_path: String, display_name: String) -> Result<ProjectSummary, BridgeError>` (trims and validates a 1–120 character UTF-8 title without control characters, then atomically updates `displayName` in `project.json` while preserving `mix` and `polish`; never renames the `.singee` directory, modifies raw WAV files, or logs the title or path)
+- `export_mix_wav(bundle_path: String, output_wav_path: String, request: ExportRequest) -> Result<ExportResult, BridgeError>` (streaming 48 kHz stereo float32 mixdown soft-limited to `-1.0 dBTP`, atomic rename from `.tmp`; selects `render_cache/vocal_polished.wav` when `use_polished_vocal` is `true` and valid (1-ch duplicated to L/R or 2-ch preserved), otherwise falls back to `render_cache/vocal_clean.wav` when `use_clean_vocal` is `true` and valid, else `vocal_raw.wav`; blends `render_cache/bgm_inst.wav` with `bgm_raw.wav` when present and valid)
 - `list_projects(parent_dir: String) -> Result<Vec<ProjectSummary>, BridgeError>` (sorted descending by `created_at`, then `project_id`)
+
+## Phase 2 Surface
+
+### Enums
+- `VocalPolishPreset`: `Natural`, `PopKtv`, `Studio`, `WarmFolk`, `LightElectro`, `Custom`
+- `MusicalScale`: `Major`, `Minor`, `Chromatic`
+- `NoteEditMode`: `Auto`, `Flatten`, `Bypass`
+
+### Records
+- `NoteEdit`: `{ note_id: u32, semitone_offset: i32, mode: NoteEditMode }` (per-note pitch correction override; `semitone_offset` in `-24..=24`)
+- `KeySegmentInput`: time-bounded musical key hint segment supplied to vocal polish rendering
+- `VocalPolishConfig`: `enabled: bool`, vocal polish preset, key/scale (`key_root: Option<u8>` in `0..=11`, `scale: MusicalScale`, `key_manual: bool`), normalized `[0.0, 1.0]` controls (`pitch_amount`, `pitch_speed`, `clarity`, `reverb`), and `note_edits: Vec<NoteEdit>` (up to 4096 entries)
+- `DetectedVocalNote`: detected sung note span and pitch metadata returned from vocal polish analysis/rendering
+- `PitchContourPoint`: downsampled F0 contour sample (original/corrected pitch trajectory) returned for UI display
+- `VocalPolishResult`: outcome of `render_project_vocal_polish`, including updated polish render metrics/key summary, detected notes, and pitch contour points
+
+### Record Extensions (v1 additive fields)
+- `ProjectSummary`: adds `use_polished_vocal: bool`, `has_polished_vocal: bool`, `polish_config: VocalPolishConfig`
+- `ExportRequest`: adds `use_polished_vocal: bool`
+
+### Functions
+- `preset_default_vocal_polish_config(preset: VocalPolishPreset) -> VocalPolishConfig`
+- `render_project_vocal_polish(bundle_path, config, key_segments, bgm_lufs_db, use_clean_vocal) -> Result<VocalPolishResult, BridgeError>` (runs offline pitch correction and vocal polish on a non-RT thread, writing disposable `render_cache/vocal_polished.wav` and caching F0 analysis in `render_cache/pitch_f0_cache.json` atomically; never modifies `vocal_raw.wav` or `bgm_raw.wav`)
+- `save_project_vocal_polish_state(bundle_path, config) -> Result<ProjectSummary, BridgeError>` (validates and atomically persists vocal polish state in `project.json` under `schemaVersion: 1`; raw WAV files stay untouched)

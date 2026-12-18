@@ -39,7 +39,40 @@
         "vocalGainDb": { "type": "number", "minimum": -60, "maximum": 24 },
         "bgmGainDb": { "type": "number", "minimum": -60, "maximum": 24 },
         "originalVocalMix": { "type": "number", "minimum": 0, "maximum": 1 },
-        "useCleanVocal": { "type": "boolean" }
+        "useCleanVocal": { "type": "boolean" },
+        "usePolishedVocal": { "type": "boolean" }
+      }
+    },
+    "polish": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["preset", "pitchAmount", "pitchSpeed", "clarity", "reverb"],
+      "properties": {
+        "preset": {
+          "type": "string",
+          "enum": ["natural", "pop_ktv", "studio", "warm_folk", "light_electro", "custom"]
+        },
+        "keyRoot": { "type": "integer", "minimum": 0, "maximum": 11 },
+        "scale": { "type": "string", "enum": ["major", "minor", "chromatic"] },
+        "keyManual": { "type": "boolean" },
+        "pitchAmount": { "type": "number", "minimum": 0, "maximum": 1 },
+        "pitchSpeed": { "type": "number", "minimum": 0, "maximum": 1 },
+        "clarity": { "type": "number", "minimum": 0, "maximum": 1 },
+        "reverb": { "type": "number", "minimum": 0, "maximum": 1 },
+        "noteEdits": {
+          "type": "array",
+          "maxItems": 4096,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["noteId", "semitoneOffset", "mode"],
+            "properties": {
+              "noteId": { "type": "integer", "minimum": 0 },
+              "semitoneOffset": { "type": "integer", "minimum": -24, "maximum": 24 },
+              "mode": { "type": "string", "enum": ["auto", "flatten", "bypass"] }
+            }
+          }
+        }
       }
     }
   }
