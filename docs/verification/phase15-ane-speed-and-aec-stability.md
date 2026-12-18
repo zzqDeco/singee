@@ -81,3 +81,40 @@ Host: Apple M1 Pro (8-core CPU, 14-core GPU, 16-core Apple Neural Engine), macOS
 - Physical iOS 27 device ANE/CoreAI execution (`SingeeIOS` was built and typechecked for `arm64-apple-ios27.0`, not executed on an iPhone/iPad).
 - Subjective listening check on the user's speakers/headphones after cache repair (`unverified` until the user plays the take).
 - Long-term (`SINGEE_HARDWARE_ACCEPTANCE=1`) live capture loopback / thermal throttling run on other Apple Silicon families (M2/M3/M4) or Intel Macs.
+
+---
+
+## 4. Follow-Up Upgrade: Offline Multi-Frame Mid/Side STFT Cauchy-IRLS + Peak-Preserving Wiener RES & Default Stage 2 AI Cleanup
+
+### 4.1 Root Cause on `take-20261218-220716` (`93.22 s`)
+- **Scale-invariance & accompaniment check**: `render_cache/bgm_inst.wav` already suppressed the original singer by `-13.0` to `-14.5 dB` during `20–35 s` (`mid/side` dropped from `2.399` to `1.045`). Scaling `bgm_raw.wav` by `8×` (`-21 dBFS -> -3 dBFS`) before FP16 inference and dividing back yielded `corr = 0.99533`, ruling out FP16 precision as the cause of residual original vocals.
+- **Actual culprit**: `render_cache/vocal_clean.wav` still carried speaker bleed (both original singer and background music) because:
+  1. The adaptive 40-partition PBFDAF only achieved `2.95 dB` ERLE overall (`+5.40 dB` coherent original-singer suppression, `mean_coh = 0.6376`; `+7.77 dB` coherent BGM suppression, `mean_coh = 0.0703`) under ~70% double-talk, and its broadband `0.10 * meanPower` floor throttled `2.5–10 kHz` adaptation (`1.8–3.0 dB` actual vs `0.956` / `13.5 dB` linear coherence ceiling).
+  2. Defaulting `echoUseAIResidualCleanup` to `false` skipped Stage 2 nonlinear accompaniment removal.
+
+### 4.2 Changes Implemented
+- `native/apple/Sources/SingeeAppleML/OfflineEchoCanceller.swift`:
+  - Replaced `runStereoPBFDAF` with `runStereoSTFTIRLSCanceller`: centered 2048-pt / 512-hop Hann STFT stored bin-major (`scipy.signal.stft`-matched `0.5 / sum(win)` scaling), parallelized across 32 bin chunks via `DispatchQueue.concurrentPerform`.
+  - 4-iteration Cauchy-IRLS solving a `14 × 14` Hermitian positive-definite system per bin (`taps = [-1, 0, 1, 2, 3, 4, 5]` on Mid and Side, `-10.7 ms .. +75 ms`) via `Double`-precision Cholesky with Tikhonov ridge (`1e-3 * tr` Mid, `5e-3 * tr` Side) and `||h||_2 <= 20` norm cap.
+  - Added Stage 1B residual echo suppressor (RES): 15-bin median-smoothed residual coupling `alpha(f)` with an exponential late-reverb envelope (`0.85` decay), decision-directed a-priori SNR Wiener gain (`g_floor = 0.03`), and peak-preserving neighbor dilation (`max(g[f], 0.65 * max(g[f-1], g[f+1]))`) to protect narrowband singing harmonics and Hann mainlobes.
+  - Public `EchoCancellationOptions` / `EchoCancellationResult` / `cancelEcho` API and GCC-PHAT delay estimator remain unchanged (`tailPartitions` retained for compatibility).
+- `native/apple/Tests/SingeeAppleTests/StemAndEchoTests.swift`:
+  - Added `testOfflineEchoCancellerSuppressesOriginalSingerAndBgmWithNonlinearSpeakerAndDoubleTalk` (`12 s`, centered original singer + stereo BGM through 50 ms asymmetric RIR + `+45 ms` delay + cubic speaker nonlinearity, mixed with user singing at `5–9 s`).
+- `apps/Singee/Sources/Shared/Mac/SingeeSessionStore.swift` & `MixExportView.swift`:
+  - Restored `echoUseAIResidualCleanup = true` by default and updated the checkbox label (`同时用 AI 深度清理残留伴奏（推荐）`).
+
+### 4.3 Follow-Up Verification Results
+- `SDKROOT="$(xcrun --sdk macosx --show-sdk-path)" swift test --package-path native/apple` -> **41/41 passed, 0 failures** (`14.879 s` Debug).
+- iOS 27 Swift 6 typechecks (`xcrun swiftc -typecheck -warnings-as-errors -swift-version 6` on `SingeeAppleML` for `arm64-apple-ios27.0-simulator` and `arm64-apple-ios27.0`) -> **PASS, 0 warnings**.
+- `CI=true bash ops/ci-acceptance.sh` -> **PASS** (38/38 Rust tests + schema conformance).
+- `CI=true bash ops/check-architecture.sh` -> **7/7 PASS** (`failures=0 unverified=0`).
+- Release (`-O`) 2-stage repair & benchmarks (all 4 raw WAV SHA-256 hashes verified byte-identical before and after):
+  - `take-20261218-220716.singee` (`93.22 s`): `stage1_aec = 1.72 s` (`delayMs = +47.729`, `peakZ = 156.68`, `erleDb = 8.15 dB`), `stage2_ai = 3.51 s` (22 chunks), `total_vocal = 5.23 s`; `nonfinite = 0`, `peak = 0.10963`, `jumps > 0.15 = 0`.
+    - Intro BGM (`4–20 s`): `raw = 0.00596` | `old = 0.00325 (-5.26 dB)` | `stage1 = 0.00076 (-17.91 dB)` | **`stage2 = 0.00026 (-27.23 dB)`**.
+    - Original-singer entry bleed (`22–25 s`): `raw = 0.00820` | `old = 0.00495 (-4.38 dB)` | `stage1 = 0.00086 (-19.60 dB)` | **`stage2 = 0.00027 (-29.65 dB)`**.
+    - Singing section (`30–85 s`): `raw = 0.02503` | `old = 0.01994 (-1.98 dB)` | `stage1 = 0.01616 (-3.80 dB)` | `stage2 = 0.01612 (-3.82 dB)` (`0.02 dB` delta from Stage 2).
+    - Raw hashes verified unchanged: `vocal_raw.wav` `db2f1d1993d51fe4f94a41615a7d335142eb4b81f45a9c897dfa436c58551c0a`, `bgm_raw.wav` `06e157ea6cc2a76c07be93295ba9c7f38735bdb0985804d0e71a8097ed68d6c5`.
+  - `take-20261218-210702.singee` (`304.35 s`): `stage1_aec = 4.26 s` (`71.4×` real-time including WAV I/O + GCC-PHAT; down from `10.09 s` PBFDAF; `delayMs = +48.146`, `peakZ = 133.35`, `erleDb = 7.51 dB`), `stage2_ai = 10.38 s` (70 chunks), `total_vocal = 14.63 s`; `nonfinite = 0`, `peak = 0.29369`, `jumps > 0.15 = 0`.
+    - Raw hashes verified unchanged: `vocal_raw.wav` `a9c01b7f227dadd854606335f67d5d6441e5374cc57b725f9e39ee098cb2139a`, `bgm_raw.wav` `6a4691d1c75bee06eaaec4664b2714a84375fa55246f6faad700ac539d425d3f`.
+- `xcodebuild` `SingeeMac` (Release), `SingeeIOS` (Simulator), `SingeeIOS` (Device) -> **ALL `BUILD SUCCEEDED`, 0 warnings**; ad-hoc codesign `--verify --deep --strict` -> **PASS**.
+- `SDKROOT="$(xcrun --sdk macosx --show-sdk-path)" swift ops/check-macos-ui.swift .runtime/DerivedData/Build/Products/Release/Singee.app` -> **19/19 passed, 0 failed** (after 1 rerun following a stale-process launch race on the first attempt).
