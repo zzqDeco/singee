@@ -147,7 +147,13 @@ struct RecordView: View {
                 tint: .orange,
                 message: "当前为内置扬声器，已锁定关闭耳返防啸叫；录完可在「作品与导出」中提取干净人声。"
             ) {
-                EmptyView()
+                Button(store.activeAcousticProfile != nil ? "已标定本机模型" : "本机采样标定…") {
+                    store.showSpeakerCalibrationSheet = true
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(store.isRecording || store.isBusyProcessingAudio)
+                .accessibilityIdentifier("btn-record-speaker-calibrate")
             }
         }
 

@@ -242,6 +242,53 @@ private final class RecorderPcmSink: MacAudioPcmSink, @unchecked Sendable {
     }
 }
 
+/// Non-RT in-memory PCM sink used exclusively during the 18-second speaker acoustic calibration.
+private final class CalibrationPcmSink: MacAudioPcmSink, @unchecked Sendable {
+    private let maxFrames: Int
+    private let lock = NSLock()
+    private var mic: [Float] = []
+    private var refL: [Float] = []
+    private var refR: [Float] = []
+
+    init(maxFrames: Int = 22 * 48_000) {
+        self.maxFrames = maxFrames
+        self.mic.reserveCapacity(19 * 48_000)
+        self.refL.reserveCapacity(19 * 48_000)
+        self.refR.reserveCapacity(19 * 48_000)
+    }
+
+    func onVocalPcm(_ samples: [Float]) {
+        guard !samples.isEmpty else { return }
+        lock.withLock {
+            let remaining = maxFrames - mic.count
+            if remaining <= 0 { return }
+            if samples.count <= remaining {
+                mic.append(contentsOf: samples)
+            } else {
+                mic.append(contentsOf: samples.prefix(remaining))
+            }
+        }
+    }
+
+    func onBgmPcm(_ interleavedStereo: [Float]) {
+        let frames = interleavedStereo.count / 2
+        guard frames > 0 else { return }
+        lock.withLock {
+            let remaining = maxFrames - refL.count
+            let take = min(frames, remaining)
+            guard take > 0 else { return }
+            for i in 0..<take {
+                refL.append(interleavedStereo[i * 2])
+                refR.append(interleavedStereo[i * 2 + 1])
+            }
+        }
+    }
+
+    func snapshot() -> (mic: [Float], refL: [Float], refR: [Float]) {
+        lock.withLock { (mic, refL, refR) }
+    }
+}
+
 /// Main-actor session store coordinating `MacAudioEngine`, `MacMixPlayer`, and `SingeeCore` on macOS.
 @MainActor
 @Observable
@@ -257,6 +304,7 @@ final class SingeeSessionStore {
     private let mixPlayer: MacMixPlayer
     private let projectsDirectoryURL: URL
     private let separatedCacheDirectoryURL: URL
+    private let acousticProfilesDirectoryURL: URL
     private let modelPackManager: ModelPackManager
     private let stemSeparator: CoreAIStemSeparator
     private let echoCanceller: OfflineEchoCanceller
@@ -275,9 +323,11 @@ final class SingeeSessionStore {
     private var echoTask: Task<Void, Never>?
     private var polishDebounceTask: Task<Void, Never>?
     private var polishTask: Task<Void, Never>?
+    private var calibrationTask: Task<Void, Never>?
     private var activeStemJobID: UUID?
     private var activeEchoJobID: UUID?
     private var activePolishJobID: UUID?
+    private var pendingAutoEchoProjectIDs: Set<String> = []
     private var pendingAutoPolishProjectIDs: Set<String> = []
     private var musicAnalysisCache: [String: MusicTrackAnalysis] = [:]
     private var musicAnalysisSourceTag: [String: String] = [:]
@@ -375,6 +425,13 @@ final class SingeeSessionStore {
     var lastPolishResults: [String: SingeeCore.VocalPolishResult] = [:]
     var showNoteTuningSheet = false
 
+    var activeAcousticProfile: SpeakerAcousticProfile? = nil
+    var showSpeakerCalibrationSheet = false
+    var isCalibratingSpeaker = false
+    var speakerCalibrationProgress: Double = 0
+    var speakerCalibrationStatusText = ""
+    var speakerCalibrationErrorMessage: String? = nil
+
     var exportingProjectID: String? = nil
 
     init(bridge: any UniffiBridge = UniffiCoreBridge()) {
@@ -400,6 +457,8 @@ final class SingeeSessionStore {
         }
         self.separatedCacheDirectoryURL = singeeSupport
             .appendingPathComponent("SeparatedCache", isDirectory: true)
+        self.acousticProfilesDirectoryURL = singeeSupport
+            .appendingPathComponent("AcousticProfiles", isDirectory: true)
         self.modelPackManager = ModelPackManager()
         self.stemSeparator = CoreAIStemSeparator()
         self.echoCanceller = OfflineEchoCanceller()
@@ -514,7 +573,21 @@ final class SingeeSessionStore {
     }
 
     var isBusyProcessingAudio: Bool {
-        isSeparatingStem || isCancellingEcho || polishingProjectID != nil || isExporting
+        isSeparatingStem || isCancellingEcho || polishingProjectID != nil || isCalibratingSpeaker || isExporting
+    }
+
+    var selectedOutputDeviceName: String {
+        if let id = selectedOutputID, let dev = outputDevices.first(where: { $0.id == id }) {
+            return dev.name
+        }
+        return health.outputDevice?.name ?? "默认扬声器"
+    }
+
+    var selectedInputDeviceName: String {
+        if let id = selectedInputID, let dev = inputDevices.first(where: { $0.id == id }) {
+            return dev.name
+        }
+        return health.inputDevice?.name ?? "默认麦克风"
     }
 
     func isSeparating(projectID: String) -> Bool {
@@ -588,11 +661,20 @@ final class SingeeSessionStore {
         stemTask = nil
         echoTask?.cancel()
         echoTask = nil
+        polishDebounceTask?.cancel()
+        polishDebounceTask = nil
+        polishTask?.cancel()
+        polishTask = nil
+        calibrationTask?.cancel()
+        calibrationTask = nil
         activeStemJobID = nil
         activeEchoJobID = nil
+        activePolishJobID = nil
         separatingProjectID = nil
         isSeparatingLoadedFile = false
         echoProjectID = nil
+        polishingProjectID = nil
+        isCalibratingSpeaker = false
         stemProgress = 0
         stemStatusText = ""
         echoProgress = 0
@@ -659,6 +741,7 @@ final class SingeeSessionStore {
         } else {
             selectedOutputID = snapshot.outputDevice?.id ?? outputDevices.first?.id
         }
+        refreshActiveAcousticProfile()
     }
 
     func refreshRunningApps() {
@@ -702,6 +785,7 @@ final class SingeeSessionStore {
             selectedInputID = inputID
             applyHealthSnapshot(engine.healthSnapshot())
             telemetry = engine.telemetry()
+            refreshActiveAcousticProfile()
             dismissBanner()
         } catch {
             setError(Self.describeEngineError(error))
@@ -719,6 +803,7 @@ final class SingeeSessionStore {
             selectedOutputID = outputID
             applyHealthSnapshot(engine.healthSnapshot())
             telemetry = engine.telemetry()
+            refreshActiveAcousticProfile()
             dismissBanner()
         } catch {
             setError(Self.describeEngineError(error))
@@ -1828,22 +1913,33 @@ final class SingeeSessionStore {
             return
         }
         pendingAutoPolishProjectIDs.insert(project.projectId)
+        let needsBgmFirst = supportsCoreAI && !isSeparatingStem && !project.hasBgmInstrumental
         var startedAny = false
-        if supportsCoreAI && !isSeparatingStem {
+        if needsBgmFirst {
+            // Sequence BGM vocal removal first so OfflineEchoCanceller gets `bgm_inst.wav`
+            // for original-singer-aware speaker bleed suppression.
+            pendingAutoEchoProjectIDs.insert(project.projectId)
             requestSeparateSelectedProjectBgm()
             startedAny = true
-        }
-        if !isCancellingEcho {
-            extractCleanVocalForSelectedProject()
-            startedAny = true
+        } else {
+            if supportsCoreAI && !isSeparatingStem {
+                requestSeparateSelectedProjectBgm()
+                startedAny = true
+            }
+            if !isCancellingEcho {
+                extractCleanVocalForSelectedProject()
+                startedAny = true
+            }
         }
         if !startedAny {
+            pendingAutoEchoProjectIDs.remove(project.projectId)
             pendingAutoPolishProjectIDs.remove(project.projectId)
         }
     }
 
     func cancelAllAIForSelectedProject() {
         guard let projectID = selectedProjectID else { return }
+        pendingAutoEchoProjectIDs.remove(projectID)
         pendingAutoPolishProjectIDs.remove(projectID)
         if separatingProjectID == projectID {
             stemTask?.cancel()
@@ -1896,6 +1992,12 @@ final class SingeeSessionStore {
                     self.stemTask = nil
                     self.stemProgress = 0
                     self.stemStatusText = ""
+                    if self.pendingAutoEchoProjectIDs.remove(projectID) != nil,
+                       !self.isCancellingEcho,
+                       let updated = self.projects.first(where: { $0.projectId == projectID })
+                    {
+                        self.extractCleanVocal(for: updated)
+                    }
                     self.maybeRunPendingAutoPolish(for: projectID)
                 }
             }
@@ -1988,6 +2090,7 @@ final class SingeeSessionStore {
                     )
                 )
             } catch is CancellationError {
+                self?.pendingAutoEchoProjectIDs.remove(projectID)
                 self?.pendingAutoPolishProjectIDs.remove(projectID)
                 self?.setInfo("已取消 AI 去原唱。")
             } catch {
@@ -2161,8 +2264,12 @@ final class SingeeSessionStore {
     }
 
     func extractCleanVocalForSelectedProject() {
-        guard let project = selectedProject,
-              project.hasBgm,
+        guard let project = selectedProject else { return }
+        extractCleanVocal(for: project)
+    }
+
+    private func extractCleanVocal(for project: SingeeCore.ProjectSummary) {
+        guard project.hasBgm,
               !isCancellingEcho,
               exportingProjectID != project.projectId
         else { return }
@@ -2185,10 +2292,15 @@ final class SingeeSessionStore {
         let bundleURL = URL(fileURLWithPath: bundlePath, isDirectory: true)
         let vocalRawURL = bundleURL.appendingPathComponent("vocal_raw.wav")
         let bgmRawURL = bundleURL.appendingPathComponent("bgm_raw.wav")
+        let bgmInstURL: URL? = project.hasBgmInstrumental
+            ? bundleURL.appendingPathComponent("render_cache/bgm_inst.wav")
+            : nil
         let renderCacheURL = bundleURL.appendingPathComponent("render_cache", isDirectory: true)
         let vocalCleanURL = renderCacheURL.appendingPathComponent("vocal_clean.wav")
         let tempAecURL = renderCacheURL.appendingPathComponent(".vocal_aec.\(UUID().uuidString).wav")
         let hintDelayMs = -project.alignmentOffsetMs
+        let acousticProfile = activeAcousticProfile
+            ?? SpeakerAcousticProfileStore.latestProfile(directoryURL: acousticProfilesDirectoryURL)
         let canceller = echoCanceller
         let separator = stemSeparator
         let inferenceGate = coreAIGate
@@ -2262,7 +2374,11 @@ final class SingeeSessionStore {
                     vocalURL: vocalRawURL,
                     bgmURL: bgmRawURL,
                     outputURL: stage1Output,
-                    options: EchoCancellationOptions(hintDelayMs: hintDelayMs),
+                    options: EchoCancellationOptions(
+                        hintDelayMs: hintDelayMs,
+                        bgmInstrumentalURL: bgmInstURL,
+                        acousticProfile: acousticProfile
+                    ),
                     onProgress: reportStage1
                 )
 
@@ -2351,9 +2467,23 @@ final class SingeeSessionStore {
                         self.projects[index] = saved
                     }
                 }
+                self.lastPolishResults.removeValue(forKey: projectID)
+                let latestSummary = self.projects.first(where: { $0.projectId == projectID }) ?? reloaded
+                let shouldRefreshPolish = !self.pendingAutoPolishProjectIDs.contains(projectID)
+                    && (isSelected ? self.polishConfig.enabled : latestSummary.usePolishedVocal)
                 if isSelected {
                     self.mixUseCleanVocal = true
                     self.loadSelectedProjectIntoPlayer(preservePosition: true)
+                }
+                if shouldRefreshPolish {
+                    let cfg = isSelected ? self.polishConfig : latestSummary.polishConfig
+                    self.startVocalPolishRender(
+                        project: latestSummary,
+                        config: cfg,
+                        useCleanVocal: true,
+                        autoBalanceIfDefault: false,
+                        forceAutoBalance: false
+                    )
                 }
 
                 let suffix: String = if outcome.didUseAI {
@@ -2427,6 +2557,182 @@ final class SingeeSessionStore {
         guard let result = selectedProjectEchoResult, result.detectedBleed else { return }
         updateMixAlignmentOffsetMs(-result.estimatedDelayMs, immediate: true)
         setInfo(String(format: "已按实测外放延迟应用人声对齐偏移（%+.0f ms）。", -result.estimatedDelayMs))
+    }
+
+    // MARK: - Speaker Acoustic Calibration (Phase 2.5)
+
+    private func currentDevicePairFingerprint() -> String? {
+        let outUID = (selectedOutputID.flatMap { id in outputDevices.first(where: { $0.id == id })?.uid })
+            ?? health.outputDevice?.uid
+        let inUID = (selectedInputID.flatMap { id in inputDevices.first(where: { $0.id == id })?.uid })
+            ?? health.inputDevice?.uid
+        guard let outUID, !outUID.isEmpty, let inUID, !inUID.isEmpty else { return nil }
+        return SpeakerAcousticProfileStore.devicePairFingerprint(outputUID: outUID, inputUID: inUID)
+    }
+
+    func refreshActiveAcousticProfile() {
+        guard let fp = currentDevicePairFingerprint() else {
+            activeAcousticProfile = nil
+            return
+        }
+        activeAcousticProfile = SpeakerAcousticProfileStore.load(
+            fingerprint: fp,
+            directoryURL: acousticProfilesDirectoryURL
+        )
+    }
+
+    func clearActiveSpeakerAcousticProfile() {
+        guard !isCalibratingSpeaker, let fp = currentDevicePairFingerprint() else { return }
+        try? SpeakerAcousticProfileStore.delete(fingerprint: fp, directoryURL: acousticProfilesDirectoryURL)
+        activeAcousticProfile = nil
+        speakerCalibrationErrorMessage = nil
+        setInfo("已清除当前设备组合的本机声学模型。")
+    }
+
+    func cancelSpeakerAcousticCalibration() {
+        calibrationTask?.cancel()
+    }
+
+    func startSpeakerAcousticCalibration() {
+        guard !isRecording, !isBusyProcessingAudio else { return }
+        if inputDevices.isEmpty || outputDevices.isEmpty {
+            refreshDevices()
+        }
+        guard let fingerprint = currentDevicePairFingerprint() else {
+            speakerCalibrationErrorMessage = "未检测到有效的输出扬声器或麦克风设备。"
+            return
+        }
+        if isPlaying {
+            stopPlayback()
+        }
+        speakerCalibrationErrorMessage = nil
+        isCalibratingSpeaker = true
+        speakerCalibrationProgress = 0
+        speakerCalibrationStatusText = "正在准备 18 秒标定信号…"
+
+        let prevMode = selectedMode
+        let prevMonitor = monitorEnabled
+        let prevBgmGain = bgmMonitorGain
+        let prevTapTarget = tapTarget
+        let prevFileURL = loadedOriginalFileURL
+        let prevWasMonitoring = engine.telemetry().isMonitoring
+        let profilesDir = acousticProfilesDirectoryURL
+        let eng = engine
+
+        calibrationTask = Task { @MainActor [weak self] in
+            var startedRecording = false
+            let tempStimulusURL = FileManager.default.temporaryDirectory
+                .appendingPathComponent("singee-calib-\(UUID().uuidString).wav")
+
+            defer {
+                if startedRecording {
+                    _ = eng.stopRecording()
+                }
+                if !prevWasMonitoring && eng.telemetry().isMonitoring {
+                    eng.stopMonitoring()
+                }
+                eng.setMonitorEnabled(prevMonitor)
+                eng.setBgmMonitorGain(prevBgmGain)
+                try? eng.setMode(prevMode, target: prevTapTarget)
+                if let prevFileURL {
+                    _ = try? eng.loadAccompanimentFile(url: prevFileURL)
+                }
+                try? FileManager.default.removeItem(at: tempStimulusURL)
+                if let self {
+                    self.isCalibratingSpeaker = false
+                    self.speakerCalibrationProgress = 0
+                    self.speakerCalibrationStatusText = ""
+                    self.calibrationTask = nil
+                    self.telemetry = eng.telemetry()
+                }
+            }
+
+            do {
+                let granted = await eng.requestMicrophoneAccess()
+                guard granted else {
+                    self?.speakerCalibrationErrorMessage = "未获得麦克风权限，请在系统设置中允许 Singee 访问麦克风。"
+                    return
+                }
+                try Task.checkCancellation()
+
+                try await Task.detached(priority: .userInitiated) {
+                    try SpeakerCalibrationStimulus.writeStereo48kWav(to: tempStimulusURL)
+                }.value
+                try Task.checkCancellation()
+
+                eng.setMonitorEnabled(false)
+                eng.setBgmMonitorGain(1.0)
+                try eng.setMode(.filePlayback, target: .allSystemExcludingSelf)
+                _ = try eng.loadAccompanimentFile(url: tempStimulusURL)
+
+                let sink = CalibrationPcmSink()
+                try eng.startRecording(sink: sink)
+                startedRecording = true
+
+                let totalSec = SpeakerCalibrationStimulus.durationSeconds + 0.25
+                let startClock = ContinuousClock.now
+                while !Task.isCancelled {
+                    let elapsedDuration = ContinuousClock.now - startClock
+                    let elapsed = Double(elapsedDuration.components.seconds)
+                        + Double(elapsedDuration.components.attoseconds) / 1e18
+                    if elapsed >= totalSec { break }
+                    let frac = min(max(elapsed / totalSec, 0), 1)
+                    if let self {
+                        self.speakerCalibrationProgress = frac * 0.85
+                        if elapsed < 2.5 {
+                            self.speakerCalibrationStatusText = "正在采集本机麦克风环境底噪（请保持安静）…"
+                        } else if elapsed < 10.0 {
+                            self.speakerCalibrationStatusText = "正在扫描扬声器频响与桌面房间混响…"
+                        } else {
+                            self.speakerCalibrationStatusText = "正在采样扬声器大动态非线性特征…"
+                        }
+                    }
+                    try await Task.sleep(for: .milliseconds(80))
+                }
+                try Task.checkCancellation()
+
+                _ = eng.stopRecording()
+                startedRecording = false
+
+                self?.speakerCalibrationProgress = 0.88
+                self?.speakerCalibrationStatusText = "正在本地训练双分支去背景声学模型…"
+
+                let captured = sink.snapshot()
+                let profile = try await Task.detached(priority: .userInitiated) {
+                    let trained = try SpeakerAcousticProfileTrainer.train(
+                        micSamples: captured.mic,
+                        refLeft: captured.refL,
+                        refRight: captured.refR,
+                        sampleRateHz: SpeakerCalibrationStimulus.sampleRateHz,
+                        fingerprint: fingerprint
+                    )
+                    try SpeakerAcousticProfileStore.save(trained, directoryURL: profilesDir)
+                    return trained
+                }.value
+                try Task.checkCancellation()
+
+                guard let self else { return }
+                self.activeAcousticProfile = profile
+                self.speakerCalibrationErrorMessage = nil
+                self.setInfo(
+                    String(
+                        format: "本机外放声学模型训练完成：背景消除 %.1f dB，延迟 %.1f ms，底噪 %.1f dBFS。",
+                        profile.summary.erleTotalDb,
+                        profile.summary.nominalDelayMs,
+                        profile.summary.micNoiseFloorDbfs
+                    )
+                )
+            } catch is CancellationError {
+                self?.speakerCalibrationErrorMessage = nil
+                self?.setInfo("已取消本机声学采样。")
+            } catch let error as EchoCancellationError {
+                self?.speakerCalibrationErrorMessage = "采样训练失败：\(Self.describeEchoError(error))（请确认外放音量未静音并保持安静）"
+            } catch let error as MacAudioEngineError {
+                self?.speakerCalibrationErrorMessage = Self.describeEngineError(error)
+            } catch {
+                self?.speakerCalibrationErrorMessage = "采样训练失败，请确认扬声器未静音后重试。"
+            }
+        }
     }
 
     // MARK: - Vocal Auto-Tune & Studio Polish (Phase 2)

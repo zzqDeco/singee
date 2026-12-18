@@ -1125,7 +1125,21 @@ struct MixExportView: View {
                         Text("外放人声提取")
                             .font(.caption.weight(.medium))
                             .foregroundStyle(.secondary)
+                        if store.activeAcousticProfile != nil {
+                            compactBadge("已启用本机声学模型", tint: .green)
+                        } else {
+                            compactBadge("自动前奏自学习", tint: .secondary)
+                        }
                         Spacer(minLength: 4)
+                        Button("本机采样训练…") {
+                            store.showSpeakerCalibrationSheet = true
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .disabled(store.isRecording || store.isBusyProcessingAudio)
+                        .accessibilityIdentifier("btn-open-speaker-calibration")
+                        .help("播放 18 秒测试信号并在本地训练当前扬声器→麦克风去背景模型")
+
                         Button(project.hasCleanVocal ? "重新提取人声" : "仅提取干净人声") {
                             store.extractCleanVocalForSelectedProject()
                         }

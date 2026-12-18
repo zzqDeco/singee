@@ -80,6 +80,20 @@ struct MacMainView: View {
         ) {
             ModelPackSheet(store: store)
         }
+        .sheet(
+            isPresented: Binding(
+                get: { store.showSpeakerCalibrationSheet },
+                set: { isPresented in
+                    if !isPresented && !store.isCalibratingSpeaker {
+                        store.showSpeakerCalibrationSheet = false
+                    } else if isPresented {
+                        store.showSpeakerCalibrationSheet = true
+                    }
+                }
+            )
+        ) {
+            SpeakerCalibrationSheet(store: store)
+        }
         .onAppear {
             store.bootstrap()
         }
