@@ -9,7 +9,7 @@ if ! command -v python3 >/dev/null 2>&1; then
   exit 1
 fi
 
-printf 'ci-acceptance: [1/3] validating project.schema.json...\n'
+printf 'ci-acceptance: [1/4] validating project.schema.json...\n'
 python3 -m json.tool contracts/schema/project.schema.json >/dev/null
 python3 - <<'PY'
 import json
@@ -31,7 +31,7 @@ assert props.get("schemaVersion", {}).get("const") == 1, "expected schemaVersion
 assert props.get("sampleRateHz", {}).get("enum") == [48000], "expected sampleRateHz enum [48000]"
 PY
 
-printf 'ci-acceptance: [2/3] running manifest.py smoke tests...\n'
+printf 'ci-acceptance: [2/4] running manifest.py smoke tests...\n'
 tmp_dir="$(mktemp -d)"
 cleanup() {
   rm -rf "${tmp_dir}"
@@ -89,7 +89,7 @@ JSON
 
 python3 ops/manifest.py verify-model-manifest --manifest "${model_manifest}"
 
-printf 'ci-acceptance: [3/3] running Rust workspace tests...\n'
+printf 'ci-acceptance: [3/4] running Rust workspace unit and integration tests...\n'
 if ! command -v cargo >/dev/null 2>&1; then
   printf 'UNVERIFIED: missing cargo; skipped "cargo test --workspace".\n' >&2
   if [[ "${CI:-}" == "true" ]]; then
@@ -98,6 +98,54 @@ if ! command -v cargo >/dev/null 2>&1; then
   exit 2
 fi
 
-cargo test --workspace
+recorded_manifest="${tmp_dir}/recorded-project.json"
+SINGEE_SCHEMA_DUMP_PATH="${recorded_manifest}" cargo test --workspace
+
+printf 'ci-acceptance: [4/4] verifying recorded project.json against project.schema.json...\n'
+if [[ ! -f "${recorded_manifest}" ]]; then
+  printf 'ci-acceptance: expected recorded project.json at %s\n' "${recorded_manifest}" >&2
+  exit 1
+fi
+
+python3 - "${recorded_manifest}" <<'PY'
+import json
+import sys
+
+with open("contracts/schema/project.schema.json", "r", encoding="utf-8") as handle:
+    schema = json.load(handle)
+with open(sys.argv[1], "r", encoding="utf-8") as handle:
+    doc = json.load(handle)
+
+assert type(doc) is dict, "recorded project.json must be an object"
+props = schema["properties"]
+required = set(schema["required"])
+missing = required - set(doc.keys())
+assert not missing, f"missing required keys: {sorted(missing)}"
+if schema.get("additionalProperties") is False:
+    extra = set(doc.keys()) - set(props.keys())
+    assert not extra, f"unexpected keys: {sorted(extra)}"
+
+assert doc["schemaVersion"] == props["schemaVersion"]["const"]
+assert doc["sampleRateHz"] in props["sampleRateHz"]["enum"]
+assert props["projectId"]["minLength"] <= len(doc["projectId"]) <= props["projectId"]["maxLength"]
+assert type(doc["createdAt"]) is str and doc["createdAt"]
+if "accompanimentMode" in doc:
+    assert doc["accompanimentMode"] in props["accompanimentMode"]["enum"]
+if "alignmentOffsetMs" in doc:
+    assert props["alignmentOffsetMs"]["minimum"] <= doc["alignmentOffsetMs"] <= props["alignmentOffsetMs"]["maximum"]
+
+tracks = doc["tracks"]
+tracks_props = props["tracks"]["properties"]
+assert set(tracks.keys()) <= set(tracks_props.keys())
+assert tracks["vocalRaw"] == tracks_props["vocalRaw"]["const"]
+if "bgmRaw" in tracks:
+    assert tracks["bgmRaw"] in tracks_props["bgmRaw"]["enum"]
+
+mix = doc["mix"]
+mix_props = props["mix"]["properties"]
+assert set(mix.keys()) <= set(mix_props.keys())
+for key in ("vocalGainDb", "bgmGainDb"):
+    assert mix_props[key]["minimum"] <= mix[key] <= mix_props[key]["maximum"]
+PY
 
 printf 'ci-acceptance: OK (offline synthetic acceptance passed).\n'
