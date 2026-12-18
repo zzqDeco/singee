@@ -17,6 +17,7 @@ struct MixExportView: View {
     @State private var scrubDraftTime: Double = 0
     @State private var showVocalDetails = false
     @State private var showBgmDetails = false
+    @State private var showPolishDetails = false
     @State private var wideAlignmentRange = false
     @State private var pendingDeleteProject: SingeeCore.ProjectSummary?
     @State private var pendingRenameProject: SingeeCore.ProjectSummary?
@@ -77,6 +78,14 @@ struct MixExportView: View {
             }
         } message: { _ in
             Text("仅修改显示名称，不会改动原始录音文件。")
+        }
+        .sheet(
+            isPresented: Binding(
+                get: { store.showNoteTuningSheet },
+                set: { store.showNoteTuningSheet = $0 }
+            )
+        ) {
+            NoteTuningSheet(store: store)
         }
     }
 
@@ -513,16 +522,19 @@ struct MixExportView: View {
         let isEcho = store.isCancellingEcho(projectID: project.projectId)
 
         return Group {
-            if isSep || isEcho {
-                let (statusText, combinedProgress): (String, Double) = {
+            let isPolishing = store.isPolishing(projectID: project.projectId)
+            if isSep || isEcho || isPolishing {
+                let (statusText, combinedProgress): (String, Double?) = {
                     if isSep && isEcho {
                         let sepPct = Int((store.stemProgress * 100).rounded())
                         let echoPct = Int((store.echoProgress * 100).rounded())
                         return ("去原唱 \(sepPct)% · 提取人声 \(echoPct)%", (store.stemProgress + store.echoProgress) / 2.0)
                     } else if isSep {
                         return (store.stemStatusText.isEmpty ? "正在去除原唱…" : store.stemStatusText, store.stemProgress)
-                    } else {
+                    } else if isEcho {
                         return (store.echoStatusText.isEmpty ? "正在提取干净人声…" : store.echoStatusText, store.echoProgress)
+                    } else {
+                        return ("正在自动修音与人声润色…", nil)
                     }
                 }()
 
@@ -542,7 +554,12 @@ struct MixExportView: View {
                         .controlSize(.small)
                         .accessibilityIdentifier("btn-ai-cancel-all")
                     }
-                    ProgressView(value: min(max(combinedProgress, 0), 1), total: 1.0)
+                    if let combinedProgress {
+                        ProgressView(value: min(max(combinedProgress, 0), 1), total: 1.0)
+                    } else {
+                        ProgressView()
+                            .controlSize(.small)
+                    }
                 }
             } else {
                 let hasInst = project.hasBgmInstrumental
@@ -558,7 +575,7 @@ struct MixExportView: View {
                 } else if hasClean {
                     store.supportsCoreAI ? "已完成人声提取，还可去除原唱" : "已完成人声提取"
                 } else {
-                    store.supportsCoreAI ? "一键同时去除伴奏原唱并提取干净人声" : "一键提取干净人声、消除外放串音"
+                    store.supportsCoreAI ? "一键去原唱、提取人声，并自动修音润色与配平" : "一键提取干净人声，并自动修音润色与配平"
                 }
 
                 HStack(spacing: 10) {
@@ -746,6 +763,8 @@ struct MixExportView: View {
                 }
             }
 
+            vocalPolishStrip(project, isDisabled: isEcho || isExportingThis)
+
             if durationDeltaMs > 1_500 {
                 let estimatedOffset = Double(bgmMs - vocalMs) - 180.0
                 inlineNoticeRow(
@@ -780,6 +799,232 @@ struct MixExportView: View {
             if project.hasBgm && isExpanded {
                 vocalDetailsDrawer(project, isEcho: isEcho)
             }
+        }
+    }
+
+    private func vocalPolishStrip(_ project: SingeeCore.ProjectSummary, isDisabled: Bool) -> some View {
+        let cfg = store.polishConfig
+        let isPolishing = store.isPolishing(projectID: project.projectId)
+        let isComparing = store.isComparingDryVocal
+        let keyLabel = SingeeSessionStore.formatKeyLabel(
+            root: cfg.keyRoot ?? store.selectedProjectPolishResult?.detectedKeyRootPitchClass,
+            scale: cfg.keyManual ? cfg.scale : (store.selectedProjectPolishResult?.detectedScale ?? cfg.scale)
+        )
+        let presets: [(String, String, SingeeCore.VocalPolishPreset?)] = [
+            ("原声", "btn-preset-off", nil),
+            ("自然微修", "btn-preset-natural", .natural),
+            ("流行 KTV", "btn-preset-pop-ktv", .popKtv),
+            ("录音棚", "btn-preset-studio", .studio),
+            ("温暖民谣", "btn-preset-warm-folk", .warmFolk),
+            ("轻电音", "btn-preset-light-electro", .lightElectro),
+        ]
+
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 4) {
+                Text("修音美声")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .fixedSize()
+
+                ForEach(presets, id: \.1) { title, id, preset in
+                    let active: Bool = if let preset {
+                        cfg.enabled && cfg.preset == preset
+                    } else {
+                        !cfg.enabled
+                    }
+                    Button {
+                        if let preset {
+                            store.applyPolishPreset(preset)
+                        } else {
+                            store.setPolishDisabled()
+                        }
+                    } label: {
+                        Text(title)
+                            .font(.caption2.weight(active ? .semibold : .regular))
+                            .lineLimit(1)
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(active ? .accentColor : .secondary)
+                    .controlSize(.mini)
+                    .disabled(isDisabled)
+                    .accessibilityIdentifier(id)
+                }
+
+                if cfg.enabled && cfg.preset == .custom {
+                    compactBadge("自定义", tint: .accentColor)
+                }
+
+                if isPolishing {
+                    ProgressView()
+                        .controlSize(.mini)
+                        .padding(.leading, 2)
+                }
+
+                Spacer(minLength: 4)
+            }
+
+            HStack(spacing: 6) {
+                Menu {
+                    Button("自动识别") {
+                        store.updatePolishKey(root: nil, scale: .major, manual: false)
+                    }
+                    Button("半音阶（自由转调）") {
+                        store.updatePolishKey(root: 0, scale: .chromatic, manual: true)
+                    }
+                    Divider()
+                    Menu("大调") {
+                        ForEach(0..<12, id: \.self) { pc in
+                            Button("\(SingeeSessionStore.pitchClassNames[pc]) 大调") {
+                                store.updatePolishKey(root: UInt8(pc), scale: .major, manual: true)
+                            }
+                        }
+                    }
+                    Menu("小调") {
+                        ForEach(0..<12, id: \.self) { pc in
+                            Button("\(SingeeSessionStore.pitchClassNames[pc]) 小调") {
+                                store.updatePolishKey(root: UInt8(pc), scale: .minor, manual: true)
+                            }
+                        }
+                    }
+                } label: {
+                    Text(cfg.keyManual ? keyLabel : "自动 · \(keyLabel)")
+                        .font(.caption2.weight(.medium))
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .disabled(isDisabled)
+                .accessibilityIdentifier("menu-polish-key")
+                .help("调性仅用于微调音准，不会强行拉回原唱旋律")
+
+                Toggle(
+                    isOn: Binding(
+                        get: { isComparing },
+                        set: { store.setComparingDryVocal($0) }
+                    )
+                ) {
+                    Text("对比未修")
+                        .font(.caption2)
+                }
+                .toggleStyle(.button)
+                .controlSize(.mini)
+                .disabled(isDisabled || !cfg.enabled || !project.hasPolishedVocal)
+                .accessibilityIdentifier("btn-ab-dry-compare")
+                .help("即时切换试听未修音人声，零延迟不中断播放")
+
+                Button("配平音量") {
+                    store.autoBalanceSelectedProjectLoudness()
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.mini)
+                .disabled(isDisabled || isPolishing)
+                .accessibilityIdentifier("btn-auto-balance")
+                .help("按伴奏响度自动将人声配平到 +2.5 dB 领先位置")
+
+                Spacer(minLength: 4)
+
+                if let res = store.selectedProjectPolishResult, cfg.enabled {
+                    compactBadge(
+                        String(format: "音准 %.0f¢ → %.0f¢", res.medianAbsCentsBefore, res.medianAbsCentsAfter),
+                        tint: .green
+                    )
+                }
+
+                Button {
+                    showPolishDetails.toggle()
+                } label: {
+                    HStack(spacing: 3) {
+                        Text("调音参数")
+                            .font(.caption2.weight(.medium))
+                        Image(systemName: showPolishDetails ? "chevron.up" : "chevron.down")
+                            .font(.system(size: 8, weight: .semibold))
+                    }
+                }
+                .buttonStyle(.borderless)
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("btn-expand-polish")
+            }
+
+            if showPolishDetails {
+                VStack(alignment: .leading, spacing: 6) {
+                    polishSliderRow(
+                        title: "修音力度",
+                        value: Double(cfg.pitchAmount),
+                        identifier: "slider-polish-amount",
+                        disabled: isDisabled || !cfg.enabled
+                    ) { store.updatePolishSliders(pitchAmount: Float($0)) }
+
+                    polishSliderRow(
+                        title: "修音速度",
+                        value: Double(cfg.pitchSpeed),
+                        identifier: "slider-polish-speed",
+                        disabled: isDisabled || !cfg.enabled
+                    ) { store.updatePolishSliders(pitchSpeed: Float($0)) }
+
+                    polishSliderRow(
+                        title: "人声清晰度",
+                        value: Double(cfg.clarity),
+                        identifier: "slider-polish-clarity",
+                        disabled: isDisabled || !cfg.enabled
+                    ) { store.updatePolishSliders(clarity: Float($0)) }
+
+                    polishSliderRow(
+                        title: "混响空间",
+                        value: Double(cfg.reverb),
+                        identifier: "slider-polish-reverb",
+                        disabled: isDisabled || !cfg.enabled
+                    ) { store.updatePolishSliders(reverb: Float($0)) }
+
+                    HStack(spacing: 8) {
+                        Text(cfg.pitchSpeed < 0.85 ? "已开启自由发挥保护（半音即兴 + 滑音退让 + 自然颤音）" : "当前为强吸附模式（轻电音）")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                        Spacer(minLength: 4)
+                        Button("手动微调音符…") {
+                            store.openNoteTuningSheet()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.mini)
+                        .disabled(isDisabled)
+                        .accessibilityIdentifier("btn-open-note-editor")
+                    }
+                    .padding(.top, 2)
+                }
+                .padding(8)
+                .background(Color.primary.opacity(0.03), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            }
+        }
+        .padding(.leading, 4)
+        .padding(.top, 2)
+    }
+
+    private func polishSliderRow(
+        title: String,
+        value: Double,
+        identifier: String,
+        disabled: Bool,
+        onChange: @escaping (Double) -> Void
+    ) -> some View {
+        HStack(spacing: 8) {
+            Text(title)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .frame(width: 62, alignment: .leading)
+            Slider(
+                value: Binding(
+                    get: { min(max(value, 0), 1) },
+                    set: { onChange($0) }
+                ),
+                in: 0...1
+            )
+            .controlSize(.mini)
+            .disabled(disabled)
+            .accessibilityIdentifier(identifier)
+            .accessibilityLabel(title)
+            Text("\(Int((value * 100).rounded()))%")
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .frame(width: 32, alignment: .trailing)
         }
     }
 
@@ -1287,6 +1532,7 @@ struct MixExportView: View {
         scrubDraftTime = 0
         showVocalDetails = false
         showBgmDetails = false
+        showPolishDetails = false
         pendingDeleteProject = nil
         pendingRenameProject = nil
         if let project {

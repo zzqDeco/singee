@@ -260,6 +260,7 @@ final class SingeeSessionStore {
     private let modelPackManager: ModelPackManager
     private let stemSeparator: CoreAIStemSeparator
     private let echoCanceller: OfflineEchoCanceller
+    private let musicAnalyzer: MusicUnderstandingAnalyzer
     private let coreAIGate = CoreAIInferenceGate()
     private let bridge: any UniffiBridge
     private let coreSupportsCoreAI: Bool
@@ -272,8 +273,16 @@ final class SingeeSessionStore {
     private var alignmentDebounceTask: Task<Void, Never>?
     private var stemTask: Task<Void, Never>?
     private var echoTask: Task<Void, Never>?
+    private var polishDebounceTask: Task<Void, Never>?
+    private var polishTask: Task<Void, Never>?
     private var activeStemJobID: UUID?
     private var activeEchoJobID: UUID?
+    private var activePolishJobID: UUID?
+    private var pendingAutoPolishProjectIDs: Set<String> = []
+    private var musicAnalysisCache: [String: MusicTrackAnalysis] = [:]
+    private var musicAnalysisSourceTag: [String: String] = [:]
+    private var noteEditUndoStack: [[SingeeCore.NoteEdit]] = []
+    private var noteEditRedoStack: [[SingeeCore.NoteEdit]] = []
     private var lastSeekAt: ContinuousClock.Instant?
     private var loadedOriginalFileURL: URL?
     private var pendingAIAction: PendingAIAction? = nil
@@ -360,6 +369,12 @@ final class SingeeSessionStore {
     var lastEchoResults: [String: EchoCancellationResult] = [:]
     var lastEchoUsedAI: [String: Bool] = [:]
 
+    var polishConfig: SingeeCore.VocalPolishConfig
+    var isComparingDryVocal = false
+    var polishingProjectID: String? = nil
+    var lastPolishResults: [String: SingeeCore.VocalPolishResult] = [:]
+    var showNoteTuningSheet = false
+
     var exportingProjectID: String? = nil
 
     init(bridge: any UniffiBridge = UniffiCoreBridge()) {
@@ -388,6 +403,10 @@ final class SingeeSessionStore {
         self.modelPackManager = ModelPackManager()
         self.stemSeparator = CoreAIStemSeparator()
         self.echoCanceller = OfflineEchoCanceller()
+        self.musicAnalyzer = MusicUnderstandingAnalyzer()
+        var defaultPolish = SingeeCore.presetDefaultVocalPolishConfig(preset: .popKtv)
+        defaultPolish.enabled = false
+        self.polishConfig = defaultPolish
         self.stemPackEntry = ModelPackCatalog.all.first { $0.id == ModelPackCatalog.stemVocalRemovalID }!
 
         let rawCaps = SingeeCore.platformCapabilities(platform: .macOs)
@@ -478,8 +497,24 @@ final class SingeeSessionStore {
         exportingProjectID != nil
     }
 
+    var isPolishingSelectedProject: Bool {
+        selectedProjectID != nil && polishingProjectID == selectedProjectID
+    }
+
+    var selectedProjectPolishResult: SingeeCore.VocalPolishResult? {
+        selectedProjectID.flatMap { lastPolishResults[$0] }
+    }
+
+    var canUndoNoteEdit: Bool {
+        !noteEditUndoStack.isEmpty
+    }
+
+    var canRedoNoteEdit: Bool {
+        !noteEditRedoStack.isEmpty
+    }
+
     var isBusyProcessingAudio: Bool {
-        isSeparatingStem || isCancellingEcho || isExporting
+        isSeparatingStem || isCancellingEcho || polishingProjectID != nil || isExporting
     }
 
     func isSeparating(projectID: String) -> Bool {
@@ -490,12 +525,21 @@ final class SingeeSessionStore {
         echoProjectID == projectID
     }
 
+    func isPolishing(projectID: String) -> Bool {
+        polishingProjectID == projectID
+    }
+
     func isProcessing(projectID: String) -> Bool {
-        separatingProjectID == projectID || echoProjectID == projectID || exportingProjectID == projectID
+        separatingProjectID == projectID
+            || echoProjectID == projectID
+            || polishingProjectID == projectID
+            || exportingProjectID == projectID
     }
 
     var isAnyAIBusyForSelectedProject: Bool {
-        selectedProjectID.map { separatingProjectID == $0 || echoProjectID == $0 } ?? false
+        selectedProjectID.map {
+            separatingProjectID == $0 || echoProjectID == $0 || polishingProjectID == $0
+        } ?? false
     }
 
     var selectedProjectEchoResult: EchoCancellationResult? {
@@ -1163,6 +1207,12 @@ final class SingeeSessionStore {
         if !reloadPlayer && id == selectedProjectID { return }
         alignmentDebounceTask?.cancel()
         alignmentDebounceTask = nil
+        polishDebounceTask?.cancel()
+        polishDebounceTask = nil
+        isComparingDryVocal = false
+        showNoteTuningSheet = false
+        noteEditUndoStack.removeAll()
+        noteEditRedoStack.removeAll()
         selectedProjectID = id
         lastExportNotice = nil
         lastExportedURL = nil
@@ -1175,6 +1225,9 @@ final class SingeeSessionStore {
             mixOriginalVocalMix = 1.0
             mixUseCleanVocal = false
             mixIncludeBgm = false
+            var defaultPolish = SingeeCore.presetDefaultVocalPolishConfig(preset: .popKtv)
+            defaultPolish.enabled = false
+            polishConfig = defaultPolish
             playbackTime = 0
             playbackDuration = 0
             return
@@ -1186,6 +1239,7 @@ final class SingeeSessionStore {
         mixOriginalVocalMix = Self.normalizeUnit(project.originalVocalMix, defaultValue: 1.0)
         mixUseCleanVocal = project.useCleanVocal
         mixIncludeBgm = project.hasBgm
+        polishConfig = project.polishConfig
         playbackTime = 0
         let fallbackDuration = Double(max(project.vocalDurationMs, project.bgmDurationMs)) / 1_000.0
         playbackDuration = fallbackDuration
@@ -1202,9 +1256,7 @@ final class SingeeSessionStore {
         playbackTask = nil
 
         let bundleURL = URL(fileURLWithPath: project.bundlePath, isDirectory: true)
-        let vocalURL = (mixUseCleanVocal && project.hasCleanVocal)
-            ? bundleURL.appendingPathComponent("render_cache/vocal_clean.wav")
-            : bundleURL.appendingPathComponent("vocal_raw.wav")
+        let vocalURL = activeVocalTrackURL(for: project)
         let bgmURL = project.hasBgm ? bundleURL.appendingPathComponent("bgm_raw.wav") : nil
         let bgmInstURL = (project.hasBgm && project.hasBgmInstrumental)
             ? bundleURL.appendingPathComponent("render_cache/bgm_inst.wav")
@@ -1324,21 +1376,13 @@ final class SingeeSessionStore {
         guard useClean != mixUseCleanVocal else { return }
         let previous = mixUseCleanVocal
         mixUseCleanVocal = useClean
-        let bundleURL = URL(fileURLWithPath: project.bundlePath, isDirectory: true)
-        let vocalURL = useClean
-            ? bundleURL.appendingPathComponent("render_cache/vocal_clean.wav")
-            : bundleURL.appendingPathComponent("vocal_raw.wav")
-        do {
-            try mixPlayer.replaceVocalTrack(url: vocalURL)
-            let fallbackDuration = Double(max(project.vocalDurationMs, project.bgmDurationMs)) / 1_000.0
-            playbackDuration = mixPlayer.duration > 0 ? mixPlayer.duration : fallbackDuration
-            playbackTime = mixPlayer.currentTime
-            isPlaying = mixPlayer.isPlaying
-        } catch {
-            if !loadSelectedProjectIntoPlayer(preservePosition: true) {
-                mixUseCleanVocal = previous
-                setError("切换人声音轨失败，请确认音轨文件完整后重试。")
-            }
+        if polishConfig.enabled && !isComparingDryVocal {
+            lastPolishResults.removeValue(forKey: project.projectId)
+            renderVocalPolishForSelectedProject()
+            return
+        }
+        if !hotSwapVocalTrack(for: project) {
+            mixUseCleanVocal = previous
         }
     }
 
@@ -1511,6 +1555,7 @@ final class SingeeSessionStore {
         let includeBgm = project.hasBgm && !mixBgmMuted
         let originalVocalMix = Self.normalizeUnit(mixOriginalVocalMix, defaultValue: 1.0)
         let useCleanVocal = mixUseCleanVocal
+        let usePolishedVocal = polishConfig.enabled && project.hasPolishedVocal
 
         do {
             let result = try await Task.detached(priority: .userInitiated) {
@@ -1520,7 +1565,8 @@ final class SingeeSessionStore {
                     alignmentOffsetMs: alignmentOffsetMs,
                     includeBgm: includeBgm,
                     originalVocalMix: originalVocalMix,
-                    useCleanVocal: useCleanVocal
+                    useCleanVocal: useCleanVocal,
+                    usePolishedVocal: usePolishedVocal
                 )
                 switch format {
                 case .wav:
@@ -1598,6 +1644,10 @@ final class SingeeSessionStore {
         do {
             try FileManager.default.trashItem(at: bundleURL, resultingItemURL: nil)
             lastEchoResults.removeValue(forKey: id)
+            lastPolishResults.removeValue(forKey: id)
+            musicAnalysisCache.removeValue(forKey: id)
+            musicAnalysisSourceTag.removeValue(forKey: id)
+            pendingAutoPolishProjectIDs.remove(id)
             lastEchoUsedAI.removeValue(forKey: id)
             if wasSelected {
                 reloadProjects(selecting: nextPreferredID)
@@ -1777,21 +1827,32 @@ final class SingeeSessionStore {
             openModelPackSheet(pendingAction: .processAllSelectedProject)
             return
         }
+        pendingAutoPolishProjectIDs.insert(project.projectId)
+        var startedAny = false
         if supportsCoreAI && !isSeparatingStem {
             requestSeparateSelectedProjectBgm()
+            startedAny = true
         }
         if !isCancellingEcho {
             extractCleanVocalForSelectedProject()
+            startedAny = true
+        }
+        if !startedAny {
+            pendingAutoPolishProjectIDs.remove(project.projectId)
         }
     }
 
     func cancelAllAIForSelectedProject() {
         guard let projectID = selectedProjectID else { return }
+        pendingAutoPolishProjectIDs.remove(projectID)
         if separatingProjectID == projectID {
             stemTask?.cancel()
         }
         if echoProjectID == projectID {
             echoTask?.cancel()
+        }
+        if polishingProjectID == projectID {
+            polishTask?.cancel()
         }
     }
 
@@ -1835,6 +1896,7 @@ final class SingeeSessionStore {
                     self.stemTask = nil
                     self.stemProgress = 0
                     self.stemStatusText = ""
+                    self.maybeRunPendingAutoPolish(for: projectID)
                 }
             }
 
@@ -1917,6 +1979,8 @@ final class SingeeSessionStore {
                     self.mixOriginalVocalMix = 0.0
                     self.loadSelectedProjectIntoPlayer(preservePosition: true)
                 }
+                self.musicAnalysisCache.removeValue(forKey: projectID)
+                self.musicAnalysisSourceTag.removeValue(forKey: projectID)
                 self.setInfo(
                     String(
                         format: "AI 去原唱完成（耗时 %.1f 秒），已切换为纯伴奏，原始伴奏始终完整保留。",
@@ -1924,6 +1988,7 @@ final class SingeeSessionStore {
                     )
                 )
             } catch is CancellationError {
+                self?.pendingAutoPolishProjectIDs.remove(projectID)
                 self?.setInfo("已取消 AI 去原唱。")
             } catch {
                 self?.setError("AI 去原唱失败：\(Self.describeStemError(error))")
@@ -2143,6 +2208,7 @@ final class SingeeSessionStore {
                     self.echoTask = nil
                     self.echoProgress = 0
                     self.echoStatusText = ""
+                    self.maybeRunPendingAutoPolish(for: projectID)
                 }
             }
 
@@ -2307,6 +2373,7 @@ final class SingeeSessionStore {
                 )
             } catch is CancellationError {
                 Self.cleanupStaleAecTempFiles(in: renderCacheURL)
+                self?.pendingAutoPolishProjectIDs.remove(projectID)
                 self?.setInfo("已取消外放人声提取。")
             } catch {
                 self?.setError("外放人声提取失败：\(Self.describeEchoError(error))")
@@ -2332,6 +2399,7 @@ final class SingeeSessionStore {
             mixUseCleanVocal = false
             lastEchoResults.removeValue(forKey: projectID)
             lastEchoUsedAI.removeValue(forKey: projectID)
+            lastPolishResults.removeValue(forKey: projectID)
             let updated: SingeeCore.ProjectSummary
             if project.useCleanVocal {
                 updated = try SingeeCore.saveProjectMix(
@@ -2359,6 +2427,471 @@ final class SingeeSessionStore {
         guard let result = selectedProjectEchoResult, result.detectedBleed else { return }
         updateMixAlignmentOffsetMs(-result.estimatedDelayMs, immediate: true)
         setInfo(String(format: "已按实测外放延迟应用人声对齐偏移（%+.0f ms）。", -result.estimatedDelayMs))
+    }
+
+    // MARK: - Vocal Auto-Tune & Studio Polish (Phase 2)
+
+    func activeVocalTrackURL(for project: SingeeCore.ProjectSummary) -> URL {
+        let bundleURL = URL(fileURLWithPath: project.bundlePath, isDirectory: true)
+        if !isComparingDryVocal && polishConfig.enabled && project.hasPolishedVocal {
+            return bundleURL.appendingPathComponent("render_cache/vocal_polished.wav")
+        }
+        if mixUseCleanVocal && project.hasCleanVocal {
+            return bundleURL.appendingPathComponent("render_cache/vocal_clean.wav")
+        }
+        return bundleURL.appendingPathComponent("vocal_raw.wav")
+    }
+
+    @discardableResult
+    private func hotSwapVocalTrack(for project: SingeeCore.ProjectSummary) -> Bool {
+        let vocalURL = activeVocalTrackURL(for: project)
+        do {
+            try mixPlayer.replaceVocalTrack(url: vocalURL)
+            let fallbackDuration = Double(max(project.vocalDurationMs, project.bgmDurationMs)) / 1_000.0
+            playbackDuration = mixPlayer.duration > 0 ? mixPlayer.duration : fallbackDuration
+            playbackTime = mixPlayer.currentTime
+            isPlaying = mixPlayer.isPlaying
+            return true
+        } catch {
+            if loadSelectedProjectIntoPlayer(preservePosition: true) {
+                return true
+            }
+            setError("切换人声音轨失败，请确认音轨文件完整后重试。")
+            return false
+        }
+    }
+
+    func setPolishDisabled() {
+        guard let project = selectedProject else { return }
+        polishDebounceTask?.cancel()
+        polishDebounceTask = nil
+        if polishingProjectID == project.projectId {
+            polishTask?.cancel()
+        }
+        var next = polishConfig
+        next.enabled = false
+        polishConfig = next
+        isComparingDryVocal = false
+        do {
+            let updated = try SingeeCore.saveProjectVocalPolishState(
+                bundlePath: project.bundlePath,
+                config: next
+            )
+            if let index = projects.firstIndex(where: { $0.projectId == updated.projectId }) {
+                projects[index] = updated
+            }
+            polishConfig = updated.polishConfig
+            hotSwapVocalTrack(for: updated)
+        } catch let error as SingeeCore.BridgeError {
+            setError("关闭修音失败：\(Self.describeBridgeError(error))")
+        } catch {
+            setError("关闭修音失败，请稍后重试。")
+        }
+    }
+
+    func applyPolishPreset(_ preset: SingeeCore.VocalPolishPreset, autoBalanceIfDefault: Bool = false) {
+        guard selectedProject != nil else { return }
+        var next = SingeeCore.presetDefaultVocalPolishConfig(preset: preset)
+        next.enabled = true
+        next.keyRoot = polishConfig.keyRoot
+        next.scale = polishConfig.scale
+        next.keyManual = polishConfig.keyManual
+        next.noteEdits = polishConfig.noteEdits
+        polishConfig = next
+        isComparingDryVocal = false
+        renderVocalPolishForSelectedProject(autoBalanceIfDefault: autoBalanceIfDefault)
+    }
+
+    func updatePolishKey(root: UInt8?, scale: SingeeCore.MusicalScale, manual: Bool) {
+        guard let project = selectedProject else { return }
+        var next = polishConfig
+        next.keyRoot = root.map { $0 % 12 }
+        next.scale = scale
+        next.keyManual = manual
+        polishConfig = next
+        if next.enabled {
+            isComparingDryVocal = false
+            renderVocalPolishForSelectedProject()
+        } else if let updated = try? SingeeCore.saveProjectVocalPolishState(
+            bundlePath: project.bundlePath,
+            config: next
+        ) {
+            if let index = projects.firstIndex(where: { $0.projectId == updated.projectId }) {
+                projects[index] = updated
+            }
+            polishConfig = updated.polishConfig
+        }
+    }
+
+    func updatePolishSliders(
+        pitchAmount: Float? = nil,
+        pitchSpeed: Float? = nil,
+        clarity: Float? = nil,
+        reverb: Float? = nil
+    ) {
+        guard selectedProject != nil else { return }
+        var next = polishConfig
+        if let v = pitchAmount { next.pitchAmount = min(max(v.isFinite ? v : next.pitchAmount, 0), 1) }
+        if let v = pitchSpeed { next.pitchSpeed = min(max(v.isFinite ? v : next.pitchSpeed, 0), 1) }
+        if let v = clarity { next.clarity = min(max(v.isFinite ? v : next.clarity, 0), 1) }
+        if let v = reverb { next.reverb = min(max(v.isFinite ? v : next.reverb, 0), 1) }
+        next.preset = .custom
+        polishConfig = next
+        guard next.enabled else { return }
+        scheduleDebouncedPolishRender()
+    }
+
+    func setComparingDryVocal(_ comparing: Bool) {
+        guard let project = selectedProject else { return }
+        guard polishConfig.enabled && project.hasPolishedVocal else {
+            isComparingDryVocal = false
+            return
+        }
+        guard isComparingDryVocal != comparing else { return }
+        isComparingDryVocal = comparing
+        hotSwapVocalTrack(for: project)
+    }
+
+    func autoBalanceSelectedProjectLoudness() {
+        guard let project = selectedProject else { return }
+        if let result = lastPolishResults[project.projectId] {
+            applyAutoBalance(result: result, notify: true)
+            return
+        }
+        renderVocalPolishForSelectedProject(autoBalanceIfDefault: false, forceAutoBalance: true)
+    }
+
+    private func applyAutoBalance(result: SingeeCore.VocalPolishResult, notify: Bool) {
+        updateMixVocalGainDb(result.recommendedVocalGainDb)
+        updateMixBgmGainDb(result.recommendedBgmGainDb)
+        saveSelectedProjectMix()
+        if notify {
+            setInfo(
+                String(
+                    format: "已智能配平音量：人声 %@，伴奏 %@。",
+                    Self.formatSignedDb(mixVocalGainDb),
+                    Self.formatSignedDb(mixBgmGainDb)
+                )
+            )
+        }
+    }
+
+    func openNoteTuningSheet() {
+        guard let project = selectedProject else { return }
+        showNoteTuningSheet = true
+        if lastPolishResults[project.projectId] == nil {
+            if !polishConfig.enabled {
+                polishConfig.enabled = true
+            }
+            renderVocalPolishForSelectedProject()
+        }
+    }
+
+    func updateNoteEdit(noteId: UInt32, semitoneOffset: Int32, mode: SingeeCore.NoteEditMode) {
+        guard selectedProject != nil else { return }
+        pushNoteEditUndoSnapshot()
+        var edits = polishConfig.noteEdits
+        let clamped = max(-24, min(24, semitoneOffset))
+        edits.removeAll { $0.noteId == noteId }
+        if clamped != 0 || mode != .auto {
+            edits.append(SingeeCore.NoteEdit(noteId: noteId, semitoneOffset: clamped, mode: mode))
+        }
+        polishConfig.noteEdits = edits
+        polishConfig.enabled = true
+        isComparingDryVocal = false
+        scheduleDebouncedPolishRender()
+    }
+
+    func cycleNoteMode(noteId: UInt32) {
+        guard let project = selectedProject else { return }
+        let existing = polishConfig.noteEdits.first { $0.noteId == noteId }
+        let currentMode = existing?.mode
+            ?? lastPolishResults[project.projectId]?.notes.first(where: { $0.noteId == noteId })?.mode
+            ?? .auto
+        let nextMode: SingeeCore.NoteEditMode = switch currentMode {
+        case .auto: .flatten
+        case .flatten: .bypass
+        case .bypass: .auto
+        }
+        updateNoteEdit(noteId: noteId, semitoneOffset: existing?.semitoneOffset ?? 0, mode: nextMode)
+    }
+
+    func setNotesMode(noteIds: Set<UInt32>, mode: SingeeCore.NoteEditMode) {
+        guard selectedProject != nil, !noteIds.isEmpty else { return }
+        pushNoteEditUndoSnapshot()
+        var byID: [UInt32: SingeeCore.NoteEdit] = Dictionary(
+            uniqueKeysWithValues: polishConfig.noteEdits.map { ($0.noteId, $0) }
+        )
+        for id in noteIds {
+            let offset = byID[id]?.semitoneOffset ?? 0
+            if offset == 0 && mode == .auto {
+                byID.removeValue(forKey: id)
+            } else {
+                byID[id] = SingeeCore.NoteEdit(noteId: id, semitoneOffset: offset, mode: mode)
+            }
+        }
+        polishConfig.noteEdits = byID.values.sorted { $0.noteId < $1.noteId }
+        polishConfig.enabled = true
+        isComparingDryVocal = false
+        scheduleDebouncedPolishRender()
+    }
+
+    func undoNoteEdit() {
+        guard let previous = noteEditUndoStack.popLast() else { return }
+        noteEditRedoStack.append(polishConfig.noteEdits)
+        polishConfig.noteEdits = previous
+        if polishConfig.enabled {
+            renderVocalPolishForSelectedProject()
+        }
+    }
+
+    func redoNoteEdit() {
+        guard let next = noteEditRedoStack.popLast() else { return }
+        noteEditUndoStack.append(polishConfig.noteEdits)
+        polishConfig.noteEdits = next
+        if polishConfig.enabled {
+            renderVocalPolishForSelectedProject()
+        }
+    }
+
+    func resetAllNoteEdits() {
+        guard !polishConfig.noteEdits.isEmpty else { return }
+        pushNoteEditUndoSnapshot()
+        polishConfig.noteEdits = []
+        if polishConfig.enabled {
+            renderVocalPolishForSelectedProject()
+        }
+    }
+
+    func seekAndAudition(at seconds: Double) {
+        seekPlayback(to: seconds)
+        if !isPlaying {
+            togglePlayback()
+        }
+    }
+
+    private func pushNoteEditUndoSnapshot() {
+        noteEditUndoStack.append(polishConfig.noteEdits)
+        if noteEditUndoStack.count > 64 {
+            noteEditUndoStack.removeFirst()
+        }
+        noteEditRedoStack.removeAll()
+    }
+
+    private func scheduleDebouncedPolishRender() {
+        polishDebounceTask?.cancel()
+        polishDebounceTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(180))
+            guard !Task.isCancelled, let self else { return }
+            self.polishDebounceTask = nil
+            self.renderVocalPolishForSelectedProject()
+        }
+    }
+
+    private func maybeRunPendingAutoPolish(for projectID: String) {
+        guard separatingProjectID != projectID && echoProjectID != projectID else { return }
+        guard pendingAutoPolishProjectIDs.remove(projectID) != nil else { return }
+        guard let project = projects.first(where: { $0.projectId == projectID }) else { return }
+        var config = SingeeCore.presetDefaultVocalPolishConfig(preset: .popKtv)
+        config.enabled = true
+        if selectedProjectID == projectID {
+            polishConfig = config
+            isComparingDryVocal = false
+        }
+        let useClean = (selectedProjectID == projectID) ? mixUseCleanVocal : project.useCleanVocal
+        startVocalPolishRender(
+            project: project,
+            config: config,
+            useCleanVocal: useClean && project.hasCleanVocal,
+            autoBalanceIfDefault: true,
+            forceAutoBalance: false
+        )
+    }
+
+    func renderVocalPolishForSelectedProject(
+        autoBalanceIfDefault: Bool = false,
+        forceAutoBalance: Bool = false
+    ) {
+        guard let project = selectedProject else { return }
+        polishDebounceTask?.cancel()
+        polishDebounceTask = nil
+        startVocalPolishRender(
+            project: project,
+            config: polishConfig,
+            useCleanVocal: mixUseCleanVocal && project.hasCleanVocal,
+            autoBalanceIfDefault: autoBalanceIfDefault,
+            forceAutoBalance: forceAutoBalance
+        )
+    }
+
+    private func startVocalPolishRender(
+        project: SingeeCore.ProjectSummary,
+        config: SingeeCore.VocalPolishConfig,
+        useCleanVocal: Bool,
+        autoBalanceIfDefault: Bool,
+        forceAutoBalance: Bool
+    ) {
+        guard exportingProjectID != project.projectId else { return }
+        if polishingProjectID == project.projectId {
+            polishTask?.cancel()
+        }
+        let projectID = project.projectId
+        let bundlePath = project.bundlePath
+        let bundleURL = URL(fileURLWithPath: bundlePath, isDirectory: true)
+        let hasBgm = project.hasBgm
+        let bgmSourceTag = project.hasBgmInstrumental ? "inst" : "raw"
+        let bgmURL: URL? = if hasBgm {
+            project.hasBgmInstrumental
+                ? bundleURL.appendingPathComponent("render_cache/bgm_inst.wav")
+                : bundleURL.appendingPathComponent("bgm_raw.wav")
+        } else {
+            nil
+        }
+        let cachedAnalysis: MusicTrackAnalysis? = (musicAnalysisSourceTag[projectID] == bgmSourceTag)
+            ? musicAnalysisCache[projectID]
+            : nil
+        let analyzer = musicAnalyzer
+        let jobID = UUID()
+
+        polishingProjectID = projectID
+        activePolishJobID = jobID
+
+        polishTask = Task { @MainActor [weak self] in
+            defer {
+                if let self, self.activePolishJobID == jobID {
+                    self.polishingProjectID = nil
+                    self.activePolishJobID = nil
+                    self.polishTask = nil
+                }
+            }
+
+            let worker = Task.detached(priority: .userInitiated) { () throws -> (SingeeCore.VocalPolishResult, MusicTrackAnalysis?) in
+                var analysis = cachedAnalysis
+                if analysis == nil, let bgmURL {
+                    analysis = await analyzer.analyze(url: bgmURL)
+                }
+                try Task.checkCancellation()
+                let keyHints: [SingeeCore.KeySegmentInput] = (analysis?.keySegments ?? []).map { seg in
+                    SingeeCore.KeySegmentInput(
+                        startMs: seg.startMs,
+                        endMs: seg.endMs,
+                        rootPitchClass: seg.rootPitchClass,
+                        scale: seg.isMinor ? .minor : .major
+                    )
+                }
+                let result = try SingeeCore.renderProjectVocalPolish(
+                    bundlePath: bundlePath,
+                    config: config,
+                    keySegments: keyHints,
+                    bgmLufsDb: analysis?.integratedLoudnessLUFS,
+                    useCleanVocal: useCleanVocal
+                )
+                return (result, analysis)
+            }
+
+            do {
+                let (result, analysis) = try await withTaskCancellationHandler {
+                    try await worker.value
+                } onCancel: {
+                    worker.cancel()
+                }
+                try Task.checkCancellation()
+                guard let self, self.activePolishJobID == jobID else { return }
+
+                if let analysis {
+                    self.musicAnalysisCache[projectID] = analysis
+                    self.musicAnalysisSourceTag[projectID] = bgmSourceTag
+                }
+                self.lastPolishResults[projectID] = result
+                if let index = self.projects.firstIndex(where: { $0.projectId == projectID }) {
+                    self.projects[index] = result.summary
+                }
+                if self.selectedProjectID == projectID {
+                    self.polishConfig = result.summary.polishConfig
+                    self.hotSwapVocalTrack(for: result.summary)
+                    let gainsAtDefault = abs(self.mixVocalGainDb) < 0.05 && abs(self.mixBgmGainDb) < 0.05
+                    if forceAutoBalance || (autoBalanceIfDefault && gainsAtDefault) {
+                        self.applyAutoBalance(result: result, notify: false)
+                    }
+                    let keyText = Self.formatKeyLabel(
+                        root: result.detectedKeyRootPitchClass,
+                        scale: result.detectedScale
+                    )
+                    if result.summary.usePolishedVocal {
+                        self.setInfo(
+                            String(
+                                format: "修音与润色完成（%@，音准 %.0f¢ → %.0f¢，耗时 %.2f 秒）。",
+                                keyText,
+                                result.medianAbsCentsBefore,
+                                result.medianAbsCentsAfter,
+                                Double(result.renderDurationMs) / 1_000.0
+                            )
+                        )
+                    } else if forceAutoBalance {
+                        self.setInfo(
+                            String(
+                                format: "已智能配平音量：人声 %@，伴奏 %@。",
+                                Self.formatSignedDb(self.mixVocalGainDb),
+                                Self.formatSignedDb(self.mixBgmGainDb)
+                            )
+                        )
+                    }
+                } else if autoBalanceIfDefault
+                    && abs(result.summary.vocalGainDb) < 0.05
+                    && abs(result.summary.bgmGainDb) < 0.05,
+                    let saved = try? SingeeCore.saveProjectMix(
+                        bundlePath: bundlePath,
+                        vocalGainDb: (result.recommendedVocalGainDb * 2).rounded() / 2,
+                        bgmGainDb: (result.recommendedBgmGainDb * 2).rounded() / 2,
+                        alignmentOffsetMs: result.summary.alignmentOffsetMs,
+                        originalVocalMix: Self.normalizeUnit(result.summary.originalVocalMix, defaultValue: 1.0),
+                        useCleanVocal: result.summary.useCleanVocal
+                    ),
+                    let index = self.projects.firstIndex(where: { $0.projectId == projectID })
+                {
+                    self.projects[index] = saved
+                }
+            } catch is CancellationError {
+                return
+            } catch let error as SingeeCore.BridgeError {
+                guard let self, self.activePolishJobID == jobID else { return }
+                self.setError("修音渲染失败：\(Self.describeBridgeError(error))")
+            } catch {
+                guard let self, self.activePolishJobID == jobID else { return }
+                self.setError("修音渲染失败，请稍后重试。")
+            }
+        }
+    }
+
+    static let pitchClassNames = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]
+
+    static func formatKeyLabel(root: UInt8?, scale: SingeeCore.MusicalScale) -> String {
+        if scale == .chromatic {
+            return "半音阶"
+        }
+        guard let root else { return "自动识别" }
+        let name = pitchClassNames[Int(root) % 12]
+        return scale == .minor ? "\(name) 小调" : "\(name) 大调"
+    }
+
+    static func formatMidiNoteName(_ midi: Int32) -> String {
+        let pc = Int(((midi % 12) + 12) % 12)
+        let octave = Int(floor(Double(midi) / 12.0)) - 1
+        return "\(pitchClassNames[pc])\(octave)"
+    }
+
+    static func scaleDegreeNumber(midi: Int32, root: UInt8, scale: SingeeCore.MusicalScale) -> String? {
+        let offset = Int((((midi - Int32(root)) % 12) + 12) % 12)
+        switch scale {
+        case .major:
+            let degrees: [Int: String] = [0: "1", 2: "2", 4: "3", 5: "4", 7: "5", 9: "6", 11: "7"]
+            return degrees[offset]
+        case .minor:
+            let degrees: [Int: String] = [0: "6", 2: "7", 3: "1", 5: "2", 7: "3", 8: "4", 10: "5"]
+            return degrees[offset]
+        case .chromatic:
+            return nil
+        }
     }
 
     // MARK: - Helpers
