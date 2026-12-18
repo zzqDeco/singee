@@ -66,6 +66,20 @@ struct MacMainView: View {
             }
             .frame(minWidth: 520, idealWidth: 560, minHeight: 520, idealHeight: 580)
         }
+        .sheet(
+            isPresented: Binding(
+                get: { store.showModelPackSheet },
+                set: { isPresented in
+                    if !isPresented {
+                        store.dismissModelPackSheet()
+                    } else {
+                        store.showModelPackSheet = true
+                    }
+                }
+            )
+        ) {
+            ModelPackSheet(store: store)
+        }
         .onAppear {
             store.bootstrap()
         }

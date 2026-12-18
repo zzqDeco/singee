@@ -3,6 +3,7 @@
 #if os(macOS)
 import AppKit
 import Foundation
+import SingeeApple
 import SingeeCore
 import SwiftUI
 
@@ -182,6 +183,17 @@ struct MixExportView: View {
                         .background(Color.primary.opacity(0.06), in: Capsule())
                 }
             }
+
+            if project.hasBgmInstrumental || project.hasCleanVocal {
+                HStack(spacing: 4) {
+                    if project.hasBgmInstrumental {
+                        compactBadge("纯伴奏", tint: .green)
+                    }
+                    if project.hasCleanVocal {
+                        compactBadge("已提人声", tint: .accentColor)
+                    }
+                }
+            }
         }
     }
 
@@ -198,9 +210,12 @@ struct MixExportView: View {
                     projectHeaderCard(project)
                     playbackCard
                     mixCard(project)
+                    if project.hasBgm {
+                        aiProcessingCard(project)
+                    }
                     exportCard(project)
 
-                    Text("原始干声（vocal_raw.wav）与伴奏（bgm_raw.wav）始终完整保留，所有音量与对齐调整均为非破坏性。")
+                    Text("原始干声（vocal_raw.wav）与伴奏（bgm_raw.wav）始终完整保留，所有音量、对齐与 AI 处理均为非破坏性。")
                         .font(.caption)
                         .foregroundStyle(.tertiary)
                         .padding(.horizontal, 4)
@@ -277,7 +292,7 @@ struct MixExportView: View {
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
-            .disabled(store.isExporting)
+            .disabled(store.isBusyProcessingAudio)
             .accessibilityIdentifier("btn-delete-project")
             .help("将此作品移至废纸篓")
         }
@@ -552,6 +567,229 @@ struct MixExportView: View {
         .mixCardSurface()
     }
 
+    private func aiProcessingCard(_ project: SingeeCore.ProjectSummary) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Label("AI 伴奏与人声处理", systemImage: "sparkles")
+                    .font(.headline)
+                Spacer()
+                if store.supportsCoreAI {
+                    Button("模型包") {
+                        store.openModelPackSheet()
+                    }
+                    .buttonStyle(.borderless)
+                    .font(.caption)
+                    .accessibilityIdentifier("btn-model-pack")
+                }
+            }
+
+            if store.supportsCoreAI {
+                if store.isSeparatingStem {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 8) {
+                            Text(store.stemStatusText.isEmpty ? "正在离线分离伴奏…" : store.stemStatusText)
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Button("取消") {
+                                store.cancelStemSeparation()
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        }
+                        ProgressView(value: store.stemProgress, total: 1.0)
+                    }
+                } else if project.hasBgmInstrumental {
+                    let pct = Int((store.mixOriginalVocalMix * 100.0).rounded())
+                    let mixLabel: String = if pct <= 0 {
+                        "0%（纯伴奏）"
+                    } else if pct >= 100 {
+                        "100%（原曲）"
+                    } else {
+                        "\(pct)%"
+                    }
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack(spacing: 6) {
+                            Text("原唱音量")
+                                .font(.subheadline)
+                            compactBadge("已分离", tint: .green)
+                            Spacer(minLength: 6)
+                            Text(mixLabel)
+                                .font(.caption.weight(.medium).monospacedDigit())
+                            Button("重新分离") {
+                                store.requestSeparateSelectedProjectBgm()
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .disabled(store.isBusyProcessingAudio)
+                            .accessibilityIdentifier("btn-separate-bgm")
+                            Button("清除") {
+                                store.clearSelectedProjectStemCache()
+                            }
+                            .buttonStyle(.borderless)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .disabled(store.isBusyProcessingAudio)
+                        }
+                        Slider(value: origVocalMixBinding, in: 0.0...1.0)
+                            .accessibilityIdentifier("slider-orig-vocal-mix")
+                            .accessibilityLabel("原唱音量")
+                    }
+                } else {
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("离线 AI 去原唱")
+                                .font(.subheadline)
+                            Text("从伴奏轨离线提取纯伴奏（原始伴奏永不覆盖）。")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 6)
+                        if case .installedPendingLicense = store.stemPackState {
+                            compactBadge("待确认许可", tint: .orange)
+                        } else if case .notInstalled = store.stemPackState {
+                            compactBadge("需安装模型", tint: .secondary)
+                        } else if case .failed = store.stemPackState {
+                            compactBadge("模型异常", tint: .red)
+                        }
+                        Button("AI 去除原唱") {
+                            store.requestSeparateSelectedProjectBgm()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .disabled(store.isBusyProcessingAudio)
+                        .accessibilityIdentifier("btn-separate-bgm")
+                    }
+                }
+
+                Divider()
+                    .opacity(0.6)
+            }
+
+            if store.isCancellingEcho {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 8) {
+                        Text(store.echoStatusText.isEmpty ? "正在提取干净人声…" : store.echoStatusText)
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button("取消") {
+                            store.cancelEchoCancellation()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    }
+                    ProgressView(value: store.echoProgress, total: 1.0)
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        Text("外放人声提取")
+                            .font(.subheadline)
+                        Spacer(minLength: 6)
+                        if project.hasCleanVocal {
+                            Picker("人声来源", selection: useCleanVocalBinding) {
+                                Text("原始人声").tag(false)
+                                Text("提取人声").tag(true)
+                            }
+                            .pickerStyle(.segmented)
+                            .labelsHidden()
+                            .frame(width: 168)
+                            .disabled(store.isBusyProcessingAudio)
+                            .accessibilityIdentifier("picker-vocal-source")
+                        }
+                        Button(project.hasCleanVocal ? "重新提取" : "提取干净人声") {
+                            store.extractCleanVocalForSelectedProject()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .disabled(store.isBusyProcessingAudio)
+                        .accessibilityIdentifier("btn-extract-vocal")
+                        if project.hasCleanVocal {
+                            Button("清除") {
+                                store.clearSelectedProjectCleanVocalCache()
+                            }
+                            .buttonStyle(.borderless)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .disabled(store.isBusyProcessingAudio)
+                        }
+                    }
+
+                    if store.supportsCoreAI && store.stemPackState.isReady {
+                        Toggle("同时用 AI 清理残留伴奏", isOn: echoUseAIBinding)
+                            .toggleStyle(.checkbox)
+                            .controlSize(.small)
+                            .disabled(store.isBusyProcessingAudio)
+                    }
+
+                    if let echo = store.selectedProjectEchoResult {
+                        if echo.detectedBleed {
+                            HStack(spacing: 8) {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .foregroundStyle(Color.accentColor)
+                                    .font(.caption)
+                                Text(
+                                    String(
+                                        format: "串音降低约 %.1f dB · 实测外放延迟 %+.1f ms（z=%.0f）%@",
+                                        echo.erleDb,
+                                        echo.estimatedDelayMs,
+                                        echo.peakZScore,
+                                        store.selectedProjectEchoUsedAI ? " · 含 AI 清理" : ""
+                                    )
+                                )
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.primary)
+                                .fixedSize(horizontal: false, vertical: true)
+                                Spacer(minLength: 6)
+                                if abs(store.mixAlignmentOffsetMs - (-echo.estimatedDelayMs)) > 5 {
+                                    Button(String(format: "应用对齐（%.0f ms）", -echo.estimatedDelayMs)) {
+                                        if abs(-echo.estimatedDelayMs) > 1_000 {
+                                            wideAlignmentRange = true
+                                        }
+                                        store.applyEstimatedEchoDelayAsAlignment()
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .controlSize(.small)
+                                }
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(
+                                Color.accentColor.opacity(0.10),
+                                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            )
+                        } else {
+                            Text("未检测到明显外放串音（可能已佩戴耳机），未修改人声。")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    } else if !project.hasCleanVocal {
+                        Text("使用电脑外放录音时，可利用伴奏参考消除麦克风里的伴奏与原唱串音（无需模型包）。")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+        }
+        .padding(14)
+        .mixCardSurface()
+    }
+
+    private func compactBadge(_ text: String, tint: Color) -> some View {
+        Text(text)
+            .font(.caption2.weight(.medium))
+            .foregroundStyle(tint == .secondary ? .secondary : tint)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 1)
+            .background(
+                tint == .secondary ? Color.primary.opacity(0.06) : tint.opacity(0.12),
+                in: Capsule()
+            )
+    }
+
     private func exportCard(_ project: SingeeCore.ProjectSummary) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("导出作品")
@@ -569,7 +807,7 @@ struct MixExportView: View {
                 }
                 .labelsHidden()
                 .frame(maxWidth: 260)
-                .disabled(store.isExporting)
+                .disabled(store.isBusyProcessingAudio)
 
                 Spacer()
             }
@@ -577,7 +815,7 @@ struct MixExportView: View {
             if project.hasBgm {
                 Toggle("包含伴奏", isOn: includeBgmBinding)
                     .toggleStyle(.checkbox)
-                    .disabled(store.isExporting)
+                    .disabled(store.isBusyProcessingAudio)
             }
 
             HStack(spacing: 12) {
@@ -597,7 +835,7 @@ struct MixExportView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
-                .disabled(store.isExporting)
+                .disabled(store.isBusyProcessingAudio)
                 .accessibilityIdentifier("btn-export")
 
                 if let notice = store.lastExportNotice {
@@ -676,6 +914,27 @@ struct MixExportView: View {
         Binding(
             get: { store.mixIncludeBgm },
             set: { store.updateMixIncludeBgm($0) }
+        )
+    }
+
+    private var origVocalMixBinding: Binding<Double> {
+        Binding(
+            get: { min(max(store.mixOriginalVocalMix, 0.0), 1.0) },
+            set: { store.updateMixOriginalVocalMix($0) }
+        )
+    }
+
+    private var useCleanVocalBinding: Binding<Bool> {
+        Binding(
+            get: { store.mixUseCleanVocal },
+            set: { store.updateMixUseCleanVocal($0) }
+        )
+    }
+
+    private var echoUseAIBinding: Binding<Bool> {
+        Binding(
+            get: { store.echoUseAIResidualCleanup },
+            set: { store.echoUseAIResidualCleanup = $0 }
         )
     }
 }

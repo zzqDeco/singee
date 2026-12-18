@@ -153,7 +153,7 @@ struct RecordView: View {
                 alertStrip(
                     icon: "lock.shield.fill",
                     tint: .orange,
-                    message: "当前使用内置扬声器，已锁定关闭耳返以防啸叫，请佩戴耳机。"
+                    message: "当前使用内置扬声器，已锁定关闭耳返以防啸叫；录完可在「作品与导出」中一键提取人声、消除外放串音。"
                 ) {
                     EmptyView()
                 }
@@ -368,7 +368,7 @@ struct RecordView: View {
                         )
                     }
                     .buttonStyle(.bordered)
-                    .disabled(store.isRecording)
+                    .disabled(store.isRecording || store.isSeparatingStem)
 
                     if let fileName = store.loadedFileName {
                         VStack(alignment: .leading, spacing: 2) {
@@ -389,6 +389,46 @@ struct RecordView: View {
                     }
 
                     Spacer()
+
+                    if store.loadedFileName != nil && store.supportsCoreAI {
+                        if store.isSeparatingStem {
+                            HStack(spacing: 6) {
+                                ProgressView()
+                                    .controlSize(.small)
+                                Text(store.stemStatusText.isEmpty ? "正在离线分离…" : store.stemStatusText)
+                                    .font(.caption.monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                                Button("取消") {
+                                    store.cancelStemSeparation()
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                            }
+                        } else if store.loadedFileUsingInstrumental {
+                            HStack(spacing: 6) {
+                                Text("已去原唱")
+                                    .font(.caption2.weight(.medium))
+                                    .foregroundStyle(.green)
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 3)
+                                    .background(Color.green.opacity(0.12), in: Capsule())
+                                Button("恢复原文件") {
+                                    store.restoreOriginalLoadedFile()
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                                .disabled(store.isRecording || store.isBusyProcessingAudio)
+                            }
+                        } else {
+                            Button("AI 去原唱") {
+                                store.requestSeparateLoadedFile()
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .disabled(store.isRecording || store.isBusyProcessingAudio)
+                        }
+                    }
                 }
             }
         }

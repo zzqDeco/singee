@@ -3,11 +3,43 @@
 #if os(macOS)
 import AppKit
 import CoreAudio
+import CryptoKit
 import Foundation
 import Observation
 import SingeeApple
 import SingeeCore
 import UniformTypeIdentifiers
+
+/// Deferred offline AI action triggered immediately after the user accepts a model pack license.
+enum PendingAIAction: Equatable, Sendable {
+    case separateSelectedProject
+    case separateLoadedFile
+}
+
+/// Outcome of the two-stage offline speaker-bleed extraction worker.
+private struct EchoExtractionOutcome: Sendable {
+    let result: EchoCancellationResult
+    let didUseAI: Bool
+    let aiFallbackSkipped: Bool
+}
+
+/// Thread-safe monotonic progress gate to avoid flooding the main actor with redundant updates.
+private final class ProgressGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var lastPercent = -1
+
+    func shouldEmit(progress: Double) -> Bool {
+        let clamped = min(max(progress.isFinite ? progress : 0, 0), 1)
+        let percent = Int((clamped * 100.0).rounded())
+        return lock.withLock {
+            if percent > lastPercent || (clamped >= 1.0 && lastPercent < 100) {
+                lastPercent = percent
+                return true
+            }
+            return false
+        }
+    }
+}
 
 /// Top-level workspace destinations in the macOS Phase 1 UI.
 enum MacWorkspaceTab: String, Hashable, CaseIterable, Identifiable, Sendable {
@@ -146,12 +178,25 @@ final class SingeeSessionStore {
     private let engine: MacAudioEngine
     private let mixPlayer: MacMixPlayer
     private let projectsDirectoryURL: URL
+    private let separatedCacheDirectoryURL: URL
+    private let modelPackManager: ModelPackManager
+    private let stemSeparator: CoreAIStemSeparator
+    private let echoCanceller: OfflineEchoCanceller
     private let bridge: any UniffiBridge
+    private let coreSupportsCoreAI: Bool
+
+    let stemPackEntry: ModelPackCatalogEntry
 
     private var activeRecorderSink: RecorderPcmSink?
     private var telemetryTask: Task<Void, Never>?
     private var playbackTask: Task<Void, Never>?
     private var alignmentDebounceTask: Task<Void, Never>?
+    private var stemTask: Task<Void, Never>?
+    private var echoTask: Task<Void, Never>?
+    private var activeStemJobID: UUID?
+    private var activeEchoJobID: UUID?
+    private var loadedOriginalFileURL: URL?
+    private var pendingAIAction: PendingAIAction? = nil
     private var hasBootstrapped = false
     private var isTransitioningAudio = false
     private var healthPollCounter = 0
@@ -185,6 +230,7 @@ final class SingeeSessionStore {
     var selectedMode: MacAccompanimentMode
     var loadedFileName: String?
     var loadedFileDurationSec: Double?
+    var loadedFileUsingInstrumental = false
 
     var monitorEnabled = true
     var reverbEnabled = false
@@ -204,11 +250,32 @@ final class SingeeSessionStore {
     var mixVocalGainDb: Double = 0
     var mixBgmGainDb: Double = 0
     var mixAlignmentOffsetMs: Double = 0
+    var mixOriginalVocalMix: Double = 1.0
+    var mixUseCleanVocal: Bool = false
     var mixIncludeBgm = true
     var selectedExportFormat: MacExportFormat = .m4a
     var isPlaying = false
     var playbackTime: Double = 0
     var playbackDuration: Double = 0
+
+    // MARK: - Model Packs & Offline AI Processing
+
+    var stemPackState: ModelPackInstallState = .notInstalled
+    var stemPackMetadata: InstalledModelPackMeta? = nil
+    var showModelPackSheet = false
+    var isImportingModelPack = false
+    var modelPackErrorMessage: String? = nil
+
+    var isSeparatingStem = false
+    var stemProgress: Double = 0
+    var stemStatusText = ""
+
+    var isCancellingEcho = false
+    var echoProgress: Double = 0
+    var echoStatusText = ""
+    var echoUseAIResidualCleanup = true
+    var lastEchoResults: [String: EchoCancellationResult] = [:]
+    var lastEchoUsedAI: [String: Bool] = [:]
 
     init(bridge: any UniffiBridge = UniffiCoreBridge()) {
         self.bridge = bridge
@@ -221,11 +288,18 @@ final class SingeeSessionStore {
             in: .userDomainMask
         ).first ?? URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
             .appendingPathComponent("Library/Application Support", isDirectory: true)
-        self.projectsDirectoryURL = appSupport
-            .appendingPathComponent("Singee", isDirectory: true)
+        let singeeSupport = appSupport.appendingPathComponent("Singee", isDirectory: true)
+        self.projectsDirectoryURL = singeeSupport
             .appendingPathComponent("Projects", isDirectory: true)
+        self.separatedCacheDirectoryURL = singeeSupport
+            .appendingPathComponent("SeparatedCache", isDirectory: true)
+        self.modelPackManager = ModelPackManager()
+        self.stemSeparator = CoreAIStemSeparator()
+        self.echoCanceller = OfflineEchoCanceller()
+        self.stemPackEntry = ModelPackCatalog.all.first { $0.id == ModelPackCatalog.stemVocalRemovalID }!
 
         let rawCaps = SingeeCore.platformCapabilities(platform: .macOs)
+        self.coreSupportsCoreAI = rawCaps.coreAi
         var modes: [MacAccompanimentMode] = []
         if rawCaps.systemPassthrough { modes.append(.systemPassthrough) }
         if rawCaps.systemManagedMix { modes.append(.systemManagedMix) }
@@ -292,6 +366,24 @@ final class SingeeSessionStore {
         return abs(mixVocalGainDb - project.vocalGainDb) > 0.01
             || abs(mixBgmGainDb - project.bgmGainDb) > 0.01
             || abs(mixAlignmentOffsetMs - project.alignmentOffsetMs) > 0.01
+            || abs(mixOriginalVocalMix - project.originalVocalMix) > 0.005
+            || mixUseCleanVocal != project.useCleanVocal
+    }
+
+    var supportsCoreAI: Bool {
+        coreSupportsCoreAI && AppleMLCapabilities.current.supportsCoreAI
+    }
+
+    var isBusyProcessingAudio: Bool {
+        isSeparatingStem || isCancellingEcho || isExporting
+    }
+
+    var selectedProjectEchoResult: EchoCancellationResult? {
+        selectedProjectID.flatMap { lastEchoResults[$0] }
+    }
+
+    var selectedProjectEchoUsedAI: Bool {
+        selectedProjectID.flatMap { lastEchoUsedAI[$0] } ?? false
     }
 
     var shouldShowTapSilentWarning: Bool {
@@ -317,6 +409,7 @@ final class SingeeSessionStore {
         ensureProjectsDirectoryExists()
         refreshDevices()
         refreshRunningApps()
+        refreshModelPackState()
         reloadProjects(selecting: nil)
     }
 
@@ -327,6 +420,12 @@ final class SingeeSessionStore {
         playbackTask = nil
         alignmentDebounceTask?.cancel()
         alignmentDebounceTask = nil
+        stemTask?.cancel()
+        stemTask = nil
+        echoTask?.cancel()
+        echoTask = nil
+        activeStemJobID = nil
+        activeEchoJobID = nil
         hasBootstrapped = false
 
         if isPlaying {
@@ -537,6 +636,10 @@ final class SingeeSessionStore {
             setError("录音中无法更换本地伴奏文件，请先停止录制。")
             return
         }
+        guard !isSeparatingStem else {
+            setError("正在进行 AI 去原唱，请等待完成或取消后再更换伴奏文件。")
+            return
+        }
         let panel = NSOpenPanel()
         panel.title = "选择本地伴奏文件"
         panel.canChooseFiles = true
@@ -548,6 +651,8 @@ final class SingeeSessionStore {
 
         do {
             let durationSec = try engine.loadAccompanimentFile(url: url)
+            loadedOriginalFileURL = url
+            loadedFileUsingInstrumental = false
             loadedFileName = url.lastPathComponent
             loadedFileDurationSec = durationSec
             applyModeAndTarget(mode: .filePlayback, target: tapTarget)
@@ -695,6 +800,10 @@ final class SingeeSessionStore {
     }
 
     private func startRecording() async {
+        if selectedMode == .filePlayback && isSeparatingStem {
+            setError("正在进行本地伴奏 AI 去原唱，请等待完成或取消后再开始录制。")
+            return
+        }
         if selectedMode == .filePlayback && loadedFileName == nil {
             setError("请先选择一个本地伴奏文件，再开始录制。")
             return
@@ -933,6 +1042,8 @@ final class SingeeSessionStore {
         stopPlayback()
 
         guard let project = selectedProject else {
+            mixOriginalVocalMix = 1.0
+            mixUseCleanVocal = false
             playbackTime = 0
             playbackDuration = 0
             return
@@ -941,6 +1052,8 @@ final class SingeeSessionStore {
         mixVocalGainDb = project.vocalGainDb
         mixBgmGainDb = project.bgmGainDb
         mixAlignmentOffsetMs = project.alignmentOffsetMs
+        mixOriginalVocalMix = Self.normalizeUnit(project.originalVocalMix, defaultValue: 1.0)
+        mixUseCleanVocal = project.useCleanVocal
         mixIncludeBgm = project.hasBgm
         playbackTime = 0
         let fallbackDuration = Double(max(project.vocalDurationMs, project.bgmDurationMs)) / 1_000.0
@@ -949,23 +1062,58 @@ final class SingeeSessionStore {
         loadSelectedProjectIntoPlayer()
     }
 
-    private func loadSelectedProjectIntoPlayer() {
-        guard let project = selectedProject else { return }
+    @discardableResult
+    private func loadSelectedProjectIntoPlayer(preservePosition: Bool = false) -> Bool {
+        guard let project = selectedProject else { return false }
+        let wasPlaying = preservePosition && isPlaying
+        let previousTime = preservePosition ? (wasPlaying ? mixPlayer.currentTime : playbackTime) : 0
+        playbackTask?.cancel()
+        playbackTask = nil
+
         let bundleURL = URL(fileURLWithPath: project.bundlePath, isDirectory: true)
-        let vocalURL = bundleURL.appendingPathComponent("vocal_raw.wav")
+        let vocalURL = (mixUseCleanVocal && project.hasCleanVocal)
+            ? bundleURL.appendingPathComponent("render_cache/vocal_clean.wav")
+            : bundleURL.appendingPathComponent("vocal_raw.wav")
         let bgmURL = project.hasBgm ? bundleURL.appendingPathComponent("bgm_raw.wav") : nil
+        let bgmInstURL = (project.hasBgm && project.hasBgmInstrumental)
+            ? bundleURL.appendingPathComponent("render_cache/bgm_inst.wav")
+            : nil
         do {
             try mixPlayer.load(
                 vocalURL: vocalURL,
                 bgmURL: bgmURL,
-                alignmentOffsetMs: mixAlignmentOffsetMs
+                bgmInstURL: bgmInstURL,
+                alignmentOffsetMs: mixAlignmentOffsetMs,
+                originalVocalMix: Float(Self.normalizeUnit(mixOriginalVocalMix, defaultValue: 1.0))
             )
             applyMixGainsToPlayer()
             let fallbackDuration = Double(max(project.vocalDurationMs, project.bgmDurationMs)) / 1_000.0
             playbackDuration = mixPlayer.duration > 0 ? mixPlayer.duration : fallbackDuration
-            playbackTime = 0
+            if preservePosition {
+                let clampedTime = Self.clamp(previousTime.isFinite ? previousTime : 0, min: 0, max: playbackDuration)
+                if clampedTime > 0 {
+                    mixPlayer.seek(to: clampedTime)
+                }
+                playbackTime = clampedTime
+                if wasPlaying && clampedTime < playbackDuration {
+                    mixPlayer.play()
+                    isPlaying = mixPlayer.isPlaying
+                    if isPlaying {
+                        startPlaybackLoop()
+                    }
+                } else {
+                    isPlaying = false
+                }
+            } else {
+                playbackTime = 0
+                isPlaying = false
+            }
+            return true
         } catch {
+            isPlaying = false
+            playbackTime = 0
             setError("无法载入该作品的试听音轨，请确认原始音频文件未被移动。")
+            return false
         }
     }
 
@@ -1015,6 +1163,37 @@ final class SingeeSessionStore {
         applyMixGainsToPlayer()
     }
 
+    func updateMixOriginalVocalMix(_ value: Double) {
+        let clamped = Self.clamp(value.isFinite ? value : 1.0, min: 0.0, max: 1.0)
+        let rounded = (clamped * 100.0).rounded() / 100.0
+        mixOriginalVocalMix = rounded == 0 ? 0.0 : rounded
+        mixPlayer.setOriginalVocalMix(Float(mixOriginalVocalMix))
+    }
+
+    func updateMixUseCleanVocal(_ useClean: Bool) {
+        guard let project = selectedProject else { return }
+        if useClean && !project.hasCleanVocal { return }
+        guard useClean != mixUseCleanVocal else { return }
+        let previous = mixUseCleanVocal
+        mixUseCleanVocal = useClean
+        let bundleURL = URL(fileURLWithPath: project.bundlePath, isDirectory: true)
+        let vocalURL = useClean
+            ? bundleURL.appendingPathComponent("render_cache/vocal_clean.wav")
+            : bundleURL.appendingPathComponent("vocal_raw.wav")
+        do {
+            try mixPlayer.replaceVocalTrack(url: vocalURL)
+            let fallbackDuration = Double(max(project.vocalDurationMs, project.bgmDurationMs)) / 1_000.0
+            playbackDuration = mixPlayer.duration > 0 ? mixPlayer.duration : fallbackDuration
+            playbackTime = mixPlayer.currentTime
+            isPlaying = mixPlayer.isPlaying
+        } catch {
+            if !loadSelectedProjectIntoPlayer(preservePosition: true) {
+                mixUseCleanVocal = previous
+                setError("切换人声音轨失败，请确认音轨文件完整后重试。")
+            }
+        }
+    }
+
     private func applyMixGainsToPlayer() {
         let hasBgm = selectedProject?.hasBgm ?? false
         let vocalLinear = Self.dbToLinear(mixVocalGainDb)
@@ -1033,13 +1212,17 @@ final class SingeeSessionStore {
             min: Self.minAlignmentOffsetMs,
             max: Self.maxAlignmentOffsetMs
         )
+        let originalVocalMix = Self.normalizeUnit(mixOriginalVocalMix, defaultValue: 1.0)
+        let useCleanVocal = mixUseCleanVocal
 
         do {
             let updated = try SingeeCore.saveProjectMix(
                 bundlePath: project.bundlePath,
                 vocalGainDb: vocalGainDb,
                 bgmGainDb: bgmGainDb,
-                alignmentOffsetMs: alignmentOffsetMs
+                alignmentOffsetMs: alignmentOffsetMs,
+                originalVocalMix: originalVocalMix,
+                useCleanVocal: useCleanVocal
             )
             if let index = projects.firstIndex(where: { $0.projectId == updated.projectId }) {
                 projects[index] = updated
@@ -1047,7 +1230,10 @@ final class SingeeSessionStore {
             mixVocalGainDb = updated.vocalGainDb
             mixBgmGainDb = updated.bgmGainDb
             mixAlignmentOffsetMs = updated.alignmentOffsetMs
+            mixOriginalVocalMix = Self.normalizeUnit(updated.originalVocalMix, defaultValue: 1.0)
+            mixUseCleanVocal = updated.useCleanVocal
             applyMixGainsToPlayer()
+            mixPlayer.setOriginalVocalMix(Float(mixOriginalVocalMix))
             mixPlayer.setAlignmentOffsetMs(updated.alignmentOffsetMs)
             setInfo("混音参数已保存（原始干声与伴奏保持不变）。")
         } catch let error as SingeeCore.BridgeError {
@@ -1129,7 +1315,7 @@ final class SingeeSessionStore {
     }
 
     func exportSelectedProject(format: MacExportFormat) async {
-        guard let project = selectedProject, !isExporting else { return }
+        guard let project = selectedProject, !isBusyProcessingAudio else { return }
 
         let panel = NSSavePanel()
         panel.title = "导出作品"
@@ -1154,6 +1340,8 @@ final class SingeeSessionStore {
             max: Self.maxAlignmentOffsetMs
         )
         let includeBgm = project.hasBgm && mixIncludeBgm
+        let originalVocalMix = Self.normalizeUnit(mixOriginalVocalMix, defaultValue: 1.0)
+        let useCleanVocal = mixUseCleanVocal
 
         do {
             let result = try await Task.detached(priority: .userInitiated) {
@@ -1161,7 +1349,9 @@ final class SingeeSessionStore {
                     vocalGainDb: vocalGainDb,
                     bgmGainDb: bgmGainDb,
                     alignmentOffsetMs: alignmentOffsetMs,
-                    includeBgm: includeBgm
+                    includeBgm: includeBgm,
+                    originalVocalMix: originalVocalMix,
+                    useCleanVocal: useCleanVocal
                 )
                 switch format {
                 case .wav:
@@ -1205,8 +1395,8 @@ final class SingeeSessionStore {
     }
 
     func deleteProject(id: String) {
-        guard !isExporting else {
-            setError("正在导出作品，请等待完成后再删除。")
+        guard !isBusyProcessingAudio else {
+            setError("正在处理音频或导出作品，请等待完成后再删除。")
             return
         }
         guard let project = projects.first(where: { $0.projectId == id }) else { return }
@@ -1237,6 +1427,8 @@ final class SingeeSessionStore {
         let bundleURL = URL(fileURLWithPath: project.bundlePath, isDirectory: true)
         do {
             try FileManager.default.trashItem(at: bundleURL, resultingItemURL: nil)
+            lastEchoResults.removeValue(forKey: id)
+            lastEchoUsedAI.removeValue(forKey: id)
             reloadProjects(selecting: nextPreferredID)
             setInfo("已将作品移至废纸篓。")
         } catch {
@@ -1258,6 +1450,615 @@ final class SingeeSessionStore {
     func revealLastExportInFinder() {
         guard let url = lastExportedURL else { return }
         NSWorkspace.shared.activateFileViewerSelecting([url])
+    }
+
+    // MARK: - Model Packs & Offline AI Processing
+
+    func refreshModelPackState() {
+        stemPackState = modelPackManager.status(for: stemPackEntry.id)
+        stemPackMetadata = modelPackManager.metadata(for: stemPackEntry.id)
+    }
+
+    func openModelPackSheet(pendingAction: PendingAIAction? = nil) {
+        refreshModelPackState()
+        self.pendingAIAction = pendingAction
+        modelPackErrorMessage = nil
+        showModelPackSheet = true
+    }
+
+    func dismissModelPackSheet() {
+        pendingAIAction = nil
+        modelPackErrorMessage = nil
+        showModelPackSheet = false
+    }
+
+    func acceptStemPackLicense() {
+        modelPackErrorMessage = nil
+        do {
+            _ = try modelPackManager.acceptLicense(for: stemPackEntry.id)
+            refreshModelPackState()
+            let action = pendingAIAction
+            pendingAIAction = nil
+            showModelPackSheet = false
+            switch action {
+            case .separateSelectedProject:
+                requestSeparateSelectedProjectBgm()
+            case .separateLoadedFile:
+                requestSeparateLoadedFile()
+            case nil:
+                setInfo("已同意模型许可并启用离线 AI 伴奏分离模型包。")
+            }
+        } catch {
+            modelPackErrorMessage = Self.describeModelPackError(error)
+        }
+    }
+
+    func importLocalStemPack() async {
+        guard !isImportingModelPack else { return }
+        let panel = NSOpenPanel()
+        panel.title = "导入本地 .aimodel 模型包"
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.treatsFilePackagesAsDirectories = false
+        panel.allowedContentTypes = [.item, .folder]
+
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+
+        isImportingModelPack = true
+        modelPackErrorMessage = nil
+        defer { isImportingModelPack = false }
+
+        let manager = modelPackManager
+        let entry = stemPackEntry
+        let didAccess = url.startAccessingSecurityScopedResource()
+        defer {
+            if didAccess {
+                url.stopAccessingSecurityScopedResource()
+            }
+        }
+
+        do {
+            let importedState = try await Task.detached(priority: .userInitiated) {
+                try await manager.importLocalModel(
+                    from: url,
+                    configURL: nil,
+                    for: entry,
+                    expectedSHA256: nil,
+                    acceptLicense: false
+                )
+            }.value
+            stemPackState = importedState
+            stemPackMetadata = modelPackManager.metadata(for: entry.id)
+        } catch {
+            refreshModelPackState()
+            modelPackErrorMessage = Self.describeModelPackError(error)
+        }
+    }
+
+    func removeStemPack() {
+        guard !isBusyProcessingAudio && !isImportingModelPack else {
+            modelPackErrorMessage = "当前正在处理音频或导入模型，请稍后再移除。"
+            return
+        }
+        modelPackErrorMessage = nil
+        if stemPackState.isInstalled {
+            let packDir = modelPackManager.packDirectory(for: stemPackEntry.id)
+            CoreAIStemSeparator.purgeCompiledCache(for: packDir.appendingPathComponent("model.aimodel"))
+        }
+        do {
+            try modelPackManager.removePack(id: stemPackEntry.id)
+            refreshModelPackState()
+            setInfo("已移除离线 AI 模型包，已保存的作品与原始录音不受影响。")
+        } catch {
+            modelPackErrorMessage = Self.describeModelPackError(error)
+        }
+    }
+
+    func requestSeparateSelectedProjectBgm() {
+        guard supportsCoreAI else { return }
+        guard case let .ready(modelURL, configURL) = stemPackState else {
+            openModelPackSheet(pendingAction: .separateSelectedProject)
+            return
+        }
+        guard let project = selectedProject, project.hasBgm, !isBusyProcessingAudio else { return }
+        if isPlaying {
+            stopPlayback()
+        }
+
+        let projectID = project.projectId
+        let bundlePath = project.bundlePath
+        let bundleURL = URL(fileURLWithPath: bundlePath, isDirectory: true)
+        let bgmRawURL = bundleURL.appendingPathComponent("bgm_raw.wav")
+        let renderCacheURL = bundleURL.appendingPathComponent("render_cache", isDirectory: true)
+        let outputURL = renderCacheURL.appendingPathComponent("bgm_inst.wav")
+        let hadOtherUnsaved = hasUnsavedMixChanges
+        let vocalGainDb = Self.clamp(mixVocalGainDb, min: Self.minGainDb, max: Self.maxGainDb)
+        let bgmGainDb = Self.clamp(mixBgmGainDb, min: Self.minGainDb, max: Self.maxGainDb)
+        let alignmentOffsetMs = Self.clamp(
+            mixAlignmentOffsetMs,
+            min: Self.minAlignmentOffsetMs,
+            max: Self.maxAlignmentOffsetMs
+        )
+        let useCleanVocal = mixUseCleanVocal
+        let separator = stemSeparator
+        let jobID = UUID()
+        let gate = ProgressGate()
+
+        isSeparatingStem = true
+        activeStemJobID = jobID
+        stemProgress = 0
+        stemStatusText = Self.describeStemProgress(0)
+
+        stemTask = Task { @MainActor [weak self] in
+            defer {
+                if let self, self.activeStemJobID == jobID {
+                    self.isSeparatingStem = false
+                    self.activeStemJobID = nil
+                    self.stemTask = nil
+                    self.stemProgress = 0
+                    self.stemStatusText = ""
+                }
+            }
+
+            let reportProgress: @Sendable (Double, String) -> Void = { [weak self] rawProgress, _ in
+                let clamped = min(max(rawProgress.isFinite ? rawProgress : 0, 0), 1)
+                guard gate.shouldEmit(progress: clamped) else { return }
+                Task { @MainActor [weak self] in
+                    guard let self, self.activeStemJobID == jobID else { return }
+                    self.stemProgress = clamped
+                    self.stemStatusText = Self.describeStemProgress(clamped)
+                }
+            }
+
+            let worker = Task.detached(priority: .userInitiated) {
+                let fileManager = FileManager()
+                try fileManager.createDirectory(at: renderCacheURL, withIntermediateDirectories: true)
+                let config = try configURL.map { try StemModelConfig.load(from: $0) } ?? .uvrMdxNetInstHQ3
+                return try await separator.separateInstrumental(
+                    inputURL: bgmRawURL,
+                    outputURL: outputURL,
+                    modelURL: modelURL,
+                    config: config,
+                    outputSampleRateHz: 48_000,
+                    onProgress: reportProgress
+                )
+            }
+
+            do {
+                let result = try await withTaskCancellationHandler {
+                    try await worker.value
+                } onCancel: {
+                    worker.cancel()
+                }
+                try Task.checkCancellation()
+                guard let self else { return }
+
+                let reloaded = try SingeeCore.loadProject(bundlePath: bundlePath)
+                if let index = self.projects.firstIndex(where: { $0.projectId == projectID }) {
+                    self.projects[index] = reloaded
+                }
+                if self.selectedProjectID == projectID {
+                    self.mixOriginalVocalMix = 0.0
+                    self.loadSelectedProjectIntoPlayer()
+                    if !hadOtherUnsaved,
+                       let saved = try? SingeeCore.saveProjectMix(
+                           bundlePath: bundlePath,
+                           vocalGainDb: vocalGainDb,
+                           bgmGainDb: bgmGainDb,
+                           alignmentOffsetMs: alignmentOffsetMs,
+                           originalVocalMix: 0.0,
+                           useCleanVocal: useCleanVocal
+                       )
+                    {
+                        if let index = self.projects.firstIndex(where: { $0.projectId == projectID }) {
+                            self.projects[index] = saved
+                        }
+                        self.mixOriginalVocalMix = Self.normalizeUnit(saved.originalVocalMix, defaultValue: 0.0)
+                    }
+                }
+                self.setInfo(
+                    String(
+                        format: "AI 去原唱完成（耗时 %.1f 秒），已切换为纯伴奏，原始伴奏始终完整保留。",
+                        result.elapsedSeconds
+                    )
+                )
+            } catch is CancellationError {
+                self?.setInfo("已取消 AI 去原唱。")
+            } catch {
+                self?.setError("AI 去原唱失败：\(Self.describeStemError(error))")
+            }
+        }
+    }
+
+    func cancelStemSeparation() {
+        stemTask?.cancel()
+    }
+
+    func clearSelectedProjectStemCache() {
+        guard let project = selectedProject, !isBusyProcessingAudio else { return }
+        stopPlayback()
+        let bundlePath = project.bundlePath
+        let bundleURL = URL(fileURLWithPath: bundlePath, isDirectory: true)
+        let instURL = bundleURL.appendingPathComponent("render_cache/bgm_inst.wav")
+        do {
+            if FileManager.default.fileExists(atPath: instURL.path(percentEncoded: false)) {
+                try FileManager.default.removeItem(at: instURL)
+            }
+            mixOriginalVocalMix = 1.0
+            let updated: SingeeCore.ProjectSummary
+            if project.originalVocalMix < 0.999 {
+                updated = try SingeeCore.saveProjectMix(
+                    bundlePath: bundlePath,
+                    vocalGainDb: project.vocalGainDb,
+                    bgmGainDb: project.bgmGainDb,
+                    alignmentOffsetMs: project.alignmentOffsetMs,
+                    originalVocalMix: 1.0,
+                    useCleanVocal: project.useCleanVocal
+                )
+            } else {
+                updated = try SingeeCore.loadProject(bundlePath: bundlePath)
+            }
+            if let index = projects.firstIndex(where: { $0.projectId == updated.projectId }) {
+                projects[index] = updated
+            }
+            loadSelectedProjectIntoPlayer()
+            setInfo("已清除纯伴奏缓存并恢复原曲伴奏。")
+        } catch {
+            setError("清除纯伴奏缓存失败，请检查文件权限后重试。")
+        }
+    }
+
+    func requestSeparateLoadedFile() {
+        guard supportsCoreAI else { return }
+        guard case let .ready(modelURL, configURL) = stemPackState else {
+            openModelPackSheet(pendingAction: .separateLoadedFile)
+            return
+        }
+        guard !isRecording, !isBusyProcessingAudio, let sourceURL = loadedOriginalFileURL else { return }
+
+        let cacheURL = makeSeparatedCacheURL(for: sourceURL)
+        let cachePath = cacheURL.path(percentEncoded: false)
+        if FileManager.default.fileExists(atPath: cachePath) {
+            do {
+                let durationSec = try engine.loadAccompanimentFile(url: cacheURL)
+                loadedFileDurationSec = durationSec
+                loadedFileUsingInstrumental = true
+                setInfo("已切换为缓存的 AI 纯伴奏。")
+                return
+            } catch {
+                try? FileManager.default.removeItem(at: cacheURL)
+            }
+        }
+
+        let cacheDirURL = separatedCacheDirectoryURL
+        let separator = stemSeparator
+        let jobID = UUID()
+        let gate = ProgressGate()
+
+        isSeparatingStem = true
+        activeStemJobID = jobID
+        stemProgress = 0
+        stemStatusText = Self.describeStemProgress(0)
+
+        stemTask = Task { @MainActor [weak self] in
+            defer {
+                if let self, self.activeStemJobID == jobID {
+                    self.isSeparatingStem = false
+                    self.activeStemJobID = nil
+                    self.stemTask = nil
+                    self.stemProgress = 0
+                    self.stemStatusText = ""
+                }
+            }
+
+            let reportProgress: @Sendable (Double, String) -> Void = { [weak self] rawProgress, _ in
+                let clamped = min(max(rawProgress.isFinite ? rawProgress : 0, 0), 1)
+                guard gate.shouldEmit(progress: clamped) else { return }
+                Task { @MainActor [weak self] in
+                    guard let self, self.activeStemJobID == jobID else { return }
+                    self.stemProgress = clamped
+                    self.stemStatusText = Self.describeStemProgress(clamped)
+                }
+            }
+
+            let worker = Task.detached(priority: .userInitiated) {
+                let fileManager = FileManager()
+                try fileManager.createDirectory(at: cacheDirURL, withIntermediateDirectories: true)
+                let config = try configURL.map { try StemModelConfig.load(from: $0) } ?? .uvrMdxNetInstHQ3
+                return try await separator.separateInstrumental(
+                    inputURL: sourceURL,
+                    outputURL: cacheURL,
+                    modelURL: modelURL,
+                    config: config,
+                    outputSampleRateHz: 48_000,
+                    onProgress: reportProgress
+                )
+            }
+
+            do {
+                let result = try await withTaskCancellationHandler {
+                    try await worker.value
+                } onCancel: {
+                    worker.cancel()
+                }
+                try Task.checkCancellation()
+                guard let self, !self.isRecording, self.loadedOriginalFileURL == sourceURL else { return }
+
+                let durationSec = try self.engine.loadAccompanimentFile(url: cacheURL)
+                self.loadedFileDurationSec = durationSec
+                self.loadedFileUsingInstrumental = true
+                self.setInfo(
+                    String(
+                        format: "本地伴奏 AI 去原唱完成（耗时 %.1f 秒），可直接开唱。",
+                        result.elapsedSeconds
+                    )
+                )
+            } catch is CancellationError {
+                self?.setInfo("已取消本地伴奏 AI 去原唱。")
+            } catch let error as MacAudioEngineError {
+                self?.setError("AI 去原唱完成，但载入纯伴奏失败：\(Self.describeEngineError(error))")
+            } catch {
+                self?.setError("本地伴奏 AI 去原唱失败：\(Self.describeStemError(error))")
+            }
+        }
+    }
+
+    func restoreOriginalLoadedFile() {
+        guard !isRecording, !isSeparatingStem, let url = loadedOriginalFileURL else { return }
+        do {
+            let durationSec = try engine.loadAccompanimentFile(url: url)
+            loadedFileDurationSec = durationSec
+            loadedFileUsingInstrumental = false
+            setInfo("已恢复原始伴奏文件。")
+        } catch {
+            setError(Self.describeEngineError(error))
+        }
+    }
+
+    func extractCleanVocalForSelectedProject() {
+        guard let project = selectedProject, project.hasBgm, !isBusyProcessingAudio else { return }
+        if isPlaying {
+            stopPlayback()
+        }
+
+        let readyModelURL: URL?
+        let readyConfigURL: URL?
+        if echoUseAIResidualCleanup, supportsCoreAI, case let .ready(modelURL, configURL) = stemPackState {
+            readyModelURL = modelURL
+            readyConfigURL = configURL
+        } else {
+            readyModelURL = nil
+            readyConfigURL = nil
+        }
+
+        let projectID = project.projectId
+        let bundlePath = project.bundlePath
+        let bundleURL = URL(fileURLWithPath: bundlePath, isDirectory: true)
+        let vocalRawURL = bundleURL.appendingPathComponent("vocal_raw.wav")
+        let bgmRawURL = bundleURL.appendingPathComponent("bgm_raw.wav")
+        let renderCacheURL = bundleURL.appendingPathComponent("render_cache", isDirectory: true)
+        let vocalCleanURL = renderCacheURL.appendingPathComponent("vocal_clean.wav")
+        let tempAecURL = renderCacheURL.appendingPathComponent(".vocal_aec.\(UUID().uuidString).wav")
+        let hintDelayMs = -project.alignmentOffsetMs
+        let hadOtherUnsaved = hasUnsavedMixChanges
+        let vocalGainDb = Self.clamp(mixVocalGainDb, min: Self.minGainDb, max: Self.maxGainDb)
+        let bgmGainDb = Self.clamp(mixBgmGainDb, min: Self.minGainDb, max: Self.maxGainDb)
+        let alignmentOffsetMs = Self.clamp(
+            mixAlignmentOffsetMs,
+            min: Self.minAlignmentOffsetMs,
+            max: Self.maxAlignmentOffsetMs
+        )
+        let originalVocalMix = Self.normalizeUnit(mixOriginalVocalMix, defaultValue: 1.0)
+        let canceller = echoCanceller
+        let separator = stemSeparator
+        let jobID = UUID()
+        let gate = ProgressGate()
+
+        isCancellingEcho = true
+        activeEchoJobID = jobID
+        echoProgress = 0
+        echoStatusText = "正在读取人声与伴奏轨…"
+
+        echoTask = Task { @MainActor [weak self] in
+            defer {
+                if let self, self.activeEchoJobID == jobID {
+                    self.isCancellingEcho = false
+                    self.activeEchoJobID = nil
+                    self.echoTask = nil
+                    self.echoProgress = 0
+                    self.echoStatusText = ""
+                }
+            }
+
+            let hasAIStage = readyModelURL != nil
+            let stage1Scale = hasAIStage ? 0.65 : 1.0
+
+            let reportStage1: @Sendable (Double, String) -> Void = { [weak self] rawProgress, _ in
+                let stage = min(max(rawProgress.isFinite ? rawProgress : 0, 0), 1)
+                let overall = stage * stage1Scale
+                guard gate.shouldEmit(progress: overall) else { return }
+                Task { @MainActor [weak self] in
+                    guard let self, self.activeEchoJobID == jobID else { return }
+                    self.echoProgress = overall
+                    self.echoStatusText = Self.describeEchoStage1Progress(stage: stage, overall: overall)
+                }
+            }
+
+            let reportStage2: @Sendable (Double, String) -> Void = { [weak self] rawProgress, _ in
+                let stage = min(max(rawProgress.isFinite ? rawProgress : 0, 0), 1)
+                let overall = 0.65 + 0.35 * stage
+                guard gate.shouldEmit(progress: overall) else { return }
+                Task { @MainActor [weak self] in
+                    guard let self, self.activeEchoJobID == jobID else { return }
+                    self.echoProgress = overall
+                    self.echoStatusText = Self.describeEchoStage2Progress(stage: stage, overall: overall)
+                }
+            }
+
+            let worker = Task.detached(priority: .userInitiated) { () async throws -> EchoExtractionOutcome in
+                let fileManager = FileManager()
+                try fileManager.createDirectory(at: renderCacheURL, withIntermediateDirectories: true)
+                defer { try? fileManager.removeItem(at: tempAecURL) }
+
+                let stage1Output = hasAIStage ? tempAecURL : vocalCleanURL
+                let aecResult = try await canceller.cancelEcho(
+                    vocalURL: vocalRawURL,
+                    bgmURL: bgmRawURL,
+                    outputURL: stage1Output,
+                    options: EchoCancellationOptions(hintDelayMs: hintDelayMs),
+                    onProgress: reportStage1
+                )
+
+                guard aecResult.detectedBleed else {
+                    return EchoExtractionOutcome(result: aecResult, didUseAI: false, aiFallbackSkipped: false)
+                }
+
+                guard let modelURL = readyModelURL else {
+                    return EchoExtractionOutcome(result: aecResult, didUseAI: false, aiFallbackSkipped: false)
+                }
+
+                do {
+                    try Task.checkCancellation()
+                    let config = try readyConfigURL.map { try StemModelConfig.load(from: $0) } ?? .uvrMdxNetInstHQ3
+                    _ = try await separator.extractVocalRemovingInstrumental(
+                        inputMonoOrStereoURL: tempAecURL,
+                        outputMonoURL: vocalCleanURL,
+                        modelURL: modelURL,
+                        config: config,
+                        outputSampleRateHz: 48_000,
+                        onProgress: reportStage2
+                    )
+                    return EchoExtractionOutcome(result: aecResult, didUseAI: true, aiFallbackSkipped: false)
+                } catch is CancellationError {
+                    throw CancellationError()
+                } catch {
+                    if fileManager.fileExists(atPath: vocalCleanURL.path(percentEncoded: false)) {
+                        _ = try fileManager.replaceItemAt(vocalCleanURL, withItemAt: tempAecURL)
+                    } else {
+                        try fileManager.moveItem(at: tempAecURL, to: vocalCleanURL)
+                    }
+                    return EchoExtractionOutcome(result: aecResult, didUseAI: false, aiFallbackSkipped: true)
+                }
+            }
+
+            do {
+                let outcome = try await withTaskCancellationHandler {
+                    try await worker.value
+                } onCancel: {
+                    worker.cancel()
+                }
+                try Task.checkCancellation()
+                guard let self else { return }
+
+                let result = outcome.result
+                if !result.detectedBleed {
+                    self.lastEchoResults[projectID] = result
+                    self.lastEchoUsedAI[projectID] = false
+                    self.setInfo(
+                        String(
+                            format: "未检测到明显外放串音（峰值 z=%.1f），可能已佩戴耳机，未修改人声。",
+                            result.peakZScore
+                        )
+                    )
+                    return
+                }
+
+                let reloaded = try SingeeCore.loadProject(bundlePath: bundlePath)
+                if let index = self.projects.firstIndex(where: { $0.projectId == projectID }) {
+                    self.projects[index] = reloaded
+                }
+                self.lastEchoResults[projectID] = result
+                self.lastEchoUsedAI[projectID] = outcome.didUseAI
+
+                if self.selectedProjectID == projectID {
+                    self.mixUseCleanVocal = true
+                    self.loadSelectedProjectIntoPlayer()
+                    if !hadOtherUnsaved,
+                       let saved = try? SingeeCore.saveProjectMix(
+                           bundlePath: bundlePath,
+                           vocalGainDb: vocalGainDb,
+                           bgmGainDb: bgmGainDb,
+                           alignmentOffsetMs: alignmentOffsetMs,
+                           originalVocalMix: originalVocalMix,
+                           useCleanVocal: true
+                       )
+                    {
+                        if let index = self.projects.firstIndex(where: { $0.projectId == projectID }) {
+                            self.projects[index] = saved
+                        }
+                        self.mixUseCleanVocal = saved.useCleanVocal
+                    }
+                }
+
+                let suffix: String = if outcome.didUseAI {
+                    "（含 AI 残留清理）"
+                } else if outcome.aiFallbackSkipped {
+                    "（AI 残留清理失败已跳过，已保留基础消除结果）"
+                } else {
+                    ""
+                }
+                self.setInfo(
+                    String(
+                        format: "人声提取完成：串音降低约 %.1f dB，实测外放延迟 %+.1f ms%@",
+                        result.erleDb,
+                        result.estimatedDelayMs,
+                        suffix
+                    )
+                )
+            } catch is CancellationError {
+                self?.setInfo("已取消外放人声提取。")
+            } catch {
+                self?.setError("外放人声提取失败：\(Self.describeEchoError(error))")
+            }
+        }
+    }
+
+    func cancelEchoCancellation() {
+        echoTask?.cancel()
+    }
+
+    func clearSelectedProjectCleanVocalCache() {
+        guard let project = selectedProject, !isBusyProcessingAudio else { return }
+        stopPlayback()
+        let projectID = project.projectId
+        let bundlePath = project.bundlePath
+        let bundleURL = URL(fileURLWithPath: bundlePath, isDirectory: true)
+        let cleanURL = bundleURL.appendingPathComponent("render_cache/vocal_clean.wav")
+        do {
+            if FileManager.default.fileExists(atPath: cleanURL.path(percentEncoded: false)) {
+                try FileManager.default.removeItem(at: cleanURL)
+            }
+            mixUseCleanVocal = false
+            lastEchoResults.removeValue(forKey: projectID)
+            lastEchoUsedAI.removeValue(forKey: projectID)
+            let updated: SingeeCore.ProjectSummary
+            if project.useCleanVocal {
+                updated = try SingeeCore.saveProjectMix(
+                    bundlePath: bundlePath,
+                    vocalGainDb: project.vocalGainDb,
+                    bgmGainDb: project.bgmGainDb,
+                    alignmentOffsetMs: project.alignmentOffsetMs,
+                    originalVocalMix: project.originalVocalMix,
+                    useCleanVocal: false
+                )
+            } else {
+                updated = try SingeeCore.loadProject(bundlePath: bundlePath)
+            }
+            if let index = projects.firstIndex(where: { $0.projectId == updated.projectId }) {
+                projects[index] = updated
+            }
+            loadSelectedProjectIntoPlayer()
+            setInfo("已清除提取人声缓存并恢复原始干声。")
+        } catch {
+            setError("清除提取人声缓存失败，请检查文件权限后重试。")
+        }
+    }
+
+    func applyEstimatedEchoDelayAsAlignment() {
+        guard let result = selectedProjectEchoResult, result.detectedBleed else { return }
+        updateMixAlignmentOffsetMs(-result.estimatedDelayMs, immediate: true)
+        setInfo(String(format: "已按实测外放延迟应用人声对齐偏移（%+.0f ms）。", -result.estimatedDelayMs))
     }
 
     // MARK: - Helpers
@@ -1310,6 +2111,21 @@ final class SingeeSessionStore {
 
     private static func clamp(_ value: Double, min lower: Double, max upper: Double) -> Double {
         Swift.min(Swift.max(value, lower), upper)
+    }
+
+    private static func normalizeUnit(_ value: Double, defaultValue: Double) -> Double {
+        let clamped = clamp(value.isFinite ? value : defaultValue, min: 0.0, max: 1.0)
+        return clamped == 0 ? 0.0 : clamped
+    }
+
+    private func makeSeparatedCacheURL(for sourceURL: URL) -> URL {
+        let values = try? sourceURL.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
+        let fileSize = values?.fileSize ?? 0
+        let modTime = values?.contentModificationDate?.timeIntervalSince1970 ?? 0
+        let payload = "\(sourceURL.lastPathComponent)\0\(fileSize)\0\(modTime)"
+        let digest = SHA256.hash(data: Data(payload.utf8))
+        let hex = digest.map { String(format: "%02x", $0) }.joined()
+        return separatedCacheDirectoryURL.appendingPathComponent("\(hex).wav")
     }
 
     private static func resolvePreferredNonBluetoothMic(from devices: [AudioDeviceInfo]) -> AudioDeviceInfo? {
@@ -1471,6 +2287,97 @@ final class SingeeSessionStore {
         case .LockedWhileRecording:
             return "录音中已锁定模式切换，请先停止录制。"
         }
+    }
+
+    private static func describeStemProgress(_ progress: Double) -> String {
+        if progress < 0.12 {
+            return "正在加载 CoreAI 模型…"
+        }
+        if progress < 0.92 {
+            return "正在离线分离伴奏（\(Int((progress * 100.0).rounded()))%）…"
+        }
+        return "正在写入纯伴奏缓存…"
+    }
+
+    private static func describeEchoStage1Progress(stage: Double, overall: Double) -> String {
+        if stage < 0.06 {
+            return "正在读取人声与伴奏轨…"
+        }
+        if stage < 0.16 {
+            return "正在检测外放串音延迟…"
+        }
+        if stage < 0.94 {
+            return "正在消除外放伴奏串音（\(Int((overall * 100.0).rounded()))%）…"
+        }
+        return "正在保存人声提取结果…"
+    }
+
+    private static func describeEchoStage2Progress(stage: Double, overall: Double) -> String {
+        if stage < 0.12 {
+            return "正在加载 CoreAI 残留清理模型…"
+        }
+        if stage < 0.92 {
+            return "正在用 AI 清理残留伴奏（\(Int((overall * 100.0).rounded()))%）…"
+        }
+        return "正在写入提取人声缓存…"
+    }
+
+    private static func describeModelPackError(_ error: Error) -> String {
+        guard let packError = error as? ModelPackError else {
+            return "模型包操作失败，请确认文件完整且目录可写后重试。"
+        }
+        switch packError {
+        case .unknownPack:
+            return "未找到对应的模型包条目。"
+        case .invalidArchiveOrBundle:
+            return "所选项目不是有效的 .aimodel 模型包，请选择 .aimodel 文件或包含 model.aimodel 的文件夹。"
+        case .checksumMismatch:
+            return "模型包校验和不匹配，文件可能已损坏或不完整。"
+        case .downloadUnavailable:
+            return "当前版本暂不支持在线下载模型包，请导入本地 .aimodel。"
+        case .downloadFailed:
+            return "模型包下载失败，请稍后重试。"
+        case .ioFailure:
+            return "读写模型包文件失败，请检查磁盘空间与目录权限。"
+        }
+    }
+
+    private static func describeStemError(_ error: Error) -> String {
+        if let stemError = error as? StemSeparationError {
+            switch stemError {
+            case .unsupportedOnSimulator:
+                return "当前运行环境不支持 CoreAI 离线推理。"
+            case .modelLoadFailed:
+                return "无法加载 CoreAI 模型，请确认模型包完整或尝试重新导入。"
+            case .invalidAudio:
+                return "无法读取伴奏音频，请确认音频文件完整且格式受支持。"
+            case .invalidConfig:
+                return "模型配置文件无效，请重新导入模型包。"
+            case .inferenceFailed:
+                return "CoreAI 推理过程出现异常，请稍后重试。"
+            case .ioFailure:
+                return "读写纯伴奏缓存失败，请检查磁盘空间与目录权限。"
+            }
+        }
+        if let bridgeError = error as? SingeeCore.BridgeError {
+            return describeBridgeError(bridgeError)
+        }
+        return "离线分离未能完成，请检查磁盘空间或稍后重试。"
+    }
+
+    private static func describeEchoError(_ error: Error) -> String {
+        if let echoError = error as? EchoCancellationError {
+            switch echoError {
+            case .invalidAudio:
+                return "无法读取人声或伴奏轨，请确认原始音频有效且长度足够。"
+            case .ioFailure:
+                return "读写人声缓存失败，请检查磁盘空间与目录权限。"
+            }
+        }
+        if let bridgeError = error as? SingeeCore.BridgeError {
+            return describeBridgeError(bridgeError)
+        }
+        return "外放人声提取未能完成，请检查磁盘空间或稍后重试。"
     }
 }
 
