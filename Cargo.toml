@@ -18,5 +18,9 @@ publish = false
 
 [workspace.dependencies]
 uniffi = "0.33"
+rtrb = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 singee-core-shared = { path = "crates/singee-core-shared" }
 singee-audio = { path = "crates/singee-audio" }
+singee-project = { path = "crates/singee-project" }

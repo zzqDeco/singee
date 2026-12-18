@@ -25,6 +25,12 @@ uint32_t singee_rt_abi_version(void);
  */
 float singee_rt_clamp_sample(float sample);
 
+/**
+ * Maps non-finite PCM samples to `0.0` and soft-limits finite samples strictly
+ * within the export safety limiter ceiling (`[-0.8912509, 0.8912509]`, `-1.0 dBTP`).
+ */
+float singee_rt_soft_limit_export(float sample);
+
 #ifdef __cplusplus
 }  // extern "C"
 #endif  // __cplusplus

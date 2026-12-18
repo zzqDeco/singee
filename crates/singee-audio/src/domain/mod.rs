@@ -151,6 +151,49 @@ impl SessionModeState {
     }
 }
 
+const MIN_ALIGNMENT_OFFSET_MS: f64 = -1000.0;
+const MAX_ALIGNMENT_OFFSET_MS: f64 = 1000.0;
+
+/// Latency and stream-start measurements used to estimate vocal-to-BGM alignment.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AlignmentInputs {
+    pub mode: AccompanimentMode,
+    pub input_latency_ms: f64,
+    pub output_latency_ms: f64,
+    pub tap_to_mix_latency_ms: f64,
+    pub stream_start_delta_ms: f64,
+}
+
+#[inline]
+fn sanitize_finite(value: f64) -> f64 {
+    if value.is_finite() { value } else { 0.0 }
+}
+
+#[inline]
+fn sanitize_latency(value: f64) -> f64 {
+    sanitize_finite(value).max(0.0)
+}
+
+/// Computes the initial vocal alignment offset in milliseconds, clamped to `[-1000.0, 1000.0]`.
+pub fn compute_alignment_offset_ms(inputs: AlignmentInputs) -> f64 {
+    let d_in = sanitize_latency(inputs.input_latency_ms);
+    let d_out = sanitize_latency(inputs.output_latency_ms);
+    let d_tap_to_mix = sanitize_latency(inputs.tap_to_mix_latency_ms);
+    let stream_start_delta = sanitize_finite(inputs.stream_start_delta_ms);
+
+    let raw = match inputs.mode {
+        AccompanimentMode::ExternalMixVocalOnly => 0.0,
+        AccompanimentMode::FilePlayback => -(d_in + d_out),
+        AccompanimentMode::SystemPassthrough => stream_start_delta - (d_in + d_out),
+        AccompanimentMode::SystemManagedMix => stream_start_delta - (d_in + d_tap_to_mix + d_out),
+    };
+    if raw.is_nan() {
+        return 0.0;
+    }
+    let clamped = raw.clamp(MIN_ALIGNMENT_OFFSET_MS, MAX_ALIGNMENT_OFFSET_MS);
+    if clamped == 0.0 { 0.0 } else { clamped }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -248,5 +291,83 @@ mod tests {
                 .is_ok()
         );
         assert_eq!(state.mode, AccompanimentMode::SystemManagedMix);
+    }
+
+    #[test]
+    fn alignment_offset_matches_all_four_modes() {
+        let base = AlignmentInputs {
+            mode: AccompanimentMode::ExternalMixVocalOnly,
+            input_latency_ms: 4.5,
+            output_latency_ms: 5.5,
+            tap_to_mix_latency_ms: 2.0,
+            stream_start_delta_ms: 3.0,
+        };
+        assert_eq!(compute_alignment_offset_ms(base), 0.0);
+
+        let file = AlignmentInputs {
+            mode: AccompanimentMode::FilePlayback,
+            ..base
+        };
+        assert!((compute_alignment_offset_ms(file) - (-10.0)).abs() < 1e-9);
+
+        let passthrough = AlignmentInputs {
+            mode: AccompanimentMode::SystemPassthrough,
+            ..base
+        };
+        assert!((compute_alignment_offset_ms(passthrough) - (-7.0)).abs() < 1e-9);
+
+        let managed = AlignmentInputs {
+            mode: AccompanimentMode::SystemManagedMix,
+            ..base
+        };
+        assert!((compute_alignment_offset_ms(managed) - (-9.0)).abs() < 1e-9);
+    }
+
+    #[test]
+    fn alignment_offset_sanitizes_negative_latencies_non_finite_and_clamps() {
+        let neg_lat = AlignmentInputs {
+            mode: AccompanimentMode::SystemManagedMix,
+            input_latency_ms: -12.0,
+            output_latency_ms: -5.0,
+            tap_to_mix_latency_ms: -1.0,
+            stream_start_delta_ms: 15.0,
+        };
+        assert!((compute_alignment_offset_ms(neg_lat) - 15.0).abs() < 1e-9);
+
+        let non_finite = AlignmentInputs {
+            mode: AccompanimentMode::SystemManagedMix,
+            input_latency_ms: f64::NAN,
+            output_latency_ms: f64::INFINITY,
+            tap_to_mix_latency_ms: f64::NEG_INFINITY,
+            stream_start_delta_ms: f64::NAN,
+        };
+        assert_eq!(compute_alignment_offset_ms(non_finite).to_bits(), 0.0_f64.to_bits());
+
+        let clamp_low = AlignmentInputs {
+            mode: AccompanimentMode::FilePlayback,
+            input_latency_ms: 900.0,
+            output_latency_ms: 800.0,
+            tap_to_mix_latency_ms: 0.0,
+            stream_start_delta_ms: 0.0,
+        };
+        assert_eq!(compute_alignment_offset_ms(clamp_low), -1000.0);
+
+        let clamp_high = AlignmentInputs {
+            mode: AccompanimentMode::SystemPassthrough,
+            input_latency_ms: 5.0,
+            output_latency_ms: 5.0,
+            tap_to_mix_latency_ms: 0.0,
+            stream_start_delta_ms: 2500.0,
+        };
+        assert_eq!(compute_alignment_offset_ms(clamp_high), 1000.0);
+
+        let overflow_inf = AlignmentInputs {
+            mode: AccompanimentMode::FilePlayback,
+            input_latency_ms: f64::MAX,
+            output_latency_ms: f64::MAX,
+            tap_to_mix_latency_ms: 0.0,
+            stream_start_delta_ms: 0.0,
+        };
+        assert_eq!(compute_alignment_offset_ms(overflow_inf), -1000.0);
     }
 }

@@ -1,7 +1,11 @@
 //! Inbound driving boundary for `.singee` project operations.
 
 use crate::app;
-pub use crate::domain::{ProjectId, ProjectMetadata, ProjectStorePort};
+pub use crate::app::{list_manifests, load_manifest, save_manifest, validate_mix_params};
+pub use crate::domain::{
+    AccompanimentModeKind, ExportConfig, ExportStats, ProjectError, ProjectId, ProjectMetadata,
+    ProjectRecord, ProjectRepositoryPort, ProjectStorePort,
+};
 use singee_core_shared::errors::SafeError;
 
 /// Loads validated project metadata through the supplied store port.

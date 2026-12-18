@@ -487,6 +487,70 @@ fileprivate final class UniffiHandleMap<T>: @unchecked Sendable {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterUInt32: FfiConverterPrimitive {
+    typealias FfiType = UInt32
+    typealias SwiftType = UInt32
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UInt32 {
+        return try lift(readInt(&buf))
+    }
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterUInt64: FfiConverterPrimitive {
+    typealias FfiType = UInt64
+    typealias SwiftType = UInt64
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UInt64 {
+        return try lift(readInt(&buf))
+    }
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterFloat: FfiConverterPrimitive {
+    typealias FfiType = Float
+    typealias SwiftType = Float
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Float {
+        return try lift(readFloat(&buf))
+    }
+
+    public static func write(_ value: Float, into buf: inout [UInt8]) {
+        writeFloat(&buf, lower(value))
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterDouble: FfiConverterPrimitive {
+    typealias FfiType = Double
+    typealias SwiftType = Double
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Double {
+        return try lift(readDouble(&buf))
+    }
+
+    public static func write(_ value: Double, into buf: inout [UInt8]) {
+        writeDouble(&buf, lower(value))
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterBool : FfiConverter {
     typealias FfiType = Int8
     typealias SwiftType = Bool
@@ -552,6 +616,401 @@ fileprivate struct FfiConverterString: FfiConverter {
         writeInt(&buf, len)
         writeBytes(&buf, value.utf8)
     }
+}
+
+
+
+
+/**
+ * Non-RT handle writing a split-track `.singee` recording bundle to disk.
+ */
+public protocol TakeRecorderProtocol: AnyObject, Sendable {
+    
+    /**
+     * Appends interleaved stereo 48 kHz accompaniment PCM samples from a non-RT drain thread.
+     */
+    func appendBgmPcm(interleavedStereo: [Float]) throws 
+    
+    /**
+     * Appends mono 48 kHz dry vocal PCM samples from a non-RT drain thread.
+     */
+    func appendVocalPcm(samples: [Float]) throws 
+    
+    /**
+     * Closes open track files and removes the incomplete bundle directory.
+     */
+    func cancel() 
+    
+    /**
+     * Finalizes raw WAV files and atomically writes `project.json`.
+     */
+    func finish(alignmentOffsetMs: Double) throws  -> ProjectSummary
+    
+}
+/**
+ * Non-RT handle writing a split-track `.singee` recording bundle to disk.
+ */
+open class TakeRecorder: TakeRecorderProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_singee_bridge_fn_clone_takerecorder(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_singee_bridge_fn_free_takerecorder(handle, $0) }
+    }
+
+    
+    /**
+     * Creates a new `.singee` bundle under `parent_dir` and opens its raw WAV tracks.
+     */
+public static func start(parentDir: String, projectId: String, createdAt: String, mode: AccompanimentMode, hasBgm: Bool)throws  -> TakeRecorder  {
+    return try  FfiConverterTypeTakeRecorder_lift(try rustCallWithError(FfiConverterTypeBridgeError_lift) {
+        uniffiCallStatus in
+    uniffi_singee_bridge_fn_constructor_takerecorder_start(
+        FfiConverterString.lower(parentDir),
+        FfiConverterString.lower(projectId),
+        FfiConverterString.lower(createdAt),
+        FfiConverterTypeAccompanimentMode_lower(mode),
+        FfiConverterBool.lower(hasBgm),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+    /**
+     * Appends interleaved stereo 48 kHz accompaniment PCM samples from a non-RT drain thread.
+     */
+open func appendBgmPcm(interleavedStereo: [Float])throws   {try rustCallWithError(FfiConverterTypeBridgeError_lift) {
+        uniffiCallStatus in
+    uniffi_singee_bridge_fn_method_takerecorder_append_bgm_pcm(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceFloat.lower(interleavedStereo),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Appends mono 48 kHz dry vocal PCM samples from a non-RT drain thread.
+     */
+open func appendVocalPcm(samples: [Float])throws   {try rustCallWithError(FfiConverterTypeBridgeError_lift) {
+        uniffiCallStatus in
+    uniffi_singee_bridge_fn_method_takerecorder_append_vocal_pcm(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceFloat.lower(samples),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Closes open track files and removes the incomplete bundle directory.
+     */
+open func cancel()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_singee_bridge_fn_method_takerecorder_cancel(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Finalizes raw WAV files and atomically writes `project.json`.
+     */
+open func finish(alignmentOffsetMs: Double)throws  -> ProjectSummary  {
+    return try  FfiConverterTypeProjectSummary_lift(try rustCallWithError(FfiConverterTypeBridgeError_lift) {
+        uniffiCallStatus in
+    uniffi_singee_bridge_fn_method_takerecorder_finish(
+            self.uniffiCloneHandle(),
+        FfiConverterDouble.lower(alignmentOffsetMs),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTakeRecorder: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = TakeRecorder
+
+    public static func lift(_ handle: UInt64) throws -> TakeRecorder {
+        return TakeRecorder(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: TakeRecorder) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TakeRecorder {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: TakeRecorder, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTakeRecorder_lift(_ handle: UInt64) throws -> TakeRecorder {
+    return try FfiConverterTypeTakeRecorder.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeTakeRecorder_lower(_ value: TakeRecorder) -> UInt64 {
+    return FfiConverterTypeTakeRecorder.lower(value)
+}
+
+
+
+
+/**
+ * Latency and stream-start measurements used to compute initial vocal-to-BGM alignment.
+ */
+public struct AlignmentInputs: Equatable, Hashable {
+    public var mode: AccompanimentMode
+    public var inputLatencyMs: Double
+    public var outputLatencyMs: Double
+    public var tapToMixLatencyMs: Double
+    public var streamStartDeltaMs: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(mode: AccompanimentMode, inputLatencyMs: Double, outputLatencyMs: Double, tapToMixLatencyMs: Double, streamStartDeltaMs: Double) {
+        self.mode = mode
+        self.inputLatencyMs = inputLatencyMs
+        self.outputLatencyMs = outputLatencyMs
+        self.tapToMixLatencyMs = tapToMixLatencyMs
+        self.streamStartDeltaMs = streamStartDeltaMs
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AlignmentInputs: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAlignmentInputs: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AlignmentInputs {
+        return
+            try AlignmentInputs(
+                mode: FfiConverterTypeAccompanimentMode.read(from: &buf), 
+                inputLatencyMs: FfiConverterDouble.read(from: &buf), 
+                outputLatencyMs: FfiConverterDouble.read(from: &buf), 
+                tapToMixLatencyMs: FfiConverterDouble.read(from: &buf), 
+                streamStartDeltaMs: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AlignmentInputs, into buf: inout [UInt8]) {
+        FfiConverterTypeAccompanimentMode.write(value.mode, into: &buf)
+        FfiConverterDouble.write(value.inputLatencyMs, into: &buf)
+        FfiConverterDouble.write(value.outputLatencyMs, into: &buf)
+        FfiConverterDouble.write(value.tapToMixLatencyMs, into: &buf)
+        FfiConverterDouble.write(value.streamStartDeltaMs, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAlignmentInputs_lift(_ buf: RustBuffer) throws -> AlignmentInputs {
+    return try FfiConverterTypeAlignmentInputs.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeAlignmentInputs_lower(_ value: AlignmentInputs) -> RustBuffer {
+    return FfiConverterTypeAlignmentInputs.lower(value)
+}
+
+
+/**
+ * Parameters controlling an offline stereo WAV mixdown export.
+ */
+public struct ExportRequest: Equatable, Hashable {
+    public var vocalGainDb: Double
+    public var bgmGainDb: Double
+    public var alignmentOffsetMs: Double
+    public var includeBgm: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(vocalGainDb: Double, bgmGainDb: Double, alignmentOffsetMs: Double, includeBgm: Bool) {
+        self.vocalGainDb = vocalGainDb
+        self.bgmGainDb = bgmGainDb
+        self.alignmentOffsetMs = alignmentOffsetMs
+        self.includeBgm = includeBgm
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ExportRequest: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeExportRequest: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ExportRequest {
+        return
+            try ExportRequest(
+                vocalGainDb: FfiConverterDouble.read(from: &buf), 
+                bgmGainDb: FfiConverterDouble.read(from: &buf), 
+                alignmentOffsetMs: FfiConverterDouble.read(from: &buf), 
+                includeBgm: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ExportRequest, into buf: inout [UInt8]) {
+        FfiConverterDouble.write(value.vocalGainDb, into: &buf)
+        FfiConverterDouble.write(value.bgmGainDb, into: &buf)
+        FfiConverterDouble.write(value.alignmentOffsetMs, into: &buf)
+        FfiConverterBool.write(value.includeBgm, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeExportRequest_lift(_ buf: RustBuffer) throws -> ExportRequest {
+    return try FfiConverterTypeExportRequest.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeExportRequest_lower(_ value: ExportRequest) -> RustBuffer {
+    return FfiConverterTypeExportRequest.lower(value)
+}
+
+
+/**
+ * Summary metrics reported after a completed stereo WAV mixdown export.
+ */
+public struct ExportResult: Equatable, Hashable {
+    public var outputFrames: UInt64
+    public var durationMs: UInt64
+    public var peakLinear: Float
+    public var sampleRateHz: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(outputFrames: UInt64, durationMs: UInt64, peakLinear: Float, sampleRateHz: UInt32) {
+        self.outputFrames = outputFrames
+        self.durationMs = durationMs
+        self.peakLinear = peakLinear
+        self.sampleRateHz = sampleRateHz
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ExportResult: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeExportResult: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ExportResult {
+        return
+            try ExportResult(
+                outputFrames: FfiConverterUInt64.read(from: &buf), 
+                durationMs: FfiConverterUInt64.read(from: &buf), 
+                peakLinear: FfiConverterFloat.read(from: &buf), 
+                sampleRateHz: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ExportResult, into buf: inout [UInt8]) {
+        FfiConverterUInt64.write(value.outputFrames, into: &buf)
+        FfiConverterUInt64.write(value.durationMs, into: &buf)
+        FfiConverterFloat.write(value.peakLinear, into: &buf)
+        FfiConverterUInt32.write(value.sampleRateHz, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeExportResult_lift(_ buf: RustBuffer) throws -> ExportResult {
+    return try FfiConverterTypeExportResult.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeExportResult_lower(_ value: ExportResult) -> RustBuffer {
+    return FfiConverterTypeExportResult.lower(value)
 }
 
 
@@ -649,6 +1108,374 @@ public func FfiConverterTypePlatformCapabilities_lift(_ buf: RustBuffer) throws 
 
 
 /**
+ * Summary metadata for a persisted `.singee` project bundle.
+ */
+public struct ProjectSummary: Equatable, Hashable {
+    public var projectId: String
+    public var bundlePath: String
+    public var createdAt: String
+    public var sampleRateHz: UInt32
+    public var accompanimentMode: AccompanimentMode
+    public var alignmentOffsetMs: Double
+    public var hasBgm: Bool
+    public var vocalGainDb: Double
+    public var bgmGainDb: Double
+    public var vocalDurationMs: UInt64
+    public var bgmDurationMs: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(projectId: String, bundlePath: String, createdAt: String, sampleRateHz: UInt32, accompanimentMode: AccompanimentMode, alignmentOffsetMs: Double, hasBgm: Bool, vocalGainDb: Double, bgmGainDb: Double, vocalDurationMs: UInt64, bgmDurationMs: UInt64) {
+        self.projectId = projectId
+        self.bundlePath = bundlePath
+        self.createdAt = createdAt
+        self.sampleRateHz = sampleRateHz
+        self.accompanimentMode = accompanimentMode
+        self.alignmentOffsetMs = alignmentOffsetMs
+        self.hasBgm = hasBgm
+        self.vocalGainDb = vocalGainDb
+        self.bgmGainDb = bgmGainDb
+        self.vocalDurationMs = vocalDurationMs
+        self.bgmDurationMs = bgmDurationMs
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ProjectSummary: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeProjectSummary: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ProjectSummary {
+        return
+            try ProjectSummary(
+                projectId: FfiConverterString.read(from: &buf), 
+                bundlePath: FfiConverterString.read(from: &buf), 
+                createdAt: FfiConverterString.read(from: &buf), 
+                sampleRateHz: FfiConverterUInt32.read(from: &buf), 
+                accompanimentMode: FfiConverterTypeAccompanimentMode.read(from: &buf), 
+                alignmentOffsetMs: FfiConverterDouble.read(from: &buf), 
+                hasBgm: FfiConverterBool.read(from: &buf), 
+                vocalGainDb: FfiConverterDouble.read(from: &buf), 
+                bgmGainDb: FfiConverterDouble.read(from: &buf), 
+                vocalDurationMs: FfiConverterUInt64.read(from: &buf), 
+                bgmDurationMs: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ProjectSummary, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.projectId, into: &buf)
+        FfiConverterString.write(value.bundlePath, into: &buf)
+        FfiConverterString.write(value.createdAt, into: &buf)
+        FfiConverterUInt32.write(value.sampleRateHz, into: &buf)
+        FfiConverterTypeAccompanimentMode.write(value.accompanimentMode, into: &buf)
+        FfiConverterDouble.write(value.alignmentOffsetMs, into: &buf)
+        FfiConverterBool.write(value.hasBgm, into: &buf)
+        FfiConverterDouble.write(value.vocalGainDb, into: &buf)
+        FfiConverterDouble.write(value.bgmGainDb, into: &buf)
+        FfiConverterUInt64.write(value.vocalDurationMs, into: &buf)
+        FfiConverterUInt64.write(value.bgmDurationMs, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeProjectSummary_lift(_ buf: RustBuffer) throws -> ProjectSummary {
+    return try FfiConverterTypeProjectSummary.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeProjectSummary_lower(_ value: ProjectSummary) -> RustBuffer {
+    return FfiConverterTypeProjectSummary.lower(value)
+}
+
+
+/**
+ * Accompaniment capture and monitoring routing mode for a recording session.
+ */
+
+public enum AccompanimentMode: Equatable, Hashable {
+    
+    case filePlayback
+    case systemPassthrough
+    case systemManagedMix
+    case externalMixVocalOnly
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension AccompanimentMode: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAccompanimentMode: FfiConverterRustBuffer {
+    typealias SwiftType = AccompanimentMode
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AccompanimentMode {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .filePlayback
+        
+        case 2: return .systemPassthrough
+        
+        case 3: return .systemManagedMix
+        
+        case 4: return .externalMixVocalOnly
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: AccompanimentMode, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .filePlayback:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .systemPassthrough:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .systemManagedMix:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .externalMixVocalOnly:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccompanimentMode_lift(_ buf: RustBuffer) throws -> AccompanimentMode {
+    return try FfiConverterTypeAccompanimentMode.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeAccompanimentMode_lower(_ value: AccompanimentMode) -> RustBuffer {
+    return FfiConverterTypeAccompanimentMode.lower(value)
+}
+
+
+
+/**
+ * Coded, redacted error variants returned across the UniFFI boundary.
+ */
+public 
+enum BridgeError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
+
+    
+    
+    case InvalidArgument
+    case InvalidState
+    case UnsupportedCapability
+    case SelfExclusionRequired
+    case PermissionDenied
+    case IoFailure
+    case SchemaMismatch
+    case LockedWhileRecording
+
+    
+
+    
+
+    
+    public var errorDescription: String? {
+        String(reflecting: self)
+    }
+    
+}
+
+#if compiler(>=6)
+extension BridgeError: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeBridgeError: FfiConverterRustBuffer {
+    typealias SwiftType = BridgeError
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> BridgeError {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        
+
+        
+        case 1: return .InvalidArgument
+        case 2: return .InvalidState
+        case 3: return .UnsupportedCapability
+        case 4: return .SelfExclusionRequired
+        case 5: return .PermissionDenied
+        case 6: return .IoFailure
+        case 7: return .SchemaMismatch
+        case 8: return .LockedWhileRecording
+
+         default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: BridgeError, into buf: inout [UInt8]) {
+        switch value {
+
+        
+
+        
+        
+        case .InvalidArgument:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .InvalidState:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .UnsupportedCapability:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .SelfExclusionRequired:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .PermissionDenied:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .IoFailure:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .SchemaMismatch:
+            writeInt(&buf, Int32(7))
+        
+        
+        case .LockedWhileRecording:
+            writeInt(&buf, Int32(8))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBridgeError_lift(_ buf: RustBuffer) throws -> BridgeError {
+    return try FfiConverterTypeBridgeError.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeBridgeError_lower(_ value: BridgeError) -> RustBuffer {
+    return FfiConverterTypeBridgeError.lower(value)
+}
+
+
+/**
+ * Active transport state of a recording session.
+ */
+
+public enum RecordingState: Equatable, Hashable {
+    
+    case idle
+    case monitoring
+    case recording
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension RecordingState: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeRecordingState: FfiConverterRustBuffer {
+    typealias SwiftType = RecordingState
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RecordingState {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .idle
+        
+        case 2: return .monitoring
+        
+        case 3: return .recording
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: RecordingState, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .idle:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .monitoring:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .recording:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRecordingState_lift(_ buf: RustBuffer) throws -> RecordingState {
+    return try FfiConverterTypeRecordingState.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeRecordingState_lower(_ value: RecordingState) -> RustBuffer {
+    return FfiConverterTypeRecordingState.lower(value)
+}
+
+
+
+/**
  * Target operating system queried for authoritative runtime capabilities.
  */
 
@@ -715,6 +1542,67 @@ public func FfiConverterTypeTargetPlatform_lift(_ buf: RustBuffer) throws -> Tar
     return FfiConverterTypeTargetPlatform.lower(value)
 }
 
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceFloat: FfiConverterRustBuffer {
+    typealias SwiftType = [Float]
+
+    public static func write(_ value: [Float], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterFloat.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Float] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [Float]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterFloat.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeProjectSummary: FfiConverterRustBuffer {
+    typealias SwiftType = [ProjectSummary]
+
+    public static func write(_ value: [ProjectSummary], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeProjectSummary.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ProjectSummary] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ProjectSummary]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeProjectSummary.read(from: &buf))
+        }
+        return seq
+    }
+}
+/**
+ * Computes the clamped initial vocal-to-BGM alignment offset in milliseconds (`[-1000, 1000]`).
+ */
+public func computeAlignmentOffsetMs(inputs: AlignmentInputs) -> Double  {
+    return try!  FfiConverterDouble.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_singee_bridge_fn_func_compute_alignment_offset_ms(
+        FfiConverterTypeAlignmentInputs_lower(inputs),uniffiCallStatus
+    )
+})
+}
 /**
  * Returns the semantic version of the Singee core package.
  */
@@ -726,6 +1614,41 @@ public func coreVersion() -> String  {
 })
 }
 /**
+ * Streams a stereo 48 kHz float32 WAV mixdown to `output_wav_path` atomically.
+ */
+public func exportMixWav(bundlePath: String, outputWavPath: String, request: ExportRequest)throws  -> ExportResult  {
+    return try  FfiConverterTypeExportResult_lift(try rustCallWithError(FfiConverterTypeBridgeError_lift) {
+        uniffiCallStatus in
+    uniffi_singee_bridge_fn_func_export_mix_wav(
+        FfiConverterString.lower(bundlePath),
+        FfiConverterString.lower(outputWavPath),
+        FfiConverterTypeExportRequest_lower(request),uniffiCallStatus
+    )
+})
+}
+/**
+ * Lists valid `.singee` project bundles under `parent_dir`, newest first.
+ */
+public func listProjects(parentDir: String)throws  -> [ProjectSummary]  {
+    return try  FfiConverterSequenceTypeProjectSummary.lift(try rustCallWithError(FfiConverterTypeBridgeError_lift) {
+        uniffiCallStatus in
+    uniffi_singee_bridge_fn_func_list_projects(
+        FfiConverterString.lower(parentDir),uniffiCallStatus
+    )
+})
+}
+/**
+ * Loads and validates a `.singee` project bundle from `bundle_path`.
+ */
+public func loadProject(bundlePath: String)throws  -> ProjectSummary  {
+    return try  FfiConverterTypeProjectSummary_lift(try rustCallWithError(FfiConverterTypeBridgeError_lift) {
+        uniffiCallStatus in
+    uniffi_singee_bridge_fn_func_load_project(
+        FfiConverterString.lower(bundlePath),uniffiCallStatus
+    )
+})
+}
+/**
  * Returns the authoritative platform capabilities for the requested target platform.
  */
 public func platformCapabilities(platform: TargetPlatform) -> PlatformCapabilities  {
@@ -733,6 +1656,35 @@ public func platformCapabilities(platform: TargetPlatform) -> PlatformCapabiliti
         uniffiCallStatus in
     uniffi_singee_bridge_fn_func_platform_capabilities(
         FfiConverterTypeTargetPlatform_lower(platform),uniffiCallStatus
+    )
+})
+}
+/**
+ * Atomically updates non-destructive mix gains and alignment offset in `project.json`.
+ */
+public func saveProjectMix(bundlePath: String, vocalGainDb: Double, bgmGainDb: Double, alignmentOffsetMs: Double)throws  -> ProjectSummary  {
+    return try  FfiConverterTypeProjectSummary_lift(try rustCallWithError(FfiConverterTypeBridgeError_lift) {
+        uniffiCallStatus in
+    uniffi_singee_bridge_fn_func_save_project_mix(
+        FfiConverterString.lower(bundlePath),
+        FfiConverterDouble.lower(vocalGainDb),
+        FfiConverterDouble.lower(bgmGainDb),
+        FfiConverterDouble.lower(alignmentOffsetMs),uniffiCallStatus
+    )
+})
+}
+/**
+ * Validates an accompaniment mode transition for the given platform and transport state.
+ */
+public func validateModeSwitch(platform: TargetPlatform, currentMode: AccompanimentMode, recordingState: RecordingState, nextMode: AccompanimentMode, selfProcessExcluded: Bool)throws  -> AccompanimentMode  {
+    return try  FfiConverterTypeAccompanimentMode_lift(try rustCallWithError(FfiConverterTypeBridgeError_lift) {
+        uniffiCallStatus in
+    uniffi_singee_bridge_fn_func_validate_mode_switch(
+        FfiConverterTypeTargetPlatform_lower(platform),
+        FfiConverterTypeAccompanimentMode_lower(currentMode),
+        FfiConverterTypeRecordingState_lower(recordingState),
+        FfiConverterTypeAccompanimentMode_lower(nextMode),
+        FfiConverterBool.lower(selfProcessExcluded),uniffiCallStatus
     )
 })
 }
@@ -752,10 +1704,43 @@ private let initializationResult: InitializationResult = {
     if bindings_contract_version != scaffolding_contract_version {
         return InitializationResult.contractVersionMismatch
     }
+    if (uniffi_singee_bridge_checksum_func_compute_alignment_offset_ms() != 54357) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_singee_bridge_checksum_func_core_version() != 14697) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_singee_bridge_checksum_func_export_mix_wav() != 62753) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_singee_bridge_checksum_func_list_projects() != 46552) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_singee_bridge_checksum_func_load_project() != 47777) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_singee_bridge_checksum_func_platform_capabilities() != 47690) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_singee_bridge_checksum_func_save_project_mix() != 34836) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_singee_bridge_checksum_func_validate_mode_switch() != 7863) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_singee_bridge_checksum_method_takerecorder_append_bgm_pcm() != 65051) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_singee_bridge_checksum_method_takerecorder_append_vocal_pcm() != 36814) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_singee_bridge_checksum_method_takerecorder_cancel() != 4948) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_singee_bridge_checksum_method_takerecorder_finish() != 35592) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_singee_bridge_checksum_constructor_takerecorder_start() != 52800) {
         return InitializationResult.apiChecksumMismatch
     }
 

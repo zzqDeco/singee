@@ -243,15 +243,80 @@ typedef void (*UniffiForeignFutureCompleteVoid)(uint64_t, UniffiForeignFutureRes
     );
 
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_FN_CLONE_TAKERECORDER
+#define UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_FN_CLONE_TAKERECORDER
+uint64_t uniffi_singee_bridge_fn_clone_takerecorder(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_FN_FREE_TAKERECORDER
+#define UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_FN_FREE_TAKERECORDER
+void uniffi_singee_bridge_fn_free_takerecorder(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_FN_CONSTRUCTOR_TAKERECORDER_START
+#define UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_FN_CONSTRUCTOR_TAKERECORDER_START
+uint64_t uniffi_singee_bridge_fn_constructor_takerecorder_start(RustBuffer parent_dir, RustBuffer project_id, RustBuffer created_at, RustBuffer mode, int8_t has_bgm, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_FN_METHOD_TAKERECORDER_APPEND_BGM_PCM
+#define UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_FN_METHOD_TAKERECORDER_APPEND_BGM_PCM
+void uniffi_singee_bridge_fn_method_takerecorder_append_bgm_pcm(uint64_t ptr, RustBuffer interleaved_stereo, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_FN_METHOD_TAKERECORDER_APPEND_VOCAL_PCM
+#define UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_FN_METHOD_TAKERECORDER_APPEND_VOCAL_PCM
+void uniffi_singee_bridge_fn_method_takerecorder_append_vocal_pcm(uint64_t ptr, RustBuffer samples, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_FN_METHOD_TAKERECORDER_CANCEL
+#define UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_FN_METHOD_TAKERECORDER_CANCEL
+void uniffi_singee_bridge_fn_method_takerecorder_cancel(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_FN_METHOD_TAKERECORDER_FINISH
+#define UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_FN_METHOD_TAKERECORDER_FINISH
+RustBuffer uniffi_singee_bridge_fn_method_takerecorder_finish(uint64_t ptr, double alignment_offset_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_FN_FUNC_COMPUTE_ALIGNMENT_OFFSET_MS
+#define UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_FN_FUNC_COMPUTE_ALIGNMENT_OFFSET_MS
+double uniffi_singee_bridge_fn_func_compute_alignment_offset_ms(RustBuffer inputs, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_FN_FUNC_CORE_VERSION
 #define UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_FN_FUNC_CORE_VERSION
 RustBuffer uniffi_singee_bridge_fn_func_core_version(RustCallStatus *_Nonnull out_status
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_FN_FUNC_EXPORT_MIX_WAV
+#define UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_FN_FUNC_EXPORT_MIX_WAV
+RustBuffer uniffi_singee_bridge_fn_func_export_mix_wav(RustBuffer bundle_path, RustBuffer output_wav_path, RustBuffer request, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_FN_FUNC_LIST_PROJECTS
+#define UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_FN_FUNC_LIST_PROJECTS
+RustBuffer uniffi_singee_bridge_fn_func_list_projects(RustBuffer parent_dir, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_FN_FUNC_LOAD_PROJECT
+#define UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_FN_FUNC_LOAD_PROJECT
+RustBuffer uniffi_singee_bridge_fn_func_load_project(RustBuffer bundle_path, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_FN_FUNC_PLATFORM_CAPABILITIES
 #define UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_FN_FUNC_PLATFORM_CAPABILITIES
 RustBuffer uniffi_singee_bridge_fn_func_platform_capabilities(RustBuffer platform, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_FN_FUNC_SAVE_PROJECT_MIX
+#define UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_FN_FUNC_SAVE_PROJECT_MIX
+RustBuffer uniffi_singee_bridge_fn_func_save_project_mix(RustBuffer bundle_path, double vocal_gain_db, double bgm_gain_db, double alignment_offset_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_FN_FUNC_VALIDATE_MODE_SWITCH
+#define UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_FN_FUNC_VALIDATE_MODE_SWITCH
+RustBuffer uniffi_singee_bridge_fn_func_validate_mode_switch(RustBuffer platform, RustBuffer current_mode, RustBuffer recording_state, RustBuffer next_mode, int8_t self_process_excluded, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_FFI_SINGEE_BRIDGE_RUSTBUFFER_ALLOC
@@ -514,15 +579,81 @@ void ffi_singee_bridge_rust_future_free_void(uint64_t handle
 void ffi_singee_bridge_rust_future_complete_void(uint64_t handle, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_CHECKSUM_FUNC_COMPUTE_ALIGNMENT_OFFSET_MS
+#define UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_CHECKSUM_FUNC_COMPUTE_ALIGNMENT_OFFSET_MS
+uint16_t uniffi_singee_bridge_checksum_func_compute_alignment_offset_ms(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_CHECKSUM_FUNC_CORE_VERSION
 #define UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_CHECKSUM_FUNC_CORE_VERSION
 uint16_t uniffi_singee_bridge_checksum_func_core_version(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_CHECKSUM_FUNC_EXPORT_MIX_WAV
+#define UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_CHECKSUM_FUNC_EXPORT_MIX_WAV
+uint16_t uniffi_singee_bridge_checksum_func_export_mix_wav(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_CHECKSUM_FUNC_LIST_PROJECTS
+#define UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_CHECKSUM_FUNC_LIST_PROJECTS
+uint16_t uniffi_singee_bridge_checksum_func_list_projects(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_CHECKSUM_FUNC_LOAD_PROJECT
+#define UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_CHECKSUM_FUNC_LOAD_PROJECT
+uint16_t uniffi_singee_bridge_checksum_func_load_project(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_CHECKSUM_FUNC_PLATFORM_CAPABILITIES
 #define UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_CHECKSUM_FUNC_PLATFORM_CAPABILITIES
 uint16_t uniffi_singee_bridge_checksum_func_platform_capabilities(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_CHECKSUM_FUNC_SAVE_PROJECT_MIX
+#define UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_CHECKSUM_FUNC_SAVE_PROJECT_MIX
+uint16_t uniffi_singee_bridge_checksum_func_save_project_mix(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_CHECKSUM_FUNC_VALIDATE_MODE_SWITCH
+#define UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_CHECKSUM_FUNC_VALIDATE_MODE_SWITCH
+uint16_t uniffi_singee_bridge_checksum_func_validate_mode_switch(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_CHECKSUM_METHOD_TAKERECORDER_APPEND_BGM_PCM
+#define UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_CHECKSUM_METHOD_TAKERECORDER_APPEND_BGM_PCM
+uint16_t uniffi_singee_bridge_checksum_method_takerecorder_append_bgm_pcm(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_CHECKSUM_METHOD_TAKERECORDER_APPEND_VOCAL_PCM
+#define UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_CHECKSUM_METHOD_TAKERECORDER_APPEND_VOCAL_PCM
+uint16_t uniffi_singee_bridge_checksum_method_takerecorder_append_vocal_pcm(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_CHECKSUM_METHOD_TAKERECORDER_CANCEL
+#define UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_CHECKSUM_METHOD_TAKERECORDER_CANCEL
+uint16_t uniffi_singee_bridge_checksum_method_takerecorder_cancel(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_CHECKSUM_METHOD_TAKERECORDER_FINISH
+#define UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_CHECKSUM_METHOD_TAKERECORDER_FINISH
+uint16_t uniffi_singee_bridge_checksum_method_takerecorder_finish(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_CHECKSUM_CONSTRUCTOR_TAKERECORDER_START
+#define UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_CHECKSUM_CONSTRUCTOR_TAKERECORDER_START
+uint16_t uniffi_singee_bridge_checksum_constructor_takerecorder_start(void
     
 );
 #endif

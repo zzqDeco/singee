@@ -366,6 +366,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
 
 [[package]]
+name = "rtrb"
+version = "0.3.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "342e1478a6e1c839e7405033eabfdc954d4d5dabd39f34e83420a43a95acfb04"
+
+[[package]]
 name = "rustc-hash"
 version = "2.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -478,13 +484,16 @@ name = "singee-bridge"
 version = "0.1.0"
 dependencies = [
  "singee-audio",
- "singee-core-shared",
+ "singee-project",
  "uniffi",
 ]
 
 [[package]]
 name = "singee-core-shared"
 version = "0.1.0"
+dependencies = [
+ "rtrb",
+]
 
 [[package]]
 name = "singee-mix"
@@ -511,6 +520,8 @@ dependencies = [
 name = "singee-project"
 version = "0.1.0"
 dependencies = [
+ "serde",
+ "serde_json",
  "singee-core-shared",
 ]
 

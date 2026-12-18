@@ -1,8 +1,10 @@
-//! Inbound driving boundary for audio capability queries and mode commands.
+//! Inbound driving boundary for audio capability queries, mode commands, and alignment.
 
 use crate::app;
+pub use crate::app::{compute_alignment_offset_ms, validate_mode_switch};
 pub use crate::domain::{
-    AccompanimentMode, PlatformCapabilities, RecordingState, SessionModeState, TargetPlatform,
+    AccompanimentMode, AlignmentInputs, MonitorModeError, PlatformCapabilities, RecordingState,
+    SessionModeState, TargetPlatform,
 };
 use singee_core_shared::errors::SafeError;
 

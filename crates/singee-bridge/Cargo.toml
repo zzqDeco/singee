@@ -19,5 +19,5 @@ required-features = ["cli"]
 
 [dependencies]
 uniffi = { workspace = true }
-singee-core-shared = { workspace = true }
 singee-audio = { workspace = true }
+singee-project = { workspace = true }

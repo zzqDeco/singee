@@ -1,4 +1,7 @@
-//! Outbound driven implementations for `.singee` project persistence.
+//! Outbound driven implementations for `.singee` project persistence and WAV I/O.
+
+pub mod fs;
+pub mod wav;
 
 use crate::domain::{ProjectError, ProjectId, ProjectMetadata, ProjectStorePort};
 
