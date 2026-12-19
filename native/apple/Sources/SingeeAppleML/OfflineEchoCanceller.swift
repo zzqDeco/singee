@@ -21,19 +21,25 @@ public struct EchoCancellationOptions: Sendable, Equatable {
     /// Optional locally calibrated `SpeakerAcousticProfile` providing a MAP filter prior,
     /// stationary mic noise floor, and `TinyResidualMLP` warm-start.
     public var acousticProfile: SpeakerAcousticProfile?
+    /// When `true`, Stage 1 skips narrow-band Wiener/`TinyResidualMLP` masking during active
+    /// singing so downstream neural stages (`UVR-MDX-NET` + `DeepFilterNet3`) receive a
+    /// distortionless, hole-free additive residual `E = Y - H * X`.
+    public var preserveNaturalResidualForNeuralStage: Bool
 
     public init(
         hintDelayMs: Double? = nil,
         minPeakZScore: Double = 8.0,
         tailPartitions: Int = 40,
         bgmInstrumentalURL: URL? = nil,
-        acousticProfile: SpeakerAcousticProfile? = nil
+        acousticProfile: SpeakerAcousticProfile? = nil,
+        preserveNaturalResidualForNeuralStage: Bool = false
     ) {
         self.hintDelayMs = hintDelayMs
         self.minPeakZScore = minPeakZScore
         self.tailPartitions = tailPartitions
         self.bgmInstrumentalURL = bgmInstrumentalURL
         self.acousticProfile = acousticProfile
+        self.preserveNaturalResidualForNeuralStage = preserveNaturalResidualForNeuralStage
     }
 }
 
@@ -99,7 +105,7 @@ public final class OfflineEchoCanceller: Sendable {
     internal static let stftLog2N: vDSP_Length = 11
     internal static let stftPad: Int = 1_536 // stftN - stftHop
     private static let irlsIterations: Int = 4
-    private static let profileMaxDeltaLagSamples: Int = 256
+    private static let profileMaxDeltaLagSamples: Int = 4_800
 
     public init() {}
 
@@ -178,6 +184,7 @@ public final class OfflineEchoCanceller: Sendable {
             instR: loadedInst?.right,
             delay: delay,
             acousticProfile: options.acousticProfile,
+            preserveNaturalResidualForNeuralStage: options.preserveNaturalResidualForNeuralStage,
             onProgress: onProgress
         )
 
@@ -1088,7 +1095,8 @@ public final class OfflineEchoCanceller: Sendable {
         iterations: Int,
         robustMode: IRLSRobustMode,
         priorProfile: SpeakerAcousticProfile?,
-        priorDeltaLag: Int,
+        priorSubLagSamples: Double = 0.0,
+        priorGainScale: Double = 1.0,
         storeWeights: Bool,
         storeResidualComplex: Bool
     ) -> HammersteinSolveResult {
@@ -1246,18 +1254,18 @@ public final class OfflineEchoCanceller: Sendable {
                                                 let binRefFloor = max(1e-15, 3e-3 * maxBinRefSq)
                                                 var latestRelScale = 0.1
 
-                                                // Precompute prior rotation e^{+j * 2 * pi * f * deltaLag / N}
-                                                // so H_take * X_take = H_cal * X_cal when X_take is delayed by deltaLag.
-                                                var rotRe = 1.0
+                                                // Precompute prior micro-phase rotation e^{-j * 2 * pi * f * subLag / N}
+                                                // and broadband gain adaptation (bulk lag is already removed by alignReference).
+                                                var rotRe = priorGainScale
                                                 var rotIm = 0.0
-                                                if hasPrior && priorDeltaLag != 0 {
+                                                if hasPrior && abs(priorSubLagSamples) > 1e-6 {
                                                     if isRealOnlyBin {
-                                                        rotRe = (f == 0) ? 1.0 : ((priorDeltaLag & 1) == 0 ? 1.0 : -1.0)
+                                                        rotRe = (f == 0) ? priorGainScale : (priorGainScale * cos(Double.pi * priorSubLagSamples))
                                                         rotIm = 0.0
                                                     } else {
-                                                        let theta = 2.0 * Double.pi * Double(f) * Double(priorDeltaLag) / Double(stftN)
-                                                        rotRe = cos(theta)
-                                                        rotIm = sin(theta)
+                                                        let phi = -2.0 * Double.pi * Double(f) * priorSubLagSamples / Double(stftN)
+                                                        rotRe = priorGainScale * cos(phi)
+                                                        rotIm = priorGainScale * sin(phi)
                                                     }
                                                 }
 
@@ -1380,7 +1388,7 @@ public final class OfflineEchoCanceller: Sendable {
                                                                 let wpRe = wr0 * rotRe - wi0 * rotIm
                                                                 let wpIm = isRealOnlyBin ? 0.0 : (wr0 * rotIm + wi0 * rotRe)
                                                                 let effDiag = max(rRe[j * kTotal + j], 1e-6 * tr)
-                                                                let lam = 0.15 * effDiag
+                                                                let lam = (j < linearCount ? 0.15 : 0.04) * effDiag
                                                                 rRe[j * kTotal + j] += lam
                                                                 pRe[j] += lam * wpRe
                                                                 pIm[j] += lam * wpIm
@@ -2776,6 +2784,322 @@ public final class OfflineEchoCanceller: Sendable {
         return eFinalFrame
     }
 
+    /// Estimates a 2-parameter global broadband linear adaptation (`gainScale`, `subLagSamples`)
+    /// aligning a calibrated `SpeakerAcousticProfile`'s linear weights to the current take's
+    /// aligned STFTs without risking vocal overfitting.
+    internal static func estimateProfilePriorAdaptation(
+        profile: SpeakerAcousticProfile,
+        yRe: [Float], yIm: [Float],
+        xmRe: [Float], xmIm: [Float],
+        xsRe: [Float], xsIm: [Float],
+        swInit: [Float],
+        numFrames: Int
+    ) -> (gainScale: Double, subLagSamples: Double) {
+        let numBins = stftBins
+        let kTotal = SpeakerAcousticProfile.basisCount
+        let midTaps = SpeakerAcousticProfile.midTaps
+        let sideTaps = SpeakerAcousticProfile.sideTaps
+        let midCount = midTaps.count
+        let linCount = midCount + sideTaps.count
+        guard profile.hasValidDimensions, numFrames > 0 else {
+            return (1.0, 0.0)
+        }
+
+        let fLo = max(1, Int((200.0 * Double(stftN) / Double(sampleRateHz)).rounded()))
+        let fHi = min(numBins - 2, Int((4_000.0 * Double(stftN) / Double(sampleRateHz)).rounded()))
+        guard fHi >= fLo else { return (1.0, 0.0) }
+
+        var wSq = [Float](repeating: 0.0, count: numFrames)
+        vDSP_vsq(swInit, 1, &wSq, 1, vDSP_Length(numFrames))
+
+        let bandCount = fHi - fLo + 1
+        var numRe = [Double](repeating: 0.0, count: bandCount)
+        var numIm = [Double](repeating: 0.0, count: bandCount)
+        var totalDen = 0.0
+
+        var yhRe = [Float](repeating: 0.0, count: numFrames)
+        var yhIm = [Float](repeating: 0.0, count: numFrames)
+        let vLen = vDSP_Length(numFrames)
+
+        yRe.withUnsafeBufferPointer { yrB in
+            yIm.withUnsafeBufferPointer { yiB in
+                xmRe.withUnsafeBufferPointer { mrB in
+                    xmIm.withUnsafeBufferPointer { miB in
+                        xsRe.withUnsafeBufferPointer { srB in
+                            xsIm.withUnsafeBufferPointer { siB in
+                                wSq.withUnsafeBufferPointer { wB in
+                                    yhRe.withUnsafeMutableBufferPointer { yhrB in
+                                        yhIm.withUnsafeMutableBufferPointer { yhiB in
+                                            guard let yrP = yrB.baseAddress, let yiP = yiB.baseAddress,
+                                                  let mrP = mrB.baseAddress, let miP = miB.baseAddress,
+                                                  let srP = srB.baseAddress, let siP = siB.baseAddress,
+                                                  let wP = wB.baseAddress,
+                                                  let yhrP = yhrB.baseAddress, let yhiP = yhiB.baseAddress else { return }
+
+                                            for f in fLo...fHi {
+                                                let pOff = f * kTotal
+                                                var normSq = 0.0
+                                                for j in 0..<linCount {
+                                                    let wr = Double(profile.weightsRe[pOff + j])
+                                                    let wi = Double(profile.weightsIm[pOff + j])
+                                                    normSq += wr * wr + wi * wi
+                                                }
+                                                if normSq <= 1e-12 { continue }
+
+                                                let off = f * numFrames
+                                                let mBinRe = mrP.advanced(by: off)
+                                                let mBinIm = miP.advanced(by: off)
+                                                let sBinRe = srP.advanced(by: off)
+                                                let sBinIm = siP.advanced(by: off)
+                                                let yBinRe = yrP.advanced(by: off)
+                                                let yBinIm = yiP.advanced(by: off)
+
+                                                vDSP_vclr(yhrP, 1, vLen)
+                                                vDSP_vclr(yhiP, 1, vLen)
+                                                for j in 0..<midCount {
+                                                    accumulateComplexTap(
+                                                        srcRe: mBinRe, srcIm: mBinIm,
+                                                        hRe: profile.weightsRe[pOff + j],
+                                                        hIm: profile.weightsIm[pOff + j],
+                                                        dstRe: yhrP, dstIm: yhiP,
+                                                        shift: midTaps[j], count: numFrames, realOnly: false
+                                                    )
+                                                }
+                                                for j in 0..<sideTaps.count {
+                                                    accumulateComplexTap(
+                                                        srcRe: sBinRe, srcIm: sBinIm,
+                                                        hRe: profile.weightsRe[pOff + midCount + j],
+                                                        hIm: profile.weightsIm[pOff + midCount + j],
+                                                        dstRe: yhrP, dstIm: yhiP,
+                                                        shift: sideTaps[j], count: numFrames, realOnly: false
+                                                    )
+                                                }
+
+                                                var nr = 0.0
+                                                var ni = 0.0
+                                                var dn = 0.0
+                                                for t in 0..<numFrames {
+                                                    let wt = Double(wP[t])
+                                                    if wt <= 1e-8 { continue }
+                                                    let ar = Double(yhrP[t])
+                                                    let ai = Double(yhiP[t])
+                                                    let br = Double(yBinRe[t])
+                                                    let bi = Double(yBinIm[t])
+                                                    nr += wt * (ar * br + ai * bi)
+                                                    ni += wt * (ar * bi - ai * br)
+                                                    dn += wt * (ar * ar + ai * ai)
+                                                }
+                                                let idx = f - fLo
+                                                numRe[idx] = nr
+                                                numIm[idx] = ni
+                                                totalDen += dn
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        guard totalDen > 1e-12 else { return (1.0, 0.0) }
+
+        var bestSubLag = 0.0
+        var bestCorr = -Double.infinity
+        let twoPiOverN = 2.0 * Double.pi / Double(stftN)
+        for step in -40...40 {
+            let candidate = Double(step) * 0.1
+            var corr = 0.0
+            for idx in 0..<bandCount {
+                let nr = numRe[idx]
+                let ni = numIm[idx]
+                if nr == 0.0 && ni == 0.0 { continue }
+                let phi = -twoPiOverN * Double(fLo + idx) * candidate
+                corr += cos(phi) * nr + sin(phi) * ni
+            }
+            if corr > bestCorr {
+                bestCorr = corr
+                bestSubLag = candidate
+            }
+        }
+
+        guard bestCorr > 0.0 else { return (1.0, 0.0) }
+        let rawGain = bestCorr / (totalDen + 1e-15)
+        let clampedGain = rawGain.isFinite ? min(3.5, max(0.25, rawGain)) : 1.0
+        return (clampedGain, bestSubLag)
+    }
+
+    /// Hole-free Stage 1 post-filter for downstream neural stages (`UVR-MDX-NET` + `DeepFilterNet3`):
+    /// leaves active singing frames (`u >= 0.28`) strictly untouched (`g = 1.0`, pure additive
+    /// complex subtraction `E = Y - Y_hat`) and applies only smooth wide-band (`±8` bins ≈ 375 Hz)
+    /// echo/original-singer attenuation during non-singing gaps (`g >= 0.08`).
+    internal static func applyNeuralStageFriendlyPostFilter(
+        pErr: [Float],
+        pYhat: [Float],
+        pRev: [Float],
+        pOrig: [Float]?,
+        alphaRaw: [Double],
+        micNoisePowerBins: [Float],
+        numBins: Int,
+        numFrames: Int,
+        eRe: inout [Float],
+        eIm: inout [Float]
+    ) -> [Double] {
+        var alphaSmooth = [Double](repeating: 0.25, count: numBins)
+        var medWin = [Double](repeating: 0.0, count: 15)
+        for f in 0..<numBins {
+            let lo = max(0, f - 7)
+            let hi = min(numBins - 1, f + 7)
+            let cnt = hi - lo + 1
+            for i in 0..<cnt { medWin[i] = alphaRaw[lo + i] }
+            medWin[0..<cnt].sort()
+            alphaSmooth[f] = medWin[cnt / 2]
+        }
+
+        let hasOrig = (pOrig?.count ?? 0) >= numBins * numFrames
+        let dummyFloat: [Float] = [0.0]
+        let pOrigRef = hasOrig ? pOrig! : dummyFloat
+
+        let fVocalLo = max(1, Int((120.0 * Double(stftN) / Double(sampleRateHz)).rounded()))
+        let fVocalHi = min(numBins - 1, Int((4_000.0 * Double(stftN) / Double(sampleRateHz)).rounded()))
+        var rawVocalScore = [Double](repeating: 0.0, count: numFrames)
+
+        pYhat.withUnsafeBufferPointer { pyB in
+            pErr.withUnsafeBufferPointer { peB in
+                pRev.withUnsafeBufferPointer { prB in
+                    pOrigRef.withUnsafeBufferPointer { poB in
+                        micNoisePowerBins.withUnsafeBufferPointer { mnB in
+                            guard let pyP = pyB.baseAddress, let peP = peB.baseAddress,
+                                  let prP = prB.baseAddress, let poP = poB.baseAddress,
+                                  let mnP = mnB.baseAddress else { return }
+                            var poRevScore = hasOrig ? [Double](repeating: 0.0, count: numBins) : []
+                            for t in 0..<numFrames {
+                                var excessE = 0.0
+                                var totalE = 0.0
+                                for f in fVocalLo...fVocalHi {
+                                    let idx = f * numFrames + t
+                                    let py = Double(pyP[idx])
+                                    let pe = Double(peP[idx])
+                                    let pr = Double(prP[idx])
+                                    let mn = Double(mnP[f])
+                                    let po = hasOrig ? Double(poP[idx]) : 0.0
+                                    let poEff: Double
+                                    if hasOrig {
+                                        let poRev = poRevScore[f]
+                                        poEff = po + 0.35 * poRev
+                                        poRevScore[f] = 0.88 * poRev + 0.12 * po
+                                    } else {
+                                        poEff = 0.0
+                                    }
+                                    let a = alphaSmooth[f]
+                                    let pRes = 1.75 * a * (py + 0.35 * pr) + 1.35 * mn + (hasOrig ? 2.4 * a * poEff : 0.0)
+                                    totalE += pe
+                                    if pe > 2.5 * pRes && pe > 4.0 * mn {
+                                        excessE += pe
+                                    }
+                                }
+                                rawVocalScore[t] = excessE / (totalE + 1e-14)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        var uFrame = [Double](repeating: 0.0, count: numFrames)
+        let smoothRadius = 2
+        for t in 0..<numFrames {
+            let lo = max(0, t - smoothRadius)
+            let hi = min(numFrames - 1, t + smoothRadius)
+            var sum = 0.0
+            for k in lo...hi { sum += rawVocalScore[k] }
+            let avg = sum / Double(hi - lo + 1)
+            uFrame[t] = min(1.0, max(0.0, (avg - 0.16) / 0.24))
+        }
+
+        var gGapRaw = [Double](repeating: 1.0, count: numBins)
+        var gGapPrefix = [Double](repeating: 0.0, count: numBins + 1)
+        var eFinalFrame = [Double](repeating: 0.0, count: numFrames)
+        let activeThreshold = 0.28
+        let gapFloor = 0.08
+        let freqSmoothRadius = 8
+
+        pYhat.withUnsafeBufferPointer { pyB in
+            pErr.withUnsafeBufferPointer { peB in
+                pRev.withUnsafeBufferPointer { prB in
+                    pOrigRef.withUnsafeBufferPointer { poB in
+                        eRe.withUnsafeMutableBufferPointer { erB in
+                            eIm.withUnsafeMutableBufferPointer { eiB in
+                                guard let pyP = pyB.baseAddress, let peP = peB.baseAddress,
+                                      let prP = prB.baseAddress, let poP = poB.baseAddress,
+                                      let erP = erB.baseAddress, let eiP = eiB.baseAddress else { return }
+                                var poRevPrev = hasOrig ? [Double](repeating: 0.0, count: numBins) : []
+                                for t in 0..<numFrames {
+                                    let u = uFrame[t]
+                                    if hasOrig {
+                                        for f in 0..<numBins {
+                                            let idx = f * numFrames + t
+                                            let po = Double(poP[idx])
+                                            poRevPrev[f] = 0.88 * poRevPrev[f] + 0.12 * po
+                                        }
+                                    }
+                                    if u >= activeThreshold {
+                                        var frameE = 0.0
+                                        for f in 0..<numBins {
+                                            let scale: Double = (f == 0 || f == numBins - 1) ? 1.0 : 2.0
+                                            frameE += scale * Double(peP[f * numFrames + t])
+                                        }
+                                        eFinalFrame[t] = frameE
+                                        continue
+                                    }
+
+                                    let blend = u / activeThreshold
+                                    gGapPrefix[0] = 0.0
+                                    for f in 0..<numBins {
+                                        let idx = f * numFrames + t
+                                        let py = Double(pyP[idx])
+                                        let pe = Double(peP[idx])
+                                        let pr = Double(prP[idx])
+                                        let po = hasOrig ? Double(poP[idx]) : 0.0
+                                        let poEff = hasOrig ? (po + 0.35 * poRevPrev[f]) : 0.0
+                                        let a = alphaSmooth[f]
+                                        let pEcho = 1.65 * a * (py + 0.35 * pr) + (hasOrig ? 4.5 * a * poEff : 0.0)
+                                        let excess = max(pe - pEcho, 0.0)
+                                        let gBin = excess / (pe + 1e-15)
+                                        gGapRaw[f] = min(1.0, max(gapFloor, gBin.isFinite ? gBin : gapFloor))
+                                        gGapPrefix[f + 1] = gGapPrefix[f] + gGapRaw[f]
+                                    }
+
+                                    var frameE = 0.0
+                                    for f in 0..<numBins {
+                                        let lo = max(0, f - freqSmoothRadius)
+                                        let hi = min(numBins - 1, f + freqSmoothRadius)
+                                        let gSmooth = (gGapPrefix[hi + 1] - gGapPrefix[lo]) / Double(hi - lo + 1)
+                                        let g = min(1.0, max(gapFloor, gSmooth + blend * (1.0 - gSmooth)))
+                                        let gf = Float(g)
+                                        let idx = f * numFrames + t
+                                        let nr = erP[idx] * gf
+                                        let ni = eiP[idx] * gf
+                                        let safeR: Float = nr.isFinite ? nr : 0.0
+                                        let safeI: Float = ni.isFinite ? ni : 0.0
+                                        erP[idx] = safeR
+                                        eiP[idx] = safeI
+                                        let scale: Double = (f == 0 || f == numBins - 1) ? 1.0 : 2.0
+                                        frameE += scale * (Double(safeR) * Double(safeR) + Double(safeI) * Double(safeI))
+                                    }
+                                    eFinalFrame[t] = frameE
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return eFinalFrame
+    }
+
     private static func runStereoSTFTIRLSCanceller(
         vocal: [Float],
         bgmL: [Float],
@@ -2784,6 +3108,7 @@ public final class OfflineEchoCanceller: Sendable {
         instR: [Float]?,
         delay: DelayAndDriftEstimate,
         acousticProfile: SpeakerAcousticProfile?,
+        preserveNaturalResidualForNeuralStage: Bool,
         onProgress: (@Sendable (Double, String) -> Void)?
     ) throws -> (output: [Float], erleDb: Double, usedProfile: Bool) {
         let vocalCount = vocal.count
@@ -2979,21 +3304,32 @@ public final class OfflineEchoCanceller: Sendable {
             lowVocalIndices = activeIndices
         }
 
-        // Validate optional calibrated acoustic profile delay match (<= 256 samples).
+        // Validate optional calibrated acoustic profile delay match (<= 4800 samples = 100 ms
+        // across .filePlayback vs .systemPassthrough). Because `alignReference` already aligns
+        // both calibration and take references to relative lag 0, adapt only broadband gain and
+        // micro sub-sample phase offset (`<= ±4` samples) rather than re-rotating by bulk delta lag.
         let matchedProfile: SpeakerAcousticProfile?
-        let priorDeltaLag: Int
+        var priorGainScale = 1.0
+        var priorSubLagSamples = 0.0
         if let profile = acousticProfile, profile.hasValidDimensions {
             let delta = delay.lagSamples48 - profile.summary.nominalLagSamples48
             if abs(delta) <= profileMaxDeltaLagSamples {
                 matchedProfile = profile
-                priorDeltaLag = delta
+                let adapted = estimateProfilePriorAdaptation(
+                    profile: profile,
+                    yRe: yRe, yIm: yIm,
+                    xmRe: xmRe, xmIm: xmIm,
+                    xsRe: xsRe, xsIm: xsIm,
+                    swInit: swInit,
+                    numFrames: numFrames
+                )
+                priorGainScale = adapted.gainScale
+                priorSubLagSamples = adapted.subLagSamples
             } else {
                 matchedProfile = nil
-                priorDeltaLag = 0
             }
         } else {
             matchedProfile = nil
-            priorDeltaLag = 0
         }
 
         // 4. Parallel per-bin 26-basis Hammerstein Cauchy-IRLS Hermitian Cholesky solver.
@@ -3015,7 +3351,8 @@ public final class OfflineEchoCanceller: Sendable {
             iterations: irlsIterations,
             robustMode: .doubleTalkCauchy,
             priorProfile: matchedProfile,
-            priorDeltaLag: priorDeltaLag,
+            priorSubLagSamples: priorSubLagSamples,
+            priorGainScale: priorGainScale,
             storeWeights: numFrames >= 2_250,
             storeResidualComplex: true
         )
@@ -3109,53 +3446,75 @@ public final class OfflineEchoCanceller: Sendable {
             }
         }
 
-        // 6. Per-take TinyResidualMLP training/fine-tuning + Wiener/MLP post-filter.
+        // 6. Residual post-filter: hole-free additive handoff when downstream neural stages run,
+        // or standalone TinyResidualMLP + Wiener post-filter when zero ML packs are active.
         try Task.checkCancellation()
         onProgress?(0.72, "Suppressing residual echo")
 
-        let activeMLP: TinyResidualMLP?
-        if lowVocalIndices.count >= 16 {
-            activeMLP = TinyResidualMLP.trainOnResiduals(
-                initial: matchedProfile?.mlp,
-                epochs: matchedProfile != nil ? 40 : 80,
-                pErr: solved.pErr,
-                pYhat: solved.pYhat,
-                pRev: solved.pRev,
-                pOrig: solved.pOrig,
-                micNoisePowerBins: micNoise,
-                eRefFrame: eRefFrame,
-                trainFrameIndices: lowVocalIndices,
-                numBins: numBins,
-                numFrames: numFrames
-            )
-        } else {
-            activeMLP = matchedProfile?.mlp
-        }
-
         var eReMut = solved.eRe
         var eImMut = solved.eIm
+        let pYhatRef = solved.pYhat
+        let pErrRef = solved.pErr
+        let pRevRef = solved.pRev
+        let pOrigRef = solved.pOrig
+        let alphaRawRef = solved.alphaRaw
         solved = HammersteinSolveResult(
             eRe: [], eIm: [],
-            pYhat: solved.pYhat, pErr: solved.pErr, pRev: solved.pRev, pOrig: solved.pOrig,
-            alphaRaw: solved.alphaRaw, relScale: [], weightsRe: [], weightsIm: [], eErrFrame: solved.eErrFrame
+            pYhat: [], pErr: [], pRev: [], pOrig: nil,
+            alphaRaw: [], relScale: [], weightsRe: [], weightsIm: [], eErrFrame: solved.eErrFrame
         )
 
-        let eFinalFrame = applyResidualPostFilter(
-            pErr: solved.pErr,
-            pYhat: solved.pYhat,
-            pRev: solved.pRev,
-            pOrig: solved.pOrig,
-            alphaRaw: solved.alphaRaw,
-            micNoisePowerBins: micNoise,
-            eRefFrame: eRefFrame,
-            mlp: activeMLP,
-            vocalCount: vocalCount,
-            numBins: numBins,
-            numFrames: numFrames,
-            eRe: &eReMut,
-            eIm: &eImMut,
-            applyToComplex: true
-        )
+        let eFinalFrame: [Double]
+        if preserveNaturalResidualForNeuralStage {
+            eFinalFrame = applyNeuralStageFriendlyPostFilter(
+                pErr: pErrRef,
+                pYhat: pYhatRef,
+                pRev: pRevRef,
+                pOrig: pOrigRef,
+                alphaRaw: alphaRawRef,
+                micNoisePowerBins: micNoise,
+                numBins: numBins,
+                numFrames: numFrames,
+                eRe: &eReMut,
+                eIm: &eImMut
+            )
+        } else {
+            let activeMLP: TinyResidualMLP?
+            if lowVocalIndices.count >= 16 {
+                activeMLP = TinyResidualMLP.trainOnResiduals(
+                    initial: matchedProfile?.mlp,
+                    epochs: matchedProfile != nil ? 40 : 80,
+                    pErr: pErrRef,
+                    pYhat: pYhatRef,
+                    pRev: pRevRef,
+                    pOrig: pOrigRef,
+                    micNoisePowerBins: micNoise,
+                    eRefFrame: eRefFrame,
+                    trainFrameIndices: lowVocalIndices,
+                    numBins: numBins,
+                    numFrames: numFrames
+                )
+            } else {
+                activeMLP = matchedProfile?.mlp
+            }
+
+            eFinalFrame = applyResidualPostFilter(
+                pErr: pErrRef,
+                pYhat: pYhatRef,
+                pRev: pRevRef,
+                pOrig: pOrigRef,
+                alphaRaw: alphaRawRef,
+                micNoisePowerBins: micNoise,
+                eRefFrame: eRefFrame,
+                mlp: activeMLP,
+                vocalCount: vocalCount,
+                numBins: numBins,
+                numFrames: numFrames,
+                eRe: &eReMut,
+                eIm: &eImMut,
+                applyToComplex: true
+            )
+        }
 
         var erleSumMic = 0.0
         var erleSumFinal = 0.0

@@ -94,11 +94,18 @@ private actor CoreAIInferenceGate {
     }
 }
 
-/// Outcome of the two-stage offline speaker-bleed extraction worker.
+/// Outcome of the offline three-stage clean-vocal extraction worker
+/// (Stage 1 Hammerstein AEC -> Stage 2 UVR-MDX-NET -> Stage 3 DeepFilterNet3).
 private struct EchoExtractionOutcome: Sendable {
     let result: EchoCancellationResult
-    let didUseAI: Bool
+    let didUseMDX: Bool
+    let didUseDFNet3: Bool
     let aiFallbackSkipped: Bool
+    let denoisedWithoutBleed: Bool
+
+    var didUseAI: Bool {
+        didUseMDX || didUseDFNet3
+    }
 }
 
 /// Thread-safe monotonic progress gate to avoid flooding the main actor with redundant updates.
@@ -307,6 +314,7 @@ final class SingeeSessionStore {
     private let acousticProfilesDirectoryURL: URL
     private let modelPackManager: ModelPackManager
     private let stemSeparator: CoreAIStemSeparator
+    private let vocalDenoiser: CoreAIDeepFilterNet3Enhancer
     private let echoCanceller: OfflineEchoCanceller
     private let musicAnalyzer: MusicUnderstandingAnalyzer
     private let coreAIGate = CoreAIInferenceGate()
@@ -314,6 +322,7 @@ final class SingeeSessionStore {
     private let coreSupportsCoreAI: Bool
 
     let stemPackEntry: ModelPackCatalogEntry
+    let denoisePackEntry: ModelPackCatalogEntry
 
     private var activeRecorderSink: RecorderPcmSink?
     private var telemetryTask: Task<Void, Never>?
@@ -403,6 +412,9 @@ final class SingeeSessionStore {
 
     var stemPackState: ModelPackInstallState = .notInstalled
     var stemPackMetadata: InstalledModelPackMeta? = nil
+    var denoisePackState: ModelPackInstallState = .notInstalled
+    var denoisePackMetadata: InstalledModelPackMeta? = nil
+    var activeModelSheetPackID: String = ModelPackCatalog.stemVocalRemovalID
     var showModelPackSheet = false
     var isImportingModelPack = false
     var modelPackErrorMessage: String? = nil
@@ -418,6 +430,7 @@ final class SingeeSessionStore {
     var echoUseAIResidualCleanup = true
     var lastEchoResults: [String: EchoCancellationResult] = [:]
     var lastEchoUsedAI: [String: Bool] = [:]
+    var lastEchoUsedDFNet3: [String: Bool] = [:]
 
     var polishConfig: SingeeCore.VocalPolishConfig
     var isComparingDryVocal = false
@@ -461,12 +474,14 @@ final class SingeeSessionStore {
             .appendingPathComponent("AcousticProfiles", isDirectory: true)
         self.modelPackManager = ModelPackManager()
         self.stemSeparator = CoreAIStemSeparator()
+        self.vocalDenoiser = CoreAIDeepFilterNet3Enhancer()
         self.echoCanceller = OfflineEchoCanceller()
         self.musicAnalyzer = MusicUnderstandingAnalyzer()
         var defaultPolish = SingeeCore.presetDefaultVocalPolishConfig(preset: .popKtv)
         defaultPolish.enabled = false
         self.polishConfig = defaultPolish
         self.stemPackEntry = ModelPackCatalog.all.first { $0.id == ModelPackCatalog.stemVocalRemovalID }!
+        self.denoisePackEntry = ModelPackCatalog.all.first { $0.id == ModelPackCatalog.vocalDenoiseID }!
 
         let rawCaps = SingeeCore.platformCapabilities(platform: .macOs)
         self.coreSupportsCoreAI = rawCaps.coreAi
@@ -621,6 +636,22 @@ final class SingeeSessionStore {
 
     var selectedProjectEchoUsedAI: Bool {
         selectedProjectID.flatMap { lastEchoUsedAI[$0] } ?? false
+    }
+
+    var selectedProjectEchoUsedDFNet3: Bool {
+        selectedProjectID.flatMap { lastEchoUsedDFNet3[$0] } ?? false
+    }
+
+    var activeModelSheetEntry: ModelPackCatalogEntry {
+        activeModelSheetPackID == denoisePackEntry.id ? denoisePackEntry : stemPackEntry
+    }
+
+    var activeModelSheetState: ModelPackInstallState {
+        activeModelSheetPackID == denoisePackEntry.id ? denoisePackState : stemPackState
+    }
+
+    var activeModelSheetMetadata: InstalledModelPackMeta? {
+        activeModelSheetPackID == denoisePackEntry.id ? denoisePackMetadata : stemPackMetadata
     }
 
     var shouldShowTapSilentWarning: Bool {
@@ -1734,6 +1765,7 @@ final class SingeeSessionStore {
             musicAnalysisSourceTag.removeValue(forKey: id)
             pendingAutoPolishProjectIDs.remove(id)
             lastEchoUsedAI.removeValue(forKey: id)
+            lastEchoUsedDFNet3.removeValue(forKey: id)
             if wasSelected {
                 reloadProjects(selecting: nextPreferredID)
             } else {
@@ -1805,10 +1837,15 @@ final class SingeeSessionStore {
     func refreshModelPackState() {
         stemPackState = modelPackManager.status(for: stemPackEntry.id)
         stemPackMetadata = modelPackManager.metadata(for: stemPackEntry.id)
+        denoisePackState = modelPackManager.status(for: denoisePackEntry.id)
+        denoisePackMetadata = modelPackManager.metadata(for: denoisePackEntry.id)
     }
 
-    func openModelPackSheet(pendingAction: PendingAIAction? = nil) {
+    func openModelPackSheet(packID: String? = nil, pendingAction: PendingAIAction? = nil) {
         refreshModelPackState()
+        if let packID {
+            activeModelSheetPackID = packID
+        }
         self.pendingAIAction = pendingAction
         modelPackErrorMessage = nil
         showModelPackSheet = true
@@ -1821,13 +1858,20 @@ final class SingeeSessionStore {
     }
 
     func acceptStemPackLicense() {
+        acceptActiveModelPackLicense()
+    }
+
+    func acceptActiveModelPackLicense() {
         modelPackErrorMessage = nil
+        let targetEntry = activeModelSheetEntry
         do {
-            _ = try modelPackManager.acceptLicense(for: stemPackEntry.id)
+            _ = try modelPackManager.acceptLicense(for: targetEntry.id)
             refreshModelPackState()
             let action = pendingAIAction
             pendingAIAction = nil
-            showModelPackSheet = false
+            if action != nil {
+                showModelPackSheet = false
+            }
             switch action {
             case .separateSelectedProject:
                 requestSeparateSelectedProjectBgm()
@@ -1836,7 +1880,7 @@ final class SingeeSessionStore {
             case .processAllSelectedProject:
                 requestProcessAllAIForSelectedProject()
             case nil:
-                setInfo("已同意模型许可并启用离线 AI 伴奏分离模型包。")
+                setInfo("已同意模型许可并启用「\(targetEntry.displayName)」。")
             }
         } catch {
             modelPackErrorMessage = Self.describeModelPackError(error)
@@ -1844,6 +1888,10 @@ final class SingeeSessionStore {
     }
 
     func importLocalStemPack() async {
+        await importLocalActiveModelPack()
+    }
+
+    func importLocalActiveModelPack() async {
         guard !isImportingModelPack else { return }
         let panel = NSOpenPanel()
         panel.title = "导入本地 .aimodel 模型包"
@@ -1860,7 +1908,7 @@ final class SingeeSessionStore {
         defer { isImportingModelPack = false }
 
         let manager = modelPackManager
-        let entry = stemPackEntry
+        let entry = activeModelSheetEntry
         let didAccess = url.startAccessingSecurityScopedResource()
         defer {
             if didAccess {
@@ -1869,7 +1917,7 @@ final class SingeeSessionStore {
         }
 
         do {
-            let importedState = try await Task.detached(priority: .userInitiated) {
+            _ = try await Task.detached(priority: .userInitiated) {
                 try await manager.importLocalModel(
                     from: url,
                     configURL: nil,
@@ -1878,8 +1926,7 @@ final class SingeeSessionStore {
                     acceptLicense: false
                 )
             }.value
-            stemPackState = importedState
-            stemPackMetadata = modelPackManager.metadata(for: entry.id)
+            refreshModelPackState()
         } catch {
             refreshModelPackState()
             modelPackErrorMessage = Self.describeModelPackError(error)
@@ -1887,19 +1934,30 @@ final class SingeeSessionStore {
     }
 
     func removeStemPack() {
+        removeActiveModelPack()
+    }
+
+    func removeActiveModelPack() {
         guard !isBusyProcessingAudio && !isImportingModelPack else {
             modelPackErrorMessage = "当前正在处理音频或导入模型，请稍后再移除。"
             return
         }
         modelPackErrorMessage = nil
-        if stemPackState.isInstalled {
-            let packDir = modelPackManager.packDirectory(for: stemPackEntry.id)
-            CoreAIStemSeparator.purgeCompiledCache(for: packDir.appendingPathComponent("model.aimodel"))
+        let targetEntry = activeModelSheetEntry
+        let targetState = activeModelSheetState
+        if targetState.isInstalled {
+            let packDir = modelPackManager.packDirectory(for: targetEntry.id)
+            let modelURL = packDir.appendingPathComponent("model.aimodel")
+            if targetEntry.id == denoisePackEntry.id {
+                CoreAIDeepFilterNet3Enhancer.purgeCompiledCache(for: modelURL)
+            } else {
+                CoreAIStemSeparator.purgeCompiledCache(for: modelURL)
+            }
         }
         do {
-            try modelPackManager.removePack(id: stemPackEntry.id)
+            try modelPackManager.removePack(id: targetEntry.id)
             refreshModelPackState()
-            setInfo("已移除离线 AI 模型包，已保存的作品与原始录音不受影响。")
+            setInfo("已移除「\(targetEntry.displayName)」，已保存的作品与原始录音不受影响。")
         } catch {
             modelPackErrorMessage = Self.describeModelPackError(error)
         }
@@ -1909,7 +1967,11 @@ final class SingeeSessionStore {
         guard let project = selectedProject, project.hasBgm else { return }
         guard exportingProjectID != project.projectId else { return }
         if supportsCoreAI && !stemPackState.isReady {
-            openModelPackSheet(pendingAction: .processAllSelectedProject)
+            openModelPackSheet(packID: stemPackEntry.id, pendingAction: .processAllSelectedProject)
+            return
+        }
+        if supportsCoreAI && denoisePackState == .installedPendingLicense {
+            openModelPackSheet(packID: denoisePackEntry.id, pendingAction: .processAllSelectedProject)
             return
         }
         pendingAutoPolishProjectIDs.insert(project.projectId)
@@ -2277,14 +2339,24 @@ final class SingeeSessionStore {
             stopPlayback()
         }
 
-        let readyModelURL: URL?
-        let readyConfigURL: URL?
+        let readyStemModelURL: URL?
+        let readyStemConfigURL: URL?
         if echoUseAIResidualCleanup, supportsCoreAI, case let .ready(modelURL, configURL) = stemPackState {
-            readyModelURL = modelURL
-            readyConfigURL = configURL
+            readyStemModelURL = modelURL
+            readyStemConfigURL = configURL
         } else {
-            readyModelURL = nil
-            readyConfigURL = nil
+            readyStemModelURL = nil
+            readyStemConfigURL = nil
+        }
+
+        let readyDenoiseModelURL: URL?
+        let readyDenoiseConfigURL: URL?
+        if echoUseAIResidualCleanup, supportsCoreAI, case let .ready(modelURL, configURL) = denoisePackState {
+            readyDenoiseModelURL = modelURL
+            readyDenoiseConfigURL = configURL
+        } else {
+            readyDenoiseModelURL = nil
+            readyDenoiseConfigURL = nil
         }
 
         let projectID = project.projectId
@@ -2298,11 +2370,13 @@ final class SingeeSessionStore {
         let renderCacheURL = bundleURL.appendingPathComponent("render_cache", isDirectory: true)
         let vocalCleanURL = renderCacheURL.appendingPathComponent("vocal_clean.wav")
         let tempAecURL = renderCacheURL.appendingPathComponent(".vocal_aec.\(UUID().uuidString).wav")
+        let tempMdxURL = renderCacheURL.appendingPathComponent(".vocal_mdx.\(UUID().uuidString).wav")
         let hintDelayMs = -project.alignmentOffsetMs
         let acousticProfile = activeAcousticProfile
             ?? SpeakerAcousticProfileStore.latestProfile(directoryURL: acousticProfilesDirectoryURL)
         let canceller = echoCanceller
         let separator = stemSeparator
+        let denoiser = vocalDenoiser
         let inferenceGate = coreAIGate
         let jobID = UUID()
         let gate = ProgressGate()
@@ -2324,12 +2398,15 @@ final class SingeeSessionStore {
                 }
             }
 
-            let hasAIStage = readyModelURL != nil
-            let stage1Scale = hasAIStage ? 0.65 : 1.0
+            let hasMDX = readyStemModelURL != nil
+            let hasDFNet3 = readyDenoiseModelURL != nil
+            let hasAnyNeuralStage = hasMDX || hasDFNet3
+            let stage1End: Double = (hasMDX && hasDFNet3) ? 0.45 : (hasAnyNeuralStage ? 0.60 : 1.0)
+            let stage2End: Double = hasDFNet3 ? 0.78 : 1.0
 
             let reportStage1: @Sendable (Double, String) -> Void = { [weak self] rawProgress, _ in
                 let stage = min(max(rawProgress.isFinite ? rawProgress : 0, 0), 1)
-                let overall = stage * stage1Scale
+                let overall = stage * stage1End
                 guard gate.shouldEmit(progress: overall) else { return }
                 Task { @MainActor [weak self] in
                     guard let self, self.activeEchoJobID == jobID else { return }
@@ -2340,7 +2417,7 @@ final class SingeeSessionStore {
 
             let reportStage2: @Sendable (Double, String) -> Void = { [weak self] rawProgress, _ in
                 let stage = min(max(rawProgress.isFinite ? rawProgress : 0, 0), 1)
-                let overall = 0.65 + 0.35 * stage
+                let overall = stage1End + (stage2End - stage1End) * stage
                 guard gate.shouldEmit(progress: overall) else { return }
                 Task { @MainActor [weak self] in
                     guard let self, self.activeEchoJobID == jobID else { return }
@@ -2349,27 +2426,51 @@ final class SingeeSessionStore {
                 }
             }
 
-            let onWaitStage2: @Sendable () -> Void = { [weak self] in
+            let reportStage3: @Sendable (Double, String) -> Void = { [weak self] rawProgress, _ in
+                let stage = min(max(rawProgress.isFinite ? rawProgress : 0, 0), 1)
+                let base = hasMDX ? stage2End : stage1End
+                let overall = base + (1.0 - base) * stage
+                guard gate.shouldEmit(progress: overall) else { return }
                 Task { @MainActor [weak self] in
                     guard let self, self.activeEchoJobID == jobID else { return }
-                    self.echoStatusText = "等待模型就绪…"
+                    self.echoProgress = overall
+                    self.echoStatusText = Self.describeEchoStage3Progress(stage: stage, overall: overall)
+                }
+            }
+
+            let onWaitNeural: @Sendable () -> Void = { [weak self] in
+                Task { @MainActor [weak self] in
+                    guard let self, self.activeEchoJobID == jobID else { return }
+                    self.echoStatusText = "等待 CoreAI 模型就绪…"
                 }
             }
 
             let onStartStage2: @Sendable () -> Void = { [weak self] in
                 Task { @MainActor [weak self] in
                     guard let self, self.activeEchoJobID == jobID else { return }
-                    self.echoStatusText = Self.describeEchoStage2Progress(stage: 0, overall: 0.65)
+                    self.echoStatusText = Self.describeEchoStage2Progress(stage: 0, overall: stage1End)
+                }
+            }
+
+            let onStartStage3: @Sendable () -> Void = { [weak self] in
+                Task { @MainActor [weak self] in
+                    guard let self, self.activeEchoJobID == jobID else { return }
+                    let base = hasMDX ? stage2End : stage1End
+                    self.echoStatusText = Self.describeEchoStage3Progress(stage: 0, overall: base)
                 }
             }
 
             let worker = Task.detached(priority: .userInitiated) { () async throws -> EchoExtractionOutcome in
                 let fileManager = FileManager()
                 try fileManager.createDirectory(at: renderCacheURL, withIntermediateDirectories: true)
-                defer { try? fileManager.removeItem(at: tempAecURL) }
+                defer {
+                    try? fileManager.removeItem(at: tempAecURL)
+                    try? fileManager.removeItem(at: tempMdxURL)
+                }
 
-                // Stage 1 is pure CPU vDSP; runs concurrently with any active CoreAI pass.
-                let stage1Output = hasAIStage ? tempAecURL : vocalCleanURL
+                // Stage 1: pure CPU Accelerate Hammerstein AEC. When downstream neural stages run,
+                // preserve the distortionless additive residual (zero spectral holes before MDX/DFNet3).
+                let stage1Output = hasAnyNeuralStage ? tempAecURL : vocalCleanURL
                 let aecResult = try await canceller.cancelEcho(
                     vocalURL: vocalRawURL,
                     bgmURL: bgmRawURL,
@@ -2377,44 +2478,129 @@ final class SingeeSessionStore {
                     options: EchoCancellationOptions(
                         hintDelayMs: hintDelayMs,
                         bgmInstrumentalURL: bgmInstURL,
-                        acousticProfile: acousticProfile
+                        acousticProfile: acousticProfile,
+                        preserveNaturalResidualForNeuralStage: hasAnyNeuralStage
                     ),
                     onProgress: reportStage1
                 )
 
-                guard aecResult.detectedBleed else {
-                    return EchoExtractionOutcome(result: aecResult, didUseAI: false, aiFallbackSkipped: false)
-                }
-
-                guard let modelURL = readyModelURL else {
-                    return EchoExtractionOutcome(result: aecResult, didUseAI: false, aiFallbackSkipped: false)
-                }
-
-                do {
-                    try Task.checkCancellation()
-                    let config = try readyConfigURL.map { try StemModelConfig.load(from: $0) } ?? .uvrMdxNetInstHQ3
-                    _ = try await inferenceGate.withLock(onWait: onWaitStage2) {
-                        onStartStage2()
-                        return try await separator.extractVocalRemovingInstrumental(
-                            inputMonoOrStereoURL: tempAecURL,
-                            outputMonoURL: vocalCleanURL,
-                            modelURL: modelURL,
-                            config: config,
-                            outputSampleRateHz: 48_000,
-                            onProgress: reportStage2
+                // Even if no speaker bleed was detected (e.g. headphones), run Stage 3 DeepFilterNet3
+                // directly on vocal_raw.wav when installed so ambient mic hiss/room noise is still cleaned.
+                if !aecResult.detectedBleed {
+                    if let dfModelURL = readyDenoiseModelURL {
+                        try Task.checkCancellation()
+                        let dfConfig = try readyDenoiseConfigURL.map { try DFNet3ModelConfig.load(from: $0) } ?? .default48k
+                        _ = try await inferenceGate.withLock(onWait: onWaitNeural) {
+                            onStartStage3()
+                            return try await denoiser.enhanceVocal(
+                                inputMonoURL: vocalRawURL,
+                                outputMonoURL: vocalCleanURL,
+                                modelURL: dfModelURL,
+                                config: dfConfig,
+                                outputSampleRateHz: 48_000,
+                                onProgress: reportStage3
+                            )
+                        }
+                        return EchoExtractionOutcome(
+                            result: aecResult,
+                            didUseMDX: false,
+                            didUseDFNet3: true,
+                            aiFallbackSkipped: false,
+                            denoisedWithoutBleed: true
                         )
                     }
-                    return EchoExtractionOutcome(result: aecResult, didUseAI: true, aiFallbackSkipped: false)
-                } catch is CancellationError {
-                    throw CancellationError()
-                } catch {
-                    if fileManager.fileExists(atPath: vocalCleanURL.path(percentEncoded: false)) {
-                        _ = try fileManager.replaceItemAt(vocalCleanURL, withItemAt: tempAecURL)
-                    } else {
-                        try fileManager.moveItem(at: tempAecURL, to: vocalCleanURL)
-                    }
-                    return EchoExtractionOutcome(result: aecResult, didUseAI: false, aiFallbackSkipped: true)
+                    return EchoExtractionOutcome(
+                        result: aecResult,
+                        didUseMDX: false,
+                        didUseDFNet3: false,
+                        aiFallbackSkipped: false,
+                        denoisedWithoutBleed: false
+                    )
                 }
+
+                if !hasAnyNeuralStage {
+                    return EchoExtractionOutcome(
+                        result: aecResult,
+                        didUseMDX: false,
+                        didUseDFNet3: false,
+                        aiFallbackSkipped: false,
+                        denoisedWithoutBleed: false
+                    )
+                }
+
+                var currentURL = tempAecURL
+                var didUseMDX = false
+                var didUseDFNet3 = false
+                var aiFallbackSkipped = false
+
+                // Stage 2: CoreAI UVR-MDX-NET removes residual accompaniment instruments.
+                if let stemModelURL = readyStemModelURL {
+                    let stage2InputURL = currentURL
+                    let stage2Dest = hasDFNet3 ? tempMdxURL : vocalCleanURL
+                    do {
+                        try Task.checkCancellation()
+                        let stemConfig = try readyStemConfigURL.map { try StemModelConfig.load(from: $0) } ?? .uvrMdxNetInstHQ3
+                        _ = try await inferenceGate.withLock(onWait: onWaitNeural) {
+                            onStartStage2()
+                            return try await separator.extractVocalRemovingInstrumental(
+                                inputMonoOrStereoURL: stage2InputURL,
+                                outputMonoURL: stage2Dest,
+                                modelURL: stemModelURL,
+                                config: stemConfig,
+                                outputSampleRateHz: 48_000,
+                                onProgress: reportStage2
+                            )
+                        }
+                        currentURL = stage2Dest
+                        didUseMDX = true
+                    } catch is CancellationError {
+                        throw CancellationError()
+                    } catch {
+                        aiFallbackSkipped = true
+                    }
+                }
+
+                // Stage 3: CoreAI DeepFilterNet3 (48 kHz ERB + 5-tap complex DF) removes mic hiss & room reverb.
+                if let dfModelURL = readyDenoiseModelURL {
+                    let stage3InputURL = currentURL
+                    do {
+                        try Task.checkCancellation()
+                        let dfConfig = try readyDenoiseConfigURL.map { try DFNet3ModelConfig.load(from: $0) } ?? .default48k
+                        _ = try await inferenceGate.withLock(onWait: onWaitNeural) {
+                            onStartStage3()
+                            return try await denoiser.enhanceVocal(
+                                inputMonoURL: stage3InputURL,
+                                outputMonoURL: vocalCleanURL,
+                                modelURL: dfModelURL,
+                                config: dfConfig,
+                                outputSampleRateHz: 48_000,
+                                onProgress: reportStage3
+                            )
+                        }
+                        currentURL = vocalCleanURL
+                        didUseDFNet3 = true
+                    } catch is CancellationError {
+                        throw CancellationError()
+                    } catch {
+                        aiFallbackSkipped = true
+                    }
+                }
+
+                if currentURL != vocalCleanURL {
+                    if fileManager.fileExists(atPath: vocalCleanURL.path(percentEncoded: false)) {
+                        _ = try fileManager.replaceItemAt(vocalCleanURL, withItemAt: currentURL)
+                    } else {
+                        try fileManager.moveItem(at: currentURL, to: vocalCleanURL)
+                    }
+                }
+
+                return EchoExtractionOutcome(
+                    result: aecResult,
+                    didUseMDX: didUseMDX,
+                    didUseDFNet3: didUseDFNet3,
+                    aiFallbackSkipped: aiFallbackSkipped,
+                    denoisedWithoutBleed: false
+                )
             }
 
             do {
@@ -2427,9 +2613,10 @@ final class SingeeSessionStore {
                 guard let self else { return }
 
                 let result = outcome.result
-                if !result.detectedBleed {
+                if !result.detectedBleed && !outcome.denoisedWithoutBleed {
                     self.lastEchoResults[projectID] = result
                     self.lastEchoUsedAI[projectID] = false
+                    self.lastEchoUsedDFNet3[projectID] = false
                     self.setInfo(
                         String(
                             format: "未检测到明显外放串音（峰值 z=%.1f），可能已佩戴耳机，未修改人声。",
@@ -2446,6 +2633,7 @@ final class SingeeSessionStore {
                 }
                 self.lastEchoResults[projectID] = result
                 self.lastEchoUsedAI[projectID] = outcome.didUseAI
+                self.lastEchoUsedDFNet3[projectID] = outcome.didUseDFNet3
 
                 let isSelected = (self.selectedProjectID == projectID)
                 let hasUnsavedGainOrAlign = isSelected && (
@@ -2486,21 +2674,29 @@ final class SingeeSessionStore {
                     )
                 }
 
-                let suffix: String = if outcome.didUseAI {
-                    "（含 AI 残留清理）"
-                } else if outcome.aiFallbackSkipped {
-                    "（AI 残留清理失败已跳过，已保留基础消除结果）"
+                if outcome.denoisedWithoutBleed {
+                    self.setInfo("未检测到外放串音，已直接完成 DeepFilterNet3 48 kHz 人声净噪。")
                 } else {
-                    ""
-                }
-                self.setInfo(
-                    String(
-                        format: "人声提取完成：串音降低约 %.1f dB，实测外放延迟 %+.1f ms%@",
-                        result.erleDb,
-                        result.estimatedDelayMs,
-                        suffix
+                    let suffix: String = if outcome.didUseMDX && outcome.didUseDFNet3 {
+                        "（三级净声：声学消除 + MDX 去乐器 + DFNet3 48 kHz 净噪）"
+                    } else if outcome.didUseDFNet3 {
+                        "（含 DeepFilterNet3 48 kHz 净噪）"
+                    } else if outcome.didUseMDX {
+                        "（含 AI 残留乐器清理）"
+                    } else if outcome.aiFallbackSkipped {
+                        "（AI 残留清理失败已跳过，已保留基础消除结果）"
+                    } else {
+                        ""
+                    }
+                    self.setInfo(
+                        String(
+                            format: "人声提取完成：串音降低约 %.1f dB，实测外放延迟 %+.1f ms%@",
+                            result.erleDb,
+                            result.estimatedDelayMs,
+                            suffix
+                        )
                     )
-                )
+                }
             } catch is CancellationError {
                 Self.cleanupStaleAecTempFiles(in: renderCacheURL)
                 self?.pendingAutoPolishProjectIDs.remove(projectID)
@@ -2529,6 +2725,7 @@ final class SingeeSessionStore {
             mixUseCleanVocal = false
             lastEchoResults.removeValue(forKey: projectID)
             lastEchoUsedAI.removeValue(forKey: projectID)
+            lastEchoUsedDFNet3.removeValue(forKey: projectID)
             lastPolishResults.removeValue(forKey: projectID)
             let updated: SingeeCore.ProjectSummary
             if project.useCleanVocal {
@@ -3335,7 +3532,7 @@ final class SingeeSessionStore {
         ) else { return }
         for item in items {
             let name = item.lastPathComponent
-            if name.hasPrefix(".vocal_aec.") && name.hasSuffix(".wav") {
+            if (name.hasPrefix(".vocal_aec.") || name.hasPrefix(".vocal_mdx.")) && name.hasSuffix(".wav") {
                 try? fileManager.removeItem(at: item)
             }
         }
@@ -3484,10 +3681,20 @@ final class SingeeSessionStore {
 
     private static func describeEchoStage2Progress(stage: Double, overall: Double) -> String {
         if stage < 0.12 {
-            return "正在加载 CoreAI 残留清理模型…"
+            return "正在加载 CoreAI 伴奏分离模型…"
         }
         if stage < 0.92 {
-            return "正在用 AI 清理残留伴奏（\(Int((overall * 100.0).rounded()))%）…"
+            return "正在分离残留伴奏乐器（\(Int((overall * 100.0).rounded()))%）…"
+        }
+        return "正在交接下一净声阶段…"
+    }
+
+    private static func describeEchoStage3Progress(stage: Double, overall: Double) -> String {
+        if stage < 0.12 {
+            return "正在加载 DeepFilterNet3 48 kHz 净噪模型…"
+        }
+        if stage < 0.92 {
+            return "正在进行 48 kHz 神经网络深度净噪（\(Int((overall * 100.0).rounded()))%）…"
         }
         return "正在写入提取人声缓存…"
     }

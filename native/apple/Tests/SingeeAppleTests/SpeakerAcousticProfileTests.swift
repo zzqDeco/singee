@@ -593,4 +593,153 @@ final class SpeakerAcousticProfileTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(proj, 0.78, "Active singing projection ratio dropped to \(proj)")
         XCTAssertLessThanOrEqual(proj, 1.22, "Active singing projection ratio inflated to \(proj)")
     }
+
+    func testCrossModeProfileLagOffsetAndNeuralHandoffEliminatesPhantomEchoAndPreservesSingingSpectrum() async throws {
+        let dir = try makeTempDir("cross-mode-neural-handoff")
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let sr = 48_000
+        let (calRefL, calRefR) = SpeakerCalibrationStimulus.generateStereo48k()
+        let calFrames = calRefL.count
+        let rirLen = 2_400 // 50 ms
+        let calLag = 2_194 // simulates .filePlayback calibration lag
+        let takeLag = 2_257 // +63 samples cross-mode shift (.systemPassthrough)
+
+        var rng = ProfileTestRNG(seed: 0x2194_2257_2026_2600)
+        var hL = [Float](repeating: 0.0, count: rirLen)
+        var hR = [Float](repeating: 0.0, count: rirLen)
+        hL[0] = 0.45
+        hR[0] = 0.38
+        for k in 1..<rirLen {
+            let envL = exp(-Double(k) / 380.0)
+            let envR = exp(-Double(k) / 420.0)
+            hL[k] = Float(0.022 * envL * Double(rng.nextSignedFloat()))
+            hR[k] = Float(0.020 * envR * Double(rng.nextSignedFloat()))
+        }
+
+        let calConv = convolveStereoRIR(left: calRefL, right: calRefR, hL: hL, hR: hR)
+        let calNoiseAmp = sqrt(3.0) * pow(10.0, -56.0 / 20.0)
+        var calMic = [Float](repeating: 0.0, count: calFrames)
+        for i in 0..<calFrames {
+            let e = i >= calLag ? Double(calConv[i - calLag]) : 0.0
+            calMic[i] = Float(e + calNoiseAmp * Double(rng.nextSignedFloat()))
+        }
+
+        let profile = try SpeakerAcousticProfileTrainer.train(
+            micSamples: calMic,
+            refLeft: calRefL,
+            refRight: calRefR,
+            sampleRateHz: sr,
+            fingerprint: "0123456789abcdef",
+            silenceSeconds: 2.5
+        )
+        XCTAssertEqual(profile.summary.nominalLagSamples48, calLag, accuracy: 2)
+
+        // Synthesize a 10 s recording at takeLag = calLag + 63 with 1.25x speaker gain and
+        // rich active singing spanning 330..5280 Hz (including 2.5..6 kHz presence harmonics).
+        let takeFrames = 10 * sr
+        var bgmL = [Float](repeating: 0.0, count: takeFrames)
+        var bgmR = [Float](repeating: 0.0, count: takeFrames)
+        var lpL = 0.0
+        var lpR = 0.0
+        for i in 0..<takeFrames {
+            lpL = 0.65 * lpL + 0.35 * Double(rng.nextSignedFloat())
+            lpR = 0.65 * lpR + 0.35 * Double(rng.nextSignedFloat())
+            bgmL[i] = Float(0.20 * lpL)
+            bgmR[i] = Float(0.20 * lpR)
+        }
+        let takeConv = convolveStereoRIR(left: bgmL, right: bgmR, hL: hL, hR: hR)
+
+        let singStart = 4 * sr
+        let singEnd = 8 * sr
+        let twoPi = 2.0 * Double.pi
+        var cleanVocal = [Float](repeating: 0.0, count: takeFrames)
+        var highHarmonicOnly = [Float](repeating: 0.0, count: takeFrames)
+        for i in singStart..<singEnd {
+            let pos = i - singStart
+            let len = singEnd - singStart
+            let ramp = min(1.0, Double(min(pos, len - 1 - pos)) / 2_400.0)
+            let t = Double(i) / Double(sr)
+            let lowMid = 0.22 * sin(twoPi * 330.0 * t)
+                + 0.14 * sin(twoPi * 660.0 * t)
+                + 0.09 * sin(twoPi * 1_320.0 * t)
+            let highPres = 0.07 * sin(twoPi * 2_970.0 * t)
+                + 0.05 * sin(twoPi * 4_290.0 * t)
+                + 0.03 * sin(twoPi * 5_280.0 * t)
+            cleanVocal[i] = Float(ramp * (lowMid + highPres))
+            highHarmonicOnly[i] = Float(ramp * highPres)
+        }
+
+        var takeMic = [Float](repeating: 0.0, count: takeFrames)
+        for i in 0..<takeFrames {
+            let echo = i >= takeLag ? (1.25 * Double(takeConv[i - takeLag])) : 0.0
+            takeMic[i] = Float(Double(cleanVocal[i]) + echo + calNoiseAmp * Double(rng.nextSignedFloat()))
+        }
+
+        let vocalURL = dir.appendingPathComponent("vocal_raw.wav")
+        let bgmURL = dir.appendingPathComponent("bgm_raw.wav")
+        let outURL = dir.appendingPathComponent("vocal_aec_neural.wav")
+        try WavFloat32Writer.writeMono(takeMic, sampleRateHz: sr, to: vocalURL)
+        try WavFloat32Writer.writeStereo(left: bgmL, right: bgmR, sampleRateHz: sr, to: bgmURL)
+
+        let result = try await OfflineEchoCanceller().cancelEcho(
+            vocalURL: vocalURL,
+            bgmURL: bgmURL,
+            outputURL: outURL,
+            options: EchoCancellationOptions(
+                acousticProfile: profile,
+                preserveNaturalResidualForNeuralStage: true
+            )
+        )
+
+        XCTAssertTrue(result.detectedBleed)
+        XCTAssertTrue(result.usedAcousticProfile, "Cross-mode profile within 100 ms must be accepted")
+        XCTAssertEqual(result.estimatedDelaySamples, takeLag, accuracy: 3)
+        XCTAssertGreaterThanOrEqual(result.erleDb, 16.0, "Stage 1 additive ERLE was \(result.erleDb) dB")
+
+        let cleaned = try OfflineAudioIO.readMonoNative(from: outURL)
+        XCTAssertEqual(cleaned.sourceFrameCount, takeFrames)
+
+        // Verify zero phantom echo injection at calibration lag (2194) during non-singing 1..3 s.
+        func lagCorrAbs(_ sig: [Float], lag: Int, start: Int, end: Int) -> Double {
+            var acc = 0.0
+            var refE = 0.0
+            for i in start..<end where i >= lag {
+                let ref = 0.5 * Double(bgmL[i - lag] + bgmR[i - lag])
+                acc += Double(sig[i]) * ref
+                refE += ref * ref
+            }
+            return abs(acc) / (sqrt(refE) + 1e-12)
+        }
+        let rawAtTrueLag = lagCorrAbs(takeMic, lag: takeLag, start: sr, end: 3 * sr)
+        let cleanAtPhantomLag = lagCorrAbs(cleaned.samples, lag: calLag, start: sr, end: 3 * sr)
+        XCTAssertLessThan(
+            cleanAtPhantomLag,
+            0.08 * rawAtTrueLag,
+            "Phantom echo detected at calibration lag \(calLag): \(cleanAtPhantomLag) vs raw \(rawAtTrueLag)"
+        )
+
+        // Verify active singing projection (both broadband and 2.5..6 kHz presence harmonics) is distortionless.
+        let s0 = Int(4.3 * Double(sr))
+        let s1 = Int(7.7 * Double(sr))
+        var cleanE = 0.0
+        var dot = 0.0
+        var hiE = 0.0
+        var hiDot = 0.0
+        for i in s0..<s1 {
+            let c = Double(cleanVocal[i])
+            let h = Double(highHarmonicOnly[i])
+            let o = Double(cleaned.samples[i])
+            cleanE += c * c
+            dot += c * o
+            hiE += h * h
+            hiDot += h * o
+        }
+        let broadbandProj = dot / (cleanE + 1e-15)
+        let highBandProj = hiDot / (hiE + 1e-15)
+        XCTAssertGreaterThanOrEqual(broadbandProj, 0.90, "Broadband singing projection dropped to \(broadbandProj)")
+        XCTAssertLessThanOrEqual(broadbandProj, 1.10, "Broadband singing projection inflated to \(broadbandProj)")
+        XCTAssertGreaterThanOrEqual(highBandProj, 0.85, "2.5-6 kHz harmonic presence dropped to \(highBandProj)")
+        XCTAssertLessThanOrEqual(highBandProj, 1.15, "2.5-6 kHz harmonic presence inflated to \(highBandProj)")
+    }
 }

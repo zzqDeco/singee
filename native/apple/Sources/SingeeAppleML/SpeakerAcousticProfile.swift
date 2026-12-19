@@ -1457,7 +1457,8 @@ public enum SpeakerAcousticProfileTrainer: Sendable {
             iterations: 2,
             robustMode: .calibrationMild,
             priorProfile: nil,
-            priorDeltaLag: 0,
+            priorSubLagSamples: 0.0,
+            priorGainScale: 1.0,
             storeWeights: true,
             storeResidualComplex: false
         )

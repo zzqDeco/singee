@@ -1160,8 +1160,15 @@ struct MixExportView: View {
                         }
                     }
 
-                    if store.supportsCoreAI && store.stemPackState.isReady {
-                        Toggle("同时用 AI 深度清理残留伴奏（推荐）", isOn: echoUseAIBinding)
+                    if store.supportsCoreAI && (store.stemPackState.isReady || store.denoisePackState.isReady) {
+                        let toggleLabel: String = if store.stemPackState.isReady && store.denoisePackState.isReady {
+                            "启用三级 AI 净声（MDX 去乐器 + DFNet3 48 kHz 净噪，推荐）"
+                        } else if store.denoisePackState.isReady {
+                            "同时用 DeepFilterNet3 进行 48 kHz 人声净噪（推荐）"
+                        } else {
+                            "同时用 AI 深度清理残留伴奏（推荐）"
+                        }
+                        Toggle(toggleLabel, isOn: echoUseAIBinding)
                             .toggleStyle(.checkbox)
                             .controlSize(.small)
                             .disabled(store.isCancellingEcho || isExportingThis)
@@ -1169,16 +1176,29 @@ struct MixExportView: View {
 
                     if let echo = store.selectedProjectEchoResult {
                         if echo.detectedBleed {
+                            let aiTag: String = if store.selectedProjectEchoUsedAI && store.selectedProjectEchoUsedDFNet3 {
+                                " · 三级 AI 净声"
+                            } else if store.selectedProjectEchoUsedDFNet3 {
+                                " · 含 DFNet3 48 kHz 净噪"
+                            } else if store.selectedProjectEchoUsedAI {
+                                " · 含 AI 清理"
+                            } else {
+                                ""
+                            }
                             Text(
                                 String(
                                     format: "串音降低约 %.1f dB · 实测外放延迟 %+.1f ms%@",
                                     echo.erleDb,
                                     echo.estimatedDelayMs,
-                                    store.selectedProjectEchoUsedAI ? " · 含 AI 清理" : ""
+                                    aiTag
                                 )
                             )
                             .font(.caption2.monospacedDigit())
                             .foregroundStyle(.secondary)
+                        } else if store.selectedProjectEchoUsedDFNet3 {
+                            Text("未检测到外放串音 · 已完成 DeepFilterNet3 48 kHz 人声净噪")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
                         } else {
                             Text("未检测到明显外放串音")
                                 .font(.caption2)

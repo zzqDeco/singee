@@ -6,23 +6,47 @@ import Foundation
 import SingeeApple
 import SwiftUI
 
-/// Modal sheet for importing, accepting license/attribution for, and removing the optional
-/// offline CoreAI stem-separation model pack.
+/// Modal sheet for importing, accepting license/attribution for, and removing optional
+/// offline CoreAI model packs (`stem-mdx-inst-hq-3` and `denoise-dfnet3`).
 struct ModelPackSheet: View {
     let store: SingeeSessionStore
 
     @State private var didCopyCommand = false
 
     private var entry: ModelPackCatalogEntry {
-        store.stemPackEntry
+        store.activeModelSheetEntry
     }
 
     private var meta: InstalledModelPackMeta? {
-        store.stemPackMetadata
+        store.activeModelSheetMetadata
+    }
+
+    private var packState: ModelPackInstallState {
+        store.activeModelSheetState
+    }
+
+    private var activePackIDBinding: Binding<String> {
+        Binding(
+            get: { store.activeModelSheetPackID },
+            set: { newID in
+                store.activeModelSheetPackID = newID
+                store.modelPackErrorMessage = nil
+                didCopyCommand = false
+            }
+        )
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
+            Picker("选择模型包", selection: activePackIDBinding) {
+                Text("伴奏分离 (MDX-Net)").tag(store.stemPackEntry.id)
+                Text("人声净噪 (DFNet3)").tag(store.denoisePackEntry.id)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .disabled(store.isImportingModelPack)
+            .accessibilityIdentifier("picker-model-pack")
+
             headerSection
 
             Text(entry.summary)
@@ -96,7 +120,7 @@ struct ModelPackSheet: View {
     }
 
     private var statusPill: some View {
-        let (label, tint): (String, Color) = switch store.stemPackState {
+        let (label, tint): (String, Color) = switch packState {
         case .ready:
             ("已就绪", .green)
         case .installedPendingLicense:
@@ -140,6 +164,13 @@ struct ModelPackSheet: View {
                         .padding(.horizontal, 7)
                         .padding(.vertical, 2)
                         .background(Color.orange.opacity(0.14), in: Capsule())
+                } else {
+                    Text("开源宽松许可（可商用）")
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(.green)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(Color.green.opacity(0.14), in: Capsule())
                 }
             }
 
@@ -165,7 +196,7 @@ struct ModelPackSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            if store.stemPackState.isInstalled, let meta {
+            if packState.isInstalled, let meta {
                 Divider()
                     .opacity(0.6)
 
@@ -201,7 +232,7 @@ struct ModelPackSheet: View {
 
     @ViewBuilder
     private var stateSpecificBody: some View {
-        switch store.stemPackState {
+        switch packState {
         case .notInstalled:
             VStack(alignment: .leading, spacing: 6) {
                 Text("可先在终端运行以下命令将模型转换为 CoreAI 格式并自动安装，或直接点击下方导入已准备好的本地 .aimodel：")
@@ -231,7 +262,7 @@ struct ModelPackSheet: View {
             }
 
         case .installedPendingLicense:
-            Text("模型文件已导入本地。启用离线 AI 去原唱前，请阅读并确认同意上方许可与署名条款。")
+            Text("模型文件已导入本地。启用该离线 AI 模型前，请阅读并确认同意上方许可与署名条款。")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -257,7 +288,7 @@ struct ModelPackSheet: View {
 
     @ViewBuilder
     private var footerActions: some View {
-        switch store.stemPackState {
+        switch packState {
         case .notInstalled:
             HStack(spacing: 8) {
                 importButton
@@ -273,7 +304,7 @@ struct ModelPackSheet: View {
         case .installedPendingLicense:
             HStack(spacing: 8) {
                 Button("移除模型包", role: .destructive) {
-                    store.removeStemPack()
+                    store.removeActiveModelPack()
                 }
                 .disabled(store.isBusyProcessingAudio || store.isImportingModelPack)
 
@@ -286,7 +317,7 @@ struct ModelPackSheet: View {
                 .accessibilityIdentifier("btn-close-model-sheet")
 
                 Button("同意许可并启用") {
-                    store.acceptStemPackLicense()
+                    store.acceptActiveModelPackLicense()
                 }
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.defaultAction)
@@ -297,7 +328,7 @@ struct ModelPackSheet: View {
             HStack(alignment: .center, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Button("移除模型包", role: .destructive) {
-                        store.removeStemPack()
+                        store.removeActiveModelPack()
                     }
                     .disabled(store.isBusyProcessingAudio || store.isImportingModelPack)
 
@@ -330,7 +361,7 @@ struct ModelPackSheet: View {
             HStack(spacing: 8) {
                 importButton
                 Button("移除模型包", role: .destructive) {
-                    store.removeStemPack()
+                    store.removeActiveModelPack()
                 }
                 .disabled(store.isBusyProcessingAudio || store.isImportingModelPack)
                 Spacer()
@@ -346,7 +377,7 @@ struct ModelPackSheet: View {
 
     private var importButton: some View {
         Button {
-            Task { await store.importLocalStemPack() }
+            Task { await store.importLocalActiveModelPack() }
         } label: {
             HStack(spacing: 6) {
                 if store.isImportingModelPack {

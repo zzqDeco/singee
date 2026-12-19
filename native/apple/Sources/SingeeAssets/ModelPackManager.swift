@@ -100,6 +100,7 @@ public struct InstalledModelPackMeta: Sendable, Equatable, Codable {
 /// Built-in catalog of optional model packs recognized by Singee.
 public enum ModelPackCatalog: Sendable {
     public static let stemVocalRemovalID = "stem-mdx-inst-hq-3"
+    public static let vocalDenoiseID = "denoise-dfnet3"
 
     public static let all: [ModelPackCatalogEntry] = [
         ModelPackCatalogEntry(
@@ -120,6 +121,24 @@ public enum ModelPackCatalog: Sendable {
             downloadURL: nil,
             convertHintCommand: ".runtime/ml-venv/bin/python tools/model-convert/convert_mdx_to_coreai.py --install"
         ),
+        ModelPackCatalogEntry(
+            descriptor: ModelAssetDescriptor(
+                id: vocalDenoiseID,
+                version: "1.0.0",
+                format: .aimodel,
+                sha256: String(repeating: "0", count: 64),
+                sizeBytes: 9_880_000,
+                weightsLicense: "MIT OR Apache-2.0",
+                attribution: "Hendrik Schröter et al. (DeepFilterNet3, FAU Erlangen-Nürnberg, MIT OR Apache-2.0)",
+                minOsVersion: "27.0",
+                nonCommercialOnly: false,
+                deliveryChannel: .httpsMirror
+            ),
+            displayName: "DeepFilterNet3 全频带人声净噪（48 kHz）",
+            summary: "约 9.4 MB，48 kHz 全频带神经网络深度滤波（210 万参数），消除唱歌时的麦克风底噪、房间混响与非人声残余。",
+            downloadURL: nil,
+            convertHintCommand: ".runtime/ml-venv/bin/python tools/model-convert/convert_dfnet3_to_coreai.py --install"
+        ),
     ]
 
     public static func entry(for id: String) -> ModelPackCatalogEntry? {
@@ -132,9 +151,24 @@ public enum ModelPackCatalog: Sendable {
 /// macOS 27, iOS 27 devices, and the iOS 27 Simulator.
 public final class ModelPackManager: Sendable {
     private static let modelFilename = "model.aimodel"
-    private static let configFilename = "stem_config.json"
+    private static let stemConfigFilename = "stem_config.json"
+    private static let denoiseConfigFilename = "dfnet3_config.json"
     private static let metadataFilename = "pack_meta.json"
     private static let hashChunkSize = 1_048_576 // 1 MiB
+
+    private static func preferredConfigFilename(for id: String) -> String {
+        id == ModelPackCatalog.vocalDenoiseID ? denoiseConfigFilename : stemConfigFilename
+    }
+
+    private static func resolveExistingConfigURL(in dir: URL, for id: String, fm: FileManager) -> URL? {
+        let primary = dir.appendingPathComponent(preferredConfigFilename(for: id))
+        if fm.fileExists(atPath: primary.path) {
+            return primary
+        }
+        let fallbackName = (id == ModelPackCatalog.vocalDenoiseID) ? stemConfigFilename : denoiseConfigFilename
+        let fallback = dir.appendingPathComponent(fallbackName)
+        return fm.fileExists(atPath: fallback.path) ? fallback : nil
+    }
 
     public let baseDirectory: URL
 
@@ -171,8 +205,7 @@ public final class ModelPackManager: Sendable {
             return .notInstalled
         }
         if let meta = metadata(for: id), meta.licenseAccepted {
-            let cfgURL = dir.appendingPathComponent(Self.configFilename)
-            let existingConfig = fm.fileExists(atPath: cfgURL.path) ? cfgURL : nil
+            let existingConfig = Self.resolveExistingConfigURL(in: dir, for: id, fm: fm)
             return .ready(modelURL: modelURL, configURL: existingConfig)
         }
         return .installedPendingLicense
@@ -217,8 +250,7 @@ public final class ModelPackManager: Sendable {
         let metaURL = dir.appendingPathComponent(Self.metadataFilename)
         try Self.writeMetadataAtomically(updated, to: metaURL)
 
-        let cfgURL = dir.appendingPathComponent(Self.configFilename)
-        let existingConfig = fm.fileExists(atPath: cfgURL.path) ? cfgURL : nil
+        let existingConfig = Self.resolveExistingConfigURL(in: dir, for: id, fm: fm)
         return .ready(modelURL: modelURL, configURL: existingConfig)
     }
 
@@ -360,8 +392,7 @@ public final class ModelPackManager: Sendable {
             if let configURL {
                 resolvedConfigURL = configURL.standardizedFileURL
             } else {
-                let nestedConfig = standardizedSource.appendingPathComponent(Self.configFilename)
-                resolvedConfigURL = fm.fileExists(atPath: nestedConfig.path) ? nestedConfig : nil
+                resolvedConfigURL = Self.resolveExistingConfigURL(in: standardizedSource, for: entry.id, fm: fm)
             }
         } else if isAimodelExt {
             resolvedModelURL = standardizedSource
@@ -408,7 +439,7 @@ public final class ModelPackManager: Sendable {
             let stagedModel = stagingDir.appendingPathComponent(Self.modelFilename)
             try fm.copyItem(at: resolvedModelURL, to: stagedModel)
             if let cfg = resolvedConfigURL {
-                let stagedConfig = stagingDir.appendingPathComponent(Self.configFilename)
+                let stagedConfig = stagingDir.appendingPathComponent(Self.preferredConfigFilename(for: entry.id))
                 try fm.copyItem(at: cfg, to: stagedConfig)
             }
         } catch {
