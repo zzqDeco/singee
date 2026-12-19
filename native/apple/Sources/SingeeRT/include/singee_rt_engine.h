@@ -13,7 +13,7 @@
 #include <stdint.h>
 #include <TargetConditionals.h>
 
-#if TARGET_OS_OSX
+#if TARGET_OS_OSX || TARGET_OS_IOS
 #include <AudioToolbox/AudioToolbox.h>
 #endif
 
@@ -152,6 +152,8 @@ typedef struct SingeeRTContext {
     AudioUnit SINGEE_RT_NULLABLE input_unit;
     AudioUnit SINGEE_RT_NULLABLE output_unit;
     AudioUnit SINGEE_RT_NULLABLE tap_unit;
+#elif TARGET_OS_IOS
+    AudioUnit SINGEE_RT_NULLABLE remote_io_unit;
 #endif
 
     // Atomic control-plane parameters.
@@ -368,6 +370,34 @@ void singee_rt_take_active_tap(
     uint32_t * SINGEE_RT_NULLABLE out_tap_id,
     uint32_t * SINGEE_RT_NULLABLE out_agg_id
 );
+
+#if TARGET_OS_IOS
+#ifndef SINGEE_RT_IOS_IO_DECLARED
+#define SINGEE_RT_IOS_IO_DECLARED 1
+void singee_rt_ios_set_remote_io_unit(
+    SingeeRTContext * SINGEE_RT_NULLABLE ctx,
+    AudioUnit SINGEE_RT_NULLABLE unit
+);
+
+OSStatus singee_rt_ios_input_cb(
+    void * SINGEE_RT_NONNULL inRefCon,
+    AudioUnitRenderActionFlags * SINGEE_RT_NONNULL ioActionFlags,
+    const AudioTimeStamp * SINGEE_RT_NONNULL inTimeStamp,
+    UInt32 inBusNumber,
+    UInt32 inNumberFrames,
+    AudioBufferList * SINGEE_RT_NULLABLE ioData
+);
+
+OSStatus singee_rt_ios_output_cb(
+    void * SINGEE_RT_NONNULL inRefCon,
+    AudioUnitRenderActionFlags * SINGEE_RT_NONNULL ioActionFlags,
+    const AudioTimeStamp * SINGEE_RT_NONNULL inTimeStamp,
+    UInt32 inBusNumber,
+    UInt32 inNumberFrames,
+    AudioBufferList * SINGEE_RT_NULLABLE ioData
+);
+#endif
+#endif
 
 #ifdef __cplusplus
 }

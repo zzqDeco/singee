@@ -50,7 +50,7 @@ struct SingeeApp: App {
         .windowResizability(.contentMinSize)
         #else
         WindowGroup {
-            RootView()
+            IOSMainView()
         }
         #endif
     }

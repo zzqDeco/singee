@@ -19,7 +19,7 @@ let package = Package(
             name: "SingeeRT",
             publicHeadersPath: "include",
             linkerSettings: [
-                .linkedFramework("AudioToolbox", .when(platforms: [.macOS])),
+                .linkedFramework("AudioToolbox", .when(platforms: [.macOS, .iOS])),
                 .linkedFramework("CoreAudio", .when(platforms: [.macOS])),
             ]
         ),
@@ -36,7 +36,13 @@ let package = Package(
         ),
         .target(
             name: "SingeeAudioIOS",
-            dependencies: ["SingeeRT"]
+            dependencies: ["SingeeRT"],
+            linkerSettings: [
+                .linkedFramework("AudioToolbox", .when(platforms: [.iOS])),
+                .linkedFramework("AVFAudio", .when(platforms: [.iOS])),
+                .linkedFramework("AVFoundation", .when(platforms: [.iOS])),
+                .linkedFramework("CoreMedia", .when(platforms: [.iOS])),
+            ]
         ),
         .target(
             name: "SingeeAppleML"
