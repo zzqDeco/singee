@@ -2962,9 +2962,12 @@ public final class OfflineEchoCanceller: Sendable {
         let dummyFloat: [Float] = [0.0]
         let pOrigRef = hasOrig ? pOrig! : dummyFloat
 
-        let fVocalLo = max(1, Int((120.0 * Double(stftN) / Double(sampleRateHz)).rounded()))
-        let fVocalHi = min(numBins - 1, Int((4_000.0 * Double(stftN) / Double(sampleRateHz)).rounded()))
+        let fVocalLo = min(numBins - 1, max(1, Int((120.0 * Double(stftN) / Double(sampleRateHz)).rounded())))
+        let fVocalHi = min(numBins - 1, max(fVocalLo, Int((4_000.0 * Double(stftN) / Double(sampleRateHz)).rounded())))
+        let fConsLo = min(numBins - 1, max(1, Int((2_500.0 * Double(stftN) / Double(sampleRateHz)).rounded())))
+        let fConsHi = min(numBins - 1, max(fConsLo, Int((10_000.0 * Double(stftN) / Double(sampleRateHz)).rounded())))
         var rawVocalScore = [Double](repeating: 0.0, count: numFrames)
+        var hfVocalScore = [Double](repeating: 0.0, count: numFrames)
 
         pYhat.withUnsafeBufferPointer { pyB in
             pErr.withUnsafeBufferPointer { peB in
@@ -2978,7 +2981,9 @@ public final class OfflineEchoCanceller: Sendable {
                             for t in 0..<numFrames {
                                 var excessE = 0.0
                                 var totalE = 0.0
-                                for f in fVocalLo...fVocalHi {
+                                var hfExcessE = 0.0
+                                var hfTotalE = 0.0
+                                for f in fVocalLo...fConsHi {
                                     let idx = f * numFrames + t
                                     let py = Double(pyP[idx])
                                     let pe = Double(peP[idx])
@@ -2995,12 +3000,21 @@ public final class OfflineEchoCanceller: Sendable {
                                     }
                                     let a = alphaSmooth[f]
                                     let pRes = 1.75 * a * (py + 0.35 * pr) + 1.35 * mn + (hasOrig ? 2.4 * a * poEff : 0.0)
-                                    totalE += pe
-                                    if pe > 2.5 * pRes && pe > 4.0 * mn {
-                                        excessE += pe
+                                    if f <= fVocalHi {
+                                        totalE += pe
+                                        if pe > 2.5 * pRes && pe > 4.0 * mn {
+                                            excessE += pe
+                                        }
+                                    }
+                                    if f >= fConsLo {
+                                        hfTotalE += pe
+                                        if pe > 2.2 * pRes && pe > 3.5 * mn {
+                                            hfExcessE += pe
+                                        }
                                     }
                                 }
                                 rawVocalScore[t] = excessE / (totalE + 1e-14)
+                                hfVocalScore[t] = hfExcessE / (hfTotalE + 1e-14)
                             }
                         }
                     }
@@ -3008,88 +3022,119 @@ public final class OfflineEchoCanceller: Sendable {
             }
         }
 
-        var uFrame = [Double](repeating: 0.0, count: numFrames)
-        let smoothRadius = 2
+        var uVoiced = [Double](repeating: 0.0, count: numFrames)
+        let smoothRadius = 3
         for t in 0..<numFrames {
             let lo = max(0, t - smoothRadius)
             let hi = min(numFrames - 1, t + smoothRadius)
             var sum = 0.0
             for k in lo...hi { sum += rawVocalScore[k] }
             let avg = sum / Double(hi - lo + 1)
-            uFrame[t] = min(1.0, max(0.0, (avg - 0.16) / 0.24))
+            uVoiced[t] = min(1.0, max(0.0, (avg - 0.16) / 0.24))
+        }
+
+        let activeThreshold = 0.28
+        let consonantLinkRadius = 6
+        var uFrame = [Double](repeating: 0.0, count: numFrames)
+        for t in 0..<numFrames {
+            if uVoiced[t] >= activeThreshold {
+                uFrame[t] = uVoiced[t]
+            } else {
+                let lo = max(0, t - consonantLinkRadius)
+                let hi = min(numFrames - 1, t + consonantLinkRadius)
+                var nearVoiced = false
+                for k in lo...hi where uVoiced[k] >= activeThreshold {
+                    nearVoiced = true
+                    break
+                }
+                if nearVoiced {
+                    let uCons = min(1.0, max(0.0, (hfVocalScore[t] - 0.22) / 0.25))
+                    uFrame[t] = max(uVoiced[t], uCons)
+                } else {
+                    uFrame[t] = uVoiced[t]
+                }
+            }
         }
 
         var gGapRaw = [Double](repeating: 1.0, count: numBins)
         var gGapPrefix = [Double](repeating: 0.0, count: numBins + 1)
         var eFinalFrame = [Double](repeating: 0.0, count: numFrames)
-        let activeThreshold = 0.28
         let gapFloor = 0.08
+        let presenceBinFloor = max(gapFloor, 0.35)
         let freqSmoothRadius = 8
+        let fPresenceStart = max(1, Int((2_000.0 * Double(stftN) / Double(sampleRateHz)).rounded()))
 
         pYhat.withUnsafeBufferPointer { pyB in
             pErr.withUnsafeBufferPointer { peB in
                 pRev.withUnsafeBufferPointer { prB in
                     pOrigRef.withUnsafeBufferPointer { poB in
-                        eRe.withUnsafeMutableBufferPointer { erB in
-                            eIm.withUnsafeMutableBufferPointer { eiB in
-                                guard let pyP = pyB.baseAddress, let peP = peB.baseAddress,
-                                      let prP = prB.baseAddress, let poP = poB.baseAddress,
-                                      let erP = erB.baseAddress, let eiP = eiB.baseAddress else { return }
-                                var poRevPrev = hasOrig ? [Double](repeating: 0.0, count: numBins) : []
-                                for t in 0..<numFrames {
-                                    let u = uFrame[t]
-                                    if hasOrig {
+                        micNoisePowerBins.withUnsafeBufferPointer { mnB in
+                            eRe.withUnsafeMutableBufferPointer { erB in
+                                eIm.withUnsafeMutableBufferPointer { eiB in
+                                    guard let pyP = pyB.baseAddress, let peP = peB.baseAddress,
+                                          let prP = prB.baseAddress, let poP = poB.baseAddress,
+                                          let mnP = mnB.baseAddress,
+                                          let erP = erB.baseAddress, let eiP = eiB.baseAddress else { return }
+                                    var poRevPrev = hasOrig ? [Double](repeating: 0.0, count: numBins) : []
+                                    for t in 0..<numFrames {
+                                        let u = uFrame[t]
+                                        if hasOrig {
+                                            for f in 0..<numBins {
+                                                let idx = f * numFrames + t
+                                                let po = Double(poP[idx])
+                                                poRevPrev[f] = 0.88 * poRevPrev[f] + 0.12 * po
+                                            }
+                                        }
+                                        if u >= activeThreshold {
+                                            var frameE = 0.0
+                                            for f in 0..<numBins {
+                                                let scale: Double = (f == 0 || f == numBins - 1) ? 1.0 : 2.0
+                                                frameE += scale * Double(peP[f * numFrames + t])
+                                            }
+                                            eFinalFrame[t] = frameE
+                                            continue
+                                        }
+
+                                        let blend = u / activeThreshold
+                                        gGapPrefix[0] = 0.0
                                         for f in 0..<numBins {
                                             let idx = f * numFrames + t
-                                            let po = Double(poP[idx])
-                                            poRevPrev[f] = 0.88 * poRevPrev[f] + 0.12 * po
+                                            let py = Double(pyP[idx])
+                                            let pe = Double(peP[idx])
+                                            let pr = Double(prP[idx])
+                                            let mn = Double(mnP[f])
+                                            let po = hasOrig ? Double(poP[idx]) : 0.0
+                                            let poEff = hasOrig ? (po + 0.35 * poRevPrev[f]) : 0.0
+                                            let a = alphaSmooth[f]
+                                            let pEcho = 1.65 * a * (py + 0.35 * pr) + (hasOrig ? 4.5 * a * poEff : 0.0)
+                                            let excess = max(pe - pEcho, 0.0)
+                                            let gBin = excess / (pe + 1e-15)
+                                            let binFloor = (f >= fPresenceStart && pe > 2.2 * (pEcho + 1.35 * mn))
+                                                ? presenceBinFloor
+                                                : gapFloor
+                                            gGapRaw[f] = min(1.0, max(binFloor, gBin.isFinite ? gBin : binFloor))
+                                            gGapPrefix[f + 1] = gGapPrefix[f] + gGapRaw[f]
                                         }
-                                    }
-                                    if u >= activeThreshold {
+
                                         var frameE = 0.0
                                         for f in 0..<numBins {
+                                            let lo = max(0, f - freqSmoothRadius)
+                                            let hi = min(numBins - 1, f + freqSmoothRadius)
+                                            let gSmooth = (gGapPrefix[hi + 1] - gGapPrefix[lo]) / Double(hi - lo + 1)
+                                            let g = min(1.0, max(gapFloor, gSmooth + blend * (1.0 - gSmooth)))
+                                            let gf = Float(g)
+                                            let idx = f * numFrames + t
+                                            let nr = erP[idx] * gf
+                                            let ni = eiP[idx] * gf
+                                            let safeR: Float = nr.isFinite ? nr : 0.0
+                                            let safeI: Float = ni.isFinite ? ni : 0.0
+                                            erP[idx] = safeR
+                                            eiP[idx] = safeI
                                             let scale: Double = (f == 0 || f == numBins - 1) ? 1.0 : 2.0
-                                            frameE += scale * Double(peP[f * numFrames + t])
+                                            frameE += scale * (Double(safeR) * Double(safeR) + Double(safeI) * Double(safeI))
                                         }
                                         eFinalFrame[t] = frameE
-                                        continue
                                     }
-
-                                    let blend = u / activeThreshold
-                                    gGapPrefix[0] = 0.0
-                                    for f in 0..<numBins {
-                                        let idx = f * numFrames + t
-                                        let py = Double(pyP[idx])
-                                        let pe = Double(peP[idx])
-                                        let pr = Double(prP[idx])
-                                        let po = hasOrig ? Double(poP[idx]) : 0.0
-                                        let poEff = hasOrig ? (po + 0.35 * poRevPrev[f]) : 0.0
-                                        let a = alphaSmooth[f]
-                                        let pEcho = 1.65 * a * (py + 0.35 * pr) + (hasOrig ? 4.5 * a * poEff : 0.0)
-                                        let excess = max(pe - pEcho, 0.0)
-                                        let gBin = excess / (pe + 1e-15)
-                                        gGapRaw[f] = min(1.0, max(gapFloor, gBin.isFinite ? gBin : gapFloor))
-                                        gGapPrefix[f + 1] = gGapPrefix[f] + gGapRaw[f]
-                                    }
-
-                                    var frameE = 0.0
-                                    for f in 0..<numBins {
-                                        let lo = max(0, f - freqSmoothRadius)
-                                        let hi = min(numBins - 1, f + freqSmoothRadius)
-                                        let gSmooth = (gGapPrefix[hi + 1] - gGapPrefix[lo]) / Double(hi - lo + 1)
-                                        let g = min(1.0, max(gapFloor, gSmooth + blend * (1.0 - gSmooth)))
-                                        let gf = Float(g)
-                                        let idx = f * numFrames + t
-                                        let nr = erP[idx] * gf
-                                        let ni = eiP[idx] * gf
-                                        let safeR: Float = nr.isFinite ? nr : 0.0
-                                        let safeI: Float = ni.isFinite ? ni : 0.0
-                                        erP[idx] = safeR
-                                        eiP[idx] = safeI
-                                        let scale: Double = (f == 0 || f == numBins - 1) ? 1.0 : 2.0
-                                        frameE += scale * (Double(safeR) * Double(safeR) + Double(safeI) * Double(safeI))
-                                    }
-                                    eFinalFrame[t] = frameE
                                 }
                             }
                         }

@@ -661,11 +661,24 @@ public final class CoreAIStemSeparator: Sendable {
         let neededUnpadded = max(modelFrames, lastStart + genSize)
         let paddedLen = trim + neededUnpadded + trim
 
+        var peakL: Float = 0
+        var peakR: Float = 0
+        if modelFrames > 0 {
+            vDSP_maxmgv(inL, 1, &peakL, vDSP_Length(modelFrames))
+            vDSP_maxmgv(inR, 1, &peakR, vDSP_Length(modelFrames))
+        }
+        let peak = max(peakL, peakR)
+        let targetOperatingPeak: Float = 0.707
+        let preGain: Float = (peak.isFinite && peak >= 1e-4 && peak < targetOperatingPeak)
+            ? min(32.0, targetOperatingPeak / peak)
+            : 1.0
+        let invPreGain: Float = 1.0 / preGain
+
         var paddedL = [Float](repeating: 0, count: paddedLen)
         var paddedR = [Float](repeating: 0, count: paddedLen)
         for i in 0..<modelFrames {
-            paddedL[trim + i] = inL[i]
-            paddedR[trim + i] = inR[i]
+            paddedL[trim + i] = inL[i] * preGain
+            paddedR[trim + i] = inR[i] * preGain
         }
 
         var accumL = [Float](repeating: 0, count: modelFrames)
@@ -725,6 +738,14 @@ public final class CoreAIStemSeparator: Sendable {
                 into: &outputSpec
             )
 
+            Self.clampPredictedInstrumentalSpectrum(
+                inputSpec: inputSpec,
+                outputSpec: &outputSpec,
+                dimF: config.dimF,
+                dimT: config.dimT,
+                compensate: config.compensate
+            )
+
             stft.inverseInto(spec: outputSpec, dimT: config.dimT, frameCount: chunkSize, outLeft: &predL, outRight: &predR)
             let comp = config.compensate
             let hasFadeIn = idx > 0 && overlapFrames > 0
@@ -739,8 +760,8 @@ public final class CoreAIStemSeparator: Sendable {
                 if hasFadeOut && i >= genSize - overlapFrames {
                     w *= fadeOutRamp[i - (genSize - overlapFrames)]
                 }
-                let pL = predL[trim + i] * comp
-                let pR = predR[trim + i] * comp
+                let pL = predL[trim + i] * comp * invPreGain
+                let pR = predR[trim + i] * comp * invPreGain
                 let dst = start + i
                 let sL: Float
                 let sR: Float
@@ -966,6 +987,67 @@ public final class CoreAIStemSeparator: Sendable {
         }
     }
     #endif
+
+    /// Clamps predicted instrumental complex STFT bins to a soft temporal envelope of the
+    /// input mixture magnitude, eliminating neural-network bias hiss in silent regions and
+    /// unpopulated high-frequency bands while preserving exact predicted phase in active bins.
+    internal static func clampPredictedInstrumentalSpectrum(
+        inputSpec: [Float],
+        outputSpec: inout [Float],
+        dimF: Int,
+        dimT: Int,
+        compensate: Float
+    ) {
+        guard dimF > 0, dimT > 0 else { return }
+        let strideC = dimF * dimT
+        let requiredCount = 4 * strideC
+        guard inputSpec.count >= requiredCount, outputSpec.count >= requiredCount else { return }
+
+        let ceilingScale: Float = 1.03 / max(compensate.isFinite ? compensate : 1.0, 1.0)
+        let silenceFloor: Float = 1e-5
+
+        inputSpec.withUnsafeBufferPointer { inBuf in
+            outputSpec.withUnsafeMutableBufferPointer { outBuf in
+                guard let inPtr = inBuf.baseAddress, let outPtr = outBuf.baseAddress else { return }
+                for ch in 0..<2 {
+                    let reBase = (ch * 2) * strideC
+                    let imBase = reBase + strideC
+                    for f in 0..<dimF {
+                        let rowOff = f * dimT
+                        let reRow = reBase + rowOff
+                        let imRow = imBase + rowOff
+
+                        var mPrev = hypotf(inPtr[reRow], inPtr[imRow])
+                        var mMid = mPrev
+                        for t in 0..<dimT {
+                            let mNext = (t + 1 < dimT)
+                                ? hypotf(inPtr[reRow + t + 1], inPtr[imRow + t + 1])
+                                : mMid
+                            let inMagEnv = max(mMid, 0.5 * max(mPrev, mNext))
+
+                            let outRe = outPtr[reRow + t]
+                            let outIm = outPtr[imRow + t]
+                            if !inMagEnv.isFinite || inMagEnv < silenceFloor || !outRe.isFinite || !outIm.isFinite {
+                                outPtr[reRow + t] = 0
+                                outPtr[imRow + t] = 0
+                            } else {
+                                let outMagSq = outRe * outRe + outIm * outIm
+                                let maxMag = ceilingScale * inMagEnv
+                                if outMagSq > maxMag * maxMag {
+                                    let scale = maxMag / sqrtf(outMagSq)
+                                    outPtr[reRow + t] = outRe * scale
+                                    outPtr[imRow + t] = outIm * scale
+                                }
+                            }
+
+                            mPrev = mMid
+                            mMid = mNext
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     private static func validate(config: StemModelConfig, outputSampleRateHz: Int) throws {
         guard config.nFft >= 8, config.nFft % 2 == 0 else {

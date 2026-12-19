@@ -139,6 +139,108 @@ final class StemAndEchoTests: XCTestCase {
         XCTAssertLessThan(rmsErr, 1e-4, "6144-point MDX STFT/iSTFT round-trip RMS error was \(rmsErr)")
     }
 
+    func testClampPredictedInstrumentalSpectrumEliminatesSilentAndUltrasonicBiasHissPreservingInBand() throws {
+        // Part 1: Digital silence input must clamp constant model bias output to exact 0.0.
+        let silentDimF = 16
+        let silentDimT = 8
+        let silentCount = 4 * silentDimF * silentDimT
+        let silentInput = [Float](repeating: 0.0, count: silentCount)
+        var silentOutput = [Float](repeating: 0.05, count: silentCount)
+        CoreAIStemSeparator.clampPredictedInstrumentalSpectrum(
+            inputSpec: silentInput,
+            outputSpec: &silentOutput,
+            dimF: silentDimF,
+            dimT: silentDimT,
+            compensate: 1.022
+        )
+        for (idx, value) in silentOutput.enumerated() {
+            XCTAssertEqual(value, 0.0, "Expected exact 0.0 at index \(idx) for silent input, got \(value)")
+        }
+
+        // Part 2: In-band stereo instrumental tones + ultrasonic bias hiss injection.
+        let nFft = 1_024
+        let hop = 256
+        let dimF = 512
+        let dimT = 32
+        let frameCount = hop * (dimT - 1) // 7,936
+        let sr = 44_100.0
+        let compensate: Float = 1.022
+        let fadeFrames = 1_024
+
+        var left = [Float](repeating: 0, count: frameCount)
+        var right = [Float](repeating: 0, count: frameCount)
+        for i in 0..<frameCount {
+            let env: Double
+            if i < fadeFrames {
+                env = 0.5 * (1.0 - cos(Double.pi * Double(i) / Double(fadeFrames)))
+            } else if i >= frameCount - fadeFrames {
+                env = 0.5 * (1.0 - cos(Double.pi * Double(frameCount - 1 - i) / Double(fadeFrames)))
+            } else {
+                env = 1.0
+            }
+            let t = Double(i) / sr
+            left[i] = Float(env * (0.25 * sin(2.0 * .pi * 440.0 * t) + 0.25 * sin(2.0 * .pi * 2_200.0 * t)))
+            right[i] = Float(env * (0.25 * cos(2.0 * .pi * 440.0 * t) - 0.25 * cos(2.0 * .pi * 2_200.0 * t)))
+        }
+
+        let stft = try MDXSTFTProcessor(nFft: nFft, hopLength: hop, dimF: dimF)
+        var inputSpec: [Float] = []
+        stft.forward(left: left, right: right, frameCount: frameCount, dimT: dimT, into: &inputSpec)
+
+        let strideC = dimF * dimT
+        var outputSpec = inputSpec.map { $0 / compensate }
+        for ch in 0..<2 {
+            let reBase = (ch * 2) * strideC
+            let imBase = reBase + strideC
+            for f in 250..<dimF {
+                let rowOff = f * dimT
+                for t in 0..<dimT {
+                    outputSpec[reBase + rowOff + t] += 0.2
+                    outputSpec[imBase + rowOff + t] -= 0.2
+                }
+            }
+        }
+
+        CoreAIStemSeparator.clampPredictedInstrumentalSpectrum(
+            inputSpec: inputSpec,
+            outputSpec: &outputSpec,
+            dimF: dimF,
+            dimT: dimT,
+            compensate: compensate
+        )
+
+        var maxHfMag: Float = 0.0
+        for ch in 0..<2 {
+            let reBase = (ch * 2) * strideC
+            let imBase = reBase + strideC
+            for f in 260..<dimF {
+                let rowOff = f * dimT
+                for t in 0..<dimT {
+                    let re = outputSpec[reBase + rowOff + t]
+                    let im = outputSpec[imBase + rowOff + t]
+                    XCTAssertTrue(re.isFinite && im.isFinite, "Non-finite clamped bin at ch=\(ch) f=\(f) t=\(t)")
+                    let mag = hypotf(re, im)
+                    if mag > maxHfMag {
+                        maxHfMag = mag
+                    }
+                }
+            }
+        }
+        XCTAssertLessThan(maxHfMag, 1e-5, "Ultrasonic bias hiss above 11.2 kHz was not suppressed: maxMag=\(maxHfMag)")
+
+        let (recL, recR) = stft.inverse(spec: outputSpec, dimT: dimT, frameCount: frameCount)
+        let cropStart = fadeFrames
+        let cropEnd = frameCount - fadeFrames
+        var sqErr: Double = 0.0
+        for i in cropStart..<cropEnd {
+            let dl = Double(recL[i] * compensate - left[i])
+            let dr = Double(recR[i] * compensate - right[i])
+            sqErr += dl * dl + dr * dr
+        }
+        let rmsErr = sqrt(sqErr / Double((cropEnd - cropStart) * 2))
+        XCTAssertLessThan(rmsErr, 1e-4, "Interior stereo RMS error after spectrum clamping was \(rmsErr)")
+    }
+
     func testAudioResamplerZeroShift48k44k48k() throws {
         let totalFrames = 48_000
         let center = 24_000

@@ -24,6 +24,23 @@ const EXPANDER_RATIO: f64 = 3.0;
 const EXPANDER_KNEE_DB: f64 = 6.0;
 const EXPANDER_MAX_REDUCTION_DB: f64 = 10.0;
 
+// Stage 2: active spectral-tilt measurement and adaptive 6-band studio vocal EQ.
+const TILT_MIN_SAMPLE_RATE_HZ: f64 = 16_000.0;
+const TILT_LOW_MID_HZ: f64 = 280.0;
+const TILT_LOW_MID_Q: f64 = 0.75;
+const TILT_MID_HZ: f64 = 1_550.0;
+const TILT_MID_Q: f64 = 1.60;
+const TILT_PRES_HZ: f64 = 3_600.0;
+const TILT_MAX_NYQUIST_RATIO: f64 = 0.42;
+const TILT_PRES_Q: f64 = 0.70;
+const TILT_ACTIVE_BLOCK_RATIO: f64 = 0.35;
+const TILT_MIN_LOW_MID_ENERGY: f64 = 1e-14;
+const TILT_MIN_MID_TO_LOW_MID_RATIO: f64 = 0.0015;
+const TILT_PRES_ENERGY_FLOOR: f64 = 1e-18;
+const TILT_NOMINAL_VOCAL_DB: f64 = 14.0;
+const TILT_MAX_DEFICIT_DB: f64 = 24.0;
+const TILT_NORM_DIVISOR_DB: f64 = 22.0;
+
 // Stage 3: click-free split-band dynamic de-esser.
 const DEESS_SIDECHAIN_HZ: f64 = 6_800.0;
 const DEESS_SIDECHAIN_Q: f64 = 1.6;
@@ -83,9 +100,9 @@ const REVERB_TAP_NORM: f64 = 0.707;
 const DENORMAL_FLOOR: f64 = 1e-30;
 const ENV_DB_FLOOR: f64 = 1e-12;
 
-/// Pure-Rust studio vocal polish chain: expander, 5-band EQ, split-band de-esser,
-/// phrase-aware VAD gate, optical compressor with active-RMS matching, gated-send
-/// 4x4 Hadamard FDN plate reverb, and export limiter.
+/// Pure-Rust studio vocal polish chain: expander, adaptive 6-band studio EQ,
+/// split-band de-esser, phrase-aware VAD gate, optical compressor with active-RMS
+/// matching, gated-send 4x4 Hadamard FDN plate reverb, and export limiter.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct StudioVocalChainProcessor;
 
@@ -125,11 +142,13 @@ impl StudioVocalChainProcessor {
         let mut buf: Vec<f64> = clean.into_iter().map(f64::from).collect();
 
         apply_downward_expander(&mut buf, sr, input_active_rms, f64::from(params.denoise));
+        let tilt_deficit_db = measure_active_tilt_deficit_db(&buf, sr, input_active_rms);
         apply_five_band_eq(
             &mut buf,
             sr,
             f64::from(params.preset_warmth),
             f64::from(params.clarity),
+            tilt_deficit_db,
         );
         apply_deesser(&mut buf, sr);
         let vad_gain =
@@ -204,19 +223,132 @@ fn apply_downward_expander(buf: &mut [f64], sr: f64, input_active_rms: f64, deno
     }
 }
 
-fn apply_five_band_eq(buf: &mut [f64], sr: f64, warmth: f64, clarity: f64) {
-    let mut hpf = Biquad::hpf(sr, 85.0, 0.707);
-    let mut mud = Biquad::peaking(sr, 260.0, 1.2, -1.8);
-    let mut body = Biquad::peaking(sr, 175.0, 0.9, warmth * 2.0);
-    let mut presence = Biquad::peaking(sr, 3_200.0, 0.85, clarity * 3.6);
-    let mut air = Biquad::high_shelf(sr, 9_500.0, 0.707, clarity * 4.5);
+fn measure_active_tilt_deficit_db(buf: &[f64], sr: f64, input_active_rms: f64) -> f64 {
+    if buf.is_empty()
+        || sr < TILT_MIN_SAMPLE_RATE_HZ
+        || !sr.is_finite()
+        || !input_active_rms.is_finite()
+        || input_active_rms < EXPANDER_BYPASS_ACTIVE_RMS
+    {
+        return 0.0;
+    }
+
+    let block_len = ((sr * 0.020).round() as usize).max(1);
+    let skip_first_block = buf.len() >= 2 * block_len;
+    let active_rms_thresh = TILT_ACTIVE_BLOCK_RATIO * input_active_rms;
+
+    let mut low_mid_bp = [Biquad::bandpass(sr, TILT_LOW_MID_HZ, TILT_LOW_MID_Q); 2];
+    let mut mid_bp =
+        [Biquad::bandpass(sr, TILT_MID_HZ.min(TILT_MAX_NYQUIST_RATIO * sr), TILT_MID_Q); 3];
+    let mut pres_bp = [Biquad::bandpass(
+        sr,
+        TILT_PRES_HZ.min(TILT_MAX_NYQUIST_RATIO * sr),
+        TILT_PRES_Q,
+    ); 3];
+
+    let mut low_mid_sum = 0.0_f64;
+    let mut mid_sum = 0.0_f64;
+    let mut pres_sum = 0.0_f64;
+    let mut active_blocks = 0usize;
+
+    for (block_idx, chunk) in buf.chunks(block_len).enumerate() {
+        let mut bb_sum_sq = 0.0_f64;
+        let mut lm_sum_sq = 0.0_f64;
+        let mut mid_sum_sq = 0.0_f64;
+        let mut pres_sum_sq = 0.0_f64;
+
+        for &sample in chunk {
+            let x = if sample.is_finite() { sample } else { 0.0 };
+            bb_sum_sq += x * x;
+            let lm = low_mid_bp.iter_mut().fold(x, |v, f| f.process(v));
+            let m = mid_bp.iter_mut().fold(x, |v, f| f.process(v));
+            let p = pres_bp.iter_mut().fold(x, |v, f| f.process(v));
+            lm_sum_sq += lm * lm;
+            mid_sum_sq += m * m;
+            pres_sum_sq += p * p;
+        }
+
+        if skip_first_block && block_idx == 0 {
+            continue;
+        }
+
+        let block_rms = (bb_sum_sq / chunk.len() as f64).sqrt();
+        if block_rms >= active_rms_thresh {
+            low_mid_sum += lm_sum_sq;
+            mid_sum += mid_sum_sq;
+            pres_sum += pres_sum_sq;
+            active_blocks += 1;
+        }
+    }
+
+    if active_blocks == 0
+        || low_mid_sum <= TILT_MIN_LOW_MID_ENERGY
+        || mid_sum < TILT_MIN_MID_TO_LOW_MID_RATIO * low_mid_sum
+    {
+        return 0.0;
+    }
+
+    let tilt_db = 10.0 * (low_mid_sum / pres_sum.max(TILT_PRES_ENERGY_FLOOR)).log10();
+    if !tilt_db.is_finite() {
+        return 0.0;
+    }
+    (tilt_db - TILT_NOMINAL_VOCAL_DB).clamp(0.0, TILT_MAX_DEFICIT_DB)
+}
+
+/// Applies adaptive 6-band studio vocal EQ (HPF, mud, body, focus, presence, and optional air shelf).
+fn apply_five_band_eq(buf: &mut [f64], sr: f64, warmth: f64, clarity: f64, tilt_deficit_db: f64) {
+    let tilt_norm = if tilt_deficit_db.is_finite() {
+        (tilt_deficit_db / TILT_NORM_DIVISOR_DB).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let clarity_scale = 0.55 + 0.45 * clarity;
+
+    let mut hpf = Biquad::hpf(sr, 85.0 + 30.0 * tilt_norm, 0.707);
+    let mut mud = Biquad::peaking(
+        sr,
+        260.0 + 15.0 * tilt_norm,
+        1.2 - 0.15 * tilt_norm,
+        -1.8 - 3.8 * tilt_norm,
+    );
+    let mut body = Biquad::peaking(
+        sr,
+        175.0,
+        0.9,
+        warmth * 2.0 * (1.0 - 0.85 * tilt_norm) - 1.2 * tilt_norm,
+    );
+    let mut focus = Biquad::peaking(
+        sr,
+        1_850.0_f64.min(0.42 * sr),
+        0.95,
+        3.0 * tilt_norm * clarity_scale,
+    );
+    let mut presence = Biquad::peaking(
+        sr,
+        (3_200.0 + 200.0 * tilt_norm).min(0.43 * sr),
+        0.85 - 0.05 * tilt_norm,
+        clarity * (3.6 + 0.2 * tilt_norm) + 6.8 * tilt_norm * clarity_scale,
+    );
+    let air_hz = 9_500.0 - 1_000.0 * tilt_norm;
+    let mut air = (air_hz < 0.45 * sr).then(|| {
+        Biquad::high_shelf(
+            sr,
+            air_hz,
+            0.707,
+            clarity * 4.5 + 5.5 * tilt_norm * clarity_scale,
+        )
+    });
 
     for sample in buf.iter_mut() {
         let mut x = hpf.process(*sample);
         x = mud.process(x);
         x = body.process(x);
+        x = focus.process(x);
         x = presence.process(x);
-        *sample = air.process(x);
+        if let Some(air_filter) = air.as_mut() {
+            x = air_filter.process(x);
+        }
+        *sample = x;
     }
 }
 

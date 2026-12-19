@@ -7,13 +7,13 @@ pub mod infra;
 
 #[cfg(test)]
 mod tests {
-    use std::f64::consts::TAU;
+    use std::f64::consts::{PI, TAU};
 
     use crate::adapter::{
         self, DenoiserPort, GainSettings, MixError, VocalChainPreset, VocalPolishChainParams,
         VocalPolishPort, compute_active_rms, compute_auto_balance,
     };
-    use crate::infra::{NoopDenoiser, StudioVocalChainProcessor};
+    use crate::infra::{Biquad, NoopDenoiser, StudioVocalChainProcessor};
 
     const SR: u32 = 48_000;
     const EXPORT_PEAK_LIMIT: f32 = 0.891_250_9;
@@ -484,6 +484,124 @@ mod tests {
         assert!(
             adapter::polish_vocal(&processor, &samples, 0, &VocalPolishChainParams::default())
                 .is_err()
+        );
+    }
+
+    #[test]
+    fn adaptive_tilt_eq_unmuffles_dark_laptop_mic_vocal_without_raising_pause_floor() {
+        let sr = f64::from(SR);
+        let total_len = SR as usize * 3;
+        let idx_at = |secs: f64| (secs * sr).round() as usize;
+
+        // 0.0..3.0 s deterministic LCG low-level noise floor (~-90 dBFS peak ~3e-5).
+        let mut lcg = 0x1234_5678_9ABC_DEF0_u64;
+        let mut input = Vec::with_capacity(total_len);
+        for _ in 0..total_len {
+            lcg = lcg
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            let unit = ((lcg >> 11) as f64 / (1_u64 << 53) as f64) * 2.0 - 1.0;
+            input.push(unit * 3e-5);
+        }
+
+        // 1.0..2.4 s harmonic sung phrase (F0 = 220 Hz, k = 1..=35, 20 ms fade-in/out)
+        // weighted with a steep dark off-axis tilt (~-36 dB 2-6 kHz vs 200-450 Hz)
+        // while preserving realistic 800-2,000 Hz vowel formant energy.
+        let phrase_start = idx_at(1.0);
+        let phrase_end = idx_at(2.4);
+        let phrase_len = phrase_end - phrase_start;
+        let fade_len = idx_at(0.020);
+        let f0 = 220.0_f64;
+
+        let mut harmonic_amps = [0.0_f64; 35];
+        for (idx, amp) in harmonic_amps.iter_mut().enumerate() {
+            let k = (idx + 1) as f64;
+            let freq = f0 * k;
+            // Steep dark off-axis laptop mic rolloff (~-36 dB in 2-6 kHz vs 200-450 Hz)
+            // plus a realistic vowel formant lobe in the 1.0-1.6 kHz core.
+            let dark_slope = k.powf(-2.25);
+            let formant = 0.055 * (-0.5 * ((freq - 1_280.0) / 190.0).powi(2)).exp();
+            *amp = dark_slope + formant;
+        }
+        let harm_rms = (harmonic_amps.iter().map(|a| a * a * 0.5).sum::<f64>()).sqrt();
+        let target_phrase_rms = 10.0_f64.powf(-18.0 / 20.0);
+        let phrase_scale = target_phrase_rms / harm_rms;
+
+        for (i, sample) in input[phrase_start..phrase_end].iter_mut().enumerate() {
+            let t = i as f64 / sr;
+            let mut voice = 0.0_f64;
+            for (idx, &amp) in harmonic_amps.iter().enumerate() {
+                let k = (idx + 1) as f64;
+                voice += amp * (TAU * f0 * k * t).sin();
+            }
+            let env = if i < fade_len {
+                0.5 * (1.0 - (PI * i as f64 / fade_len as f64).cos())
+            } else if i >= phrase_len - fade_len {
+                let rem = phrase_len - 1 - i;
+                0.5 * (1.0 - (PI * rem as f64 / fade_len as f64).cos())
+            } else {
+                1.0
+            };
+            *sample += phrase_scale * env * voice;
+        }
+
+        let input_f32: Vec<f32> = input.iter().map(|&s| s as f32).collect();
+        let params = VocalPolishChainParams {
+            preset_warmth: 0.25,
+            clarity: 0.60,
+            reverb: 0.28,
+            denoise: 0.45,
+        };
+
+        let stereo_out = StudioVocalChainProcessor::process_mono_to_stereo(&input_f32, SR, &params);
+        assert_eq!(stereo_out.len(), input_f32.len() * 2);
+        assert!(stereo_out.iter().all(|s| s.is_finite() && s.abs() <= 0.99));
+
+        let mid_out: Vec<f32> = stereo_out
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|lr| 0.5 * (lr[0] + lr[1]))
+            .collect();
+
+        // Measure 2-6 kHz to 160-480 Hz energy ratio over 1.1..2.3 s using cascaded
+        // Biquad::bandpass filters so low-mid boom skirts do not mask -36 dB presence energy.
+        let band_ratio_db = |signal: &[f32]| -> f64 {
+            let mut lm = [Biquad::bandpass(sr, 280.0, 0.75); 2];
+            let mut pr = [Biquad::bandpass(sr, 3_600.0, 0.70); 3];
+            let meas_start = idx_at(1.1);
+            let meas_end = idx_at(2.3);
+            let mut lm_energy = 0.0_f64;
+            let mut pr_energy = 0.0_f64;
+            for (i, &s) in signal.iter().enumerate().take(meas_end) {
+                let x = f64::from(s);
+                let l = lm.iter_mut().fold(x, |v, f| f.process(v));
+                let p = pr.iter_mut().fold(x, |v, f| f.process(v));
+                if i >= meas_start {
+                    lm_energy += l * l;
+                    pr_energy += p * p;
+                }
+            }
+            10.0 * (pr_energy.max(1e-18) / lm_energy.max(1e-18)).log10()
+        };
+
+        let in_ratio_db = band_ratio_db(&input_f32);
+        let out_ratio_db = band_ratio_db(&mid_out);
+        let improvement_db = out_ratio_db - in_ratio_db;
+
+        let pause_rms = rms_linear(&mid_out[idx_at(0.1)..idx_at(0.8)]);
+
+        assert!(
+            in_ratio_db <= -30.0,
+            "expected synthesized dark mic input 2-6 kHz / 160-480 Hz <= -30 dB, got {in_ratio_db:.2} dB"
+        );
+        assert!(
+            improvement_db >= 7.5,
+            "expected adaptive tilt EQ ratio improvement >= +7.5 dB, got {improvement_db:+.2} dB (in={in_ratio_db:.2} dB, out={out_ratio_db:.2} dB)"
+        );
+        assert!(
+            pause_rms < 1e-4,
+            "expected pause RMS (0.1..0.8 s) < 1e-4 (-80 dBFS), got {pause_rms:.3e}"
         );
     }
 }
