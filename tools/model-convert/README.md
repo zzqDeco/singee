@@ -8,13 +8,21 @@ This directory hosts reproducible offline scripts for converting upstream neural
 ## Available Conversion Scripts
 
 ### `convert_mdx_to_coreai.py` (`stem-mdx-inst-hq-3`)
-Downloads `UVR-MDX-NET-Inst_HQ_3.onnx` (verified against its pinned SHA-256), converts it via `onnx2torch` + `torch.export` + `coreai-torch` into a CoreAI `.aimodel` bundle (`~64 MiB`), emits `stem_config.json`, `pack_meta.json`, and a schema-compliant `model-manifest.json`, and can install it directly into `~/Library/Application Support/Singee/Models/stem-mdx-inst-hq-3/`:
+Downloads `UVR-MDX-NET-Inst_HQ_3.onnx` (verified against its pinned SHA-256), converts it via `onnx2torch` + `torch.export` + `coreai-torch` into a CoreAI `.aimodel` bundle (`~32 MiB` FP16 default), emits `stem_config.json`, `pack_meta.json`, and a schema-compliant `model-manifest.json`, and can install it directly into `~/Library/Application Support/Singee/Models/stem-mdx-inst-hq-3/`:
 
 ```sh
 uv venv --python 3.11 .runtime/ml-venv
 uv pip install --python .runtime/ml-venv/bin/python coreai-core coreai-torch torch numpy onnx onnx2torch
 .runtime/ml-venv/bin/python tools/model-convert/convert_mdx_to_coreai.py --install
 python3 ops/manifest.py verify-model-manifest --manifest .runtime/models/stem-mdx-inst-hq-3/model-manifest.json
+```
+
+### `convert_dfnet3_to_coreai.py` (`denoise-dfnet3`)
+Downloads `DeepFilterNet3.zip` (`MIT OR Apache-2.0`, verified against its pinned SHA-256), fuses all `BatchNorm2d` layers into a causal stateful-chunk (`S = 50` frames = `0.50 s`) PyTorch module carrying all 5 GRU hidden states across chunk boundaries with bit-exact continuity, converts via `torch.export` + `coreai-torch` into a CoreAI `.aimodel` bundle (`~8.5 MiB` FP32 default), emits `dfnet3_config.json`, `pack_meta.json`, and a schema-compliant `model-manifest.json`, and installs into `~/Library/Application Support/Singee/Models/denoise-dfnet3/`:
+
+```sh
+.runtime/ml-venv/bin/python tools/model-convert/convert_dfnet3_to_coreai.py --install --accept-license
+python3 ops/manifest.py verify-model-manifest --manifest .runtime/models/denoise-dfnet3/model-manifest.json
 ```
 
 ## Packaging & Governance Rules
