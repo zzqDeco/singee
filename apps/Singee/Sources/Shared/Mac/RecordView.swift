@@ -6,45 +6,48 @@ import CoreAudio
 import SingeeApple
 import SwiftUI
 
-/// Primary macOS recording workspace with spatially grouped vocal/accompaniment cards,
-/// compact output header, progressive-disclosure monitor tuning, dual waveform, and transport bar.
+/// Primary macOS recording workspace with full-height responsive stage waveform,
+/// studio vocal/accompaniment channel strips, compact route bar, and tactile transport dock.
 struct RecordView: View {
     let store: SingeeSessionStore
 
+    @Environment(\.colorScheme) private var colorScheme
     @State private var showVocalMonitorOptions = false
 
     var body: some View {
         VStack(spacing: 0) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
-                    if let message = store.bannerMessage {
-                        statusBanner(message: message, isError: store.bannerIsError)
-                    }
-
-                    outputHeaderRow
-                    activeAlertStrips
-                    trackCardsRow
-                    waveformSection
+            VStack(alignment: .leading, spacing: 10) {
+                if let message = store.bannerMessage {
+                    statusBanner(message: message, isError: store.bannerIsError)
                 }
-                .padding(14)
-            }
 
-            Divider()
+                outputHeaderRow
+                activeAlertStrips
+                trackCardsRow
+                waveformSection
+            }
+            .padding(.horizontal, 14)
+            .padding(.top, 12)
+            .padding(.bottom, 10)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+
             transportBar
         }
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(SingeePalette.canvasBackground(colorScheme))
         .navigationTitle("录音")
     }
 
     // MARK: - Status Banner
 
     private func statusBanner(message: String, isError: Bool) -> some View {
-        HStack(spacing: 10) {
+        let tint = isError ? SingeePalette.dangerRed : SingeePalette.vocalAccent
+        return HStack(spacing: 10) {
             Image(systemName: isError ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
-                .foregroundStyle(isError ? Color.red : Color.accentColor)
+                .foregroundStyle(tint)
             Text(message)
                 .font(.callout)
                 .foregroundStyle(.primary)
+                .lineLimit(2)
             Spacer(minLength: 8)
             Button {
                 store.dismissBanner()
@@ -59,23 +62,25 @@ struct RecordView: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 7)
         .background(
-            (isError ? Color.red : Color.accentColor).opacity(0.10),
+            tint.opacity(0.10),
             in: RoundedRectangle(cornerRadius: 10, style: .continuous)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder((isError ? Color.red : Color.accentColor).opacity(0.28), lineWidth: 1)
+                .strokeBorder(tint.opacity(0.28), lineWidth: 1)
         )
     }
 
-    // MARK: - Top Slim Output Row
+    // MARK: - Top Studio Route Bar
 
     private var outputHeaderRow: some View {
         HStack(spacing: 8) {
-            Image(systemName: store.health.isBuiltInSpeakerOutput ? "speaker.wave.2" : "headphones")
-                .foregroundStyle(.secondary)
-            Text("输出")
+            Image(systemName: store.health.isBuiltInSpeakerOutput ? "speaker.wave.2.fill" : "headphones")
                 .font(.subheadline)
+                .foregroundStyle(store.health.isBuiltInSpeakerOutput ? SingeePalette.warnAmber : SingeePalette.bgmAccent)
+
+            Text("监听输出")
+                .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
 
             Picker("输出设备", selection: outputDeviceBinding) {
@@ -90,13 +95,14 @@ struct RecordView: View {
             .labelsHidden()
             .controlSize(.small)
             .disabled(store.isRecording || store.outputDevices.isEmpty)
-            .frame(minWidth: 150, maxWidth: 250)
+            .frame(minWidth: 150, maxWidth: 260)
 
             Button {
                 store.refreshDevices()
                 store.refreshRunningApps()
             } label: {
                 Image(systemName: "arrow.clockwise")
+                    .font(.caption.weight(.medium))
             }
             .buttonStyle(.borderless)
             .controlSize(.small)
@@ -107,7 +113,9 @@ struct RecordView: View {
 
             latencyBadge
         }
-        .padding(.horizontal, 2)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .studioCard(cornerRadius: 12, padding: 0)
     }
 
     @ViewBuilder
@@ -115,14 +123,14 @@ struct RecordView: View {
         if store.telemetry.feedbackTripped {
             alertStrip(
                 icon: "speaker.slash.fill",
-                tint: .red,
+                tint: SingeePalette.dangerRed,
                 message: "检测到疑似啸叫，已自动静音耳返。"
             ) {
                 Button("解除静音") {
                     store.clearEmergencyMute()
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(.red)
+                .tint(SingeePalette.dangerRed)
                 .controlSize(.small)
             }
         }
@@ -130,7 +138,7 @@ struct RecordView: View {
         if store.shouldShowTapSilentWarning {
             alertStrip(
                 icon: "exclamationmark.triangle.fill",
-                tint: .orange,
+                tint: SingeePalette.warnAmber,
                 message: "暂未收到系统声音，若已播放伴奏请检查系统音频录制权限。"
             ) {
                 Button("打开系统设置") {
@@ -144,7 +152,7 @@ struct RecordView: View {
         if store.health.isBuiltInSpeakerOutput {
             alertStrip(
                 icon: "lock.shield.fill",
-                tint: .orange,
+                tint: SingeePalette.warnAmber,
                 message: "当前为内置扬声器，已锁定关闭耳返防啸叫；录完可在「作品与导出」中提取干净人声。"
             ) {
                 Button(store.activeAcousticProfile != nil ? "已标定本机模型" : "本机采样标定…") {
@@ -160,7 +168,7 @@ struct RecordView: View {
         if store.health.isBluetoothOutput && store.health.isBluetoothInput {
             alertStrip(
                 icon: "wave.3.right",
-                tint: .orange,
+                tint: SingeePalette.warnAmber,
                 message: "蓝牙耳机延迟较高已关闭耳返，且蓝牙麦会降质为通话音质。"
             ) {
                 switchNonBluetoothMicButton
@@ -168,7 +176,7 @@ struct RecordView: View {
         } else if store.health.isBluetoothOutput {
             alertStrip(
                 icon: "wave.3.right",
-                tint: .orange,
+                tint: SingeePalette.warnAmber,
                 message: "蓝牙耳机延迟较高，已自动关闭耳返（建议开启耳机通透模式）。"
             ) {
                 EmptyView()
@@ -176,7 +184,7 @@ struct RecordView: View {
         } else if store.health.isBluetoothInput {
             alertStrip(
                 icon: "wave.3.right",
-                tint: .orange,
+                tint: SingeePalette.warnAmber,
                 message: "蓝牙麦克风会降质为通话音质，建议切换为内置或有线麦克风。"
             ) {
                 switchNonBluetoothMicButton
@@ -186,7 +194,7 @@ struct RecordView: View {
         if store.health.inputDevice == nil {
             alertStrip(
                 icon: "mic.slash.fill",
-                tint: .orange,
+                tint: SingeePalette.warnAmber,
                 message: "未检测到可用麦克风。"
             ) {
                 EmptyView()
@@ -196,7 +204,7 @@ struct RecordView: View {
         if store.health.outputDevice == nil {
             alertStrip(
                 icon: "speaker.slash.fill",
-                tint: .orange,
+                tint: SingeePalette.warnAmber,
                 message: "未检测到可用输出设备。"
             ) {
                 EmptyView()
@@ -223,13 +231,13 @@ struct RecordView: View {
         let (text, tint): (String, Color) = if ms <= 0 {
             ("延迟待检测", .secondary)
         } else if isBluetooth {
-            (String(format: "%.1f ms · 蓝牙高延迟", ms), .orange)
+            (String(format: "%.1f ms · 蓝牙高延迟", ms), SingeePalette.warnAmber)
         } else if ms <= 12 {
-            (String(format: "%.1f ms · 极低延迟", ms), .green)
+            (String(format: "%.1f ms · 极低延迟", ms), SingeePalette.okGreen)
         } else if ms <= 25 {
-            (String(format: "%.1f ms · 低延迟", ms), .blue)
+            (String(format: "%.1f ms · 低延迟", ms), SingeePalette.bgmAccent)
         } else {
-            (String(format: "%.1f ms · 延迟偏高", ms), .orange)
+            (String(format: "%.1f ms · 延迟偏高", ms), SingeePalette.warnAmber)
         }
 
         return HStack(spacing: 5) {
@@ -241,8 +249,8 @@ struct RecordView: View {
                 .foregroundStyle(tint == .secondary ? .secondary : tint)
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 5)
-        .background(tint.opacity(0.12), in: Capsule())
+        .padding(.vertical, 4)
+        .background(tint.opacity(0.13), in: Capsule())
         .accessibilityIdentifier("latency-badge")
         .help(
             store.selectedMode == .systemManagedMix && store.health.tapToMixMs > 0
@@ -271,7 +279,11 @@ struct RecordView: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
-        .background(tint.opacity(0.10), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .background(tint.opacity(0.10), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .strokeBorder(tint.opacity(0.24), lineWidth: 1)
+        )
     }
 
     private func deviceLabel(_ device: AudioDeviceInfo) -> String {
@@ -284,7 +296,7 @@ struct RecordView: View {
         return device.name
     }
 
-    // MARK: - Side-by-Side Track Cards
+    // MARK: - Side-by-Side Channel Strips
 
     private var trackCardsRow: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -295,10 +307,16 @@ struct RecordView: View {
     }
 
     private var vocalTrackCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 7) {
+                RoundedRectangle(cornerRadius: 2, style: .continuous)
+                    .fill(SingeePalette.vocalAccent)
+                    .frame(width: 3.5, height: 16)
+                    .accessibilityHidden(true)
+
                 Label("我的人声", systemImage: "mic.fill")
                     .font(.headline)
+                    .foregroundStyle(.primary)
                     .lineLimit(1)
                     .layoutPriority(1)
 
@@ -316,7 +334,7 @@ struct RecordView: View {
                 .labelsHidden()
                 .controlSize(.small)
                 .disabled(store.isRecording || store.inputDevices.isEmpty)
-                .frame(minWidth: 110, maxWidth: 190)
+                .frame(minWidth: 110, maxWidth: 195)
             }
 
             HStack(spacing: 8) {
@@ -327,23 +345,25 @@ struct RecordView: View {
                     .accessibilityIdentifier("toggle-monitor")
 
                 if store.health.monitoringLockedOff {
-                    statusPill("外放已锁定", systemImage: "lock.fill", tint: .orange)
+                    statusPill("外放已锁定", systemImage: "lock.fill", tint: SingeePalette.warnAmber)
                 } else if store.health.isBluetoothOutput {
-                    statusPill("蓝牙建议关闭", systemImage: nil, tint: .orange)
+                    statusPill("蓝牙建议关闭", systemImage: nil, tint: SingeePalette.warnAmber)
                 }
 
                 Spacer(minLength: 4)
 
                 if store.telemetry.vocalClipped {
-                    statusPill("稍微离麦远一点", systemImage: nil, tint: .red)
+                    statusPill("稍微离麦远一点", systemImage: nil, tint: SingeePalette.dangerRed)
                 }
             }
 
-            LevelMeterView(
+            SegmentedPeakMeter(
                 level: store.telemetry.vocalPeak,
                 peakHold: store.vocalPeakHold,
                 rms: store.telemetry.vocalRms,
-                clipped: store.telemetry.vocalClipped
+                clipped: store.telemetry.vocalClipped,
+                accent: SingeePalette.vocalAccent,
+                showScaleLabels: true
             )
 
             DisclosureGroup("耳返音量与混响", isExpanded: $showVocalMonitorOptions) {
@@ -353,9 +373,18 @@ struct RecordView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .frame(width: 52, alignment: .leading)
-                        Slider(value: vocalGainBinding, in: 0.0...1.5)
-                            .controlSize(.small)
-                            .disabled(store.health.monitoringLockedOff || !store.monitorEnabled)
+
+                        StudioFaderSlider(
+                            value: vocalGainDoubleBinding,
+                            range: 0.0...1.5,
+                            defaultMark: 1.0,
+                            snapEpsilon: 0.03,
+                            tint: SingeePalette.vocalAccent,
+                            isEnabled: !(store.health.monitoringLockedOff || !store.monitorEnabled),
+                            accessibilityId: nil,
+                            accessibilityTitle: "耳返音量"
+                        )
+
                         Text("\(Int((min(store.vocalMonitorGain, 1.5) * 100).rounded()))%")
                             .font(.caption.monospacedDigit())
                             .foregroundStyle(.secondary)
@@ -366,9 +395,19 @@ struct RecordView: View {
                         Toggle("轻混响", isOn: reverbEnabledBinding)
                             .toggleStyle(.switch)
                             .controlSize(.mini)
+
                         if store.reverbEnabled {
-                            Slider(value: reverbWetBinding, in: 0.0...0.6)
-                                .controlSize(.small)
+                            StudioFaderSlider(
+                                value: reverbWetDoubleBinding,
+                                range: 0.0...0.6,
+                                defaultMark: 0.18,
+                                snapEpsilon: 0.02,
+                                tint: SingeePalette.vocalAccent,
+                                isEnabled: true,
+                                accessibilityId: nil,
+                                accessibilityTitle: "轻混响比例"
+                            )
+
                             Text("\(Int((store.reverbWet * 100).rounded()))%")
                                 .font(.caption.monospacedDigit())
                                 .foregroundStyle(.secondary)
@@ -389,21 +428,26 @@ struct RecordView: View {
 
             Spacer(minLength: 0)
         }
-        .padding(12)
         .frame(maxWidth: .infinity, minHeight: 132, maxHeight: .infinity, alignment: .topLeading)
-        .cardSurface()
+        .studioCard(cornerRadius: 14, padding: 12)
     }
 
     private var bgmTrackCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 7) {
+                RoundedRectangle(cornerRadius: 2, style: .continuous)
+                    .fill(SingeePalette.bgmAccent)
+                    .frame(width: 3.5, height: 16)
+                    .accessibilityHidden(true)
+
                 Label("伴奏", systemImage: "music.note")
                     .font(.headline)
+                    .foregroundStyle(.primary)
                     .lineLimit(1)
                     .layoutPriority(1)
 
                 if store.isRecording {
-                    statusPill("已锁定", systemImage: "lock.fill", tint: .orange)
+                    statusPill("已锁定", systemImage: "lock.fill", tint: SingeePalette.warnAmber)
                 }
 
                 Spacer(minLength: 4)
@@ -426,16 +470,17 @@ struct RecordView: View {
 
             Spacer(minLength: 0)
 
-            LevelMeterView(
+            SegmentedPeakMeter(
                 level: store.telemetry.bgmPeak,
                 peakHold: store.bgmPeakHold,
                 rms: store.telemetry.bgmRms,
-                clipped: false
+                clipped: false,
+                accent: SingeePalette.bgmAccent,
+                showScaleLabels: true
             )
         }
-        .padding(12)
         .frame(maxWidth: .infinity, minHeight: 132, maxHeight: .infinity, alignment: .topLeading)
-        .cardSurface()
+        .studioCard(cornerRadius: 14, padding: 12)
     }
 
     @ViewBuilder
@@ -444,7 +489,7 @@ struct RecordView: View {
         case .systemPassthrough, .systemManagedMix:
             HStack(spacing: 6) {
                 Text("来源")
-                    .font(.subheadline)
+                    .font(.caption.weight(.medium))
                     .foregroundStyle(.secondary)
 
                 Picker("伴奏来源", selection: tapTargetBinding) {
@@ -465,6 +510,7 @@ struct RecordView: View {
                     store.refreshRunningApps()
                 } label: {
                     Image(systemName: "arrow.clockwise")
+                        .font(.caption)
                 }
                 .buttonStyle(.borderless)
                 .controlSize(.small)
@@ -476,7 +522,7 @@ struct RecordView: View {
                 bgmMonitorVolumeRow
             } else {
                 Text("在原播放器调节音量，录制自动保存原声。")
-                    .font(.caption)
+                    .font(.caption2)
                     .foregroundStyle(.tertiary)
                     .lineLimit(1)
             }
@@ -532,8 +578,18 @@ struct RecordView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .frame(width: 52, alignment: .leading)
-            Slider(value: bgmGainBinding, in: 0.0...1.5)
-                .controlSize(.small)
+
+            StudioFaderSlider(
+                value: bgmGainDoubleBinding,
+                range: 0.0...1.5,
+                defaultMark: 1.0,
+                snapEpsilon: 0.03,
+                tint: SingeePalette.bgmAccent,
+                isEnabled: true,
+                accessibilityId: nil,
+                accessibilityTitle: "伴奏监听音量"
+            )
+
             Text("\(Int((min(store.bgmMonitorGain, 1.5) * 100).rounded()))%")
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
@@ -561,7 +617,7 @@ struct RecordView: View {
             }
         } else if store.loadedFileUsingInstrumental {
             HStack(spacing: 6) {
-                statusPill("已去原唱", systemImage: nil, tint: .green)
+                statusPill("已去原唱", systemImage: nil, tint: SingeePalette.okGreen)
                 Button("恢复原文件") {
                     store.restoreOriginalLoadedFile()
                 }
@@ -600,25 +656,28 @@ struct RecordView: View {
         .foregroundStyle(tint)
         .padding(.horizontal, 7)
         .padding(.vertical, 2)
-        .background(tint.opacity(0.12), in: Capsule())
+        .background(tint.opacity(0.13), in: Capsule())
     }
 
-    // MARK: - Waveform
+    // MARK: - Responsive Live Stage Waveform
 
     private var waveformSection: some View {
-        DualWaveformView(
+        LiveStageWaveformView(
             vocalSamples: store.vocalWaveHistory,
             bgmSamples: store.bgmWaveHistory,
             isActive: store.isMonitoring || store.isRecording,
             isRecording: store.isRecording,
-            bgmLabel: store.selectedMode == .filePlayback ? "本地伴奏" : "电脑伴奏"
+            vocalLabel: "我的人声",
+            bgmLabel: store.selectedMode == .filePlayback ? "本地伴奏" : "电脑伴奏",
+            showBgmLane: true
         )
+        .frame(maxWidth: .infinity, minHeight: 112, maxHeight: .infinity)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("双轨实时波形")
         .accessibilityIdentifier("waveform-dual")
     }
 
-    // MARK: - Bottom Transport Bar
+    // MARK: - Elevated Studio Transport Dock
 
     private var transportBar: some View {
         HStack(spacing: 16) {
@@ -629,9 +688,10 @@ struct RecordView: View {
                     store.isMonitoring ? "停止监听" : "开启试麦监听",
                     systemImage: store.isMonitoring ? "speaker.slash" : "headphones"
                 )
-                .frame(minWidth: 120)
+                .frame(minWidth: 122)
             }
             .buttonStyle(.bordered)
+            .tint(store.isMonitoring ? SingeePalette.okGreen : nil)
             .controlSize(.large)
             .disabled(!store.canToggleAudio || store.isRecording)
             .accessibilityIdentifier("btn-monitor-toggle")
@@ -644,7 +704,14 @@ struct RecordView: View {
                 HStack(spacing: 10) {
                     ZStack {
                         Circle()
-                            .strokeBorder(Color.red.opacity(0.45), lineWidth: 2.5)
+                            .fill(SingeePalette.dangerRed.opacity(store.isRecording ? 0.18 : 0.10))
+                            .frame(width: 40, height: 40)
+
+                        Circle()
+                            .strokeBorder(
+                                SingeePalette.dangerRed.opacity(store.isRecording ? 0.85 : 0.45),
+                                lineWidth: 2
+                            )
                             .frame(width: 40, height: 40)
 
                         if store.isFinishingRecording {
@@ -652,12 +719,12 @@ struct RecordView: View {
                                 .controlSize(.small)
                         } else if store.isRecording {
                             RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                .fill(Color.red)
+                                .fill(SingeePalette.dangerRed)
                                 .frame(width: 14, height: 14)
                         } else {
                             Circle()
-                                .fill(Color.red)
-                                .frame(width: 26, height: 26)
+                                .fill(SingeePalette.dangerRed)
+                                .frame(width: 24, height: 24)
                         }
                     }
 
@@ -666,11 +733,30 @@ struct RecordView: View {
                             ? "正在保存…"
                             : (store.isRecording ? "停止录制" : "开始录制")
                     )
-                    .font(.headline)
-                    .foregroundStyle(.primary)
+                    .font(.headline.weight(.semibold))
+                    .foregroundStyle(store.isRecording ? SingeePalette.dangerRed : Color.primary)
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 4)
+                .padding(.leading, 6)
+                .padding(.trailing, 16)
+                .padding(.vertical, 5)
+                .background(
+                    Capsule()
+                        .fill(
+                            store.isRecording
+                                ? SingeePalette.dangerRed.opacity(colorScheme == .dark ? 0.16 : 0.08)
+                                : SingeePalette.insetBackground(colorScheme)
+                        )
+                )
+                .overlay(
+                    Capsule()
+                        .strokeBorder(
+                            store.isRecording
+                                ? SingeePalette.dangerRed.opacity(0.45)
+                                : SingeePalette.cardBorder(colorScheme),
+                            lineWidth: 1
+                        )
+                )
+                .contentShape(Capsule())
             }
             .buttonStyle(.plain)
             .disabled(!store.canToggleAudio)
@@ -679,19 +765,20 @@ struct RecordView: View {
 
             Spacer()
 
-            VStack(alignment: .trailing, spacing: 3) {
-                HStack(spacing: 6) {
+            VStack(alignment: .trailing, spacing: 2) {
+                HStack(spacing: 7) {
                     if store.isRecording {
                         Circle()
-                            .fill(Color.red)
+                            .fill(SingeePalette.dangerRed)
                             .frame(width: 8, height: 8)
                     } else if store.isMonitoring {
                         Circle()
-                            .fill(Color.green)
+                            .fill(SingeePalette.okGreen)
                             .frame(width: 8, height: 8)
                     }
+
                     Text(store.recordedDurationText)
-                        .font(.system(.title3, design: .monospaced).weight(.semibold))
+                        .font(.system(size: 21, weight: .semibold, design: .monospaced))
                         .monospacedDigit()
                         .foregroundStyle(store.isRecording ? .primary : .secondary)
                 }
@@ -699,18 +786,23 @@ struct RecordView: View {
                 if store.totalDroppedSamples > 0 {
                     Label("丢帧 \(store.totalDroppedSamples)", systemImage: "exclamationmark.triangle.fill")
                         .font(.caption2.weight(.medium).monospacedDigit())
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(SingeePalette.warnAmber)
                 } else {
-                    Text(store.isRecording ? "录制中 · 双轨 48 kHz" : (store.isMonitoring ? "监听中" : "就绪"))
+                    Text(store.isRecording ? "录制中 · 双轨 48 kHz" : (store.isMonitoring ? "试麦监听中 · 48 kHz" : "就绪 · 双轨 48 kHz"))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
             }
-            .frame(minWidth: 136, alignment: .trailing)
+            .frame(minWidth: 146, alignment: .trailing)
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 10)
-        .background(.bar)
+        .background(SingeePalette.cardBackground(colorScheme))
+        .overlay(alignment: .top) {
+            Rectangle()
+                .fill(SingeePalette.cardBorder(colorScheme))
+                .frame(height: 1)
+        }
     }
 
     // MARK: - Bindings
@@ -750,17 +842,17 @@ struct RecordView: View {
         )
     }
 
-    private var vocalGainBinding: Binding<Float> {
+    private var vocalGainDoubleBinding: Binding<Double> {
         Binding(
-            get: { min(max(store.vocalMonitorGain, 0.0), 1.5) },
-            set: { store.setVocalMonitorGain($0) }
+            get: { Double(min(max(store.vocalMonitorGain, 0.0), 1.5)) },
+            set: { store.setVocalMonitorGain(Float($0)) }
         )
     }
 
-    private var bgmGainBinding: Binding<Float> {
+    private var bgmGainDoubleBinding: Binding<Double> {
         Binding(
-            get: { min(max(store.bgmMonitorGain, 0.0), 1.5) },
-            set: { store.setBgmMonitorGain($0) }
+            get: { Double(min(max(store.bgmMonitorGain, 0.0), 1.5)) },
+            set: { store.setBgmMonitorGain(Float($0)) }
         )
     }
 
@@ -771,23 +863,11 @@ struct RecordView: View {
         )
     }
 
-    private var reverbWetBinding: Binding<Float> {
+    private var reverbWetDoubleBinding: Binding<Double> {
         Binding(
-            get: { min(max(store.reverbWet, 0.0), 0.6) },
-            set: { store.setReverbWet($0) }
+            get: { Double(min(max(store.reverbWet, 0.0), 0.6)) },
+            set: { store.setReverbWet(Float($0)) }
         )
-    }
-}
-
-private extension View {
-    func cardSurface() -> some View {
-        self
-            .background(Color(nsColor: .controlBackgroundColor))
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(Color(nsColor: .separatorColor).opacity(0.65), lineWidth: 1)
-            )
     }
 }
 #endif

@@ -11,6 +11,7 @@ import SwiftUI
 struct ModelPackSheet: View {
     let store: SingeeSessionStore
 
+    @Environment(\.colorScheme) private var colorScheme
     @State private var didCopyCommand = false
 
     private var entry: ModelPackCatalogEntry {
@@ -38,14 +39,16 @@ struct ModelPackSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Picker("选择模型包", selection: activePackIDBinding) {
-                Text("伴奏分离 (MDX-Net)").tag(store.stemPackEntry.id)
-                Text("人声净噪 (DFNet3)").tag(store.denoisePackEntry.id)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .disabled(store.isImportingModelPack)
-            .accessibilityIdentifier("picker-model-pack")
+            SlidingCapsuleSwitch(
+                options: [
+                    (title: "伴奏分离 (MDX-Net)", value: store.stemPackEntry.id),
+                    (title: "人声净噪 (DFNet3)", value: store.denoisePackEntry.id),
+                ],
+                selection: activePackIDBinding,
+                accent: SingeePalette.vocalAccent,
+                isEnabled: !store.isImportingModelPack,
+                accessibilityId: "picker-model-pack"
+            )
 
             headerSection
 
@@ -59,7 +62,7 @@ struct ModelPackSheet: View {
             if let errorMessage = store.modelPackErrorMessage {
                 HStack(alignment: .top, spacing: 8) {
                     Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.red)
+                        .foregroundStyle(SingeePalette.dangerRed)
                         .font(.callout)
                     Text(errorMessage)
                         .font(.caption)
@@ -69,7 +72,14 @@ struct ModelPackSheet: View {
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 8)
-                .background(Color.red.opacity(0.10), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .background(
+                    SingeePalette.dangerRed.opacity(0.10),
+                    in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .strokeBorder(SingeePalette.dangerRed.opacity(0.28), lineWidth: 1)
+                )
             }
 
             stateSpecificBody
@@ -79,8 +89,9 @@ struct ModelPackSheet: View {
             footerActions
         }
         .padding(18)
-        .frame(width: 480)
+        .frame(width: 500)
         .fixedSize(horizontal: false, vertical: true)
+        .background(SingeePalette.canvasBackground(colorScheme))
         .interactiveDismissDisabled(store.isImportingModelPack)
         .task(id: didCopyCommand) {
             guard didCopyCommand else { return }
@@ -95,14 +106,20 @@ struct ModelPackSheet: View {
 
     private var headerSection: some View {
         HStack(alignment: .center, spacing: 10) {
-            Image(systemName: "sparkles.rectangle.stack.fill")
-                .font(.title2)
-                .foregroundStyle(Color.accentColor)
+            ZStack {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(SingeePalette.vocalAccent.opacity(0.14))
+                    .frame(width: 38, height: 38)
+                Image(systemName: "sparkles.rectangle.stack.fill")
+                    .font(.title3)
+                    .foregroundStyle(SingeePalette.vocalAccent)
+            }
 
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(entry.displayName)
                     .font(.headline)
                     .lineLimit(2)
+
                 HStack(spacing: 6) {
                     Text("v\(meta?.version ?? entry.descriptor.version)")
                         .font(.caption2.monospaced())
@@ -122,15 +139,15 @@ struct ModelPackSheet: View {
     private var statusPill: some View {
         let (label, tint): (String, Color) = switch packState {
         case .ready:
-            ("已就绪", .green)
+            ("已就绪", SingeePalette.okGreen)
         case .installedPendingLicense:
-            ("待确认许可", .orange)
+            ("待确认许可", SingeePalette.warnAmber)
         case .notInstalled:
             ("未安装", .secondary)
         case .downloading:
-            ("下载中", .accentColor)
+            ("下载中", SingeePalette.vocalAccent)
         case .failed:
-            ("状态异常", .red)
+            ("状态异常", SingeePalette.dangerRed)
         }
 
         return Text(label)
@@ -160,17 +177,17 @@ struct ModelPackSheet: View {
                 if entry.descriptor.nonCommercialOnly {
                     Text("仅限非商业用途（保守标注）")
                         .font(.caption2.weight(.medium))
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(SingeePalette.warnAmber)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 2)
-                        .background(Color.orange.opacity(0.14), in: Capsule())
+                        .background(SingeePalette.warnAmber.opacity(0.14), in: Capsule())
                 } else {
                     Text("开源宽松许可（可商用）")
                         .font(.caption2.weight(.medium))
-                        .foregroundStyle(.green)
+                        .foregroundStyle(SingeePalette.okGreen)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 2)
-                        .background(Color.green.opacity(0.14), in: Capsule())
+                        .background(SingeePalette.okGreen.opacity(0.14), in: Capsule())
                 }
             }
 
@@ -198,7 +215,7 @@ struct ModelPackSheet: View {
 
             if packState.isInstalled, let meta {
                 Divider()
-                    .opacity(0.6)
+                    .opacity(0.55)
 
                 HStack(spacing: 8) {
                     Text("模型大小")
@@ -222,12 +239,7 @@ struct ModelPackSheet: View {
                 }
             }
         }
-        .padding(12)
-        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(Color(nsColor: .separatorColor).opacity(0.65), lineWidth: 1)
-        )
+        .studioCard(cornerRadius: 12, padding: 12)
     }
 
     @ViewBuilder
@@ -256,9 +268,7 @@ struct ModelPackSheet: View {
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
-                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .studioInset(cornerRadius: 10, padding: 10)
             }
 
         case .installedPendingLicense:
@@ -266,6 +276,7 @@ struct ModelPackSheet: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+                .studioInset(cornerRadius: 10, padding: 10)
 
         case .ready:
             EmptyView()
@@ -277,11 +288,12 @@ struct ModelPackSheet: View {
                     .foregroundStyle(.secondary)
                 ProgressView(value: min(max(progress, 0), 1), total: 1.0)
             }
+            .studioInset(cornerRadius: 10, padding: 10)
 
         case let .failed(message):
             Text(message.isEmpty ? "模型包状态异常，请尝试重新导入本地 .aimodel 或移除后重试。" : message)
                 .font(.caption)
-                .foregroundStyle(.red)
+                .foregroundStyle(SingeePalette.dangerRed)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -320,6 +332,7 @@ struct ModelPackSheet: View {
                     store.acceptActiveModelPackLicense()
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(SingeePalette.vocalAccent)
                 .keyboardShortcut(.defaultAction)
                 .accessibilityIdentifier("btn-accept-model-license")
             }
@@ -343,6 +356,7 @@ struct ModelPackSheet: View {
                     store.dismissModelPackSheet()
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(SingeePalette.vocalAccent)
                 .keyboardShortcut(.defaultAction)
                 .accessibilityIdentifier("btn-close-model-sheet")
             }
@@ -388,6 +402,7 @@ struct ModelPackSheet: View {
             }
         }
         .buttonStyle(.borderedProminent)
+        .tint(SingeePalette.vocalAccent)
         .disabled(store.isImportingModelPack)
         .accessibilityIdentifier("btn-import-model-pack")
     }

@@ -4,13 +4,18 @@
 import Foundation
 import SingeeApple
 import SwiftUI
-import UIKit
 import UniformTypeIdentifiers
 
 /// Root touch-first iOS 27 workspace with native tabs for recording and project studio,
-/// top status toast, and modal sheets for model packs and manual note tuning.
+/// system/light/studio-dark appearance support, top status toast, and modal sheets.
 struct IOSMainView: View {
     @State private var store = IOSSessionStore()
+    @AppStorage(SingeeAppearanceMode.storageKey)
+    private var appearanceRaw: String = SingeeAppearanceMode.system.rawValue
+
+    private var appearanceMode: SingeeAppearanceMode {
+        SingeeAppearanceMode(rawValue: appearanceRaw) ?? .system
+    }
 
     private var activeTabBinding: Binding<IOSWorkspaceTab> {
         Binding(
@@ -29,15 +34,21 @@ struct IOSMainView: View {
                 IOSProjectsView(store: store)
             }
         }
+        .tint(SingeePalette.vocalAccent)
         .overlay(alignment: .top) {
             if let message = store.bannerMessage {
-                toastBanner(message: message, isError: store.bannerIsError)
-                    .padding(.horizontal, 14)
-                    .padding(.top, 8)
-                    .transition(.move(edge: .top).combined(with: .opacity))
+                IOSToastBannerView(
+                    message: message,
+                    isError: store.bannerIsError,
+                    onDismiss: { store.dismissBanner() }
+                )
+                .padding(.horizontal, 14)
+                .padding(.top, 8)
+                .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
         .animation(.snappy(duration: 0.22), value: store.bannerMessage)
+        .preferredColorScheme(appearanceMode.preferredColorScheme)
         .sheet(
             isPresented: Binding(
                 get: { store.showModelPackSheet },
@@ -58,11 +69,24 @@ struct IOSMainView: View {
             await store.bootstrap()
         }
     }
+}
 
-    private func toastBanner(message: String, isError: Bool) -> some View {
+/// Studio-styled floating status toast inheriting the resolved Light / Studio Dark color scheme.
+private struct IOSToastBannerView: View {
+    let message: String
+    let isError: Bool
+    let onDismiss: () -> Void
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var statusColor: Color {
+        isError ? SingeePalette.dangerRed : SingeePalette.okGreen
+    }
+
+    var body: some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
-                .foregroundStyle(isError ? Color.red : Color.accentColor)
+                .foregroundStyle(statusColor)
                 .font(.subheadline.weight(.semibold))
                 .padding(.top, 1)
 
@@ -72,9 +96,7 @@ struct IOSMainView: View {
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-            Button {
-                store.dismissBanner()
-            } label: {
+            Button(action: onDismiss) {
                 Image(systemName: "xmark")
                     .font(.caption.weight(.bold))
                     .foregroundStyle(.secondary)
@@ -84,13 +106,20 @@ struct IOSMainView: View {
             .accessibilityLabel("关闭提示")
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .padding(.vertical, 11)
+        .background(
+            SingeePalette.cardBackground(colorScheme),
+            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+        )
         .overlay(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder((isError ? Color.red : Color.accentColor).opacity(0.32), lineWidth: 1)
+                .strokeBorder(statusColor.opacity(colorScheme == .dark ? 0.55 : 0.38), lineWidth: 1)
         )
-        .shadow(color: .black.opacity(0.10), radius: 8, y: 3)
+        .shadow(
+            color: Color.black.opacity(colorScheme == .dark ? 0.42 : 0.12),
+            radius: 10,
+            y: 4
+        )
     }
 }
 
@@ -99,10 +128,17 @@ struct IOSMainView: View {
 struct IOSModelPackSheet: View {
     let store: IOSSessionStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
+    @AppStorage(SingeeAppearanceMode.storageKey)
+    private var appearanceRaw: String = SingeeAppearanceMode.system.rawValue
 
     @State private var importTargetPackID: String?
     @State private var showFileImporter = false
     @State private var isScanning = false
+
+    private var appearanceMode: SingeeAppearanceMode {
+        SingeeAppearanceMode(rawValue: appearanceRaw) ?? .system
+    }
 
     private var entries: [ModelPackCatalogEntry] {
         [store.stemPackEntry, store.denoisePackEntry]
@@ -111,20 +147,28 @@ struct IOSModelPackSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 14) {
                     coreIndependenceNotice
 
                     if let errorMessage = store.modelPackErrorMessage {
                         HStack(alignment: .top, spacing: 8) {
                             Image(systemName: "exclamationmark.triangle.fill")
-                                .foregroundStyle(.red)
+                                .foregroundStyle(SingeePalette.dangerRed)
+                                .padding(.top, 1)
                             Text(errorMessage)
                                 .font(.footnote)
                                 .foregroundStyle(.primary)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         .padding(12)
-                        .background(Color.red.opacity(0.10), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .background(
+                            SingeePalette.dangerRed.opacity(0.12),
+                            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .strokeBorder(SingeePalette.dangerRed.opacity(0.32), lineWidth: 1)
+                        )
                     }
 
                     ForEach(entries) { entry in
@@ -135,7 +179,7 @@ struct IOSModelPackSheet: View {
                 }
                 .padding(16)
             }
-            .background(Color(uiColor: .systemGroupedBackground))
+            .background(SingeePalette.canvasBackground(colorScheme))
             .navigationTitle("离线 AI 模型管理")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -144,6 +188,7 @@ struct IOSModelPackSheet: View {
                         store.dismissModelPackSheet()
                         dismiss()
                     }
+                    .fontWeight(.semibold)
                     .disabled(store.isImportingModelPack)
                 }
             }
@@ -163,13 +208,14 @@ struct IOSModelPackSheet: View {
                 }
             }
         }
+        .preferredColorScheme(appearanceMode.preferredColorScheme)
         .interactiveDismissDisabled(store.isImportingModelPack)
     }
 
     private var coreIndependenceNotice: some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: "checkmark.shield.fill")
-                .foregroundStyle(.blue)
+                .foregroundStyle(SingeePalette.bgmAccent)
                 .font(.title3)
             VStack(alignment: .leading, spacing: 3) {
                 Text("零模型包也可完整使用核心功能")
@@ -179,18 +225,23 @@ struct IOSModelPackSheet: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .studioCard(cornerRadius: 14, padding: 14)
     }
 
     private var scanDocumentsCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("从「文件」预置目录扫描")
-                .font(.subheadline.weight(.semibold))
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) {
+                Image(systemName: "folder.badge.gearshape")
+                    .foregroundStyle(SingeePalette.bgmAccent)
+                Text("从「文件」预置目录扫描")
+                    .font(.subheadline.weight(.semibold))
+            }
+
             Text("将转换好的模型放入「文件 → 我的 iPhone → Singee → Models/<模型ID>/」后，点此一键发现并等待许可确认。")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+
             Button {
                 isScanning = true
                 Task {
@@ -207,14 +258,14 @@ struct IOSModelPackSheet: View {
                     }
                     Text(isScanning ? "正在扫描…" : "扫描文件目录")
                 }
+                .font(.subheadline.weight(.medium))
                 .frame(maxWidth: .infinity)
             }
             .buttonStyle(.bordered)
             .disabled(isScanning || store.isImportingModelPack)
         }
-        .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .studioCard(cornerRadius: 14, padding: 14)
     }
 
     private func packCard(for entry: ModelPackCatalogEntry) -> some View {
@@ -230,7 +281,7 @@ struct IOSModelPackSheet: View {
 
         return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 10) {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 5) {
                     Text(entry.displayName)
                         .font(.headline)
                     HStack(spacing: 6) {
@@ -239,17 +290,17 @@ struct IOSModelPackSheet: View {
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
-                            .background(Color.primary.opacity(0.06), in: Capsule())
+                            .background(SingeePalette.insetBackground(colorScheme), in: Capsule())
 
                         statusPill(for: packState)
 
                         if entry.descriptor.nonCommercialOnly {
                             Text("仅非商业")
                                 .font(.caption2.weight(.medium))
-                                .foregroundStyle(.orange)
+                                .foregroundStyle(SingeePalette.warnAmber)
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
-                                .background(Color.orange.opacity(0.14), in: Capsule())
+                                .background(SingeePalette.warnAmber.opacity(0.14), in: Capsule())
                         }
                     }
                 }
@@ -290,15 +341,13 @@ struct IOSModelPackSheet: View {
                     }
                 }
             }
-            .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(uiColor: .tertiarySystemFill).opacity(0.55), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .studioInset(cornerRadius: 10, padding: 10)
 
             packActions(for: entry, state: packState, isImportingThis: isImportingThis)
         }
-        .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .studioCard(cornerRadius: 14, padding: 14)
     }
 
     @ViewBuilder
@@ -322,9 +371,11 @@ struct IOSModelPackSheet: View {
                         }
                         Text(isImportingThis ? "正在导入…" : "导入 .aimodel / 文件夹")
                     }
+                    .font(.subheadline.weight(.semibold))
                     .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(SingeePalette.vocalAccent)
                 .disabled(store.isImportingModelPack)
 
                 if case .failed = state {
@@ -340,16 +391,18 @@ struct IOSModelPackSheet: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("模型已导入，启用前请确认已阅读并同意上方权重许可与署名条款。")
                     .font(.caption)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(SingeePalette.warnAmber)
 
                 HStack(spacing: 10) {
                     Button {
                         store.acceptLicense(packID: entry.id)
                     } label: {
                         Text("同意协议并启用")
+                            .font(.subheadline.weight(.semibold))
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
+                    .tint(SingeePalette.okGreen)
                     .disabled(store.isImportingModelPack)
 
                     Button("移除", role: .destructive) {
@@ -364,7 +417,7 @@ struct IOSModelPackSheet: View {
             HStack(spacing: 10) {
                 Label("已启用并可离线推理", systemImage: "checkmark.circle.fill")
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(.green)
+                    .foregroundStyle(SingeePalette.okGreen)
                 Spacer()
                 Button("移除模型包", role: .destructive) {
                     store.removeModelPack(packID: entry.id)
@@ -376,29 +429,30 @@ struct IOSModelPackSheet: View {
 
         case let .downloading(progress):
             ProgressView(value: min(max(progress, 0), 1), total: 1.0)
+                .tint(SingeePalette.bgmAccent)
         }
     }
 
     private func statusPill(for state: ModelPackInstallState) -> some View {
-        let (label, tint): (String, Color) = switch state {
+        let (label, tint, isNeutral): (String, Color, Bool) = switch state {
         case .ready:
-            ("已就绪", .green)
+            ("已就绪", SingeePalette.okGreen, false)
         case .installedPendingLicense:
-            ("待确认许可", .orange)
+            ("待确认许可", SingeePalette.warnAmber, false)
         case .notInstalled:
-            ("未安装", .secondary)
+            ("未安装", .secondary, true)
         case .downloading:
-            ("下载中", .blue)
+            ("下载中", SingeePalette.bgmAccent, false)
         case .failed:
-            ("异常", .red)
+            ("异常", SingeePalette.dangerRed, false)
         }
         return Text(label)
             .font(.caption2.weight(.medium))
-            .foregroundStyle(tint == .secondary ? .secondary : tint)
+            .foregroundStyle(tint)
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
             .background(
-                tint == .secondary ? Color.primary.opacity(0.06) : tint.opacity(0.14),
+                isNeutral ? SingeePalette.insetBackground(colorScheme) : tint.opacity(0.14),
                 in: Capsule()
             )
     }

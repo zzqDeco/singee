@@ -5,11 +5,13 @@ import Foundation
 import SingeeCore
 import SwiftUI
 
-/// Visual pitch-capsule editor for fine-tuning individual vocal notes or marking entire
+/// Visual pitch-capsule piano-roll editor for fine-tuning individual vocal notes or marking
 /// improvised phrases as `保留原音` (bypassing pitch correction while keeping studio EQ/reverb).
 struct NoteTuningSheet: View {
     let store: SingeeSessionStore
+
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
 
     @State private var selectedNoteIDs: Set<UInt32> = []
     @State private var isMarqueeMode = false
@@ -17,10 +19,11 @@ struct NoteTuningSheet: View {
     @State private var draggingNoteID: UInt32? = nil
     @State private var dragSemitoneDelta: Int32 = 0
     @State private var pixelsPerSecond: CGFloat = 110
+    @State private var skeletonShimmer = false
 
-    private let rowHeight: CGFloat = 18
-    private let rulerHeight: CGFloat = 24
-    private let keyboardWidth: CGFloat = 62
+    private let rowHeight: CGFloat = 19
+    private let rulerHeight: CGFloat = 26
+    private let keyboardWidth: CGFloat = 66
 
     private var notes: [SingeeCore.DetectedVocalNote] {
         store.selectedProjectPolishResult?.notes ?? []
@@ -68,12 +71,23 @@ struct NoteTuningSheet: View {
             Divider()
             footerLegend
         }
-        .frame(minWidth: 820, idealWidth: 960, minHeight: 500, idealHeight: 580)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .frame(minWidth: 840, idealWidth: 980, minHeight: 520, idealHeight: 600)
+        .background(SingeePalette.canvasBackground(colorScheme))
     }
+
+    // MARK: - Header & Toolbar
 
     private var headerBar: some View {
         HStack(spacing: 10) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(SingeePalette.vocalAccent.opacity(0.14))
+                    .frame(width: 30, height: 30)
+                Image(systemName: "pianokeys")
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(SingeePalette.vocalAccent)
+            }
+
             VStack(alignment: .leading, spacing: 2) {
                 Text("手动微调音符")
                     .font(.headline)
@@ -98,11 +112,15 @@ struct NoteTuningSheet: View {
                         notes.count
                     )
                 )
-                .font(.caption.monospacedDigit())
+                .font(.caption.weight(.medium).monospacedDigit())
                 .foregroundStyle(.secondary)
-                .padding(.horizontal, 8)
+                .padding(.horizontal, 10)
                 .padding(.vertical, 4)
-                .background(Color.primary.opacity(0.06), in: Capsule())
+                .background(SingeePalette.insetBackground(colorScheme), in: Capsule())
+                .overlay(
+                    Capsule()
+                        .strokeBorder(SingeePalette.cardBorder(colorScheme), lineWidth: 1)
+                )
             }
 
             if store.isPolishingSelectedProject {
@@ -111,8 +129,11 @@ struct NoteTuningSheet: View {
                         .controlSize(.small)
                     Text("重渲染中…")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SingeePalette.vocalAccent)
                 }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(SingeePalette.vocalAccent.opacity(0.12), in: Capsule())
             }
 
             Button("完成") {
@@ -120,12 +141,14 @@ struct NoteTuningSheet: View {
                 dismiss()
             }
             .buttonStyle(.borderedProminent)
+            .tint(SingeePalette.vocalAccent)
             .controlSize(.small)
             .keyboardShortcut(.defaultAction)
             .accessibilityIdentifier("btn-close-note-sheet")
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
+        .background(SingeePalette.cardBackground(colorScheme))
     }
 
     private var toolbarBar: some View {
@@ -170,7 +193,7 @@ struct NoteTuningSheet: View {
             if !selectedNoteIDs.isEmpty {
                 Text("已选 \(selectedNoteIDs.count) 个")
                     .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SingeePalette.vocalAccent)
                 Button("清除选择") {
                     selectedNoteIDs.removeAll()
                 }
@@ -228,30 +251,33 @@ struct NoteTuningSheet: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
+        .background(SingeePalette.stageBackground(colorScheme))
     }
+
+    // MARK: - Body & Piano Roll Skeleton
 
     @ViewBuilder
     private var editorBody: some View {
         if notes.isEmpty && store.isPolishingSelectedProject {
-            VStack(spacing: 10) {
-                ProgressView()
-                Text("正在分析音高与音符切片…")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            pianoRollSkeletonLoading
         } else if notes.isEmpty {
-            VStack(spacing: 8) {
-                Image(systemName: "waveform.path")
-                    .font(.largeTitle)
-                    .foregroundStyle(.secondary)
+            VStack(spacing: 10) {
+                ZStack {
+                    Circle()
+                        .fill(SingeePalette.insetBackground(colorScheme))
+                        .frame(width: 52, height: 52)
+                    Image(systemName: "waveform.path")
+                        .font(.title2)
+                        .foregroundStyle(.secondary)
+                }
                 Text("当前未检测到明显人声旋律音符")
-                    .font(.subheadline.weight(.medium))
+                    .font(.subheadline.weight(.semibold))
                 Text("请确认该录音包含清晰人声，或先关闭静音后重试。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(SingeePalette.stageBackground(colorScheme))
         } else {
             let range = midiRange
             let rowCount = Int(range.upperBound - range.lowerBound + 1)
@@ -276,46 +302,166 @@ struct NoteTuningSheet: View {
                     }
                 }
             }
+            .background(SingeePalette.stageBackground(colorScheme))
         }
     }
+
+    private var pianoRollSkeletonLoading: some View {
+        let placeholderRows = 16
+        let skeletonNotes: [(row: Int, x: CGFloat, w: CGFloat)] = [
+            (7, 36, 92), (5, 140, 74), (6, 224, 118), (4, 356, 86),
+            (6, 456, 134), (8, 604, 96), (5, 712, 82),
+        ]
+
+        return ZStack {
+            HStack(spacing: 0) {
+                // Left piano-key skeleton column
+                VStack(spacing: 0) {
+                    Rectangle()
+                        .fill(SingeePalette.cardBackground(colorScheme))
+                        .frame(height: rulerHeight)
+
+                    ForEach(0..<placeholderRows, id: \.self) { idx in
+                        let isBlack = Self.isBlackKey(Int32(72 - idx))
+                        Rectangle()
+                            .fill(
+                                isBlack
+                                    ? (colorScheme == .dark ? Color.black.opacity(0.45) : Color.black.opacity(0.14))
+                                    : (colorScheme == .dark ? Color.white.opacity(0.05) : Color.white.opacity(0.70))
+                            )
+                            .frame(height: rowHeight)
+                            .overlay(alignment: .bottom) {
+                                Rectangle()
+                                    .fill(SingeePalette.cardBorder(colorScheme).opacity(0.5))
+                                    .frame(height: 0.5)
+                            }
+                    }
+                    Spacer(minLength: 0)
+                }
+                .frame(width: keyboardWidth)
+
+                Divider()
+
+                // Right shimmer piano-roll grid
+                VStack(spacing: 0) {
+                    Rectangle()
+                        .fill(SingeePalette.cardBackground(colorScheme))
+                        .frame(height: rulerHeight)
+
+                    ZStack(alignment: .topLeading) {
+                        VStack(spacing: 0) {
+                            ForEach(0..<placeholderRows, id: \.self) { idx in
+                                let isBlack = Self.isBlackKey(Int32(72 - idx))
+                                Rectangle()
+                                    .fill(
+                                        isBlack
+                                            ? Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.04)
+                                            : Color.clear
+                                    )
+                                    .frame(height: rowHeight)
+                                    .overlay(alignment: .bottom) {
+                                        Rectangle()
+                                            .fill(SingeePalette.cardBorder(colorScheme).opacity(0.45))
+                                            .frame(height: 0.5)
+                                    }
+                            }
+                            Spacer(minLength: 0)
+                        }
+
+                        ForEach(Array(skeletonNotes.enumerated()), id: \.offset) { idx, item in
+                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                .fill(
+                                    (idx % 3 == 0 ? SingeePalette.vocalAccent : SingeePalette.bgmAccent)
+                                        .opacity(skeletonShimmer ? 0.28 : 0.11)
+                                )
+                                .frame(width: item.w, height: rowHeight - 4)
+                                .offset(x: item.x, y: CGFloat(item.row) * rowHeight + 2)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+            .background(SingeePalette.stageBackground(colorScheme))
+
+            HStack(spacing: 10) {
+                ProgressView()
+                    .controlSize(.small)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("正在分析音高与音符切片…")
+                        .font(.subheadline.weight(.semibold))
+                    Text("自动检测人声调性并保留自由发挥半音与自然颤音")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .studioCard(cornerRadius: 12, padding: 14)
+            .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.35 : 0.10), radius: 14, y: 4)
+        }
+        .onAppear {
+            withAnimation(.easeInOut(duration: 1.05).repeatForever(autoreverses: true)) {
+                skeletonShimmer = true
+            }
+        }
+        .onDisappear {
+            skeletonShimmer = false
+        }
+    }
+
+    // MARK: - Piano Key Axis & Time Ruler
 
     private func pitchAxisColumn(range: ClosedRange<Int32>) -> some View {
         VStack(spacing: 0) {
             Text("简谱/音")
-                .font(.system(size: 9, weight: .medium))
+                .font(.system(size: 9, weight: .semibold))
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity)
                 .frame(height: rulerHeight)
-                .background(Color.primary.opacity(0.04))
+                .background(SingeePalette.cardBackground(colorScheme))
 
             ForEach(Array(range.reversed()), id: \.self) { midi in
-                let isInScale = SingeeSessionStore.scaleDegreeNumber(
+                let scaleDegree = SingeeSessionStore.scaleDegreeNumber(
                     midi: midi,
                     root: keyRoot,
                     scale: keyScale
                 )
+                let isInScale = scaleDegree != nil
                 let isBlack = Self.isBlackKey(midi)
+                let keyFill: Color = if isBlack {
+                    colorScheme == .dark
+                        ? Color.black.opacity(0.46)
+                        : Color.black.opacity(0.14)
+                } else if isInScale {
+                    colorScheme == .dark
+                        ? SingeePalette.vocalAccent.opacity(0.10)
+                        : Color.white.opacity(0.88)
+                } else {
+                    colorScheme == .dark
+                        ? Color.white.opacity(0.04)
+                        : Color.white.opacity(0.65)
+                }
+
                 HStack(spacing: 4) {
-                    Text(isInScale ?? "·")
-                        .font(.system(size: 10, weight: isInScale != nil ? .semibold : .regular).monospacedDigit())
-                        .foregroundStyle(isInScale != nil ? Color.accentColor : Color.secondary.opacity(0.45))
+                    RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                        .fill(isInScale ? SingeePalette.vocalAccent : Color.clear)
+                        .frame(width: 2.5, height: rowHeight - 6)
+
+                    Text(scaleDegree ?? "·")
+                        .font(.system(size: 10, weight: isInScale ? .bold : .regular).monospacedDigit())
+                        .foregroundStyle(isInScale ? SingeePalette.vocalAccent : Color.secondary.opacity(0.42))
                         .frame(width: 14, alignment: .center)
 
                     Text(SingeeSessionStore.formatMidiNoteName(midi))
-                        .font(.system(size: 9, weight: .medium).monospacedDigit())
-                        .foregroundStyle(isInScale != nil ? .primary : .secondary)
+                        .font(.system(size: 9, weight: isBlack ? .semibold : .medium).monospacedDigit())
+                        .foregroundStyle(isInScale ? .primary : .secondary)
                         .frame(maxWidth: .infinity, alignment: .trailing)
                 }
-                .padding(.horizontal, 6)
+                .padding(.leading, 3)
+                .padding(.trailing, 6)
                 .frame(height: rowHeight)
-                .background(
-                    isBlack
-                        ? Color.primary.opacity(0.09)
-                        : (isInScale != nil ? Color.accentColor.opacity(0.04) : Color.clear)
-                )
+                .background(keyFill)
                 .overlay(alignment: .bottom) {
                     Rectangle()
-                        .fill(Color.primary.opacity(0.06))
+                        .fill(SingeePalette.cardBorder(colorScheme).opacity(0.75))
                         .frame(height: 0.5)
                 }
             }
@@ -328,23 +474,30 @@ struct NoteTuningSheet: View {
         let playheadX = CGFloat(store.playbackTime) * pixelsPerSecond
 
         return ZStack(alignment: .leading) {
-            Color.primary.opacity(0.04)
+            SingeePalette.cardBackground(colorScheme)
+
             ForEach(Array(stride(from: 0, through: maxSec, by: stepSec)), id: \.self) { sec in
                 let x = CGFloat(sec) * pixelsPerSecond
-                HStack(spacing: 2) {
+                HStack(spacing: 3) {
                     Rectangle()
-                        .fill(Color.secondary.opacity(0.4))
+                        .fill(Color.secondary.opacity(0.42))
                         .frame(width: 1, height: 10)
                     Text(SingeeSessionStore.formatDuration(ms: UInt64(sec) * 1_000))
-                        .font(.system(size: 9).monospacedDigit())
+                        .font(.system(size: 9, weight: .medium).monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
                 .offset(x: x)
             }
+
             Rectangle()
-                .fill(Color.red.opacity(0.85))
+                .fill(SingeePalette.dangerRed)
                 .frame(width: 1.5, height: rulerHeight)
                 .offset(x: playheadX)
+        }
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(SingeePalette.cardBorder(colorScheme))
+                .frame(height: 1)
         }
         .contentShape(Rectangle())
         .gesture(
@@ -360,11 +513,13 @@ struct NoteTuningSheet: View {
         )
     }
 
+    // MARK: - Pitch Canvas & Note Capsules
+
     private func pitchCanvas(range: ClosedRange<Int32>, width: CGFloat, height: CGFloat) -> some View {
         let playheadX = CGFloat(store.playbackTime) * pixelsPerSecond
+        let isDark = colorScheme == .dark
 
         return ZStack(alignment: .topLeading) {
-            // Background scale rows + raw F0 contour
             Canvas { ctx, size in
                 for midi in range {
                     let y = yPosition(forMidi: Double(midi), in: range) - rowHeight / 2
@@ -375,14 +530,24 @@ struct NoteTuningSheet: View {
                         scale: keyScale
                     ) != nil
                     if Self.isBlackKey(midi) {
-                        ctx.fill(Path(rect), with: .color(Color.primary.opacity(0.05)))
+                        ctx.fill(
+                            Path(rect),
+                            with: .color(Color.primary.opacity(isDark ? 0.075 : 0.045))
+                        )
                     } else if inScale {
-                        ctx.fill(Path(rect), with: .color(Color.accentColor.opacity(0.03)))
+                        ctx.fill(
+                            Path(rect),
+                            with: .color(SingeePalette.vocalAccent.opacity(isDark ? 0.055 : 0.035))
+                        )
                     }
                     var line = Path()
                     line.move(to: CGPoint(x: 0, y: y + rowHeight))
                     line.addLine(to: CGPoint(x: size.width, y: y + rowHeight))
-                    ctx.stroke(line, with: .color(Color.primary.opacity(inScale ? 0.09 : 0.04)), lineWidth: 0.5)
+                    ctx.stroke(
+                        line,
+                        with: .color(Color.primary.opacity(inScale ? 0.10 : 0.045)),
+                        lineWidth: 0.5
+                    )
                 }
 
                 // Vertical 1-second gridlines
@@ -394,12 +559,12 @@ struct NoteTuningSheet: View {
                     vline.addLine(to: CGPoint(x: x, y: size.height))
                     ctx.stroke(
                         vline,
-                        with: .color(Color.primary.opacity(sec % 5 == 0 ? 0.12 : 0.05)),
+                        with: .color(Color.primary.opacity(sec % 5 == 0 ? 0.13 : 0.05)),
                         lineWidth: 0.5
                     )
                 }
 
-                // Raw sung F0 pitch contour trace
+                // Dashed raw sung F0 pitch contour trace
                 var rawPath = Path()
                 var drawing = false
                 for pt in contour {
@@ -416,7 +581,16 @@ struct NoteTuningSheet: View {
                         drawing = false
                     }
                 }
-                ctx.stroke(rawPath, with: .color(Color.orange.opacity(0.75)), lineWidth: 1.5)
+                ctx.stroke(
+                    rawPath,
+                    with: .color(SingeePalette.warnAmber.opacity(0.85)),
+                    style: StrokeStyle(
+                        lineWidth: 1.5,
+                        lineCap: .round,
+                        lineJoin: .round,
+                        dash: [4, 3]
+                    )
+                )
             }
             .contentShape(Rectangle())
             .gesture(
@@ -450,8 +624,8 @@ struct NoteTuningSheet: View {
                 let x = CGFloat(sel.lowerBound / 1_000.0) * pixelsPerSecond
                 let w = max(2, CGFloat((sel.upperBound - sel.lowerBound) / 1_000.0) * pixelsPerSecond)
                 Rectangle()
-                    .fill(Color.accentColor.opacity(0.16))
-                    .overlay(Rectangle().stroke(Color.accentColor, lineWidth: 1))
+                    .fill(SingeePalette.vocalAccent.opacity(0.16))
+                    .overlay(Rectangle().stroke(SingeePalette.vocalAccent, lineWidth: 1))
                     .frame(width: w, height: height)
                     .offset(x: x)
                     .allowsHitTesting(false)
@@ -464,7 +638,7 @@ struct NoteTuningSheet: View {
 
             // Playhead
             Rectangle()
-                .fill(Color.red.opacity(0.85))
+                .fill(SingeePalette.dangerRed.opacity(0.9))
                 .frame(width: 1.5, height: height)
                 .offset(x: playheadX)
                 .allowsHitTesting(false)
@@ -477,20 +651,25 @@ struct NoteTuningSheet: View {
         let currentDelta: Int32 = isDragging ? dragSemitoneDelta : 0
         let displayedMidi = Double(note.effectiveTargetMidi + currentDelta)
         let x = CGFloat(note.startMs / 1_000.0) * pixelsPerSecond
-        let w = max(10, CGFloat((note.endMs - note.startMs) / 1_000.0) * pixelsPerSecond)
-        let y = yPosition(forMidi: displayedMidi, in: range) - (rowHeight - 3) / 2
+        let w = max(12, CGFloat((note.endMs - note.startMs) / 1_000.0) * pixelsPerSecond)
+        let capsuleHeight = rowHeight - 3
+        let y = yPosition(forMidi: displayedMidi, in: range) - capsuleHeight / 2
         let fill = capsuleColor(for: note)
         let label = SingeeSessionStore.formatMidiNoteName(note.effectiveTargetMidi + currentDelta)
 
         return ZStack {
-            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                .fill(fill.opacity(isSelected ? 0.85 : 0.62))
+            RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                .fill(fill.opacity(isSelected ? 0.90 : 0.72))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    RoundedRectangle(cornerRadius: 4.5, style: .continuous)
                         .strokeBorder(
                             isSelected ? Color.white : fill,
                             lineWidth: isSelected ? 1.8 : 1.0
                         )
+                )
+                .shadow(
+                    color: isSelected ? fill.opacity(0.42) : Color.clear,
+                    radius: isSelected ? 4 : 0
                 )
 
             if w >= 30 {
@@ -500,7 +679,7 @@ struct NoteTuningSheet: View {
                     .lineLimit(1)
             }
         }
-        .frame(width: w, height: rowHeight - 3)
+        .frame(width: w, height: capsuleHeight)
         .offset(x: x, y: y)
         .help(capsuleTooltip(note))
         .onTapGesture(count: 2) {
@@ -534,30 +713,43 @@ struct NoteTuningSheet: View {
         )
     }
 
+    // MARK: - Footer Legend
+
     private var footerLegend: some View {
         HStack(spacing: 14) {
-            legendItem(color: .accentColor, text: "自动修准")
+            legendItem(color: SingeePalette.vocalAccent, text: "自动修准")
             legendItem(color: .purple, text: "拉平稳音")
-            legendItem(color: .teal, text: "半音即兴保护")
+            legendItem(color: SingeePalette.bgmAccent, text: "半音即兴保护")
             legendItem(color: .gray, text: "保留原音（仅混响润色）")
+
             HStack(spacing: 5) {
-                Rectangle()
-                    .fill(Color.orange)
-                    .frame(width: 14, height: 2)
+                Canvas { ctx, size in
+                    var path = Path()
+                    path.move(to: CGPoint(x: 0, y: size.height / 2))
+                    path.addLine(to: CGPoint(x: size.width, y: size.height / 2))
+                    ctx.stroke(
+                        path,
+                        with: .color(SingeePalette.warnAmber),
+                        style: StrokeStyle(lineWidth: 2, dash: [4, 2.5])
+                    )
+                }
+                .frame(width: 18, height: 8)
                 Text("原始音高曲线")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
+
             Spacer()
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
+        .background(SingeePalette.cardBackground(colorScheme))
     }
 
     private func legendItem(color: Color, text: String) -> some View {
         HStack(spacing: 5) {
-            RoundedRectangle(cornerRadius: 2)
-                .fill(color.opacity(0.75))
+            RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+                .fill(color.opacity(0.80))
                 .frame(width: 10, height: 10)
             Text(text)
                 .font(.caption2)
@@ -568,7 +760,7 @@ struct NoteTuningSheet: View {
     private func capsuleColor(for note: SingeeCore.DetectedVocalNote) -> Color {
         switch note.mode {
         case .auto:
-            return note.chromaticPreserved ? .teal : .accentColor
+            return note.chromaticPreserved ? SingeePalette.bgmAccent : SingeePalette.vocalAccent
         case .flatten:
             return .purple
         case .bypass:
