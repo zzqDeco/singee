@@ -103,8 +103,14 @@ public final class IOSMixPlayer: @unchecked Sendable {
         originalVocalMix: Float = 1.0
     ) throws {
         let vocal = try AVAudioFile(forReading: vocalURL)
-        let bgm: AVAudioFile? = try bgmURL.map { try AVAudioFile(forReading: $0) }
-        let bgmInst: AVAudioFile? = try bgmInstURL.map { try AVAudioFile(forReading: $0) }
+        let bgm: AVAudioFile? = try bgmURL.flatMap { url in
+            let file = try AVAudioFile(forReading: url)
+            return file.length > 0 ? file : nil
+        }
+        let bgmInst: AVAudioFile? = try bgmInstURL.flatMap { url in
+            let file = try AVAudioFile(forReading: url)
+            return file.length > 0 ? file : nil
+        }
 
         lock.lock()
         defer { lock.unlock() }

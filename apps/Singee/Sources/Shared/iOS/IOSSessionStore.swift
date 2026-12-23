@@ -295,15 +295,17 @@ final class IOSSessionStore {
     // MARK: - Capabilities & Audio Route
 
     let availableModes: [IOSAccompanimentMode]
+    let supportsLiveVocalMonitoring: Bool
     var selectedMode: IOSAccompanimentMode
     var health: IOSRouteHealthSnapshot
     var telemetry: IOSAudioEngineTelemetry
 
-    // MARK: - Recording & Monitor Controls
+    // MARK: - Recording & Playback Controls
 
     var loadedFileName: String?
     var loadedFileDurationSec: Double?
     var loadedFileUsingInstrumental = false
+    var isSystemBroadcastActive = false
 
     var monitorEnabled = false
     var reverbEnabled = false
@@ -394,8 +396,10 @@ final class IOSSessionStore {
         // Authoritative capability query from Rust core for iOS 27.
         let rawCaps = SingeeCore.platformCapabilities(platform: .ios)
         self.coreSupportsCoreAI = rawCaps.coreAi
+        self.supportsLiveVocalMonitoring = rawCaps.liveVocalMonitoring
         var modes: [IOSAccompanimentMode] = []
         if rawCaps.filePlayback { modes.append(.filePlayback) }
+        if rawCaps.replaykitBroadcast { modes.append(.replaykitBroadcast) }
         if rawCaps.externalMixVocalOnly { modes.append(.externalMixVocalOnly) }
         if modes.isEmpty { modes = [.filePlayback] }
         self.availableModes = modes
@@ -404,9 +408,10 @@ final class IOSSessionStore {
         let initialHealth = engine.healthSnapshot()
         self.health = initialHealth
         self.telemetry = engine.telemetry()
-        let initialMonitor = initialHealth.isWiredHeadphones
-        self.monitorEnabled = initialMonitor
-        engine.setMonitorEnabled(initialMonitor)
+        self.monitorEnabled = false
+        self.reverbEnabled = false
+        engine.setMonitorEnabled(false)
+        engine.setReverbEnabled(false)
     }
 
     // MARK: - Derived State
@@ -616,8 +621,31 @@ final class IOSSessionStore {
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 self.health = snapshot
-                if snapshot.isBuiltInSpeaker || snapshot.isBluetooth {
-                    self.monitorEnabled = false
+                self.monitorEnabled = false
+            }
+        }
+        engine.setSystemBroadcastStateHandler { [weak self] active, errorMessage in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                let wasActive = self.isSystemBroadcastActive
+                self.isSystemBroadcastActive = active
+                self.telemetry = self.engine.telemetry()
+                if active {
+                    if self.selectedMode == .replaykitBroadcast && !self.isMonitoring && !self.isRecording {
+                        await self.ensureLevelMonitoringForSystemBroadcast()
+                    }
+                    if !wasActive {
+                        self.setInfo("系统内录已连接，切到音乐或视频 App 播放伴奏即可后台分轨录制。")
+                    }
+                } else {
+                    if self.isRecording && self.selectedMode == .replaykitBroadcast {
+                        await self.stopRecording()
+                        self.setInfo("系统内录已停止，已自动保存本次录音。")
+                    } else if let errorMessage, !errorMessage.isEmpty {
+                        self.setError("系统内录未能启动或已断开，请重试开启系统内录。")
+                    } else if wasActive {
+                        self.setInfo("系统内录已停止。")
+                    }
                 }
             }
         }
@@ -679,11 +707,56 @@ final class IOSSessionStore {
         do {
             try engine.setMode(mode)
             selectedMode = mode
+            isSystemBroadcastActive = engine.isSystemBroadcastActive()
             refreshHealth()
             telemetry = engine.telemetry()
             dismissBanner()
         } catch {
             setError(Self.describeEngineError(error))
+        }
+    }
+
+    func startSystemBroadcastPicker() {
+        guard !isRecording else {
+            setError("录音中无法重新选择系统内录源，请先停止录制。")
+            return
+        }
+        if selectedMode != .replaykitBroadcast {
+            switchMode(.replaykitBroadcast)
+        }
+        guard selectedMode == .replaykitBroadcast else { return }
+        do {
+            try engine.presentSystemBroadcastPicker()
+            dismissBanner()
+        } catch {
+            setError(Self.describeEngineError(error))
+        }
+    }
+
+    func stopSystemBroadcast() {
+        guard !isRecording else {
+            setError("录音中无法关闭系统内录，请先停止录制。")
+            return
+        }
+        engine.stopSystemBroadcastCapture()
+        isSystemBroadcastActive = false
+        bgmPeakHold = 0
+        telemetry = engine.telemetry()
+    }
+
+    private func ensureLevelMonitoringForSystemBroadcast() async {
+        guard !isMonitoring, !isRecording, !isTransitioningAudio else { return }
+        let granted = await engine.requestMicrophoneAccess()
+        guard granted else { return }
+        do {
+            try engine.setMode(.replaykitBroadcast)
+            applyMonitorSettingsToEngine()
+            try engine.startMonitoring()
+            refreshHealth()
+            telemetry = engine.telemetry()
+            startTelemetryLoop()
+        } catch {
+            // Leave system broadcast active; recording will surface any session error.
         }
     }
 
@@ -729,18 +802,15 @@ final class IOSSessionStore {
     // MARK: - Monitor Controls
 
     func setMonitorEnabled(_ enabled: Bool) {
-        monitorEnabled = enabled
-        engine.setMonitorEnabled(enabled)
-        if enabled && health.isBuiltInSpeaker {
-            setInfo("扬声器下开启耳返可能产生啸叫（内置啸叫保护已就绪），建议佩戴有线耳机。")
-        } else if enabled && health.isBluetooth {
-            setInfo("蓝牙耳机耳返延迟较高（约 150 ms+），建议关闭耳返或使用有线耳机。")
-        }
+        _ = enabled
+        monitorEnabled = false
+        engine.setMonitorEnabled(false)
     }
 
     func setReverbEnabled(_ enabled: Bool) {
-        reverbEnabled = enabled
-        engine.setReverbEnabled(enabled)
+        _ = enabled
+        reverbEnabled = false
+        engine.setReverbEnabled(false)
     }
 
     func setReverbWet(_ wet: Float) {
@@ -767,12 +837,13 @@ final class IOSSessionStore {
     func clearEmergencyMute() {
         engine.clearEmergencyMute()
         telemetry = engine.telemetry()
-        setInfo("已解除啸叫应急静音，建议调低监听音量或佩戴有线耳机。")
     }
 
     private func applyMonitorSettingsToEngine() {
-        engine.setMonitorEnabled(monitorEnabled)
-        engine.setReverbEnabled(reverbEnabled)
+        monitorEnabled = false
+        reverbEnabled = false
+        engine.setMonitorEnabled(false)
+        engine.setReverbEnabled(false)
         engine.setReverbWet(reverbWet)
         engine.setVocalMonitorGain(vocalMonitorGain)
         engine.setBgmMonitorGain(bgmMonitorGain)
@@ -812,13 +883,8 @@ final class IOSSessionStore {
             applyMonitorSettingsToEngine()
             try engine.startMonitoring()
             refreshHealth()
-            if health.isBuiltInSpeaker || health.isBluetooth {
-                monitorEnabled = false
-                engine.setMonitorEnabled(false)
-            } else {
-                applyMonitorSettingsToEngine()
-            }
             telemetry = engine.telemetry()
+            isSystemBroadcastActive = telemetry.isSystemBroadcastActive
             resetMeters()
             startTelemetryLoop()
             dismissBanner()
@@ -843,6 +909,11 @@ final class IOSSessionStore {
         }
         if selectedMode == .filePlayback && loadedFileName == nil {
             setError("请先导入一首伴奏音频或视频，再开始录制。")
+            return
+        }
+        if selectedMode == .replaykitBroadcast && !engine.isSystemBroadcastActive() {
+            isSystemBroadcastActive = false
+            setError("请先点击「开启系统内录」，在系统弹窗中确认共享音频后再开始录制。")
             return
         }
 
@@ -871,10 +942,6 @@ final class IOSSessionStore {
                 applyMonitorSettingsToEngine()
                 try engine.startMonitoring()
                 refreshHealth()
-                if health.isBuiltInSpeaker || health.isBluetooth {
-                    monitorEnabled = false
-                    engine.setMonitorEnabled(false)
-                }
             } catch {
                 setError(Self.describeEngineError(error))
                 return
@@ -885,6 +952,7 @@ final class IOSSessionStore {
         let createdAt = Self.currentISO8601UTC()
         let parentDir = projectsDirectoryURL.path(percentEncoded: false)
         let hasBgm = (selectedMode == .filePlayback && loadedFileName != nil)
+            || (selectedMode == .replaykitBroadcast)
 
         let recorder: SingeeCore.TakeRecorder
         do {
@@ -933,6 +1001,7 @@ final class IOSSessionStore {
         stopTelemetryLoop()
         resetMeters()
         telemetry = engine.telemetry()
+        isSystemBroadcastActive = telemetry.isSystemBroadcastActive
 
         guard let sink else { return }
 
@@ -969,6 +1038,7 @@ final class IOSSessionStore {
 
                 let snapshot = self.engine.telemetry()
                 self.telemetry = snapshot
+                self.isSystemBroadcastActive = snapshot.isSystemBroadcastActive
 
                 let vocalLevel = min(max(snapshot.vocalPeak, 0), 1)
                 let bgmLevel = min(max(snapshot.bgmPeak, 0), 1)
@@ -2889,6 +2959,10 @@ final class IOSSessionStore {
             return "当前音频状态不允许此操作，请先停止监听或录制后再试。"
         case .fileLoadFailed:
             return "无法读取所选伴奏文件，请确认音频或视频包含有效音轨。"
+        case .systemAudioCaptureNotReady:
+            return "尚未开启系统内录，请先点击「开启系统内录」完成授权。"
+        case .systemAudioCaptureFailed:
+            return "系统内录启动失败，请确认设备支持屏幕共享音频捕获后重试。"
         }
     }
 
@@ -2999,6 +3073,8 @@ extension IOSAccompanimentMode {
         switch self {
         case .filePlayback:
             "导入伴奏文件"
+        case .replaykitBroadcast:
+            "系统内录伴奏（App 背景音）"
         case .externalMixVocalOnly:
             "后台音乐跟唱（仅录干声）"
         }
@@ -3008,8 +3084,10 @@ extension IOSAccompanimentMode {
         switch self {
         case .filePlayback:
             "导入伴奏"
+        case .replaykitBroadcast:
+            "系统内录"
         case .externalMixVocalOnly:
-            "后台跟唱"
+            "仅录干声"
         }
     }
 
@@ -3017,6 +3095,8 @@ extension IOSAccompanimentMode {
         switch self {
         case .filePlayback:
             .filePlayback
+        case .replaykitBroadcast:
+            .replaykitBroadcast
         case .externalMixVocalOnly:
             .externalMixVocalOnly
         }
@@ -3028,6 +3108,8 @@ extension SingeeCore.AccompanimentMode {
         switch self {
         case .filePlayback:
             "伴奏分轨"
+        case .replaykitBroadcast:
+            "系统内录"
         case .externalMixVocalOnly:
             "纯干声"
         case .systemPassthrough:

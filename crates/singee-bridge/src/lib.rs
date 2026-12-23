@@ -53,6 +53,7 @@ pub enum AccompanimentMode {
     SystemPassthrough,
     SystemManagedMix,
     ExternalMixVocalOnly,
+    ReplaykitBroadcast,
 }
 
 /// Active transport state of a recording session.
@@ -288,6 +289,7 @@ impl From<AccompanimentMode> for audio_adapter::AccompanimentMode {
             AccompanimentMode::SystemPassthrough => Self::SystemPassthrough,
             AccompanimentMode::SystemManagedMix => Self::SystemManagedMix,
             AccompanimentMode::ExternalMixVocalOnly => Self::ExternalMixVocalOnly,
+            AccompanimentMode::ReplaykitBroadcast => Self::ReplaykitBroadcast,
         }
     }
 }
@@ -299,6 +301,7 @@ impl From<audio_adapter::AccompanimentMode> for AccompanimentMode {
             audio_adapter::AccompanimentMode::SystemPassthrough => Self::SystemPassthrough,
             audio_adapter::AccompanimentMode::SystemManagedMix => Self::SystemManagedMix,
             audio_adapter::AccompanimentMode::ExternalMixVocalOnly => Self::ExternalMixVocalOnly,
+            audio_adapter::AccompanimentMode::ReplaykitBroadcast => Self::ReplaykitBroadcast,
         }
     }
 }
@@ -310,13 +313,14 @@ impl From<AccompanimentMode> for project_adapter::AccompanimentModeKind {
             AccompanimentMode::SystemPassthrough => Self::SystemPassthrough,
             AccompanimentMode::SystemManagedMix => Self::SystemManagedMix,
             AccompanimentMode::ExternalMixVocalOnly => Self::ExternalMixVocalOnly,
+            AccompanimentMode::ReplaykitBroadcast => Self::ReplaykitBroadcast,
         }
     }
 }
 
 fn mode_from_project_record(
     kind: project_adapter::AccompanimentModeKind,
-    has_bgm: bool,
+    _has_bgm: bool,
 ) -> AccompanimentMode {
     match kind {
         project_adapter::AccompanimentModeKind::FilePlayback => AccompanimentMode::FilePlayback,
@@ -330,11 +334,7 @@ fn mode_from_project_record(
             AccompanimentMode::ExternalMixVocalOnly
         }
         project_adapter::AccompanimentModeKind::ReplaykitBroadcast => {
-            if has_bgm {
-                AccompanimentMode::FilePlayback
-            } else {
-                AccompanimentMode::ExternalMixVocalOnly
-            }
+            AccompanimentMode::ReplaykitBroadcast
         }
     }
 }
@@ -1651,7 +1651,7 @@ mod tests {
         assert!(mac.live_vocal_monitoring);
         assert!(!ios.system_passthrough);
         assert!(!ios.system_managed_mix);
-        assert!(!ios.replaykit_broadcast);
+        assert!(ios.replaykit_broadcast);
         assert!(!ios.live_vocal_monitoring);
         assert!(ios.file_playback);
         assert!(ios.external_mix_vocal_only);
@@ -1724,6 +1724,26 @@ mod tests {
         );
         assert_eq!(
             validate_mode_switch(
+                TargetPlatform::IOS,
+                AccompanimentMode::FilePlayback,
+                RecordingState::Idle,
+                AccompanimentMode::ReplaykitBroadcast,
+                true,
+            ),
+            Ok(AccompanimentMode::ReplaykitBroadcast)
+        );
+        assert_eq!(
+            validate_mode_switch(
+                TargetPlatform::MacOS,
+                AccompanimentMode::FilePlayback,
+                RecordingState::Idle,
+                AccompanimentMode::ReplaykitBroadcast,
+                true,
+            ),
+            Err(BridgeError::UnsupportedCapability)
+        );
+        assert_eq!(
+            validate_mode_switch(
                 TargetPlatform::MacOS,
                 AccompanimentMode::FilePlayback,
                 RecordingState::Monitoring,
@@ -1741,6 +1761,49 @@ mod tests {
             stream_start_delta_ms: 5.0,
         });
         assert!((offset - (-7.0)).abs() < 1e-9);
+
+        let broadcast_offset = compute_alignment_offset_ms(AlignmentInputs {
+            mode: AccompanimentMode::ReplaykitBroadcast,
+            input_latency_ms: 4.0,
+            output_latency_ms: 6.0,
+            tap_to_mix_latency_ms: 0.0,
+            stream_start_delta_ms: 5.0,
+        });
+        assert!((broadcast_offset - (-5.0)).abs() < 1e-9);
+    }
+
+    #[test]
+    fn bridge_replaykit_broadcast_take_persists_mode() {
+        let id = TEST_COUNTER.fetch_add(1, Ordering::Relaxed);
+        let root = std::env::temp_dir().join(format!(
+            "singee-bridge-broadcast-test-{}-{id}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+
+        let recorder = TakeRecorder::start(
+            root.to_string_lossy().into_owned(),
+            "bridge_broadcast_01".to_owned(),
+            "2026-12-23T18:00:00Z".to_owned(),
+            AccompanimentMode::ReplaykitBroadcast,
+            true,
+        )
+        .unwrap();
+        recorder.append_vocal_pcm(vec![0.15; 480]).unwrap();
+        recorder.append_bgm_pcm(vec![0.10; 960]).unwrap();
+        let summary = recorder.finish(-12.0).unwrap();
+        assert_eq!(
+            summary.accompaniment_mode,
+            AccompanimentMode::ReplaykitBroadcast
+        );
+        assert!(summary.has_bgm);
+
+        let reloaded = load_project(summary.bundle_path.clone()).unwrap();
+        assert_eq!(
+            reloaded.accompaniment_mode,
+            AccompanimentMode::ReplaykitBroadcast
+        );
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

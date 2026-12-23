@@ -8,9 +8,12 @@ import SingeeRT
 
 /// Accompaniment modes supported on iOS 27 within sandbox boundaries.
 public enum IOSAccompanimentMode: String, CaseIterable, Sendable, Equatable, Hashable, Codable, Identifiable {
-    /// Primary mode: plays imported local audio or extracted video audio through RemoteIO.
+    /// Plays imported local audio or extracted video audio through RemoteIO.
     case filePlayback = "file_playback"
-    /// Mixes with another app for sing-along ear monitoring while recording `vocal_raw.wav` only.
+    /// Captures third-party app system audio in-process via iOS 27 `ScreenCaptureKit` while
+    /// keeping Singee's own audio excluded and vocal ear-return disabled.
+    case replaykitBroadcast = "replaykit_broadcast"
+    /// Mixes with another app for sing-along while recording `vocal_raw.wav` only.
     case externalMixVocalOnly = "external_mix_vocal_only"
 
     public var id: String { rawValue }
@@ -85,6 +88,7 @@ public struct IOSAudioEngineTelemetry: Sendable, Equatable {
     public let recordedBgmFrames: UInt64
     public let isRecording: Bool
     public let isMonitoring: Bool
+    public let isSystemBroadcastActive: Bool
     public let activeMode: IOSAccompanimentMode
 
     public init(
@@ -100,6 +104,7 @@ public struct IOSAudioEngineTelemetry: Sendable, Equatable {
         recordedBgmFrames: UInt64,
         isRecording: Bool,
         isMonitoring: Bool,
+        isSystemBroadcastActive: Bool = false,
         activeMode: IOSAccompanimentMode
     ) {
         self.vocalPeak = vocalPeak
@@ -114,6 +119,7 @@ public struct IOSAudioEngineTelemetry: Sendable, Equatable {
         self.recordedBgmFrames = recordedBgmFrames
         self.isRecording = isRecording
         self.isMonitoring = isMonitoring
+        self.isSystemBroadcastActive = isSystemBroadcastActive
         self.activeMode = activeMode
     }
 }
@@ -126,6 +132,8 @@ public enum IOSAudioEngineError: Error, Sendable, Equatable {
     case remoteIOFailure(OSStatus)
     case invalidState
     case fileLoadFailed
+    case systemAudioCaptureNotReady
+    case systemAudioCaptureFailed(String)
 }
 
 /// Off-RT consumer receiving drained dry vocal mono and pre-fader BGM interleaved stereo PCM.

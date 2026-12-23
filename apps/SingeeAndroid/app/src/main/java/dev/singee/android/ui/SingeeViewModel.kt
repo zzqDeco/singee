@@ -918,6 +918,7 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
         fun modeShortLabel(mode: AccompanimentMode): String = when (mode) {
             AccompanimentMode.SYSTEM_PASSTHROUGH -> "系统内录"
             AccompanimentMode.FILE_PLAYBACK -> "导入伴奏"
+            AccompanimentMode.REPLAYKIT_BROADCAST -> "系统内录"
             AccompanimentMode.EXTERNAL_MIX_VOCAL_ONLY -> "仅录干声"
             AccompanimentMode.SYSTEM_MANAGED_MIX -> "接管调音"
         }
