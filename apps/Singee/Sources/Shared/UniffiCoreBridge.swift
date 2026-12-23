@@ -29,7 +29,7 @@ struct UniffiCoreBridge: UniffiBridge {
             supportedAccompanimentModes: modes,
             supportsProcessTap: raw.systemPassthrough,
             supportsManagedSystemMix: raw.systemManagedMix,
-            supportsLiveMonitoring: true,
+            supportsLiveMonitoring: raw.liveVocalMonitoring,
             supportsCoreRecordingWithoutModelPacks: true,
             internalSampleRateHz: 48_000,
             bridgeBacking: .uniffi

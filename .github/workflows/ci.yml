@@ -82,6 +82,43 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             build
 
+  android-native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Configure Rust Android target and cargo-ndk
+        run: |
+          printf '%s\n' "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.cargo/bin:$PATH"
+          rustup target add aarch64-linux-android
+          if ! command -v cargo-ndk >/dev/null 2>&1; then
+            cargo install --locked cargo-ndk
+          fi
+      - name: Build Android JNI library and Kotlin UniFFI bindings
+        run: |
+          export PATH="$HOME/.cargo/bin:$PATH"
+          if [ -z "${ANDROID_NDK_HOME:-}" ]; then
+            if [ -n "${ANDROID_NDK_ROOT:-}" ]; then
+              export ANDROID_NDK_HOME="$ANDROID_NDK_ROOT"
+            elif [ -n "${ANDROID_HOME:-}" ] && [ -d "$ANDROID_HOME/ndk" ]; then
+              latest_ndk="$(find "$ANDROID_HOME/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+              export ANDROID_NDK_HOME="$latest_ndk"
+            fi
+          fi
+          bash ops/build-android-jni.sh --abis arm64-v8a
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+      - name: Build Android debug APK and run unit tests
+        run: gradle -p apps/SingeeAndroid :app:assembleDebug :app:testDebugUnitTest --no-daemon
+
   delivery:
     # Upgrade to the macOS 27 / Xcode 27 runner image once available on GitHub Actions.
     runs-on: macos-latest

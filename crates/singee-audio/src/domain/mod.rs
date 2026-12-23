@@ -8,6 +8,7 @@ use std::fmt;
 pub enum TargetPlatform {
     MacOS,
     IOS,
+    Android,
 }
 
 /// Accompaniment capture and monitoring routing mode for a recording session.
@@ -61,6 +62,7 @@ pub struct PlatformCapabilities {
     pub system_managed_mix: bool,
     pub external_mix_vocal_only: bool,
     pub replaykit_broadcast: bool,
+    pub live_vocal_monitoring: bool,
     pub core_ai: bool,
     pub music_understanding: bool,
     pub bnns_graph: bool,
@@ -79,6 +81,7 @@ impl PlatformCapabilities {
                 system_managed_mix: true,
                 external_mix_vocal_only: true,
                 replaykit_broadcast: false,
+                live_vocal_monitoring: true,
                 core_ai: true,
                 music_understanding: true,
                 bnns_graph: true,
@@ -92,12 +95,27 @@ impl PlatformCapabilities {
                 system_managed_mix: false,
                 external_mix_vocal_only: true,
                 replaykit_broadcast: false,
+                live_vocal_monitoring: false,
                 core_ai: true,
                 music_understanding: true,
                 bnns_graph: true,
                 background_assets: true,
                 speech_analyzer: true,
                 foundation_models: true,
+            },
+            TargetPlatform::Android => Self {
+                file_playback: true,
+                system_passthrough: true,
+                system_managed_mix: false,
+                external_mix_vocal_only: true,
+                replaykit_broadcast: false,
+                live_vocal_monitoring: false,
+                core_ai: false,
+                music_understanding: false,
+                bnns_graph: false,
+                background_assets: false,
+                speech_analyzer: false,
+                foundation_models: false,
             },
         }
     }
@@ -206,6 +224,7 @@ mod tests {
         assert!(caps.system_managed_mix);
         assert!(caps.external_mix_vocal_only);
         assert!(!caps.replaykit_broadcast);
+        assert!(caps.live_vocal_monitoring);
         assert!(caps.core_ai);
         assert!(caps.music_understanding);
         assert!(caps.bnns_graph);
@@ -222,12 +241,48 @@ mod tests {
         assert!(!caps.system_managed_mix);
         assert!(caps.external_mix_vocal_only);
         assert!(!caps.replaykit_broadcast);
+        assert!(!caps.live_vocal_monitoring);
         assert!(caps.core_ai);
         assert!(caps.music_understanding);
         assert!(caps.bnns_graph);
         assert!(caps.background_assets);
         assert!(caps.speech_analyzer);
         assert!(caps.foundation_models);
+    }
+
+    #[test]
+    fn android_capabilities_enable_playback_capture_and_disable_ear_return() {
+        let caps = PlatformCapabilities::for_platform(TargetPlatform::Android);
+        assert!(caps.file_playback);
+        assert!(caps.system_passthrough);
+        assert!(!caps.system_managed_mix);
+        assert!(caps.external_mix_vocal_only);
+        assert!(!caps.replaykit_broadcast);
+        assert!(!caps.live_vocal_monitoring);
+        assert!(!caps.core_ai);
+        assert!(!caps.music_understanding);
+        assert!(!caps.bnns_graph);
+        assert!(!caps.background_assets);
+        assert!(!caps.speech_analyzer);
+        assert!(!caps.foundation_models);
+
+        let mut state = SessionModeState::new(TargetPlatform::Android);
+        assert!(
+            state
+                .switch_mode(AccompanimentMode::SystemPassthrough, true)
+                .is_ok()
+        );
+        assert_eq!(state.mode, AccompanimentMode::SystemPassthrough);
+        assert_eq!(
+            state.switch_mode(AccompanimentMode::SystemManagedMix, true),
+            Err(MonitorModeError::UnsupportedOnPlatform)
+        );
+        assert!(
+            state
+                .switch_mode(AccompanimentMode::ExternalMixVocalOnly, false)
+                .is_ok()
+        );
+        assert_eq!(state.mode, AccompanimentMode::ExternalMixVocalOnly);
     }
 
     #[test]
