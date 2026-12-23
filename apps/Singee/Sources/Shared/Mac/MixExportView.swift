@@ -417,6 +417,8 @@ struct MixExportView: View {
                 Image(systemName: "xmark")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
+                    .frame(width: 28, height: 28)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help("关闭提示")
@@ -1594,6 +1596,14 @@ struct MixExportView: View {
                             disabled: isDisabled || !cfg.enabled
                         ) { store.updatePolishSliders(reverb: Float($0)) }
                     }
+
+                    polishSliderCell(
+                        title: "伴奏融合度",
+                        value: Double(cfg.mixGlue),
+                        identifier: "slider-polish-mix-glue",
+                        tooltip: "伴奏中置频段动态让位、音色冷暖匹配、段落响度跟随与总线胶水融合强度。",
+                        disabled: isDisabled || !cfg.enabled
+                    ) { store.updatePolishSliders(mixGlue: Float($0)) }
 
                     Divider()
                         .opacity(0.55)

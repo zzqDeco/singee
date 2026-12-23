@@ -775,6 +775,15 @@ struct IOSProjectsView: View {
                             set: { store.updatePolishSliders(roomClarity: Float($0)) }
                         )
                     )
+                    compactPolishSlider(
+                        title: "伴奏融合度",
+                        tint: SingeePalette.bgmAccent,
+                        accessibilityId: "ios-slider-mix-glue",
+                        value: Binding(
+                            get: { Double(store.polishConfig.mixGlue) },
+                            set: { store.updatePolishSliders(mixGlue: Float($0)) }
+                        )
+                    )
                 }
             }
         }

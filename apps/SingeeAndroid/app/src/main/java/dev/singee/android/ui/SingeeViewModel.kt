@@ -125,6 +125,7 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
     private var waveSamplerJob: Job? = null
     private var polishJob: Job? = null
     private var polishDebounceJob: Job? = null
+    private var bannerDismissJob: Job? = null
 
     private val _uiState = MutableStateFlow(SingeeUiState())
     val uiState: StateFlow<SingeeUiState> = _uiState.asStateFlow()
@@ -155,6 +156,7 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
         waveSamplerJob?.cancel()
         polishJob?.cancel()
         polishDebounceJob?.cancel()
+        bannerDismissJob?.cancel()
         mixPlayer.release()
         super.onCleared()
     }
@@ -217,6 +219,8 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun dismissBanner() {
+        bannerDismissJob?.cancel()
+        bannerDismissJob = null
         _uiState.update { it.copy(bannerMessage = null, bannerIsError = false) }
     }
 
@@ -472,12 +476,7 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
         val bundleDir = File(project.bundlePath)
         val state = _uiState.value
         val vocalFile = activeVocalFile(bundleDir, project, state.isComparingDryVocal)
-        val bgmFile = if (project.hasBgm) File(bundleDir, "bgm_raw.wav") else null
-        val bgmInstFile = if (project.hasBgm && project.hasBgmInstrumental) {
-            File(bundleDir, "render_cache/bgm_inst.wav")
-        } else {
-            null
-        }
+        val (bgmFile, bgmInstFile, mixGlue) = activeBgmFiles(bundleDir, project, state.isComparingDryVocal)
         viewModelScope.launch(Dispatchers.IO) {
             mixPlayer.load(
                 vocalFile = vocalFile,
@@ -485,9 +484,34 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
                 bgmInstFile = bgmInstFile,
                 alignmentOffsetMs = project.alignmentOffsetMs,
                 originalVocalMix = project.originalVocalMix.toFloat(),
+                mixGlue = mixGlue,
             )
             applyMixGains()
         }
+    }
+
+    private fun activeBgmFiles(
+        bundleDir: File,
+        project: ProjectSummary,
+        comparingDry: Boolean,
+    ): Triple<File?, File?, Float> {
+        if (!project.hasBgm) return Triple(null, null, 0f)
+        val rawFile = File(bundleDir, "bgm_raw.wav")
+        val instFile = if (project.hasBgmInstrumental) {
+            File(bundleDir, "render_cache/bgm_inst.wav")
+        } else {
+            null
+        }
+        val glue = project.polishConfig.mixGlue
+        val useGlued = !comparingDry && project.usePolishedVocal && project.hasPolishedVocal && glue > 0.001f
+        if (!useGlued) return Triple(rawFile, instFile, 0f)
+        val gluedRaw = File(bundleDir, "render_cache/bgm_raw_glued.wav")
+        val effRaw = if (gluedRaw.isFile && gluedRaw.length() > 44L) gluedRaw else rawFile
+        val effInst = instFile?.let {
+            val gluedInst = File(bundleDir, "render_cache/bgm_inst_glued.wav")
+            if (gluedInst.isFile && gluedInst.length() > 44L) gluedInst else it
+        }
+        return Triple(effRaw, effInst, glue)
     }
 
     private fun activeVocalFile(
@@ -707,9 +731,11 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
         val project = _uiState.value.selectedProject ?: return
         val next = !_uiState.value.isComparingDryVocal
         _uiState.update { it.copy(isComparingDryVocal = next) }
-        val file = activeVocalFile(File(project.bundlePath), project, next)
+        val bundleDir = File(project.bundlePath)
+        val file = activeVocalFile(bundleDir, project, next)
+        val (bgmFile, bgmInstFile, mixGlue) = activeBgmFiles(bundleDir, project, next)
         viewModelScope.launch(Dispatchers.IO) {
-            mixPlayer.replaceVocalTrack(file)
+            mixPlayer.replaceTracks(file, bgmFile, bgmInstFile, mixGlue)
         }
     }
 
@@ -738,8 +764,10 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
             }
             res.onSuccess { updated ->
                 replaceProjectInState(updated)
-                val file = activeVocalFile(File(updated.bundlePath), updated, false)
-                withContext(Dispatchers.IO) { mixPlayer.replaceVocalTrack(file) }
+                val bundleDir = File(updated.bundlePath)
+                val file = activeVocalFile(bundleDir, updated, false)
+                val (bgmFile, bgmInstFile, mixGlue) = activeBgmFiles(bundleDir, updated, false)
+                withContext(Dispatchers.IO) { mixPlayer.replaceTracks(file, bgmFile, bgmInstFile, mixGlue) }
             }
         }
     }
@@ -775,12 +803,11 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
                             polishResult = polishRes,
                         )
                     }
-                    val file = activeVocalFile(
-                        File(polishRes.summary.bundlePath),
-                        polishRes.summary,
-                        _uiState.value.isComparingDryVocal,
-                    )
-                    withContext(Dispatchers.IO) { mixPlayer.replaceVocalTrack(file) }
+                    val bundleDir = File(polishRes.summary.bundlePath)
+                    val comparingDry = _uiState.value.isComparingDryVocal
+                    val file = activeVocalFile(bundleDir, polishRes.summary, comparingDry)
+                    val (bgmFile, bgmInstFile, mixGlue) = activeBgmFiles(bundleDir, polishRes.summary, comparingDry)
+                    withContext(Dispatchers.IO) { mixPlayer.replaceTracks(file, bgmFile, bgmInstFile, mixGlue) }
                 }.onFailure { err ->
                     setError(if (err is BridgeException) describeBridgeException(err) else "修音渲染失败。")
                 }
@@ -866,11 +893,21 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun setInfo(message: String) {
+        bannerDismissJob?.cancel()
         _uiState.update { it.copy(bannerMessage = message, bannerIsError = false) }
+        bannerDismissJob = viewModelScope.launch {
+            delay(3_500L)
+            _uiState.update { it.copy(bannerMessage = null, bannerIsError = false) }
+        }
     }
 
     private fun setError(message: String) {
+        bannerDismissJob?.cancel()
         _uiState.update { it.copy(bannerMessage = message, bannerIsError = true) }
+        bannerDismissJob = viewModelScope.launch {
+            delay(5_500L)
+            _uiState.update { it.copy(bannerMessage = null, bannerIsError = false) }
+        }
     }
 
     private fun resolveDisplayName(context: Application, uri: Uri): String? {

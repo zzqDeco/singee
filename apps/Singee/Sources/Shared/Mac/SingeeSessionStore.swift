@@ -328,6 +328,8 @@ final class SingeeSessionStore {
     private var telemetryTask: Task<Void, Never>?
     private var playbackTask: Task<Void, Never>?
     private var alignmentDebounceTask: Task<Void, Never>?
+    private var alignmentPolishRefreshTask: Task<Void, Never>?
+    private var bannerAutoDismissTask: Task<Void, Never>?
     private var stemTask: Task<Void, Never>?
     private var echoTask: Task<Void, Never>?
     private var polishDebounceTask: Task<Void, Never>?
@@ -744,6 +746,8 @@ final class SingeeSessionStore {
     }
 
     func dismissBanner() {
+        bannerAutoDismissTask?.cancel()
+        bannerAutoDismissTask = nil
         bannerMessage = nil
         bannerIsError = false
     }
@@ -1323,6 +1327,8 @@ final class SingeeSessionStore {
         if !reloadPlayer && id == selectedProjectID { return }
         alignmentDebounceTask?.cancel()
         alignmentDebounceTask = nil
+        alignmentPolishRefreshTask?.cancel()
+        alignmentPolishRefreshTask = nil
         polishDebounceTask?.cancel()
         polishDebounceTask = nil
         isComparingDryVocal = false
@@ -1371,19 +1377,16 @@ final class SingeeSessionStore {
         playbackTask?.cancel()
         playbackTask = nil
 
-        let bundleURL = URL(fileURLWithPath: project.bundlePath, isDirectory: true)
         let vocalURL = activeVocalTrackURL(for: project)
-        let bgmURL = project.hasBgm ? bundleURL.appendingPathComponent("bgm_raw.wav") : nil
-        let bgmInstURL = (project.hasBgm && project.hasBgmInstrumental)
-            ? bundleURL.appendingPathComponent("render_cache/bgm_inst.wav")
-            : nil
+        let bgmTracks = activeBgmTrackURLs(for: project)
         do {
             try mixPlayer.load(
                 vocalURL: vocalURL,
-                bgmURL: bgmURL,
-                bgmInstURL: bgmInstURL,
+                bgmURL: bgmTracks.bgmURL,
+                bgmInstURL: bgmTracks.bgmInstURL,
                 alignmentOffsetMs: mixAlignmentOffsetMs,
-                originalVocalMix: Float(Self.normalizeUnit(mixOriginalVocalMix, defaultValue: 1.0))
+                originalVocalMix: Float(Self.normalizeUnit(mixOriginalVocalMix, defaultValue: 1.0)),
+                mixGlue: bgmTracks.mixGlue
             )
             applyMixGainsToPlayer()
             let fallbackDuration = Double(max(project.vocalDurationMs, project.bgmDurationMs)) / 1_000.0
@@ -1443,6 +1446,7 @@ final class SingeeSessionStore {
             if mixPlayer.duration > 0 {
                 playbackDuration = mixPlayer.duration
             }
+            scheduleAlignmentPolishRefreshIfNeeded()
             return
         }
 
@@ -1454,6 +1458,25 @@ final class SingeeSessionStore {
             if self.mixPlayer.duration > 0 {
                 self.playbackDuration = self.mixPlayer.duration
             }
+            self.scheduleAlignmentPolishRefreshIfNeeded()
+        }
+    }
+
+    private func scheduleAlignmentPolishRefreshIfNeeded() {
+        alignmentPolishRefreshTask?.cancel()
+        alignmentPolishRefreshTask = nil
+        guard let project = selectedProject,
+              project.hasBgm,
+              polishConfig.enabled
+        else { return }
+        let projectID = project.projectId
+        alignmentPolishRefreshTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled, let self else { return }
+            self.alignmentPolishRefreshTask = nil
+            guard self.selectedProjectID == projectID, self.polishConfig.enabled else { return }
+            self.saveSelectedProjectMix(silent: true)
+            self.renderVocalPolishForSelectedProject()
         }
     }
 
@@ -2945,11 +2968,48 @@ final class SingeeSessionStore {
         return bundleURL.appendingPathComponent("vocal_raw.wav")
     }
 
+    func activeBgmTrackURLs(
+        for project: SingeeCore.ProjectSummary
+    ) -> (bgmURL: URL?, bgmInstURL: URL?, mixGlue: Float) {
+        guard project.hasBgm else { return (nil, nil, 0.0) }
+        let bundleURL = URL(fileURLWithPath: project.bundlePath, isDirectory: true)
+        let rawURL = bundleURL.appendingPathComponent("bgm_raw.wav")
+        let instURL: URL? = project.hasBgmInstrumental
+            ? bundleURL.appendingPathComponent("render_cache/bgm_inst.wav")
+            : nil
+
+        let useGlued = !isComparingDryVocal
+            && polishConfig.enabled
+            && project.hasPolishedVocal
+            && polishConfig.mixGlue > 0.001
+        guard useGlued else {
+            return (rawURL, instURL, 0.0)
+        }
+
+        let fm = FileManager.default
+        let gluedRawURL = bundleURL.appendingPathComponent("render_cache/bgm_raw_glued.wav")
+        let effectiveBgmURL = fm.fileExists(atPath: gluedRawURL.path(percentEncoded: false)) ? gluedRawURL : rawURL
+        let effectiveInstURL: URL?
+        if let instURL {
+            let gluedInstURL = bundleURL.appendingPathComponent("render_cache/bgm_inst_glued.wav")
+            effectiveInstURL = fm.fileExists(atPath: gluedInstURL.path(percentEncoded: false)) ? gluedInstURL : instURL
+        } else {
+            effectiveInstURL = nil
+        }
+        return (effectiveBgmURL, effectiveInstURL, polishConfig.mixGlue)
+    }
+
     @discardableResult
     private func hotSwapVocalTrack(for project: SingeeCore.ProjectSummary) -> Bool {
         let vocalURL = activeVocalTrackURL(for: project)
+        let bgmTracks = activeBgmTrackURLs(for: project)
         do {
-            try mixPlayer.replaceVocalTrack(url: vocalURL)
+            try mixPlayer.replaceTracks(
+                vocalURL: vocalURL,
+                bgmURL: bgmTracks.bgmURL,
+                bgmInstURL: bgmTracks.bgmInstURL,
+                mixGlue: bgmTracks.mixGlue
+            )
             let fallbackDuration = Double(max(project.vocalDurationMs, project.bgmDurationMs)) / 1_000.0
             playbackDuration = mixPlayer.duration > 0 ? mixPlayer.duration : fallbackDuration
             playbackTime = mixPlayer.currentTime
@@ -3032,7 +3092,8 @@ final class SingeeSessionStore {
         clarity: Float? = nil,
         reverb: Float? = nil,
         highNoteSupport: Float? = nil,
-        roomClarity: Float? = nil
+        roomClarity: Float? = nil,
+        mixGlue: Float? = nil
     ) {
         guard selectedProject != nil else { return }
         var next = polishConfig
@@ -3042,6 +3103,7 @@ final class SingeeSessionStore {
         if let v = reverb { next.reverb = min(max(v.isFinite ? v : next.reverb, 0), 1) }
         if let v = highNoteSupport { next.highNoteSupport = min(max(v.isFinite ? v : next.highNoteSupport, 0), 1) }
         if let v = roomClarity { next.roomClarity = min(max(v.isFinite ? v : next.roomClarity, 0), 1) }
+        if let v = mixGlue { next.mixGlue = min(max(v.isFinite ? v : next.mixGlue, 0), 1) }
         next.preset = .custom
         polishConfig = next
         guard next.enabled else { return }
@@ -3440,11 +3502,21 @@ final class SingeeSessionStore {
     }
 
     private func setInfo(_ message: String) {
+        bannerAutoDismissTask?.cancel()
         bannerMessage = message
         bannerIsError = false
+        bannerAutoDismissTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(4_000))
+            guard !Task.isCancelled, let self else { return }
+            self.bannerAutoDismissTask = nil
+            self.bannerMessage = nil
+            self.bannerIsError = false
+        }
     }
 
     private func setError(_ message: String) {
+        bannerAutoDismissTask?.cancel()
+        bannerAutoDismissTask = nil
         bannerMessage = message
         bannerIsError = true
     }

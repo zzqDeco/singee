@@ -113,12 +113,13 @@ impl Default for VocalPolishChainParams {
     }
 }
 
-/// Extended v2 vocal chain parameters adding high-note support and room clarity.
+/// Extended v2 vocal chain parameters adding high-note support, room clarity, and accompaniment glue.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct VocalChainV2Params {
     pub base: VocalPolishChainParams,
     pub high_note_support: f32,
     pub room_clarity: f32,
+    pub mix_glue: f32,
 }
 
 impl VocalChainV2Params {
@@ -129,26 +130,31 @@ impl VocalChainV2Params {
                 base: VocalPolishChainParams::for_preset(VocalChainPreset::Natural),
                 high_note_support: 0.35,
                 room_clarity: 0.45,
+                mix_glue: 0.55,
             },
             VocalChainPreset::PopKtv | VocalChainPreset::Custom => Self {
                 base: VocalPolishChainParams::for_preset(VocalChainPreset::PopKtv),
                 high_note_support: 0.65,
                 room_clarity: 0.65,
+                mix_glue: 0.65,
             },
             VocalChainPreset::Studio => Self {
                 base: VocalPolishChainParams::for_preset(VocalChainPreset::Studio),
                 high_note_support: 0.60,
                 room_clarity: 0.80,
+                mix_glue: 0.72,
             },
             VocalChainPreset::WarmFolk => Self {
                 base: VocalPolishChainParams::for_preset(VocalChainPreset::WarmFolk),
                 high_note_support: 0.45,
                 room_clarity: 0.50,
+                mix_glue: 0.68,
             },
             VocalChainPreset::LightElectro => Self {
                 base: VocalPolishChainParams::for_preset(VocalChainPreset::LightElectro),
                 high_note_support: 0.70,
                 room_clarity: 0.70,
+                mix_glue: 0.60,
             },
         }
     }
@@ -159,8 +165,17 @@ impl VocalChainV2Params {
             base: self.base.clamped(),
             high_note_support: sanitize_unit(self.high_note_support),
             room_clarity: sanitize_unit(self.room_clarity),
+            mix_glue: sanitize_unit(self.mix_glue),
         }
     }
+}
+
+/// Optional accompaniment reference aligned to vocal sample coordinates (`vocal[n]` aligns with
+/// `aligned_bgm_mono[n]`) used for spectral tilt matching, macro vocal riding, and room matching.
+#[derive(Debug, Clone, Copy)]
+pub struct AccompanimentGlueContext<'a> {
+    pub aligned_bgm_mono: &'a [f32],
+    pub bgm_sample_rate_hz: u32,
 }
 
 impl Default for VocalChainV2Params {
@@ -240,6 +255,21 @@ pub fn compute_auto_balance(
     active_vocal_rms: f64,
     bgm_lufs_or_rms_db: Option<f64>,
 ) -> AutoBalanceRecommendation {
+    compute_glued_auto_balance(active_vocal_rms, bgm_lufs_or_rms_db, 0.0)
+}
+
+/// Recommends vocal and accompaniment gains with a glue-aware vocal lead pocket interpolating
+/// smoothly from `+2.5 dB` (`mix_glue = 0.0`) to `+1.5 dB` (`mix_glue = 1.0`) while keeping
+/// BGM target anchored at `-20.5 dBFS`.
+pub fn compute_glued_auto_balance(
+    active_vocal_rms: f64,
+    bgm_lufs_or_rms_db: Option<f64>,
+    mix_glue: f32,
+) -> AutoBalanceRecommendation {
+    let g = f64::from(sanitize_unit(mix_glue));
+    let lead_pocket_db = VOCAL_LEAD_POCKET_DB - 1.0 * g;
+    let target_vocal_dbfs = TARGET_BGM_DBFS + lead_pocket_db;
+
     let vocal_db = if active_vocal_rms.is_finite() && active_vocal_rms > 0.0 {
         Some(20.0 * active_vocal_rms.log10())
     } else {
@@ -248,7 +278,7 @@ pub fn compute_auto_balance(
     let bgm_db = bgm_lufs_or_rms_db.filter(|value| value.is_finite());
 
     let mut vocal_gain_db = vocal_db
-        .map(|db| clamp_gain_db(TARGET_VOCAL_DBFS - db))
+        .map(|db| clamp_gain_db(target_vocal_dbfs - db))
         .unwrap_or(0.0);
     let mut bgm_gain_db = bgm_db
         .map(|db| clamp_gain_db(TARGET_BGM_DBFS - db))
@@ -257,11 +287,11 @@ pub fn compute_auto_balance(
     if let (Some(v_db), Some(b_db)) = (vocal_db, bgm_db) {
         let effective_bgm_db = b_db + bgm_gain_db;
         if effective_bgm_db < TARGET_BGM_DBFS {
-            vocal_gain_db = clamp_gain_db(effective_bgm_db + VOCAL_LEAD_POCKET_DB - v_db);
+            vocal_gain_db = clamp_gain_db(effective_bgm_db + lead_pocket_db - v_db);
         }
         let effective_vocal_db = v_db + vocal_gain_db;
-        if effective_vocal_db > TARGET_VOCAL_DBFS {
-            bgm_gain_db = clamp_gain_db(effective_vocal_db - VOCAL_LEAD_POCKET_DB - b_db);
+        if effective_vocal_db > target_vocal_dbfs {
+            bgm_gain_db = clamp_gain_db(effective_vocal_db - lead_pocket_db - b_db);
         }
     }
 
@@ -296,7 +326,8 @@ pub trait RoomPurifierPort {
     ) -> Result<Vec<f32>, MixError>;
 }
 
-/// Outbound port for v2 mono-to-stereo vocal polish processing with optional pitch telemetry.
+/// Outbound port for v2 mono-to-stereo vocal polish processing with optional pitch telemetry
+/// and accompaniment glue context.
 pub trait VocalPolishV2Port {
     fn process_mono_to_stereo_v2(
         &self,
@@ -304,6 +335,32 @@ pub trait VocalPolishV2Port {
         sample_rate_hz: u32,
         params: &VocalChainV2Params,
         telemetry: Option<&VocalPitchTelemetry<'_>>,
+    ) -> Result<Vec<f32>, MixError>;
+
+    fn process_mono_to_stereo_glued(
+        &self,
+        input: &[f32],
+        sample_rate_hz: u32,
+        params: &VocalChainV2Params,
+        telemetry: Option<&VocalPitchTelemetry<'_>>,
+        _bgm_context: Option<&AccompanimentGlueContext<'_>>,
+    ) -> Result<Vec<f32>, MixError> {
+        self.process_mono_to_stereo_v2(input, sample_rate_hz, params, telemetry)
+    }
+}
+
+/// Outbound port for TrackSpacer-style dynamic Mid-channel vocal pocket carving on stereo BGM.
+pub trait AccompanimentPocketCarverPort {
+    /// Dynamically carves a transparent Mid-channel vocal pocket (`900 Hz - 3.6 kHz`) in
+    /// `bgm_interleaved_stereo` driven by aligned `vocal_mid` when `mix_glue > 0`, preserving
+    /// the stereo Side channel intact.
+    fn carve_mid_pocket_stereo(
+        &self,
+        bgm_interleaved_stereo: &[f32],
+        vocal_mid: &[f32],
+        sample_rate_hz: u32,
+        alignment_offset_frames: i64,
+        mix_glue: f32,
     ) -> Result<Vec<f32>, MixError>;
 }
 

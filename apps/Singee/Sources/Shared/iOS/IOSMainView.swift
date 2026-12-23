@@ -25,17 +25,18 @@ struct IOSMainView: View {
     }
 
     var body: some View {
-        TabView(selection: activeTabBinding) {
-            Tab("录音", systemImage: "mic.fill", value: IOSWorkspaceTab.record) {
-                IOSRecordView(store: store)
-            }
+        ZStack(alignment: .top) {
+            TabView(selection: activeTabBinding) {
+                Tab("录音", systemImage: "mic.fill", value: IOSWorkspaceTab.record) {
+                    IOSRecordView(store: store)
+                }
 
-            Tab("作品", systemImage: "music.note.list", value: IOSWorkspaceTab.projects) {
-                IOSProjectsView(store: store)
+                Tab("作品", systemImage: "music.note.list", value: IOSWorkspaceTab.projects) {
+                    IOSProjectsView(store: store)
+                }
             }
-        }
-        .tint(SingeePalette.vocalAccent)
-        .overlay(alignment: .top) {
+            .tint(SingeePalette.vocalAccent)
+
             if let message = store.bannerMessage {
                 IOSToastBannerView(
                     message: message,
@@ -43,7 +44,8 @@ struct IOSMainView: View {
                     onDismiss: { store.dismissBanner() }
                 )
                 .padding(.horizontal, 14)
-                .padding(.top, 8)
+                .padding(.top, 52)
+                .zIndex(100)
                 .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
@@ -72,6 +74,7 @@ struct IOSMainView: View {
 }
 
 /// Studio-styled floating status toast inheriting the resolved Light / Studio Dark color scheme.
+/// Clears the inline navigation bar and supports tap, 44x44 close button, and swipe-up dismissal.
 private struct IOSToastBannerView: View {
     let message: String
     let isError: Bool
@@ -84,11 +87,10 @@ private struct IOSToastBannerView: View {
     }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .center, spacing: 10) {
             Image(systemName: isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
                 .foregroundStyle(statusColor)
                 .font(.subheadline.weight(.semibold))
-                .padding(.top, 1)
 
             Text(message)
                 .font(.footnote.weight(.medium))
@@ -100,13 +102,15 @@ private struct IOSToastBannerView: View {
                 Image(systemName: "xmark")
                     .font(.caption.weight(.bold))
                     .foregroundStyle(.secondary)
-                    .padding(4)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("关闭提示")
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 11)
+        .padding(.leading, 14)
+        .padding(.trailing, 4)
+        .padding(.vertical, 4)
         .background(
             SingeePalette.cardBackground(colorScheme),
             in: RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -119,6 +123,18 @@ private struct IOSToastBannerView: View {
             color: Color.black.opacity(colorScheme == .dark ? 0.42 : 0.12),
             radius: 10,
             y: 4
+        )
+        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .onTapGesture {
+            onDismiss()
+        }
+        .gesture(
+            DragGesture(minimumDistance: 10)
+                .onEnded { value in
+                    if value.translation.height < -8 {
+                        onDismiss()
+                    }
+                }
         )
     }
 }

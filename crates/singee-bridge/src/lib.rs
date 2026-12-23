@@ -9,6 +9,7 @@ use std::time::{Instant, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 use singee_audio::adapter as audio_adapter;
 use singee_core_shared::errors::{ErrorCode, SafeError};
+use singee_core_shared::timebase::ms_to_frames;
 use singee_mix::adapter as mix_adapter;
 use singee_mix::infra::{SpectralRoomPurifier, StudioVocalChainProcessor};
 use singee_pitch::adapter as pitch_adapter;
@@ -18,9 +19,10 @@ use singee_pitch::infra::{
 };
 use singee_project::adapter as project_adapter;
 use singee_project::infra::fs::{
-    BGM_INSTRUMENTAL_CACHE_FILE, FsProjectRepository, FsTakeRecorder, PITCH_F0_CACHE_FILE,
-    PITCH_REF_F0_CACHE_FILE, VOCAL_CLEAN_CACHE_FILE, VOCAL_POLISHED_CACHE_FILE,
-    export_mix_wav as fs_export_mix_wav, write_bytes_atomic,
+    BGM_INST_GLUED_CACHE_FILE, BGM_INSTRUMENTAL_CACHE_FILE, BGM_RAW_GLUED_CACHE_FILE,
+    FsProjectRepository, FsTakeRecorder, PITCH_F0_CACHE_FILE, PITCH_REF_F0_CACHE_FILE,
+    VOCAL_CLEAN_CACHE_FILE, VOCAL_POLISHED_CACHE_FILE, export_mix_wav as fs_export_mix_wav,
+    write_bytes_atomic,
 };
 use singee_project::infra::wav::{WavFloatReader, WavFloatWriter};
 
@@ -180,6 +182,7 @@ pub struct VocalPolishConfig {
     pub reverb: f32,
     pub high_note_support: f32,
     pub room_clarity: f32,
+    pub mix_glue: f32,
     pub note_edits: Vec<NoteEdit>,
 }
 
@@ -556,6 +559,7 @@ fn settings_from_config(config: &VocalPolishConfig) -> project_adapter::VocalPol
         reverb: round_slider_f64(config.reverb),
         high_note_support: round_slider_f64(config.high_note_support),
         room_clarity: round_slider_f64(config.room_clarity),
+        mix_glue: round_slider_f64(config.mix_glue),
         note_edits: config
             .note_edits
             .iter()
@@ -584,6 +588,7 @@ fn config_from_settings(
         reverb: settings.reverb as f32,
         high_note_support: settings.high_note_support as f32,
         room_clarity: settings.room_clarity as f32,
+        mix_glue: settings.mix_glue as f32,
         note_edits: settings
             .note_edits
             .into_iter()
@@ -807,8 +812,10 @@ pub fn list_projects(parent_dir: String) -> Result<Vec<ProjectSummary>, BridgeEr
 /// Returns the default improvisation-safe vocal polish configuration for `preset`.
 #[uniffi::export]
 pub fn preset_default_vocal_polish_config(preset: VocalPolishPreset) -> VocalPolishConfig {
+    let kind: project_adapter::PolishPresetKind = preset.into();
     let (pitch_amount, pitch_speed, clarity, reverb, high_note_support, room_clarity) =
-        project_adapter::VocalPolishSettings::preset_slider_defaults(preset.into());
+        project_adapter::VocalPolishSettings::preset_slider_defaults(kind);
+    let mix_glue = project_adapter::VocalPolishSettings::preset_default_mix_glue(kind);
     VocalPolishConfig {
         enabled: true,
         preset,
@@ -821,6 +828,7 @@ pub fn preset_default_vocal_polish_config(preset: VocalPolishPreset) -> VocalPol
         reverb: reverb as f32,
         high_note_support: high_note_support as f32,
         room_clarity: room_clarity as f32,
+        mix_glue: mix_glue as f32,
         note_edits: Vec::new(),
     }
 }
@@ -911,6 +919,39 @@ fn read_wav_mono(path: &Path) -> Result<(Vec<f32>, u32, u64), BridgeError> {
         cursor += read as u64;
     }
     Ok((mono, meta.sample_rate_hz, meta.total_frames))
+}
+
+fn read_wav_interleaved_stereo(path: &Path) -> Result<(Vec<f32>, u32, u64), BridgeError> {
+    let mut reader = WavFloatReader::open(path).map_err(|_| BridgeError::IoFailure)?;
+    let meta = reader.metadata();
+    if meta.total_frames == 0 || meta.total_frames > MAX_POLISH_FRAMES || meta.sample_rate_hz == 0 {
+        return Err(BridgeError::InvalidArgument);
+    }
+    let total_frames = meta.total_frames as usize;
+    let channels = usize::from(meta.channels);
+    let mut stereo = Vec::with_capacity(total_frames * 2);
+    let mut chunk_buf = Vec::new();
+    let mut raw_buf = Vec::new();
+    let mut cursor = 0_u64;
+    const BLOCK: usize = 16_384;
+    while cursor < meta.total_frames {
+        let read = reader
+            .read_frames_into(cursor, BLOCK, &mut chunk_buf, &mut raw_buf)
+            .map_err(|_| BridgeError::IoFailure)?;
+        if read == 0 {
+            break;
+        }
+        if channels == 2 {
+            stereo.extend_from_slice(&chunk_buf[..read * 2]);
+        } else {
+            for &sample in &chunk_buf[..read] {
+                stereo.push(sample);
+                stereo.push(sample);
+            }
+        }
+        cursor += read as u64;
+    }
+    Ok((stereo, meta.sample_rate_hz, meta.total_frames))
 }
 
 fn write_stereo_wav_atomic(
@@ -1530,6 +1571,7 @@ pub fn render_project_vocal_polish(
         },
         high_note_support: config.high_note_support,
         room_clarity: config.room_clarity,
+        mix_glue: config.mix_glue,
     };
     let telemetry = mix_adapter::VocalPitchTelemetry {
         hop_samples: hop,
@@ -1537,12 +1579,41 @@ pub fn render_project_vocal_polish(
         frame_voiced_conf: &frame_conf,
         frame_sibilant_prob: &sibilant_prob,
     };
-    let polished_stereo = mix_adapter::polish_vocal_v2(
+
+    let offset_frames = ms_to_frames(offset_ms, sample_rate_hz);
+    let aligned_bgm_mono = if record.has_bgm && config.mix_glue > 1e-4 {
+        load_bgm_if_needed(&mut cached_bgm_mono);
+        cached_bgm_mono
+            .as_ref()
+            .filter(|(_, bgm_sr)| *bgm_sr == sample_rate_hz)
+            .map(|(bgm, _)| {
+                let mut aligned = vec![0.0_f32; tuned_mono.len()];
+                let bgm_len = bgm.len() as i64;
+                for (v_idx, slot) in aligned.iter_mut().enumerate() {
+                    let b_idx = v_idx as i64 + offset_frames;
+                    if b_idx >= 0 && b_idx < bgm_len {
+                        *slot = bgm[b_idx as usize];
+                    }
+                }
+                aligned
+            })
+    } else {
+        None
+    };
+    let bgm_glue_ctx = aligned_bgm_mono.as_deref().map(|aligned| {
+        mix_adapter::AccompanimentGlueContext {
+            aligned_bgm_mono: aligned,
+            bgm_sample_rate_hz: sample_rate_hz,
+        }
+    });
+
+    let polished_stereo = mix_adapter::polish_vocal_glued(
         &StudioVocalChainProcessor,
         &tuned_mono,
         sample_rate_hz,
         &chain_v2_params,
         Some(&telemetry),
+        bgm_glue_ctx.as_ref(),
     )?;
 
     let polished_path = bundle_dir.join(VOCAL_POLISHED_CACHE_FILE);
@@ -1559,7 +1630,52 @@ pub fn render_project_vocal_polish(
         .ok()
         .filter(|&r| r.is_finite() && r > 1e-6)
         .unwrap_or_else(|| active_vocal_rms * 10_f64.powf(1.2 / 20.0));
-    let balance = mix_adapter::recommend_auto_balance(measured_post_rms, bgm_rms_db);
+    let balance = mix_adapter::recommend_glued_auto_balance(
+        measured_post_rms,
+        bgm_rms_db,
+        config.mix_glue,
+    );
+
+    let bgm_raw_glued_path = bundle_dir.join(BGM_RAW_GLUED_CACHE_FILE);
+    let bgm_inst_glued_path = bundle_dir.join(BGM_INST_GLUED_CACHE_FILE);
+    if record.has_bgm && config.enabled && config.mix_glue > 1e-4 && sample_rate_hz == 48_000 {
+        if let Ok((bgm_raw_stereo, bgm_sr, _)) =
+            read_wav_interleaved_stereo(&bundle_dir.join("bgm_raw.wav"))
+            && bgm_sr == sample_rate_hz
+            && let Ok(carved_raw) = mix_adapter::carve_accompaniment_pocket(
+                &StudioVocalChainProcessor,
+                &bgm_raw_stereo,
+                &polished_mid,
+                sample_rate_hz,
+                offset_frames,
+                config.mix_glue,
+            )
+        {
+            let _ = write_stereo_wav_atomic(&bgm_raw_glued_path, sample_rate_hz, &carved_raw);
+        }
+
+        if record.has_bgm_instrumental {
+            if let Ok((bgm_inst_stereo, inst_sr, _)) =
+                read_wav_interleaved_stereo(&bundle_dir.join(BGM_INSTRUMENTAL_CACHE_FILE))
+                && inst_sr == sample_rate_hz
+                && let Ok(carved_inst) = mix_adapter::carve_accompaniment_pocket(
+                    &StudioVocalChainProcessor,
+                    &bgm_inst_stereo,
+                    &polished_mid,
+                    sample_rate_hz,
+                    offset_frames,
+                    config.mix_glue,
+                )
+            {
+                let _ = write_stereo_wav_atomic(&bgm_inst_glued_path, sample_rate_hz, &carved_inst);
+            }
+        } else {
+            let _ = std::fs::remove_file(&bgm_inst_glued_path);
+        }
+    } else {
+        let _ = std::fs::remove_file(&bgm_raw_glued_path);
+        let _ = std::fs::remove_file(&bgm_inst_glued_path);
+    }
 
     let mut persisted_settings = base_settings;
     if !persisted_settings.key_manual {
@@ -2115,6 +2231,9 @@ mod tests {
         .unwrap();
 
         assert!(bundle.join(PITCH_REF_F0_CACHE_FILE).exists());
+        assert!(bundle.join(BGM_RAW_GLUED_CACHE_FILE).exists());
+        assert!(bundle.join(BGM_INST_GLUED_CACHE_FILE).exists());
+        assert_eq!(res.summary.polish_config.mix_glue, 0.65);
         assert!(res.notes.iter().any(|n| n.reference_midi.is_some()));
         let high_note = res
             .notes
@@ -2126,6 +2245,24 @@ mod tests {
             "expected strained high note (67.70) lifted up to reference A4 (69), got {high_note:?}"
         );
         assert!(res.contour.iter().any(|pt| pt.reference_midi.is_some()));
+
+        let out_wav = root.join("exports/glued_master.wav");
+        let exported = export_mix_wav(
+            summary.bundle_path.clone(),
+            out_wav.to_string_lossy().into_owned(),
+            ExportRequest {
+                vocal_gain_db: 0.0,
+                bgm_gain_db: 0.0,
+                alignment_offset_ms: 0.0,
+                include_bgm: true,
+                original_vocal_mix: 0.0,
+                use_clean_vocal: false,
+                use_polished_vocal: true,
+            },
+        )
+        .unwrap();
+        assert_eq!(exported.output_frames, total as u64);
+        assert!(exported.peak_linear > 0.0 && exported.peak_linear <= 0.892);
 
         let raw_after = std::fs::read(bundle.join("vocal_raw.wav")).unwrap();
         assert_eq!(raw_before, raw_after);
