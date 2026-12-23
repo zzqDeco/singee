@@ -375,50 +375,32 @@ struct IOSRecordView: View {
     }
 
     private var systemBroadcastBar: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                Image(systemName: store.isSystemBroadcastActive ? "dot.radiowaves.left.and.right" : "waveform.circle")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(store.isSystemBroadcastActive ? SingeePalette.okGreen : SingeePalette.bgmAccent)
-                    .frame(width: 28, height: 28)
-                    .background(
-                        (store.isSystemBroadcastActive ? SingeePalette.okGreen : SingeePalette.bgmAccent).opacity(0.14),
-                        in: Circle()
-                    )
+        HStack(spacing: 10) {
+            Image(systemName: store.isSystemBroadcastActive ? "dot.radiowaves.left.and.right" : "waveform.circle")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(store.isSystemBroadcastActive ? SingeePalette.okGreen : SingeePalette.bgmAccent)
+                .frame(width: 28, height: 28)
+                .background(
+                    (store.isSystemBroadcastActive ? SingeePalette.okGreen : SingeePalette.bgmAccent).opacity(0.14),
+                    in: Circle()
+                )
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(store.isSystemBroadcastActive ? "系统内录已连接 · 48 kHz 立体声" : "等待开启系统内录")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(store.isSystemBroadcastActive ? SingeePalette.okGreen : Color.primary)
-                    Text("切到音乐或视频 App 播放伴奏，后台同步分轨录制伴奏与干声。")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                Spacer(minLength: 4)
-
-                if store.isSystemBroadcastActive {
-                    Button("停止") {
-                        store.stopSystemBroadcast()
-                    }
-                    .font(.caption2.weight(.semibold))
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .disabled(store.isRecording)
-                } else {
-                    Button("开启内录") {
-                        store.startSystemBroadcastPicker()
-                    }
-                    .font(.caption2.weight(.semibold))
-                    .buttonStyle(.borderedProminent)
-                    .tint(SingeePalette.bgmAccent)
-                    .controlSize(.small)
-                    .disabled(store.isRecording)
-                }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(store.isSystemBroadcastActive ? "系统内录已连接 · 48 kHz 立体声" : "等待开启系统内录")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(store.isSystemBroadcastActive ? SingeePalette.okGreen : Color.primary)
+                Text(
+                    store.isSystemBroadcastActive
+                        ? "切到音乐或视频 App 播放伴奏，即可后台同步分轨录制。"
+                        : "点击右下角「开启内录」授权后，切到音乐或视频 App 播放伴奏。"
+                )
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             }
-            .studioInset(cornerRadius: 10, padding: 9)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .studioInset(cornerRadius: 10, padding: 9)
     }
 
     private var externalMixNotice: some View {

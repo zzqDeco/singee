@@ -85,6 +85,7 @@ data class SingeeUiState(
     val isFinishingRecording: Boolean = false,
     val projects: List<ProjectSummary> = emptyList(),
     val selectedProjectId: String? = null,
+    val editingProjectId: String? = null,
     val playback: MixPlaybackState = MixPlaybackState(),
     val mixVocalGainDb: Double = 0.0,
     val mixBgmGainDb: Double = 0.0,
@@ -196,12 +197,23 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
 
     fun selectTab(tab: AndroidWorkspaceTab) {
         if (_uiState.value.activeTab == AndroidWorkspaceTab.PROJECTS && tab != AndroidWorkspaceTab.PROJECTS) {
-            mixPlayer.pause()
+            mixPlayer.stop()
+            _uiState.update { it.copy(editingProjectId = null) }
         }
         if (tab == AndroidWorkspaceTab.PROJECTS && !_uiState.value.telemetry.isRecording) {
             captureService?.stopLevelPreview()
         }
         _uiState.update { it.copy(activeTab = tab) }
+    }
+
+    fun openProjectEditor(projectId: String) {
+        selectProject(projectId)
+        _uiState.update { it.copy(editingProjectId = projectId) }
+    }
+
+    fun closeProjectEditor() {
+        mixPlayer.stop()
+        _uiState.update { it.copy(editingProjectId = null) }
     }
 
     fun dismissBanner() {
@@ -372,7 +384,12 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
             res.onSuccess { summary ->
                 if (summary != null) {
                     reloadProjects(selectingId = summary.projectId)
-                    _uiState.update { it.copy(activeTab = AndroidWorkspaceTab.PROJECTS) }
+                    _uiState.update {
+                        it.copy(
+                            activeTab = AndroidWorkspaceTab.PROJECTS,
+                            editingProjectId = summary.projectId,
+                        )
+                    }
                     val msg = if (summary.hasBgm) {
                         "分轨录制完成，初始对齐偏移 ${formatSignedMs(summary.alignmentOffsetMs)}。"
                     } else {
@@ -524,7 +541,7 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun updateMixAlignmentOffsetMs(ms: Double) {
-        val clamped = round(ms.coerceIn(-300.0, 300.0))
+        val clamped = round(ms.coerceIn(-600.0, 600.0))
         _uiState.update { it.copy(mixAlignmentOffsetMs = clamped) }
         mixPlayer.setAlignmentOffsetMs(clamped)
     }
@@ -615,6 +632,7 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
                 File(project.bundlePath).deleteRecursively()
             }
             if (deleted) {
+                _uiState.update { it.copy(editingProjectId = null) }
                 reloadProjects()
                 setInfo("作品已删除。")
             } else {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #if os(iOS)
+import AVFAudio
 import CryptoKit
 import Foundation
 import Observation
@@ -236,8 +237,8 @@ final class IOSSessionStore {
     static let maxMixGainDb: Double = 18.0
     static let minCoreGainDb: Double = -60.0
     static let maxCoreGainDb: Double = 24.0
-    static let minAlignmentOffsetMs: Double = -300.0
-    static let maxAlignmentOffsetMs: Double = 300.0
+    static let minAlignmentOffsetMs: Double = -600.0
+    static let maxAlignmentOffsetMs: Double = 600.0
     static let pitchClassNames = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]
 
     private let engine: IOSAudioEngine
@@ -285,6 +286,8 @@ final class IOSSessionStore {
     // MARK: - Navigation & Banners
 
     var activeTab: IOSWorkspaceTab = .record
+    var projectEditorPath: [String] = []
+    var isAutoAligning = false
     var bannerMessage: String?
     var bannerIsError = false
     var isFinishingRecording = false
@@ -551,8 +554,11 @@ final class IOSSessionStore {
     }
 
     func selectTab(_ tab: IOSWorkspaceTab) {
-        if activeTab == .projects && tab != .projects && isPlaying {
-            stopPlayback()
+        if activeTab == .projects && tab != .projects {
+            if isPlaying {
+                stopPlayback()
+            }
+            projectEditorPath.removeAll()
         }
         if tab == .projects && !isRecording && isMonitoring {
             engine.stopMonitoring()
@@ -571,6 +577,14 @@ final class IOSSessionStore {
                     await self.ensureLevelMonitoringForSystemBroadcast()
                 }
             }
+        }
+    }
+
+    func openProjectEditor(id: String) {
+        guard projects.contains(where: { $0.projectId == id }) else { return }
+        selectProject(id: id, reloadPlayer: true)
+        if projectEditorPath != [id] {
+            projectEditorPath = [id]
         }
     }
 
@@ -929,7 +943,7 @@ final class IOSSessionStore {
         }
         if selectedMode == .replaykitBroadcast && !engine.isSystemBroadcastActive() {
             isSystemBroadcastActive = false
-            setError("请先点击「开启系统内录」，在系统弹窗中确认共享音频后再开始录制。")
+            setError("请先点击右下角「开启内录」，在系统弹窗中确认共享音频后再开始录制。")
             return
         }
 
@@ -1030,6 +1044,7 @@ final class IOSSessionStore {
 
             reloadProjects(selecting: summary.projectId)
             activeTab = .projects
+            projectEditorPath = [summary.projectId]
             if sink.hadWriteError {
                 setError("录音已保存，但写入过程出现局部错误，请试听确认完整度。")
             } else if !metrics.hasBgm {
@@ -1255,6 +1270,220 @@ final class IOSSessionStore {
                 self.playbackDuration = self.mixPlayer.duration
             }
         }
+    }
+
+    /// Estimates vocal-to-BGM alignment offset across `[-600 ms, +600 ms]` using F0 melody
+    /// cross-correlation when available, falling back to 10 ms onset-flux envelope correlation.
+    func autoAlignSelectedProject() async {
+        guard let project = selectedProject,
+              project.hasBgm,
+              !isAutoAligning,
+              !isExporting
+        else { return }
+
+        isAutoAligning = true
+        defer { isAutoAligning = false }
+
+        let projectID = project.projectId
+        let bundleURL = URL(fileURLWithPath: project.bundlePath, isDirectory: true)
+        let useClean = mixUseCleanVocal
+        let hasClean = project.hasCleanVocal
+
+        let estimatedMs = await Task.detached(priority: .userInitiated) {
+            Self.estimateBestAlignmentOffsetMs(
+                bundleURL: bundleURL,
+                useCleanVocal: useClean,
+                hasCleanVocal: hasClean
+            )
+        }.value
+
+        guard selectedProjectID == projectID else { return }
+        guard let estimatedMs, estimatedMs.isFinite else {
+            setError("当前录音人声或伴奏有效片段不足，请使用滑块手动微调对齐。")
+            return
+        }
+
+        updateMixAlignmentOffsetMs(estimatedMs, immediate: true)
+        saveSelectedProjectMix()
+        if polishConfig.enabled {
+            renderVocalPolishForSelectedProject()
+        }
+        setInfo("已智能校准人声对齐偏移为 \(Self.formatSignedMs(mixAlignmentOffsetMs))。")
+    }
+
+    nonisolated private static func estimateBestAlignmentOffsetMs(
+        bundleURL: URL,
+        useCleanVocal: Bool,
+        hasCleanVocal: Bool
+    ) -> Double? {
+        // 1. Prefer octave-invariant F0 contour correlation when pitch caches exist.
+        if let f0LagMs = estimateAlignmentFromF0Caches(bundleURL: bundleURL) {
+            return f0LagMs
+        }
+        // 2. Fall back to 10 ms log-energy onset-flux correlation on raw/clean WAV tracks.
+        let vocalURL = (useCleanVocal && hasCleanVocal)
+            ? bundleURL.appendingPathComponent("render_cache/vocal_clean.wav")
+            : bundleURL.appendingPathComponent("vocal_raw.wav")
+        let bgmURL = bundleURL.appendingPathComponent("bgm_raw.wav")
+        return estimateAlignmentFromOnsetFlux(vocalURL: vocalURL, bgmURL: bgmURL)
+    }
+
+    nonisolated private static func estimateAlignmentFromF0Caches(bundleURL: URL) -> Double? {
+        struct F0CachePayload: Decodable {
+            let frames: [[Double]]
+        }
+        let cacheDir = bundleURL.appendingPathComponent("render_cache", isDirectory: true)
+        let vocalURL = cacheDir.appendingPathComponent("pitch_f0_cache.json")
+        let refURL = cacheDir.appendingPathComponent("pitch_ref_f0_cache.json")
+        guard let vData = try? Data(contentsOf: vocalURL),
+              let rData = try? Data(contentsOf: refURL),
+              let vCache = try? JSONDecoder().decode(F0CachePayload.self, from: vData),
+              let rCache = try? JSONDecoder().decode(F0CachePayload.self, from: rData),
+              !vCache.frames.isEmpty,
+              !rCache.frames.isEmpty
+        else {
+            return nil
+        }
+
+        func toMidi(_ frames: [[Double]]) -> [Double?] {
+            frames.map { pair in
+                let hz = pair.first ?? 0.0
+                let conf = pair.count > 1 ? pair[1] : 1.0
+                guard hz > 55.0, conf > 0.35 else { return nil }
+                return 12.0 * log2(hz / 440.0) + 69.0
+            }
+        }
+
+        let vocalMidi = toMidi(vCache.frames)
+        let refMidi = toMidi(rCache.frames)
+        var bestLag: Int?
+        var bestErr = Double.infinity
+
+        for lag in -60...60 {
+            var sumErr = 0.0
+            var overlap = 0
+            for t in 0..<refMidi.count {
+                let vt = t + lag
+                guard vt >= 0, vt < vocalMidi.count,
+                      let r = refMidi[t], let v = vocalMidi[vt]
+                else { continue }
+                var diff = (v - r).truncatingRemainder(dividingBy: 12.0)
+                if diff < 0 { diff += 12.0 }
+                if diff > 6.0 { diff -= 12.0 }
+                sumErr += abs(diff)
+                overlap += 1
+            }
+            guard overlap >= 40 else { continue }
+            let meanErr = sumErr / Double(overlap)
+            if meanErr < bestErr {
+                bestErr = meanErr
+                bestLag = lag
+            }
+        }
+
+        guard let lag = bestLag, bestErr < 3.2 else { return nil }
+        return -Double(lag) * 10.0
+    }
+
+    nonisolated private static func estimateAlignmentFromOnsetFlux(
+        vocalURL: URL,
+        bgmURL: URL
+    ) -> Double? {
+        guard let vFlux = extractOnsetFlux10ms(url: vocalURL),
+              let bFlux = extractOnsetFlux10ms(url: bgmURL),
+              vFlux.count >= 80,
+              bFlux.count >= 80
+        else {
+            return nil
+        }
+
+        var bestLag: Int?
+        var bestScore = 0.0
+        for lag in -60...60 {
+            var dot = 0.0
+            var normV = 0.0
+            var normB = 0.0
+            var count = 0
+            for t in 0..<bFlux.count {
+                let vt = t + lag
+                guard vt >= 0, vt < vFlux.count else { continue }
+                let bv = bFlux[t]
+                let vv = vFlux[vt]
+                dot += bv * vv
+                normB += bv * bv
+                normV += vv * vv
+                count += 1
+            }
+            guard count >= 60, normB > 1e-9, normV > 1e-9 else { continue }
+            let score = dot / sqrt(normB * normV)
+            if score > bestScore {
+                bestScore = score
+                bestLag = lag
+            }
+        }
+
+        guard let lag = bestLag, bestScore > 0.08 else { return nil }
+        return -Double(lag) * 10.0
+    }
+
+    nonisolated private static func extractOnsetFlux10ms(url: URL) -> [Double]? {
+        guard let file = try? AVAudioFile(forReading: url) else { return nil }
+        let sr = file.processingFormat.sampleRate
+        guard sr > 0, file.length > 0 else { return nil }
+        let hopFrames = max(1, Int((sr * 0.01).rounded()))
+        let maxFrames = min(Int(file.length), Int((sr * 90.0).rounded()))
+        let chunkCapacity: AVAudioFrameCount = 16_384
+        guard let buffer = AVAudioPCMBuffer(
+            pcmFormat: file.processingFormat,
+            frameCapacity: chunkCapacity
+        ) else {
+            return nil
+        }
+
+        var logEnergies: [Double] = []
+        logEnergies.reserveCapacity(maxFrames / hopFrames + 1)
+        var accEnergy = 0.0
+        var accCount = 0
+        var framesReadTotal = 0
+
+        while framesReadTotal < maxFrames {
+            let remaining = maxFrames - framesReadTotal
+            let toRead = AVAudioFrameCount(min(Int(chunkCapacity), remaining))
+            do {
+                try file.read(into: buffer, frameCount: toRead)
+            } catch {
+                break
+            }
+            let n = Int(buffer.frameLength)
+            if n == 0 { break }
+            let channels = Int(buffer.format.channelCount)
+            guard let floatData = buffer.floatChannelData, channels > 0 else { break }
+
+            for i in 0..<n {
+                var mono = 0.0
+                for ch in 0..<channels {
+                    let s = Double(floatData[ch][i])
+                    if s.isFinite { mono += s }
+                }
+                mono /= Double(channels)
+                accEnergy += mono * mono
+                accCount += 1
+                if accCount >= hopFrames {
+                    logEnergies.append(log(1e-6 + accEnergy / Double(accCount)))
+                    accEnergy = 0.0
+                    accCount = 0
+                }
+            }
+            framesReadTotal += n
+        }
+
+        guard logEnergies.count >= 2 else { return nil }
+        var flux: [Double] = [0.0]
+        flux.reserveCapacity(logEnergies.count)
+        for i in 1..<logEnergies.count {
+            flux.append(max(0.0, logEnergies[i] - logEnergies[i - 1]))
+        }
+        return flux
     }
 
     func toggleVocalMute() {
@@ -1549,6 +1778,7 @@ final class IOSSessionStore {
             musicAnalysisSourceTag.removeValue(forKey: id)
             pendingAutoEchoProjectIDs.remove(id)
             pendingAutoPolishProjectIDs.remove(id)
+            projectEditorPath.removeAll { $0 == id }
             if wasSelected {
                 reloadProjects(selecting: nextPreferredID)
             } else {
