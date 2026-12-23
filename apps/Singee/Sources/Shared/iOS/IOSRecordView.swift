@@ -32,13 +32,6 @@ struct IOSRecordView: View {
         SingeeAppearanceMode(rawValue: appearanceRaw) ?? .system
     }
 
-    private var modeBinding: Binding<IOSAccompanimentMode> {
-        Binding(
-            get: { store.selectedMode },
-            set: { store.switchMode($0) }
-        )
-    }
-
     private var sampleRateLabel: String {
         let khz = store.health.sampleRateHz > 0
             ? Int((store.health.sampleRateHz / 1_000.0).rounded())
@@ -47,7 +40,7 @@ struct IOSRecordView: View {
     }
 
     private var isLiveStageActive: Bool {
-        store.isMonitoring || store.isRecording
+        store.isMonitoring || store.isRecording || store.isSystemBroadcastActive
     }
 
     var body: some View {
@@ -166,7 +159,7 @@ struct IOSRecordView: View {
 
     private var routeAndModeCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 routeIcon
                     .foregroundStyle(routeTint)
                     .font(.subheadline.weight(.semibold))
@@ -175,13 +168,11 @@ struct IOSRecordView: View {
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(1)
 
-                Spacer(minLength: 6)
-
                 Text(String(format: "%.1f ms", store.health.totalRoundTripLatencyMs))
                     .font(.caption2.monospacedDigit().weight(.semibold))
                     .foregroundStyle(routeTint)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
                     .background(routeTint.opacity(0.14), in: Capsule())
 
                 Button {
@@ -190,10 +181,16 @@ struct IOSRecordView: View {
                     Image(systemName: "arrow.clockwise")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
-                        .padding(4)
+                        .padding(3)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("刷新音频路由")
+
+                Spacer(minLength: 4)
+
+                if store.availableModes.count > 1 {
+                    modeSelectorMenu
+                }
             }
 
             if let warning = store.health.warningMessage {
@@ -211,16 +208,6 @@ struct IOSRecordView: View {
                 .studioInset(cornerRadius: 8, padding: 8)
             }
 
-            if store.availableModes.count > 1 {
-                SlidingCapsuleSwitch(
-                    options: store.availableModes.map { (title: $0.shortSegmentTitle, value: $0) },
-                    selection: modeBinding,
-                    accent: SingeePalette.vocalAccent,
-                    isEnabled: !store.isRecording && !store.isLoadingAccompaniment,
-                    accessibilityId: "ios-mode-switch"
-                )
-            }
-
             switch store.selectedMode {
             case .filePlayback:
                 filePlaybackBar
@@ -232,6 +219,46 @@ struct IOSRecordView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .studioCard(cornerRadius: 14, padding: 12)
+    }
+
+    private var modeSelectorMenu: some View {
+        let isDefaultMode = (store.selectedMode == .replaykitBroadcast)
+        let chipTitle = isDefaultMode ? "其他模式" : store.selectedMode.shortSegmentTitle
+        let chipForeground: Color = isDefaultMode ? .secondary : SingeePalette.vocalAccent
+        let chipBackground: Color = isDefaultMode
+            ? SingeePalette.insetBackground(colorScheme)
+            : SingeePalette.vocalAccent.opacity(0.14)
+
+        return Menu {
+            ForEach(store.availableModes) { mode in
+                Button {
+                    store.switchMode(mode)
+                } label: {
+                    let itemTitle = mode == .replaykitBroadcast ? "系统内录（默认）" : mode.shortSegmentTitle
+                    if store.selectedMode == mode {
+                        Label(itemTitle, systemImage: "checkmark")
+                    } else {
+                        Text(itemTitle)
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Text(chipTitle)
+                    .font(.caption2.weight(.semibold))
+                    .lineLimit(1)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 9, weight: .bold))
+            }
+            .foregroundStyle(chipForeground)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5)
+            .background(chipBackground, in: Capsule())
+        }
+        .disabled(store.isRecording || store.isLoadingAccompaniment)
+        .opacity((store.isRecording || store.isLoadingAccompaniment) ? 0.45 : 1.0)
+        .accessibilityIdentifier("ios-mode-menu")
+        .accessibilityLabel("切换伴奏模式")
     }
 
     private var filePlaybackBar: some View {

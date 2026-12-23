@@ -22,7 +22,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Cast
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.LibraryMusic
@@ -32,6 +34,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -39,9 +43,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -87,6 +88,7 @@ fun RecordScreen(
     modifier: Modifier = Modifier,
 ) {
     var showBgmVolumeSheet by remember { mutableStateOf(false) }
+    var showModeMenu by remember { mutableStateOf(false) }
     val showBgmLane = state.selectedMode == AccompanimentMode.SYSTEM_PASSTHROUGH ||
         state.selectedMode == AccompanimentMode.FILE_PLAYBACK
 
@@ -109,22 +111,96 @@ fun RecordScreen(
                         .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                        state.availableModes.forEachIndexed { idx, mode ->
-                            SegmentedButton(
-                                selected = state.selectedMode == mode,
-                                onClick = { onSelectMode(mode) },
-                                enabled = !state.telemetry.isRecording && !state.isLoadingFile,
-                                shape = SegmentedButtonDefaults.itemShape(
-                                    index = idx,
-                                    count = state.availableModes.size,
-                                ),
-                            ) {
-                                Text(
-                                    text = SingeeViewModel.modeShortLabel(mode),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    maxLines = 1,
-                                )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        val isDefaultMode = state.selectedMode == AccompanimentMode.SYSTEM_PASSTHROUGH
+                        Text(
+                            text = if (isDefaultMode) {
+                                "系统内录"
+                            } else {
+                                SingeeViewModel.modeShortLabel(state.selectedMode)
+                            },
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+
+                        if (state.availableModes.size > 1) {
+                            val canSwitchMode = !state.telemetry.isRecording && !state.isLoadingFile
+                            val chipLabel = if (isDefaultMode) {
+                                "其他模式"
+                            } else {
+                                SingeeViewModel.modeShortLabel(state.selectedMode)
+                            }
+                            val chipBg = if (isDefaultMode) {
+                                MaterialTheme.colorScheme.surfaceVariant
+                            } else {
+                                SingeeColors.VocalAccent.copy(alpha = 0.14f)
+                            }
+                            val chipFg = if (isDefaultMode) {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            } else {
+                                SingeeColors.VocalAccent
+                            }
+
+                            Box {
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(chipBg)
+                                        .clickable(enabled = canSwitchMode) { showModeMenu = true }
+                                        .padding(start = 10.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    Text(
+                                        text = chipLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (canSwitchMode) chipFg else chipFg.copy(alpha = 0.45f),
+                                        maxLines = 1,
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Rounded.ArrowDropDown,
+                                        contentDescription = "切换伴奏模式",
+                                        tint = if (canSwitchMode) chipFg else chipFg.copy(alpha = 0.45f),
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+
+                                DropdownMenu(
+                                    expanded = showModeMenu,
+                                    onDismissRequest = { showModeMenu = false },
+                                ) {
+                                    state.availableModes.forEach { mode ->
+                                        val itemLabel = if (mode == AccompanimentMode.SYSTEM_PASSTHROUGH) {
+                                            "系统内录（默认）"
+                                        } else {
+                                            SingeeViewModel.modeShortLabel(mode)
+                                        }
+                                        DropdownMenuItem(
+                                            text = { Text(itemLabel) },
+                                            trailingIcon = if (state.selectedMode == mode) {
+                                                {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Check,
+                                                        contentDescription = null,
+                                                        tint = SingeeColors.VocalAccent,
+                                                    )
+                                                }
+                                            } else {
+                                                null
+                                            },
+                                            onClick = {
+                                                showModeMenu = false
+                                                onSelectMode(mode)
+                                            },
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

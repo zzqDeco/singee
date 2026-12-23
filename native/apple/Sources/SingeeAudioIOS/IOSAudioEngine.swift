@@ -195,11 +195,13 @@ public final class IOSAudioEngine: @unchecked Sendable {
     private var fileStartFrame: UInt64 = 0
 
     private var remoteIOUnit: AudioUnit?
-    private var activeMode: IOSAccompanimentMode = .filePlayback
+    private var activeMode: IOSAccompanimentMode = .replaykitBroadcast
     private var isMonitoring = false
     private var isRecording = false
     private var monitorEnabledRequested = false
     private var wasMonitoringBeforeInterruption = false
+    private let recoveryQueue = DispatchQueue(label: "dev.singee.ios.session-recovery", qos: .userInitiated)
+    private var interruptionRecoveryGeneration: UInt64 = 0
 
     private var routeChangeHandler: (@Sendable (IOSRouteHealthSnapshot) -> Void)?
     private var interruptionBeganHandler: (@Sendable () -> Void)?
@@ -326,12 +328,18 @@ public final class IOSAudioEngine: @unchecked Sendable {
     public func configureAudioSession(mode: IOSAccompanimentMode) throws(IOSAudioEngineError) {
         let session = AVAudioSession.sharedInstance()
         let sessionMode: AVAudioSession.Mode = (mode == .filePlayback) ? .measurement : .default
-        var options: AVAudioSession.CategoryOptions = [.defaultToSpeaker, .allowBluetoothA2DP]
+        var options: AVAudioSession.CategoryOptions = [
+            .defaultToSpeaker,
+            .allowBluetoothA2DP,
+            .overrideMutedMicrophoneInterruption,
+        ]
         if mode == .externalMixVocalOnly || mode == .replaykitBroadcast {
             options.insert(.mixWithOthers)
         }
         do {
             try session.setCategory(IOSAudioSessionDefaults.category, mode: sessionMode, options: options)
+            try? session.setPrefersNoInterruptionsFromSystemAlerts(true)
+            try? session.setPrefersInterruptionOnRouteDisconnect(false)
             try? session.setPreferredSampleRate(IOSAudioSessionDefaults.sampleRateHz)
             try? session.setPreferredIOBufferDuration(IOSAudioSessionDefaults.preferredBufferDuration)
             try session.setActive(true)
@@ -351,6 +359,7 @@ public final class IOSAudioEngine: @unchecked Sendable {
         if mode == activeMode {
             return
         }
+        interruptionRecoveryGeneration &+= 1
         let previousMode = activeMode
         let wasMonitoring = isMonitoring
         activeMode = mode
@@ -550,7 +559,7 @@ public final class IOSAudioEngine: @unchecked Sendable {
         if activeMode == .replaykitBroadcast && !systemCapturer.isCapturing {
             throw .systemAudioCaptureNotReady
         }
-        if !isMonitoring {
+        if !isMonitoring || remoteIOUnit == nil {
             try startMonitoringLocked()
         }
         guard remoteIOUnit != nil else {
@@ -599,13 +608,15 @@ public final class IOSAudioEngine: @unchecked Sendable {
 
     public func stopRecording() -> IOSRecordingStopMetrics {
         stateLock.lock()
+        interruptionRecoveryGeneration &+= 1
         let wasRecording = isRecording
         let mode = activeMode
         isRecording = false
         tapIngestLock.withLock {
             singee_rt_ctx_set_recording_active(rtCtx, false)
             singee_rt_ctx_set_file_playback_active(rtCtx, false, 0)
-            systemAudioAccepting = (activeMode == .replaykitBroadcast && isMonitoring)
+            systemAudioAccepting = (activeMode == .replaykitBroadcast)
+                && (isMonitoring || systemCapturer.isCapturing)
         }
         stateLock.unlock()
 
@@ -747,7 +758,7 @@ public final class IOSAudioEngine: @unchecked Sendable {
     // MARK: - Internal RemoteIO Lifecycle (caller holds stateLock)
 
     private func startMonitoringLocked() throws(IOSAudioEngineError) {
-        if isMonitoring {
+        if isMonitoring && remoteIOUnit != nil {
             return
         }
         if AVAudioApplication.shared.recordPermission == .denied {
@@ -782,9 +793,7 @@ public final class IOSAudioEngine: @unchecked Sendable {
     }
 
     private func stopMonitoringLocked() {
-        tapIngestLock.withLock {
-            systemAudioAccepting = false
-        }
+        interruptionRecoveryGeneration &+= 1
         if isRecording {
             isRecording = false
             singee_rt_ctx_set_recording_active(rtCtx, false)
@@ -804,6 +813,13 @@ public final class IOSAudioEngine: @unchecked Sendable {
         singee_rt_ctx_set_monitor_enabled(rtCtx, false)
         singee_rt_ctx_set_reverb_enabled(rtCtx, false)
 
+        stopAndDisposeRemoteIOUnitOnlyLocked()
+
+        isMonitoring = false
+        updateSystemAudioAcceptingLocked()
+    }
+
+    private func stopAndDisposeRemoteIOUnitOnlyLocked() {
         if let unit = remoteIOUnit {
             _ = AudioOutputUnitStop(unit)
             waitForAllCallbacksQuiescence()
@@ -812,12 +828,11 @@ public final class IOSAudioEngine: @unchecked Sendable {
             _ = AudioComponentInstanceDispose(unit)
             remoteIOUnit = nil
         }
-
-        isMonitoring = false
     }
 
     private func updateSystemAudioAcceptingLocked() {
-        let shouldAccept = (activeMode == .replaykitBroadcast) && (isMonitoring || isRecording)
+        let shouldAccept = (activeMode == .replaykitBroadcast)
+            && (isMonitoring || isRecording || systemCapturer.isCapturing)
         tapIngestLock.withLock {
             systemAudioAccepting = shouldAccept
         }
@@ -839,7 +854,10 @@ public final class IOSAudioEngine: @unchecked Sendable {
     }
 
     private func handleSystemBroadcastStateChange(active: Bool, errorMessage: String?) {
-        let handler = stateLock.withLock { systemBroadcastStateHandler }
+        let handler: (@Sendable (Bool, String?) -> Void)? = stateLock.withLock {
+            updateSystemAudioAcceptingLocked()
+            return systemBroadcastStateHandler
+        }
         handler?(active, errorMessage)
     }
 
@@ -1116,20 +1134,99 @@ public final class IOSAudioEngine: @unchecked Sendable {
     }
 
     private func handleInterruptionBegan() {
-        let handler: (@Sendable () -> Void)? = stateLock.withLock {
+        enum InterruptionAction {
+            case recover(UInt64)
+            case notify((@Sendable () -> Void)?)
+        }
+
+        let action: InterruptionAction = stateLock.withLock {
+            let isMixableCompanionMode = (activeMode == .replaykitBroadcast || activeMode == .externalMixVocalOnly)
+            if isMixableCompanionMode && (isRecording || isMonitoring) {
+                interruptionRecoveryGeneration &+= 1
+                let gen = interruptionRecoveryGeneration
+                stopAndDisposeRemoteIOUnitOnlyLocked()
+                return .recover(gen)
+            }
+
             wasMonitoringBeforeInterruption = isMonitoring && !isRecording
-            if let unit = remoteIOUnit, !isRecording {
-                _ = AudioOutputUnitStop(unit)
-                waitForAllCallbacksQuiescence()
-                singee_rt_ios_set_remote_io_unit(rtCtx, nil)
-                _ = AudioUnitUninitialize(unit)
-                _ = AudioComponentInstanceDispose(unit)
-                remoteIOUnit = nil
+            if !isRecording {
+                stopAndDisposeRemoteIOUnitOnlyLocked()
+                isMonitoring = false
+                updateSystemAudioAcceptingLocked()
+            }
+            return .notify(interruptionBeganHandler)
+        }
+
+        switch action {
+        case let .recover(gen):
+            recoveryQueue.async { [weak self] in
+                self?.attemptMixableSessionRecovery(generation: gen)
+            }
+        case let .notify(handler):
+            handler?()
+        }
+    }
+
+    private func attemptMixableSessionRecovery(generation: UInt64) {
+        let retryDelays: [TimeInterval] = [0.15, 0.35, 0.75]
+        for delay in retryDelays {
+            Thread.sleep(forTimeInterval: delay)
+
+            enum StepOutcome {
+                case stop
+                case recovered((@Sendable () -> Void)?)
+                case retry
+            }
+
+            let outcome: StepOutcome = stateLock.withLock {
+                guard interruptionRecoveryGeneration == generation,
+                      activeMode == .replaykitBroadcast || activeMode == .externalMixVocalOnly,
+                      isRecording || isMonitoring
+                else {
+                    return .stop
+                }
+                if remoteIOUnit != nil {
+                    return .stop
+                }
+
+                do {
+                    try configureAudioSession(mode: activeMode)
+                    let unit = try makeRemoteIOUnitLocked()
+                    remoteIOUnit = unit
+                    singee_rt_ios_set_remote_io_unit(rtCtx, unit)
+                    try Self.checkStatus(AudioUnitInitialize(unit))
+                    try Self.checkStatus(AudioOutputUnitStart(unit))
+                    updateSystemAudioAcceptingLocked()
+                    return .recovered(interruptionResumedHandler)
+                } catch {
+                    stopAndDisposeRemoteIOUnitOnlyLocked()
+                    return .retry
+                }
+            }
+
+            switch outcome {
+            case .stop:
+                return
+            case let .recovered(resumedHandler):
+                resumedHandler?()
+                return
+            case .retry:
+                continue
+            }
+        }
+
+        let failedHandler: (@Sendable () -> Void)? = stateLock.withLock {
+            guard interruptionRecoveryGeneration == generation, remoteIOUnit == nil else {
+                return nil
+            }
+            wasMonitoringBeforeInterruption = isMonitoring && !isRecording
+            if !isRecording {
                 isMonitoring = false
             }
+            updateSystemAudioAcceptingLocked()
             return interruptionBeganHandler
         }
-        handler?()
+        failedHandler?()
     }
 
     private func handleInterruptionResumed() {
