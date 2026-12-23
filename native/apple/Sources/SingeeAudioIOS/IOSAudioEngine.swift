@@ -202,6 +202,9 @@ public final class IOSAudioEngine: @unchecked Sendable {
     private var wasMonitoringBeforeInterruption = false
     private let recoveryQueue = DispatchQueue(label: "dev.singee.ios.session-recovery", qos: .userInitiated)
     private var interruptionRecoveryGeneration: UInt64 = 0
+    private var cachedInputLatencyMs: Double = 0.0
+    private var cachedOutputLatencyMs: Double = 0.0
+    private var cachedIoBufferDurationMs: Double = 0.0
 
     private var routeChangeHandler: (@Sendable (IOSRouteHealthSnapshot) -> Void)?
     private var interruptionBeganHandler: (@Sendable () -> Void)?
@@ -565,6 +568,7 @@ public final class IOSAudioEngine: @unchecked Sendable {
         guard remoteIOUnit != nil else {
             throw .invalidState
         }
+        refreshCachedSessionLatenciesLocked()
 
         tapIngestLock.withLock {
             singee_rt_ctx_set_recording_active(rtCtx, false)
@@ -611,6 +615,9 @@ public final class IOSAudioEngine: @unchecked Sendable {
         interruptionRecoveryGeneration &+= 1
         let wasRecording = isRecording
         let mode = activeMode
+        let fallbackInputMs = cachedInputLatencyMs
+        let fallbackOutputMs = cachedOutputLatencyMs
+        let fallbackBufferMs = cachedIoBufferDurationMs
         isRecording = false
         tapIngestLock.withLock {
             singee_rt_ctx_set_recording_active(rtCtx, false)
@@ -646,9 +653,13 @@ public final class IOSAudioEngine: @unchecked Sendable {
             && (hasAnyBgmChunk || recordedBgm > 0)
 
         let session = AVAudioSession.sharedInstance()
-        let inputLatencyMs = max(0.0, session.inputLatency * 1_000.0)
-        let outputLatencyMs = max(0.0, session.outputLatency * 1_000.0)
-        let ioBufferDurationMs = max(0.0, session.ioBufferDuration * 1_000.0)
+        let liveInputMs = max(0.0, session.inputLatency * 1_000.0)
+        let liveOutputMs = max(0.0, session.outputLatency * 1_000.0)
+        let liveBufferMs = max(0.0, session.ioBufferDuration * 1_000.0)
+        let useLiveLatency = (liveInputMs + liveOutputMs) > 0.0
+        let inputLatencyMs = useLiveLatency ? liveInputMs : fallbackInputMs
+        let outputLatencyMs = useLiveLatency ? liveOutputMs : fallbackOutputMs
+        let ioBufferDurationMs = useLiveLatency ? liveBufferMs : fallbackBufferMs
 
         let streamStartDeltaMs: Double
         if hasBgm {
@@ -679,7 +690,7 @@ public final class IOSAudioEngine: @unchecked Sendable {
             let clamped = raw.isFinite ? min(max(raw, -10_000.0), 10_000.0) : 0.0
             alignmentOffsetMs = clamped == 0.0 ? 0.0 : clamped
         } else if mode == .replaykitBroadcast && hasBgm {
-            let raw = streamStartDeltaMs - (inputLatencyMs + outputLatencyMs)
+            let raw = streamStartDeltaMs - (inputLatencyMs + outputLatencyMs + ioBufferDurationMs)
             let clamped = raw.isFinite ? min(max(raw, -10_000.0), 10_000.0) : 0.0
             alignmentOffsetMs = clamped == 0.0 ? 0.0 : clamped
         } else {
@@ -785,6 +796,7 @@ public final class IOSAudioEngine: @unchecked Sendable {
             try Self.checkStatus(AudioUnitInitialize(unit))
             try Self.checkStatus(AudioOutputUnitStart(unit))
             isMonitoring = true
+            refreshCachedSessionLatenciesLocked()
             updateSystemAudioAcceptingLocked()
         } catch {
             stopMonitoringLocked()
@@ -1121,9 +1133,22 @@ public final class IOSAudioEngine: @unchecked Sendable {
         observerTokens = [routeToken, inactiveToken, resumeToken, resetToken]
     }
 
+    private func refreshCachedSessionLatenciesLocked() {
+        let session = AVAudioSession.sharedInstance()
+        let inputMs = max(0.0, session.inputLatency * 1_000.0)
+        let outputMs = max(0.0, session.outputLatency * 1_000.0)
+        let bufferMs = max(0.0, session.ioBufferDuration * 1_000.0)
+        if inputMs > 0.0 || outputMs > 0.0 {
+            cachedInputLatencyMs = inputMs
+            cachedOutputLatencyMs = outputMs
+            cachedIoBufferDurationMs = bufferMs
+        }
+    }
+
     private func handleRouteChange() {
         let snapshot = healthSnapshot()
         let handler: (@Sendable (IOSRouteHealthSnapshot) -> Void)? = stateLock.withLock {
+            refreshCachedSessionLatenciesLocked()
             if snapshot.routeKind == .builtInSpeaker || snapshot.routeKind == .bluetooth {
                 monitorEnabledRequested = false
                 singee_rt_ctx_set_monitor_enabled(rtCtx, false)
@@ -1196,6 +1221,7 @@ public final class IOSAudioEngine: @unchecked Sendable {
                     singee_rt_ios_set_remote_io_unit(rtCtx, unit)
                     try Self.checkStatus(AudioUnitInitialize(unit))
                     try Self.checkStatus(AudioOutputUnitStart(unit))
+                    refreshCachedSessionLatenciesLocked()
                     updateSystemAudioAcceptingLocked()
                     return .recovered(interruptionResumedHandler)
                 } catch {

@@ -31,7 +31,6 @@ import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -42,7 +41,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -209,9 +207,6 @@ fun RecordScreen(
                         AccompanimentMode.SYSTEM_PASSTHROUGH -> {
                             SystemPlaybackCaptureCard(
                                 authorized = state.telemetry.isSystemCaptureAuthorized,
-                                recording = state.telemetry.isRecording,
-                                onAuthorize = onRequestMediaProjection,
-                                onRevoke = onRevokeMediaProjection,
                             )
                         }
 
@@ -479,9 +474,6 @@ fun RecordScreen(
 @Composable
 private fun SystemPlaybackCaptureCard(
     authorized: Boolean,
-    recording: Boolean,
-    onAuthorize: () -> Unit,
-    onRevoke: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -505,23 +497,14 @@ private fun SystemPlaybackCaptureCard(
                 color = if (authorized) SingeeColors.OkGreen else MaterialTheme.colorScheme.onSurface,
             )
             Text(
-                text = "使用 AudioPlaybackCapture（已自动排除自身 UID），切到任意音乐或视频 App 即可同步分轨录制。",
+                text = if (authorized) {
+                    "切到任意音乐或视频 App 播放伴奏，即可后台同步分轨录制（已排除自身 UID）。"
+                } else {
+                    "点击右下角「开启内录」授权后，切到音乐或视频 App 播放伴奏。"
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-        }
-        if (authorized) {
-            OutlinedButton(onClick = onRevoke, enabled = !recording) {
-                Text("停止")
-            }
-        } else {
-            Button(
-                onClick = onAuthorize,
-                enabled = !recording,
-                colors = ButtonDefaults.buttonColors(containerColor = SingeeColors.BgmAccent),
-            ) {
-                Text("开启内录")
-            }
         }
     }
 }

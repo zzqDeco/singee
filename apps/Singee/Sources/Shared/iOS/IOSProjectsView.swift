@@ -25,9 +25,8 @@ enum IOSStudioPanel: String, CaseIterable, Identifiable, Hashable, Sendable {
     }
 }
 
-/// Touch-first iOS 27 project studio featuring a pinned multi-track waveform deck,
-/// 4-segment single-screen workspace (Mix / AI / Polish / Export), searchable take library sheet,
-/// and piano-roll style manual note tuning.
+/// Touch-first iOS 27 projects tab: root displays the searchable take list directly,
+/// and tapping any take (or finishing a recording) pushes into the dedicated studio editor subpage.
 struct IOSProjectsView: View {
     let store: IOSSessionStore
 
@@ -36,7 +35,6 @@ struct IOSProjectsView: View {
     private var appearanceRaw: String = SingeeAppearanceMode.system.rawValue
 
     @State private var activePanel: IOSStudioPanel = .mix
-    @State private var showTakeLibrarySheet = false
     @State private var librarySearchQuery = ""
     @State private var isScrubbing = false
     @State private var scrubDraftTime: Double = 0
@@ -48,145 +46,86 @@ struct IOSProjectsView: View {
         SingeeAppearanceMode(rawValue: appearanceRaw) ?? .system
     }
 
-    private var selectedTitle: String {
-        if let project = store.selectedProject {
-            return IOSSessionStore.projectTitle(project)
-        }
-        return "作品"
+    private var editorPathBinding: Binding<[String]> {
+        Binding(
+            get: { store.projectEditorPath },
+            set: { store.projectEditorPath = $0 }
+        )
     }
 
-    private var displayedFormattedTitle: String {
-        SingeeProjectTitleFormatter.displayTitle(selectedTitle)
+    private var filteredProjects: [SingeeCore.ProjectSummary] {
+        let query = librarySearchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return store.projects }
+        return store.projects.filter { project in
+            let raw = IOSSessionStore.projectTitle(project)
+            let formatted = SingeeProjectTitleFormatter.displayTitle(raw)
+            return raw.localizedCaseInsensitiveContains(query)
+                || formatted.localizedCaseInsensitiveContains(query)
+        }
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: editorPathBinding) {
             Group {
                 if store.projects.isEmpty {
                     emptyStateView
-                } else if let project = store.selectedProject {
-                    VStack(spacing: 0) {
-                        pinnedStudioHeader(project)
-
-                        Divider()
-
-                        ScrollView {
-                            VStack(spacing: 12) {
-                                activePanelContent(project)
-                            }
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 12)
-                        }
-                        .scrollBounceBehavior(.basedOnSize)
-                    }
-                    .background(SingeePalette.canvasBackground(colorScheme))
+                } else if filteredProjects.isEmpty {
+                    ContentUnavailableView.search(text: librarySearchQuery)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(SingeePalette.canvasBackground(colorScheme))
                 } else {
-                    emptyStateView
+                    projectListContent
                 }
             }
+            .navigationTitle("作品")
             .navigationBarTitleDisplayMode(.inline)
+            .searchable(
+                text: $librarySearchQuery,
+                placement: .navigationBarDrawer(displayMode: .automatic),
+                prompt: "搜索作品名称…"
+            )
             .toolbar {
-                ToolbarItem(placement: .principal) {
-                    if store.projects.isEmpty {
-                        Text("作品")
-                            .font(.headline)
-                    } else {
-                        Button {
-                            showTakeLibrarySheet = true
-                        } label: {
-                            HStack(spacing: 5) {
-                                Text(displayedFormattedTitle)
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(.primary)
-                                    .lineLimit(1)
-                                Image(systemName: "chevron.down")
-                                    .font(.caption2.weight(.bold))
-                                    .foregroundStyle(.secondary)
-                            }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(SingeePalette.insetBackground(colorScheme), in: Capsule())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("切换作品")
-                    }
+                ToolbarItem(placement: .topBarLeading) {
+                    appearanceToolbarMenu
                 }
 
                 ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        if let project = store.selectedProject {
-                            Button {
-                                renameDraft = IOSSessionStore.projectTitle(project)
-                                pendingRenameProject = project
-                            } label: {
-                                Label("重命名作品", systemImage: "pencil")
-                            }
-
-                            Button(role: .destructive) {
-                                pendingDeleteProject = project
-                            } label: {
-                                Label("删除作品", systemImage: "trash")
-                            }
-                            .disabled(store.isProcessing(projectID: project.projectId))
-
-                            Divider()
+                    HStack(spacing: 12) {
+                        Button {
+                            store.reloadProjects()
+                        } label: {
+                            Image(systemName: "arrow.clockwise")
                         }
+                        .accessibilityLabel("刷新作品列表")
 
                         Button {
                             store.openModelPackSheet()
                         } label: {
-                            Label(
-                                store.pendingLicensePackCount > 0
-                                    ? "离线 AI 模型管理（\(store.pendingLicensePackCount) 待确认）"
-                                    : "离线 AI 模型管理",
-                                systemImage: "sparkles.rectangle.stack"
-                            )
-                        }
-
-                        Menu {
-                            ForEach(SingeeAppearanceMode.allCases) { mode in
-                                Button {
-                                    appearanceRaw = mode.rawValue
-                                } label: {
-                                    if currentAppearance == mode {
-                                        Label(mode.title, systemImage: "checkmark")
-                                    } else {
-                                        Label(mode.title, systemImage: mode.iconName)
-                                    }
+                            ZStack(alignment: .topTrailing) {
+                                Image(systemName: "sparkles.rectangle.stack")
+                                if store.pendingLicensePackCount > 0 {
+                                    Circle()
+                                        .fill(SingeePalette.warnAmber)
+                                        .frame(width: 8, height: 8)
+                                        .offset(x: 3, y: -3)
                                 }
                             }
-                        } label: {
-                            Label("外观模式", systemImage: currentAppearance.iconName)
                         }
-
-                        Button {
-                            store.reloadProjects()
-                        } label: {
-                            Label("刷新作品列表", systemImage: "arrow.clockwise")
-                        }
-                    } label: {
-                        ZStack(alignment: .topTrailing) {
-                            Image(systemName: "ellipsis.circle")
-                            if store.pendingLicensePackCount > 0 {
-                                Circle()
-                                    .fill(SingeePalette.warnAmber)
-                                    .frame(width: 7, height: 7)
-                                    .offset(x: 2, y: -2)
-                            }
-                        }
+                        .accessibilityLabel("离线 AI 模型管理")
                     }
-                    .accessibilityLabel("更多选项")
                 }
+            }
+            .navigationDestination(for: String.self) { projectID in
+                projectEditorDestination(projectID: projectID)
             }
             .onChange(of: store.selectedProjectID) { _, _ in
                 isScrubbing = false
                 scrubDraftTime = 0
             }
-            .sheet(isPresented: $showTakeLibrarySheet) {
-                IOSTakeLibrarySheet(
-                    store: store,
-                    searchQuery: $librarySearchQuery
-                )
+            .onChange(of: store.projectEditorPath) { _, newPath in
+                if newPath.isEmpty && store.isPlaying {
+                    store.stopPlayback()
+                }
             }
             .alert(
                 "重命名作品",
@@ -226,6 +165,236 @@ struct IOSProjectsView: View {
             } message: { project in
                 Text("将移除「\(SingeeProjectTitleFormatter.displayTitle(IOSSessionStore.projectTitle(project)))」及其录音文件，此操作不可撤销。")
             }
+        }
+    }
+
+    // MARK: - Root Project List
+
+    private var appearanceToolbarMenu: some View {
+        Menu {
+            ForEach(SingeeAppearanceMode.allCases) { mode in
+                Button {
+                    appearanceRaw = mode.rawValue
+                } label: {
+                    if currentAppearance == mode {
+                        Label(mode.title, systemImage: "checkmark")
+                    } else {
+                        Label(mode.title, systemImage: mode.iconName)
+                    }
+                }
+            }
+        } label: {
+            Image(systemName: currentAppearance.iconName)
+                .font(.body.weight(.medium))
+        }
+        .accessibilityLabel("外观模式")
+    }
+
+    private var projectListContent: some View {
+        List {
+            ForEach(filteredProjects, id: \.projectId) { project in
+                projectListRow(project)
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets(top: 5, leading: 14, bottom: 5, trailing: 14))
+                    .listRowBackground(Color.clear)
+                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                        Button(role: .destructive) {
+                            pendingDeleteProject = project
+                        } label: {
+                            Label("删除", systemImage: "trash")
+                        }
+                        .disabled(store.isProcessing(projectID: project.projectId))
+
+                        Button {
+                            renameDraft = IOSSessionStore.projectTitle(project)
+                            pendingRenameProject = project
+                        } label: {
+                            Label("重命名", systemImage: "pencil")
+                        }
+                        .tint(SingeePalette.bgmAccent)
+                    }
+                    .contextMenu {
+                        Button {
+                            store.openProjectEditor(id: project.projectId)
+                        } label: {
+                            Label("打开编辑", systemImage: "slider.horizontal.3")
+                        }
+
+                        Button {
+                            renameDraft = IOSSessionStore.projectTitle(project)
+                            pendingRenameProject = project
+                        } label: {
+                            Label("重命名作品", systemImage: "pencil")
+                        }
+
+                        Button(role: .destructive) {
+                            pendingDeleteProject = project
+                        } label: {
+                            Label("删除作品", systemImage: "trash")
+                        }
+                        .disabled(store.isProcessing(projectID: project.projectId))
+                    }
+            }
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .background(SingeePalette.canvasBackground(colorScheme))
+    }
+
+    private func projectListRow(_ project: SingeeCore.ProjectSummary) -> some View {
+        let displayTitle = SingeeProjectTitleFormatter.displayTitle(IOSSessionStore.projectTitle(project))
+        let durationText = IOSSessionStore.formatDuration(ms: max(project.vocalDurationMs, project.bgmDurationMs))
+        let isBusy = store.isProcessing(projectID: project.projectId)
+
+        return Button {
+            store.openProjectEditor(id: project.projectId)
+        } label: {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(spacing: 6) {
+                        Text(displayTitle)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+
+                        if isBusy {
+                            ProgressView()
+                                .controlSize(.mini)
+                        }
+                    }
+
+                    HStack(spacing: 6) {
+                        Text(durationText)
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                        Text("·")
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
+                        Text(IOSSessionStore.formatCreatedAt(project.createdAt))
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                        Text("·")
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
+                        Text(project.accompanimentMode.iosShortLabel)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    if project.hasBgmInstrumental
+                        || project.hasCleanVocal
+                        || (project.hasPolishedVocal && project.usePolishedVocal)
+                    {
+                        HStack(spacing: 5) {
+                            if project.hasBgmInstrumental {
+                                listBadge("纯伴奏", tint: SingeePalette.bgmAccent)
+                            }
+                            if project.hasCleanVocal {
+                                listBadge("净声", tint: SingeePalette.okGreen)
+                            }
+                            if project.hasPolishedVocal && project.usePolishedVocal {
+                                listBadge("已修音", tint: SingeePalette.vocalAccent)
+                            }
+                        }
+                    }
+                }
+
+                Spacer(minLength: 4)
+
+                Image(systemName: "chevron.right")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .studioCard(cornerRadius: 12, padding: 12)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func listBadge(_ text: String, tint: Color) -> some View {
+        Text(text)
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(tint)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(tint.opacity(0.14), in: Capsule())
+    }
+
+    // MARK: - Child Project Studio Editor Subpage
+
+    @ViewBuilder
+    private func projectEditorDestination(projectID: String) -> some View {
+        if let project = store.projects.first(where: { $0.projectId == projectID }) {
+            let formattedTitle = SingeeProjectTitleFormatter.displayTitle(IOSSessionStore.projectTitle(project))
+
+            VStack(spacing: 0) {
+                pinnedStudioHeader(project)
+
+                Divider()
+
+                ScrollView {
+                    VStack(spacing: 12) {
+                        activePanelContent(project)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+            }
+            .background(SingeePalette.canvasBackground(colorScheme))
+            .navigationTitle(formattedTitle)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Button {
+                            renameDraft = IOSSessionStore.projectTitle(project)
+                            pendingRenameProject = project
+                        } label: {
+                            Label("重命名作品", systemImage: "pencil")
+                        }
+
+                        Button(role: .destructive) {
+                            pendingDeleteProject = project
+                        } label: {
+                            Label("删除作品", systemImage: "trash")
+                        }
+                        .disabled(store.isProcessing(projectID: project.projectId))
+
+                        Divider()
+
+                        Button {
+                            store.openModelPackSheet()
+                        } label: {
+                            Label(
+                                store.pendingLicensePackCount > 0
+                                    ? "离线 AI 模型管理（\(store.pendingLicensePackCount) 待确认）"
+                                    : "离线 AI 模型管理",
+                                systemImage: "sparkles.rectangle.stack"
+                            )
+                        }
+                    } label: {
+                        ZStack(alignment: .topTrailing) {
+                            Image(systemName: "ellipsis.circle")
+                            if store.pendingLicensePackCount > 0 {
+                                Circle()
+                                    .fill(SingeePalette.warnAmber)
+                                    .frame(width: 7, height: 7)
+                                    .offset(x: 2, y: -2)
+                            }
+                        }
+                    }
+                    .accessibilityLabel("作品选项")
+                }
+            }
+            .onAppear {
+                if store.selectedProjectID != projectID {
+                    store.selectProject(id: projectID, reloadPlayer: true)
+                }
+            }
+        } else {
+            emptyStateView
+                .navigationTitle("作品")
+                .navigationBarTitleDisplayMode(.inline)
         }
     }
 
@@ -611,6 +780,29 @@ struct IOSProjectsView: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
+
+                Button {
+                    Task {
+                        await store.autoAlignSelectedProject()
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        if store.isAutoAligning {
+                            ProgressView()
+                                .controlSize(.mini)
+                        } else {
+                            Image(systemName: "wand.and.stars")
+                                .font(.caption2)
+                        }
+                        Text("智能对齐")
+                            .font(.caption.weight(.semibold))
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(SingeePalette.bgmAccent)
+                .controlSize(.small)
+                .disabled(store.isAutoAligning || store.isExporting)
 
                 Button {
                     store.updateMixAlignmentOffsetMs(0, immediate: true)
@@ -1306,216 +1498,6 @@ struct IOSProjectsView: View {
             return pct == 0 ? "纯伴奏" : "原唱 \(pct)%"
         }
         return "原伴奏"
-    }
-}
-
-/// Searchable medium/large sheet displaying formatted take cards with swipe-to-rename and swipe-to-delete.
-private struct IOSTakeLibrarySheet: View {
-    let store: IOSSessionStore
-    @Binding var searchQuery: String
-
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.colorScheme) private var colorScheme
-    @AppStorage(SingeeAppearanceMode.storageKey)
-    private var appearanceRaw: String = SingeeAppearanceMode.system.rawValue
-
-    @State private var pendingRenameProject: SingeeCore.ProjectSummary?
-    @State private var renameDraft = ""
-    @State private var pendingDeleteProject: SingeeCore.ProjectSummary?
-
-    private var currentAppearance: SingeeAppearanceMode {
-        SingeeAppearanceMode(rawValue: appearanceRaw) ?? .system
-    }
-
-    private var filteredProjects: [SingeeCore.ProjectSummary] {
-        let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty else { return store.projects }
-        return store.projects.filter { project in
-            let raw = IOSSessionStore.projectTitle(project)
-            let formatted = SingeeProjectTitleFormatter.displayTitle(raw)
-            return raw.localizedCaseInsensitiveContains(query)
-                || formatted.localizedCaseInsensitiveContains(query)
-        }
-    }
-
-    var body: some View {
-        NavigationStack {
-            Group {
-                if filteredProjects.isEmpty {
-                    ContentUnavailableView.search(text: searchQuery)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(SingeePalette.canvasBackground(colorScheme))
-                } else {
-                    List {
-                        ForEach(filteredProjects, id: \.projectId) { project in
-                            takeRow(project)
-                                .listRowSeparator(.hidden)
-                                .listRowInsets(EdgeInsets(top: 5, leading: 14, bottom: 5, trailing: 14))
-                                .listRowBackground(Color.clear)
-                                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                                    Button(role: .destructive) {
-                                        pendingDeleteProject = project
-                                    } label: {
-                                        Label("删除", systemImage: "trash")
-                                    }
-                                    .disabled(store.isProcessing(projectID: project.projectId))
-
-                                    Button {
-                                        renameDraft = IOSSessionStore.projectTitle(project)
-                                        pendingRenameProject = project
-                                    } label: {
-                                        Label("重命名", systemImage: "pencil")
-                                    }
-                                    .tint(SingeePalette.bgmAccent)
-                                }
-                        }
-                    }
-                    .listStyle(.plain)
-                    .scrollContentBackground(.hidden)
-                    .background(SingeePalette.canvasBackground(colorScheme))
-                }
-            }
-            .searchable(
-                text: $searchQuery,
-                placement: .navigationBarDrawer(displayMode: .always),
-                prompt: "搜索作品名称…"
-            )
-            .navigationTitle("作品库（\(store.projects.count)）")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("完成") {
-                        dismiss()
-                    }
-                    .fontWeight(.semibold)
-                }
-            }
-            .alert(
-                "重命名作品",
-                isPresented: Binding(
-                    get: { pendingRenameProject != nil },
-                    set: { if !$0 { pendingRenameProject = nil } }
-                ),
-                presenting: pendingRenameProject
-            ) { project in
-                TextField("输入新名称", text: $renameDraft)
-                Button("保存") {
-                    if store.renameProject(id: project.projectId, newName: renameDraft) {
-                        pendingRenameProject = nil
-                    }
-                }
-                Button("取消", role: .cancel) {
-                    pendingRenameProject = nil
-                }
-            } message: { _ in
-                Text("仅修改作品显示名称，原始录音文件保持不变。")
-            }
-            .alert(
-                "删除作品？",
-                isPresented: Binding(
-                    get: { pendingDeleteProject != nil },
-                    set: { if !$0 { pendingDeleteProject = nil } }
-                ),
-                presenting: pendingDeleteProject
-            ) { project in
-                Button("删除", role: .destructive) {
-                    store.deleteProject(id: project.projectId)
-                    pendingDeleteProject = nil
-                }
-                Button("取消", role: .cancel) {
-                    pendingDeleteProject = nil
-                }
-            } message: { project in
-                Text("将移除「\(SingeeProjectTitleFormatter.displayTitle(IOSSessionStore.projectTitle(project)))」及其录音文件，此操作不可撤销。")
-            }
-        }
-        .preferredColorScheme(currentAppearance.preferredColorScheme)
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
-    }
-
-    private func takeRow(_ project: SingeeCore.ProjectSummary) -> some View {
-        let isSelected = store.selectedProjectID == project.projectId
-        let displayTitle = SingeeProjectTitleFormatter.displayTitle(IOSSessionStore.projectTitle(project))
-        let durationText = IOSSessionStore.formatDuration(ms: max(project.vocalDurationMs, project.bgmDurationMs))
-
-        return Button {
-            store.selectProject(id: project.projectId, reloadPlayer: true)
-            dismiss()
-        } label: {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 5) {
-                    HStack(spacing: 6) {
-                        Text(displayTitle)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
-
-                        if isSelected {
-                            Image(systemName: "checkmark.circle.fill")
-                                .font(.caption)
-                                .foregroundStyle(SingeePalette.vocalAccent)
-                        }
-                    }
-
-                    HStack(spacing: 6) {
-                        Text(durationText)
-                            .font(.caption2.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                        Text("·")
-                            .font(.caption2)
-                            .foregroundStyle(.tertiary)
-                        Text(IOSSessionStore.formatCreatedAt(project.createdAt))
-                            .font(.caption2.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                        Text("·")
-                            .font(.caption2)
-                            .foregroundStyle(.tertiary)
-                        Text(project.accompanimentMode.iosShortLabel)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
-
-                    if project.hasBgmInstrumental
-                        || project.hasCleanVocal
-                        || (project.hasPolishedVocal && project.usePolishedVocal)
-                    {
-                        HStack(spacing: 5) {
-                            if project.hasBgmInstrumental {
-                                takeBadge("纯伴奏", tint: SingeePalette.bgmAccent)
-                            }
-                            if project.hasCleanVocal {
-                                takeBadge("净声", tint: SingeePalette.okGreen)
-                            }
-                            if project.hasPolishedVocal && project.usePolishedVocal {
-                                takeBadge("已修音", tint: SingeePalette.vocalAccent)
-                            }
-                        }
-                    }
-                }
-
-                Spacer(minLength: 4)
-
-                Image(systemName: "chevron.right")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.tertiary)
-            }
-            .studioCard(cornerRadius: 12, padding: 12)
-            .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(isSelected ? SingeePalette.vocalAccent : Color.clear, lineWidth: 1.5)
-            )
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func takeBadge(_ text: String, tint: Color) -> some View {
-        Text(text)
-            .font(.caption2.weight(.semibold))
-            .foregroundStyle(tint)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(tint.opacity(0.14), in: Capsule())
     }
 }
 

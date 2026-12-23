@@ -313,7 +313,8 @@ private fun SingeeAppScaffold(
                 AndroidWorkspaceTab.PROJECTS -> {
                     ProjectsScreen(
                         state = state,
-                        onSelectProject = { viewModel.selectProject(it) },
+                        onOpenProject = { viewModel.openProjectEditor(it) },
+                        onCloseEditor = { viewModel.closeProjectEditor() },
                         onRenameProject = { viewModel.renameSelectedProject(it) },
                         onDeleteProject = { viewModel.deleteSelectedProject() },
                         onTogglePlayback = { viewModel.togglePlayback() },

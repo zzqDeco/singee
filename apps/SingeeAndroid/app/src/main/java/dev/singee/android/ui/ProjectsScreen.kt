@@ -2,6 +2,7 @@
 
 package dev.singee.android.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -20,6 +21,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandLess
@@ -71,7 +74,8 @@ import kotlin.math.roundToInt
 @Composable
 fun ProjectsScreen(
     state: SingeeUiState,
-    onSelectProject: (String) -> Unit,
+    onOpenProject: (String) -> Unit,
+    onCloseEditor: () -> Unit,
     onRenameProject: (String) -> Unit,
     onDeleteProject: () -> Unit,
     onTogglePlayback: () -> Unit,
@@ -96,7 +100,9 @@ fun ProjectsScreen(
     onShareExport: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val selected = state.selectedProject
+    val selected = state.editingProjectId?.let { id ->
+        state.projects.firstOrNull { it.projectId == id }
+    }
     var showRenameDialog by remember { mutableStateOf(false) }
     var renameDraft by remember { mutableStateOf("") }
     var showDeleteDialog by remember { mutableStateOf(false) }
@@ -104,7 +110,7 @@ fun ProjectsScreen(
     var showNoteSheet by remember { mutableStateOf(false) }
     var showKeyMenu by remember { mutableStateOf(false) }
 
-    if (selected == null) {
+    if (state.projects.isEmpty()) {
         Box(
             modifier = modifier.fillMaxSize(),
             contentAlignment = Alignment.Center,
@@ -118,6 +124,61 @@ fun ProjectsScreen(
         return
     }
 
+    if (selected == null) {
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            state.projects.forEach { project ->
+                Card(
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpenProject(project.projectId) },
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = project.displayName ?: project.projectId,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = "${SingeeViewModel.formatDurationMs(maxOf(project.vocalDurationMs, project.bgmDurationMs).toLong())} · ${SingeeViewModel.modeShortLabel(project.accompanimentMode)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Rounded.ChevronRight,
+                            contentDescription = "进入编辑",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+        }
+        return
+    }
+
+    BackHandler(onBack = onCloseEditor)
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -125,27 +186,26 @@ fun ProjectsScreen(
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // Horizontal take switcher
+        // Back to project list navigation bar
         Row(
             modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(onClick = onCloseEditor)
+                .padding(horizontal = 4.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            state.projects.forEach { project ->
-                val isSelected = project.projectId == selected.projectId
-                FilterChip(
-                    selected = isSelected,
-                    onClick = { onSelectProject(project.projectId) },
-                    label = {
-                        Text(
-                            text = project.displayName ?: project.projectId,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                )
-            }
+            Icon(
+                imageVector = Icons.Rounded.ChevronLeft,
+                contentDescription = "返回作品列表",
+                tint = SingeeColors.VocalAccent,
+            )
+            Text(
+                text = "返回作品列表",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = SingeeColors.VocalAccent,
+            )
         }
 
         // Selected project header + transport
@@ -307,7 +367,7 @@ fun ProjectsScreen(
                         title = "人声对齐偏移",
                         valueText = SingeeViewModel.formatSignedMs(state.mixAlignmentOffsetMs),
                         value = state.mixAlignmentOffsetMs.toFloat(),
-                        range = -300f..300f,
+                        range = -600f..600f,
                         tint = SingeeColors.VocalAccent,
                         onValueChange = { onChangeAlignmentOffsetMs(it.toDouble()) },
                     )

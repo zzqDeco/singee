@@ -352,36 +352,20 @@ extension IOSSystemAudioCapturer {
         let finalFrames = finalStereo.count / 2
         guard finalFrames > 0 else { return nil }
 
-        let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
-        let hostTime = hostTicks(from: pts, streamClock: streamClock)
+        _ = streamClock
+        let hostTime = wallClockChunkStartTicks(frames: finalFrames)
         return (finalStereo, finalFrames, hostTime)
     }
 
-    private static func hostTicks(from pts: CMTime, streamClock: CMClock?) -> UInt64 {
+    private static func wallClockChunkStartTicks(frames: Int) -> UInt64 {
         let nowTicks = mach_absolute_time()
-        guard pts.isValid, pts.isNumeric else { return nowTicks }
-
-        let hostClock = CMClockGetHostTimeClock()
-        let nowClock = CMClockGetTime(hostClock)
-        let hostPts: CMTime = if let streamClock {
-            CMSyncConvertTime(pts, from: streamClock, to: hostClock)
-        } else {
-            pts
-        }
-        let deltaSec = CMTimeGetSeconds(CMTimeSubtract(hostPts, nowClock))
-        guard deltaSec.isFinite, abs(deltaSec) < 30.0 else {
-            return nowTicks
-        }
-
+        guard frames > 0 else { return nowTicks }
         let tb = IOSHostTimeTimelineAligner.currentTimebase()
-        let deltaTicksDouble = (deltaSec * 1_000_000_000.0 * Double(tb.denom)) / Double(tb.numer)
-        guard deltaTicksDouble.isFinite else { return nowTicks }
-        let deltaTicks = Int64(deltaTicksDouble.rounded())
-        if deltaTicks >= 0 {
-            return nowTicks &+ UInt64(deltaTicks)
-        }
-        let absDelta = UInt64(deltaTicks == Int64.min ? Int64.max : -deltaTicks)
-        return nowTicks > absDelta ? (nowTicks - absDelta) : 1
+        let durationNs = (Double(frames) / pcmTargetSampleRateHz) * 1_000_000_000.0
+        let chunkTicksDouble = (durationNs * Double(tb.denom)) / Double(tb.numer)
+        guard chunkTicksDouble.isFinite, chunkTicksDouble >= 0 else { return nowTicks }
+        let chunkTicks = UInt64(chunkTicksDouble.rounded())
+        return nowTicks > chunkTicks ? (nowTicks - chunkTicks) : 1
     }
 
     private static func decodeAudioBuffersToInterleavedStereo(
