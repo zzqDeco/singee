@@ -474,14 +474,14 @@ dependencies = [
 
 [[package]]
 name = "singee-audio"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "singee-core-shared",
 ]
 
 [[package]]
 name = "singee-bridge"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -495,35 +495,35 @@ dependencies = [
 
 [[package]]
 name = "singee-core-shared"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "rtrb",
 ]
 
 [[package]]
 name = "singee-mix"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "singee-core-shared",
 ]
 
 [[package]]
 name = "singee-models"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "singee-core-shared",
 ]
 
 [[package]]
 name = "singee-pitch"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "singee-core-shared",
 ]
 
 [[package]]
 name = "singee-project"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "serde",
  "serde_json",
