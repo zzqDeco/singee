@@ -1776,6 +1776,7 @@ public enum AccompanimentMode: Equatable, Hashable {
     case systemPassthrough
     case systemManagedMix
     case externalMixVocalOnly
+    case replaykitBroadcast
 
 
 
@@ -1805,6 +1806,8 @@ public struct FfiConverterTypeAccompanimentMode: FfiConverterRustBuffer {
         
         case 4: return .externalMixVocalOnly
         
+        case 5: return .replaykitBroadcast
+        
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
@@ -1827,6 +1830,10 @@ public struct FfiConverterTypeAccompanimentMode: FfiConverterRustBuffer {
         
         case .externalMixVocalOnly:
             writeInt(&buf, Int32(4))
+        
+        
+        case .replaykitBroadcast:
+            writeInt(&buf, Int32(5))
         
         }
     }

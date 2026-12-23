@@ -3817,6 +3817,8 @@ extension SingeeCore.AccompanimentMode {
             "接管调音"
         case .filePlayback:
             "本地伴奏"
+        case .replaykitBroadcast:
+            "系统内录"
         case .externalMixVocalOnly:
             "仅人声"
         }

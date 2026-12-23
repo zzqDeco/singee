@@ -6,10 +6,12 @@ import SingeeApple
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Touch-first iOS 27 studio recording view backed by `IOSAudioEngine` (RemoteIO + SingeeRT).
+/// Touch-first iOS 27 studio recording view backed by `IOSAudioEngine` (RemoteIO + SingeeRT
+/// + iOS 27 `ScreenCaptureKit` system audio capture).
 ///
-/// Renders ONLY iOS-capable accompaniment modes from `store.availableModes` (`file_playback`
-/// and `external_mix_vocal_only`), never disabled macOS tap or process-mute placeholders.
+/// Renders ONLY iOS-capable accompaniment modes from `store.availableModes` (`file_playback`,
+/// `replaykit_broadcast`, and `external_mix_vocal_only`), and omits mobile vocal ear-return
+/// controls per authoritative `PlatformCapabilities.liveVocalMonitoring == false`.
 struct IOSRecordView: View {
     let store: IOSSessionStore
 
@@ -18,9 +20,13 @@ struct IOSRecordView: View {
     private var appearanceRaw: String = SingeeAppearanceMode.system.rawValue
 
     @State private var showAccompanimentImporter = false
-    @State private var showMonitorSheet = false
+    @State private var showBgmVolumeSheet = false
     @State private var vocalWaveHistory: [Float] = Array(repeating: 0, count: 72)
     @State private var bgmWaveHistory: [Float] = Array(repeating: 0, count: 72)
+
+    private var hasBgmCaptureLane: Bool {
+        store.selectedMode == .filePlayback || store.selectedMode == .replaykitBroadcast
+    }
 
     private var currentAppearance: SingeeAppearanceMode {
         SingeeAppearanceMode(rawValue: appearanceRaw) ?? .system
@@ -98,8 +104,8 @@ struct IOSRecordView: View {
                     break
                 }
             }
-            .sheet(isPresented: $showMonitorSheet) {
-                IOSMonitorControlsSheet(store: store)
+            .sheet(isPresented: $showBgmVolumeSheet) {
+                IOSBgmVolumeSheet(store: store)
             }
             .task(id: isLiveStageActive) {
                 guard isLiveStageActive else {
@@ -111,7 +117,7 @@ struct IOSRecordView: View {
                     let rawVocal = store.telemetry.vocalPeak
                     let vocalSample = min(max(rawVocal.isFinite ? rawVocal : 0, 0), 1)
                     let bgmSample: Float
-                    if store.selectedMode == .filePlayback {
+                    if hasBgmCaptureLane {
                         let rawBgm = store.telemetry.bgmPeak
                         bgmSample = min(max(rawBgm.isFinite ? rawBgm : 0, 0), 1)
                     } else {
@@ -205,29 +211,6 @@ struct IOSRecordView: View {
                 .studioInset(cornerRadius: 8, padding: 8)
             }
 
-            if store.telemetry.feedbackTripped {
-                HStack(spacing: 8) {
-                    Image(systemName: "speaker.slash.fill")
-                        .foregroundStyle(SingeePalette.dangerRed)
-                    Text("检测到疑似啸叫，已应急静音耳返。")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(SingeePalette.dangerRed)
-                    Spacer(minLength: 4)
-                    Button("解除") {
-                        store.clearEmergencyMute()
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(SingeePalette.dangerRed)
-                    .controlSize(.mini)
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 7)
-                .background(
-                    SingeePalette.dangerRed.opacity(0.12),
-                    in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-                )
-            }
-
             if store.availableModes.count > 1 {
                 SlidingCapsuleSwitch(
                     options: store.availableModes.map { (title: $0.shortSegmentTitle, value: $0) },
@@ -241,6 +224,8 @@ struct IOSRecordView: View {
             switch store.selectedMode {
             case .filePlayback:
                 filePlaybackBar
+            case .replaykitBroadcast:
+                systemBroadcastBar
             case .externalMixVocalOnly:
                 externalMixNotice
             }
@@ -362,12 +347,59 @@ struct IOSRecordView: View {
         }
     }
 
+    private var systemBroadcastBar: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: store.isSystemBroadcastActive ? "dot.radiowaves.left.and.right" : "waveform.circle")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(store.isSystemBroadcastActive ? SingeePalette.okGreen : SingeePalette.bgmAccent)
+                    .frame(width: 28, height: 28)
+                    .background(
+                        (store.isSystemBroadcastActive ? SingeePalette.okGreen : SingeePalette.bgmAccent).opacity(0.14),
+                        in: Circle()
+                    )
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(store.isSystemBroadcastActive ? "系统内录已连接 · 48 kHz 立体声" : "等待开启系统内录")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(store.isSystemBroadcastActive ? SingeePalette.okGreen : Color.primary)
+                    Text("切到音乐或视频 App 播放伴奏，后台同步分轨录制伴奏与干声。")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Spacer(minLength: 4)
+
+                if store.isSystemBroadcastActive {
+                    Button("停止") {
+                        store.stopSystemBroadcast()
+                    }
+                    .font(.caption2.weight(.semibold))
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(store.isRecording)
+                } else {
+                    Button("开启内录") {
+                        store.startSystemBroadcastPicker()
+                    }
+                    .font(.caption2.weight(.semibold))
+                    .buttonStyle(.borderedProminent)
+                    .tint(SingeePalette.bgmAccent)
+                    .controlSize(.small)
+                    .disabled(store.isRecording)
+                }
+            }
+            .studioInset(cornerRadius: 10, padding: 9)
+        }
+    }
+
     private var externalMixNotice: some View {
         HStack(alignment: .center, spacing: 8) {
             Image(systemName: "music.quarternote.3")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(SingeePalette.vocalAccent)
-            Text("后台播放 Apple Music / QQ 音乐 / 网易云，直接录制干声（建议佩戴有线耳机）。")
+            Text("后台播放 Apple Music / QQ 音乐 / 网易云，直接录制干声（建议佩戴耳机防漏音）。")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -431,10 +463,10 @@ struct IOSRecordView: View {
                 isActive: isLiveStageActive,
                 isRecording: store.isRecording,
                 vocalLabel: "人声",
-                bgmLabel: "伴奏",
-                showBgmLane: store.selectedMode == .filePlayback
+                bgmLabel: store.selectedMode == .replaykitBroadcast ? "内录伴奏" : "伴奏",
+                showBgmLane: hasBgmCaptureLane
             )
-            .frame(height: store.selectedMode == .filePlayback ? 136 : 112)
+            .frame(height: hasBgmCaptureLane ? 136 : 112)
 
             VStack(spacing: 8) {
                 compactMeterRow(
@@ -447,9 +479,9 @@ struct IOSRecordView: View {
                     showScaleLabels: true
                 )
 
-                if store.selectedMode == .filePlayback {
+                if hasBgmCaptureLane {
                     compactMeterRow(
-                        title: "伴奏",
+                        title: store.selectedMode == .replaykitBroadcast ? "内录伴奏" : "伴奏",
                         level: store.telemetry.bgmPeak,
                         peakHold: store.bgmPeakHold,
                         rms: store.telemetry.bgmRms,
@@ -468,7 +500,7 @@ struct IOSRecordView: View {
         let (dotColor, labelText): (Color, String) = if store.isRecording {
             (SingeePalette.dangerRed, "录制中 · \(sampleRateLabel)")
         } else if store.isMonitoring {
-            (SingeePalette.okGreen, "试麦监听中")
+            (SingeePalette.okGreen, "试麦电平中")
         } else {
             (.secondary, "就绪")
         }
@@ -544,7 +576,7 @@ struct IOSRecordView: View {
             Divider()
 
             HStack(spacing: 0) {
-                // Left: Monitor toggle pill
+                // Left: Mic level check toggle pill (vocal ear-return disabled on mobile)
                 Button {
                     Task { await store.toggleMonitoring() }
                 } label: {
@@ -567,12 +599,12 @@ struct IOSRecordView: View {
                                 )
                                 .frame(width: 52, height: 52)
 
-                            Image(systemName: store.isMonitoring ? "ear.fill" : "ear")
+                            Image(systemName: store.isMonitoring ? "waveform.circle.fill" : "waveform")
                                 .font(.title3.weight(.semibold))
                                 .foregroundStyle(store.isMonitoring ? SingeePalette.vocalAccent : Color.primary)
                         }
 
-                        Text(store.isMonitoring ? "监听中" : "试麦监听")
+                        Text(store.isMonitoring ? "测电平中" : "试麦电平")
                             .font(.caption2.weight(.semibold))
                             .foregroundStyle(store.isMonitoring ? SingeePalette.vocalAccent : Color.secondary)
                     }
@@ -626,51 +658,8 @@ struct IOSRecordView: View {
                 .disabled(!store.canToggleAudio)
                 .accessibilityLabel(store.isRecording ? "停止录音" : "开始录音")
 
-                // Right: Ear-return & monitor tuning sheet button
-                Button {
-                    showMonitorSheet = true
-                } label: {
-                    let monitorActive = store.monitorEnabled || store.reverbEnabled
-                    VStack(spacing: 5) {
-                        ZStack(alignment: .topTrailing) {
-                            Circle()
-                                .fill(
-                                    monitorActive
-                                        ? SingeePalette.bgmAccent.opacity(0.16)
-                                        : SingeePalette.insetBackground(colorScheme)
-                                )
-                                .overlay(
-                                    Circle()
-                                        .strokeBorder(
-                                            monitorActive
-                                                ? SingeePalette.bgmAccent.opacity(0.55)
-                                                : SingeePalette.cardBorder(colorScheme),
-                                            lineWidth: 1
-                                        )
-                                )
-                                .frame(width: 52, height: 52)
-                                .overlay {
-                                    Image(systemName: "slider.horizontal.3")
-                                        .font(.title3.weight(.semibold))
-                                        .foregroundStyle(monitorActive ? SingeePalette.bgmAccent : Color.primary)
-                                }
-
-                            if monitorActive {
-                                Circle()
-                                    .fill(SingeePalette.bgmAccent)
-                                    .frame(width: 9, height: 9)
-                                    .offset(x: -2, y: 2)
-                            }
-                        }
-
-                        Text("耳返调节")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(monitorActive ? SingeePalette.bgmAccent : Color.secondary)
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("打开耳返与监听调节")
+                // Right: Mode-specific secondary control (zero disabled placeholders)
+                rightDockControl
             }
             .padding(.horizontal, 16)
             .padding(.top, 12)
@@ -678,11 +667,124 @@ struct IOSRecordView: View {
             .background(SingeePalette.cardBackground(colorScheme))
         }
     }
+
+    @ViewBuilder
+    private var rightDockControl: some View {
+        switch store.selectedMode {
+        case .filePlayback:
+            Button {
+                showBgmVolumeSheet = true
+            } label: {
+                VStack(spacing: 5) {
+                    Circle()
+                        .fill(SingeePalette.insetBackground(colorScheme))
+                        .overlay(
+                            Circle()
+                                .strokeBorder(SingeePalette.cardBorder(colorScheme), lineWidth: 1)
+                        )
+                        .frame(width: 52, height: 52)
+                        .overlay {
+                            Image(systemName: "speaker.wave.2.fill")
+                                .font(.title3.weight(.semibold))
+                                .foregroundStyle(SingeePalette.bgmAccent)
+                        }
+
+                    Text("伴奏音量")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("调节本地伴奏播放音量")
+
+        case .replaykitBroadcast:
+            Button {
+                if store.isSystemBroadcastActive {
+                    store.stopSystemBroadcast()
+                } else {
+                    store.startSystemBroadcastPicker()
+                }
+            } label: {
+                let active = store.isSystemBroadcastActive
+                VStack(spacing: 5) {
+                    ZStack(alignment: .topTrailing) {
+                        Circle()
+                            .fill(
+                                active
+                                    ? SingeePalette.okGreen.opacity(0.16)
+                                    : SingeePalette.insetBackground(colorScheme)
+                            )
+                            .overlay(
+                                Circle()
+                                    .strokeBorder(
+                                        active
+                                            ? SingeePalette.okGreen.opacity(0.55)
+                                            : SingeePalette.cardBorder(colorScheme),
+                                        lineWidth: 1
+                                    )
+                            )
+                            .frame(width: 52, height: 52)
+                            .overlay {
+                                Image(systemName: "dot.radiowaves.left.and.right")
+                                    .font(.title3.weight(.semibold))
+                                    .foregroundStyle(active ? SingeePalette.okGreen : SingeePalette.bgmAccent)
+                            }
+
+                        if active {
+                            Circle()
+                                .fill(SingeePalette.okGreen)
+                                .frame(width: 9, height: 9)
+                                .offset(x: -2, y: 2)
+                        }
+                    }
+
+                    Text(active ? "停止内录" : "开启内录")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(active ? SingeePalette.okGreen : Color.secondary)
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.plain)
+            .disabled(store.isRecording)
+            .opacity(store.isRecording ? 0.45 : 1.0)
+            .accessibilityLabel(store.isSystemBroadcastActive ? "停止系统内录" : "开启系统内录")
+
+        case .externalMixVocalOnly:
+            Button {
+                store.selectTab(.projects)
+            } label: {
+                VStack(spacing: 5) {
+                    Circle()
+                        .fill(SingeePalette.insetBackground(colorScheme))
+                        .overlay(
+                            Circle()
+                                .strokeBorder(SingeePalette.cardBorder(colorScheme), lineWidth: 1)
+                        )
+                        .frame(width: 52, height: 52)
+                        .overlay {
+                            Image(systemName: "music.note.list")
+                                .font(.title3.weight(.semibold))
+                                .foregroundStyle(Color.primary)
+                        }
+
+                    Text("作品库")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.plain)
+            .disabled(store.isRecording)
+            .opacity(store.isRecording ? 0.45 : 1.0)
+            .accessibilityLabel("切换到作品库")
+        }
+    }
 }
 
-/// Compact medium-detent sheet for low-latency ear-return & monitor faders,
-/// keeping the main recording stage clean and uncluttered.
-private struct IOSMonitorControlsSheet: View {
+/// Compact sheet for local file accompaniment playback volume only.
+/// Vocal ear-return is authoritatively disabled on mobile platforms.
+private struct IOSBgmVolumeSheet: View {
     let store: IOSSessionStore
 
     @Environment(\.dismiss) private var dismiss
@@ -694,34 +796,6 @@ private struct IOSMonitorControlsSheet: View {
         SingeeAppearanceMode(rawValue: appearanceRaw) ?? .system
     }
 
-    private var monitorEnabledBinding: Binding<Bool> {
-        Binding(
-            get: { store.monitorEnabled },
-            set: { store.setMonitorEnabled($0) }
-        )
-    }
-
-    private var reverbEnabledBinding: Binding<Bool> {
-        Binding(
-            get: { store.reverbEnabled },
-            set: { store.setReverbEnabled($0) }
-        )
-    }
-
-    private var reverbWetBinding: Binding<Double> {
-        Binding(
-            get: { Double(store.reverbWet) },
-            set: { store.setReverbWet(Float($0)) }
-        )
-    }
-
-    private var vocalGainBinding: Binding<Double> {
-        Binding(
-            get: { Double(store.vocalMonitorGain) },
-            set: { store.setVocalMonitorGain(Float($0)) }
-        )
-    }
-
     private var bgmGainBinding: Binding<Double> {
         Binding(
             get: { Double(store.bgmMonitorGain) },
@@ -731,128 +805,44 @@ private struct IOSMonitorControlsSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Toggle(isOn: monitorEnabledBinding) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("实时人声耳返")
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 6) {
+                                Circle()
+                                    .fill(SingeePalette.bgmAccent)
+                                    .frame(width: 7, height: 7)
+                                Text("伴奏播放音量")
                                     .font(.subheadline.weight(.semibold))
-                                Text(store.health.isWiredHeadphones ? "有线耳机已连接，推荐开启" : "建议佩戴有线耳机以获最低延迟")
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
                             }
+                            Text("仅调节跟唱时的伴奏听感，落盘伴奏保持推子前原电平")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
                         }
-                        .tint(SingeePalette.vocalAccent)
-
-                        Divider()
-
-                        Toggle(isOn: reverbEnabledBinding) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("监听混响")
-                                    .font(.subheadline.weight(.semibold))
-                                Text("仅耳返润色，落盘干声完全无损")
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                        .tint(SingeePalette.vocalAccent)
-
-                        if store.reverbEnabled {
-                            VStack(alignment: .leading, spacing: 6) {
-                                HStack {
-                                    Text("混响比例")
-                                        .font(.caption.weight(.medium))
-                                        .foregroundStyle(.secondary)
-                                    Spacer()
-                                    Text("\(Int((store.reverbWet * 100).rounded()))%")
-                                        .font(.caption.monospacedDigit().weight(.semibold))
-                                        .foregroundStyle(SingeePalette.vocalAccent)
-                                }
-                                StudioFaderSlider(
-                                    value: reverbWetBinding,
-                                    range: 0...0.6,
-                                    defaultMark: 0.18,
-                                    snapEpsilon: 0.02,
-                                    tint: SingeePalette.vocalAccent,
-                                    isEnabled: true,
-                                    accessibilityId: "ios-slider-reverb-wet",
-                                    accessibilityTitle: "监听混响比例"
-                                )
-                            }
-                            .padding(.top, 2)
-                        }
+                        Spacer()
+                        Text("\(Int((store.bgmMonitorGain * 100).rounded()))%")
+                            .font(.caption.monospacedDigit().weight(.semibold))
+                            .foregroundStyle(.secondary)
                     }
-                    .studioCard(cornerRadius: 14, padding: 14)
-
-                    VStack(alignment: .leading, spacing: 14) {
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack {
-                                HStack(spacing: 6) {
-                                    Circle()
-                                        .fill(SingeePalette.vocalAccent)
-                                        .frame(width: 7, height: 7)
-                                    Text("人声监听音量")
-                                        .font(.subheadline.weight(.semibold))
-                                }
-                                Spacer()
-                                Text("\(Int((store.vocalMonitorGain * 100).rounded()))%")
-                                    .font(.caption.monospacedDigit().weight(.semibold))
-                                    .foregroundStyle(.secondary)
-                            }
-                            StudioFaderSlider(
-                                value: vocalGainBinding,
-                                range: 0...2.0,
-                                defaultMark: 1.0,
-                                snapEpsilon: 0.04,
-                                tint: SingeePalette.vocalAccent,
-                                isEnabled: true,
-                                accessibilityId: "ios-slider-vocal-monitor-gain",
-                                accessibilityTitle: "人声监听音量"
-                            )
-                        }
-
-                        if store.selectedMode == .filePlayback {
-                            Divider()
-
-                            VStack(alignment: .leading, spacing: 6) {
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        HStack(spacing: 6) {
-                                            Circle()
-                                                .fill(SingeePalette.bgmAccent)
-                                                .frame(width: 7, height: 7)
-                                            Text("伴奏监听音量")
-                                                .font(.subheadline.weight(.semibold))
-                                        }
-                                        Text("落盘伴奏保持推子前原电平")
-                                            .font(.caption2)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    Spacer()
-                                    Text("\(Int((store.bgmMonitorGain * 100).rounded()))%")
-                                        .font(.caption.monospacedDigit().weight(.semibold))
-                                        .foregroundStyle(.secondary)
-                                }
-                                StudioFaderSlider(
-                                    value: bgmGainBinding,
-                                    range: 0...2.0,
-                                    defaultMark: 1.0,
-                                    snapEpsilon: 0.04,
-                                    tint: SingeePalette.bgmAccent,
-                                    isEnabled: true,
-                                    accessibilityId: "ios-slider-bgm-monitor-gain",
-                                    accessibilityTitle: "伴奏监听音量"
-                                )
-                            }
-                        }
-                    }
-                    .studioCard(cornerRadius: 14, padding: 14)
+                    StudioFaderSlider(
+                        value: bgmGainBinding,
+                        range: 0...2.0,
+                        defaultMark: 1.0,
+                        snapEpsilon: 0.04,
+                        tint: SingeePalette.bgmAccent,
+                        isEnabled: true,
+                        accessibilityId: "ios-slider-bgm-monitor-gain",
+                        accessibilityTitle: "伴奏播放音量"
+                    )
                 }
-                .padding(16)
+                .studioCard(cornerRadius: 14, padding: 14)
+
+                Spacer(minLength: 0)
             }
+            .padding(16)
             .background(SingeePalette.canvasBackground(colorScheme))
-            .navigationTitle("耳返与监听调节")
+            .navigationTitle("伴奏音量")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -864,7 +854,7 @@ private struct IOSMonitorControlsSheet: View {
             }
         }
         .preferredColorScheme(currentAppearance.preferredColorScheme)
-        .presentationDetents([.medium])
+        .presentationDetents([.height(220)])
         .presentationDragIndicator(.visible)
     }
 }

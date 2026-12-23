@@ -31,6 +31,7 @@ enum AccompanimentMode: String, Sendable, Equatable, Codable, Identifiable {
     case systemPassthrough = "system_passthrough"
     case systemManagedMix = "system_managed_mix"
     case filePlayback = "file_playback"
+    case replaykitBroadcast = "replaykit_broadcast"
     case externalMixVocalOnly = "external_mix_vocal_only"
 
     var id: String { rawValue }
@@ -43,6 +44,8 @@ enum AccompanimentMode: String, Sendable, Equatable, Codable, Identifiable {
             "Managed Live Mix"
         case .filePlayback:
             "File Playback"
+        case .replaykitBroadcast:
+            "System Internal Capture"
         case .externalMixVocalOnly:
             "External Mix (Vocal Only)"
         }
@@ -56,8 +59,10 @@ enum AccompanimentMode: String, Sendable, Equatable, Codable, Identifiable {
             "Routes tapped audio through Singee's monitor mix with self-exclusion and pre-fader recording."
         case .filePlayback:
             "Plays imported local audio inside Singee with independent mix balance and sample-accurate alignment."
+        case .replaykitBroadcast:
+            "Captures third-party app system audio via iOS 27 ScreenCaptureKit alongside dry vocal recording."
         case .externalMixVocalOnly:
-            "Monitors your voice alongside another audio app while recording dry vocal audio only."
+            "Mixes alongside another audio app while recording dry vocal audio only."
         }
     }
 
@@ -70,7 +75,7 @@ enum AccompanimentMode: String, Sendable, Equatable, Codable, Identifiable {
         case .systemManagedMix:
             let behavior = MacAccompanimentMode.systemManagedMix.expectedMuteBehavior
             return behavior == .mutedWhenTapped ? "CATapMuteBehavior.mutedWhenTapped" : nil
-        case .filePlayback, .externalMixVocalOnly:
+        case .filePlayback, .replaykitBroadcast, .externalMixVocalOnly:
             return nil
         }
         #else
@@ -139,6 +144,7 @@ struct Phase0CoreBridgeStub: UniffiBridge {
                 platform: .iOS,
                 supportedAccompanimentModes: [
                     .filePlayback,
+                    .replaykitBroadcast,
                     .externalMixVocalOnly,
                 ],
                 supportsProcessTap: false,

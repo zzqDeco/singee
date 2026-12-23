@@ -166,6 +166,9 @@ public final class IOSAudioEngine: @unchecked Sendable {
     private static let drainChunkFrames: Int = Int(SINGEE_RT_MAX_FRAMES)
 
     private let stateLock = NSLock()
+    private let tapIngestLock = NSLock()
+    private let systemCapturer = IOSSystemAudioCapturer()
+    private var systemAudioAccepting = false
     private let rtCtxRaw: UnsafeMutableRawPointer
     private let rtCtx: UnsafeMutablePointer<SingeeRTContext>
     private let vocalCaptureStorage: UnsafeMutablePointer<Float>
@@ -201,6 +204,7 @@ public final class IOSAudioEngine: @unchecked Sendable {
     private var routeChangeHandler: (@Sendable (IOSRouteHealthSnapshot) -> Void)?
     private var interruptionBeganHandler: (@Sendable () -> Void)?
     private var interruptionResumedHandler: (@Sendable () -> Void)?
+    private var systemBroadcastStateHandler: (@Sendable (Bool, String?) -> Void)?
     private var observerTokens: [NSObjectProtocol] = []
 
     public init() {
@@ -244,6 +248,15 @@ public final class IOSAudioEngine: @unchecked Sendable {
         )
         precondition(metaAttached, "Failed to attach SingeeRT chunk metadata rings")
 
+        systemCapturer.setCallbacks(
+            onAudioSamples: { [weak self] samples, frames, hostTime in
+                self?.ingestSystemAudioSamples(samples, frames: frames, hostTime: hostTime)
+            },
+            onStateChange: { [weak self] active, errorMessage in
+                self?.handleSystemBroadcastStateChange(active: active, errorMessage: errorMessage)
+            }
+        )
+
         installSessionObservers()
     }
 
@@ -252,6 +265,7 @@ public final class IOSAudioEngine: @unchecked Sendable {
             NotificationCenter.default.removeObserver(token)
         }
         observerTokens.removeAll()
+        systemCapturer.stopCapture(notify: false)
         stopMonitoring()
         if let buffer = fileBgmBuffer {
             buffer.deallocate()
@@ -282,6 +296,27 @@ public final class IOSAudioEngine: @unchecked Sendable {
         }
     }
 
+    public func setSystemBroadcastStateHandler(
+        _ handler: (@Sendable (Bool, String?) -> Void)?
+    ) {
+        stateLock.withLock { systemBroadcastStateHandler = handler }
+    }
+
+    public func presentSystemBroadcastPicker() throws(IOSAudioEngineError) {
+        try systemCapturer.presentPicker()
+    }
+
+    public func stopSystemBroadcastCapture() {
+        systemCapturer.stopCapture(notify: true)
+        tapIngestLock.withLock {
+            singee_rt_ctx_reset_tap_state(rtCtx)
+        }
+    }
+
+    public func isSystemBroadcastActive() -> Bool {
+        systemCapturer.isCapturing
+    }
+
     // MARK: - Permission & Audio Session
 
     public func requestMicrophoneAccess() async -> Bool {
@@ -292,7 +327,7 @@ public final class IOSAudioEngine: @unchecked Sendable {
         let session = AVAudioSession.sharedInstance()
         let sessionMode: AVAudioSession.Mode = (mode == .filePlayback) ? .measurement : .default
         var options: AVAudioSession.CategoryOptions = [.defaultToSpeaker, .allowBluetoothA2DP]
-        if mode == .externalMixVocalOnly {
+        if mode == .externalMixVocalOnly || mode == .replaykitBroadcast {
             options.insert(.mixWithOthers)
         }
         do {
@@ -316,27 +351,40 @@ public final class IOSAudioEngine: @unchecked Sendable {
         if mode == activeMode {
             return
         }
+        let previousMode = activeMode
         let wasMonitoring = isMonitoring
         activeMode = mode
+        if previousMode == .replaykitBroadcast && mode != .replaykitBroadcast {
+            tapIngestLock.withLock {
+                systemAudioAccepting = false
+                singee_rt_ctx_reset_tap_state(rtCtx)
+            }
+            systemCapturer.stopCapture(notify: true)
+        }
         if wasMonitoring {
             stopMonitoringLocked()
             try startMonitoringLocked()
+        } else {
+            updateSystemAudioAcceptingLocked()
         }
     }
 
     public func setMonitorEnabled(_ enabled: Bool) {
+        // Vocal ear-return is authoritatively disabled on mobile platforms.
+        _ = enabled
         stateLock.lock()
-        monitorEnabledRequested = enabled
-        singee_rt_ctx_set_monitor_enabled(rtCtx, enabled)
+        monitorEnabledRequested = false
+        singee_rt_ctx_set_monitor_enabled(rtCtx, false)
         stateLock.unlock()
     }
 
     public func isMonitorEnabled() -> Bool {
-        stateLock.withLock { monitorEnabledRequested }
+        false
     }
 
     public func setReverbEnabled(_ enabled: Bool) {
-        singee_rt_ctx_set_reverb_enabled(rtCtx, enabled)
+        _ = enabled
+        singee_rt_ctx_set_reverb_enabled(rtCtx, false)
     }
 
     public func setReverbWet(_ wet: Float) {
@@ -353,8 +401,9 @@ public final class IOSAudioEngine: @unchecked Sendable {
 
     public func clearEmergencyMute() {
         stateLock.lock()
+        monitorEnabledRequested = false
         singee_rt_ctx_set_emergency_muted(rtCtx, false)
-        singee_rt_ctx_set_monitor_enabled(rtCtx, monitorEnabledRequested)
+        singee_rt_ctx_set_monitor_enabled(rtCtx, false)
         stateLock.unlock()
     }
 
@@ -498,6 +547,9 @@ public final class IOSAudioEngine: @unchecked Sendable {
         if AVAudioApplication.shared.recordPermission == .denied {
             throw .microphonePermissionDenied
         }
+        if activeMode == .replaykitBroadcast && !systemCapturer.isCapturing {
+            throw .systemAudioCaptureNotReady
+        }
         if !isMonitoring {
             try startMonitoringLocked()
         }
@@ -505,12 +557,15 @@ public final class IOSAudioEngine: @unchecked Sendable {
             throw .invalidState
         }
 
-        singee_rt_ctx_set_recording_active(rtCtx, false)
-        singee_rt_ctx_set_file_playback_active(rtCtx, false, 0)
-        waitForAllCaptureCallbacksQuiescence()
-        singee_rt_ctx_reset_recording_state(rtCtx)
+        tapIngestLock.withLock {
+            singee_rt_ctx_set_recording_active(rtCtx, false)
+            singee_rt_ctx_set_file_playback_active(rtCtx, false, 0)
+            waitForAllCaptureCallbacksQuiescence()
+            singee_rt_ctx_reset_recording_state(rtCtx)
+        }
 
         let captureBgm = (activeMode == .filePlayback && fileBgmFrameCount > 0)
+            || (activeMode == .replaykitBroadcast)
         let startFrame = min(fileStartFrame, fileBgmFrameCount)
         let timebase = IOSHostTimeTimelineAligner.currentTimebase()
         let startHostTime = mach_absolute_time()
@@ -532,11 +587,14 @@ public final class IOSAudioEngine: @unchecked Sendable {
             self.startDrainTimerOnDrainQueue()
         }
 
-        if captureBgm {
+        if activeMode == .filePlayback && fileBgmFrameCount > 0 {
             singee_rt_ctx_set_file_playback_active(rtCtx, true, startFrame)
         }
-        singee_rt_ctx_set_recording_active(rtCtx, true)
-        isRecording = true
+        tapIngestLock.withLock {
+            singee_rt_ctx_set_recording_active(rtCtx, true)
+            isRecording = true
+            systemAudioAccepting = (activeMode == .replaykitBroadcast)
+        }
     }
 
     public func stopRecording() -> IOSRecordingStopMetrics {
@@ -544,8 +602,11 @@ public final class IOSAudioEngine: @unchecked Sendable {
         let wasRecording = isRecording
         let mode = activeMode
         isRecording = false
-        singee_rt_ctx_set_recording_active(rtCtx, false)
-        singee_rt_ctx_set_file_playback_active(rtCtx, false, 0)
+        tapIngestLock.withLock {
+            singee_rt_ctx_set_recording_active(rtCtx, false)
+            singee_rt_ctx_set_file_playback_active(rtCtx, false, 0)
+            systemAudioAccepting = (activeMode == .replaykitBroadcast && isMonitoring)
+        }
         stateLock.unlock()
 
         var vocalResidualMs = 0.0
@@ -570,7 +631,8 @@ public final class IOSAudioEngine: @unchecked Sendable {
 
         let recordedVocal = singee_rt_ctx_recorded_vocal_frames(rtCtx)
         let recordedBgm = singee_rt_ctx_recorded_bgm_frames(rtCtx)
-        let hasBgm = (mode == .filePlayback) && (hasAnyBgmChunk || recordedBgm > 0)
+        let hasBgm = (mode == .filePlayback || mode == .replaykitBroadcast)
+            && (hasAnyBgmChunk || recordedBgm > 0)
 
         let session = AVAudioSession.sharedInstance()
         let inputLatencyMs = max(0.0, session.inputLatency * 1_000.0)
@@ -605,6 +667,10 @@ public final class IOSAudioEngine: @unchecked Sendable {
             let raw = streamStartDeltaMs - (inputLatencyMs + outputLatencyMs + ioBufferDurationMs)
             let clamped = raw.isFinite ? min(max(raw, -10_000.0), 10_000.0) : 0.0
             alignmentOffsetMs = clamped == 0.0 ? 0.0 : clamped
+        } else if mode == .replaykitBroadcast && hasBgm {
+            let raw = streamStartDeltaMs - (inputLatencyMs + outputLatencyMs)
+            let clamped = raw.isFinite ? min(max(raw, -10_000.0), 10_000.0) : 0.0
+            alignmentOffsetMs = clamped == 0.0 ? 0.0 : clamped
         } else {
             alignmentOffsetMs = 0.0
         }
@@ -637,13 +703,14 @@ public final class IOSAudioEngine: @unchecked Sendable {
             bgmPeak: meters.bgm_peak,
             bgmRms: meters.bgm_rms,
             vocalClipped: meters.vocal_clipped != 0,
-            feedbackTripped: meters.emergency_muted != 0,
+            feedbackTripped: false,
             vocalDroppedSamples: meters.vocal_dropped_samples,
             bgmDroppedSamples: meters.bgm_dropped_samples,
             recordedVocalFrames: meters.recorded_vocal_frames,
             recordedBgmFrames: meters.recorded_bgm_frames,
             isRecording: recording,
             isMonitoring: monitoring,
+            isSystemBroadcastActive: systemCapturer.isCapturing,
             activeMode: mode
         )
     }
@@ -664,15 +731,6 @@ public final class IOSAudioEngine: @unchecked Sendable {
         let outputLatencyMs = max(0.0, session.outputLatency * 1_000.0)
         let totalRtlMs = inputLatencyMs + outputLatencyMs + ioBufferDurationMs
 
-        let warningMessage: String? = switch routeKind {
-        case .wiredHeadphones:
-            nil
-        case .bluetooth:
-            "检测到蓝牙输出（延迟通常 150 ms+），已默认关闭实时耳返；建议关闭耳返跟唱或改用有线耳机。"
-        case .builtInSpeaker:
-            "当前为扬声器外放，已默认关闭实时耳返以防啸叫；佩戴有线耳机可体验低延迟耳返。"
-        }
-
         return IOSRouteHealthSnapshot(
             inputName: inputName,
             outputName: outputName,
@@ -682,7 +740,7 @@ public final class IOSAudioEngine: @unchecked Sendable {
             inputLatencyMs: inputLatencyMs,
             outputLatencyMs: outputLatencyMs,
             totalRoundTripLatencyMs: totalRtlMs,
-            warningMessage: warningMessage
+            warningMessage: nil
         )
     }
 
@@ -698,10 +756,7 @@ public final class IOSAudioEngine: @unchecked Sendable {
 
         try configureAudioSession(mode: activeMode)
 
-        let snapshot = healthSnapshot()
-        if snapshot.routeKind == .builtInSpeaker || snapshot.routeKind == .bluetooth {
-            monitorEnabledRequested = false
-        }
+        monitorEnabledRequested = false
 
         singee_rt_ctx_reset_dsp(rtCtx)
         singee_rt_ctx_reset_monitor_rings(rtCtx)
@@ -709,7 +764,8 @@ public final class IOSAudioEngine: @unchecked Sendable {
         singee_rt_ctx_set_managed_mix_active(rtCtx, false)
         singee_rt_ctx_set_recording_active(rtCtx, false)
         singee_rt_ctx_set_file_playback_active(rtCtx, false, 0)
-        singee_rt_ctx_set_monitor_enabled(rtCtx, monitorEnabledRequested)
+        singee_rt_ctx_set_monitor_enabled(rtCtx, false)
+        singee_rt_ctx_set_reverb_enabled(rtCtx, false)
 
         do {
             let unit = try makeRemoteIOUnitLocked()
@@ -718,6 +774,7 @@ public final class IOSAudioEngine: @unchecked Sendable {
             try Self.checkStatus(AudioUnitInitialize(unit))
             try Self.checkStatus(AudioOutputUnitStart(unit))
             isMonitoring = true
+            updateSystemAudioAcceptingLocked()
         } catch {
             stopMonitoringLocked()
             throw error
@@ -725,6 +782,9 @@ public final class IOSAudioEngine: @unchecked Sendable {
     }
 
     private func stopMonitoringLocked() {
+        tapIngestLock.withLock {
+            systemAudioAccepting = false
+        }
         if isRecording {
             isRecording = false
             singee_rt_ctx_set_recording_active(rtCtx, false)
@@ -742,6 +802,7 @@ public final class IOSAudioEngine: @unchecked Sendable {
 
         singee_rt_ctx_set_managed_mix_active(rtCtx, false)
         singee_rt_ctx_set_monitor_enabled(rtCtx, false)
+        singee_rt_ctx_set_reverb_enabled(rtCtx, false)
 
         if let unit = remoteIOUnit {
             _ = AudioOutputUnitStop(unit)
@@ -753,6 +814,33 @@ public final class IOSAudioEngine: @unchecked Sendable {
         }
 
         isMonitoring = false
+    }
+
+    private func updateSystemAudioAcceptingLocked() {
+        let shouldAccept = (activeMode == .replaykitBroadcast) && (isMonitoring || isRecording)
+        tapIngestLock.withLock {
+            systemAudioAccepting = shouldAccept
+        }
+    }
+
+    private func ingestSystemAudioSamples(
+        _ interleavedStereo48k: [Float],
+        frames: Int,
+        hostTime: UInt64
+    ) {
+        guard frames > 0, interleavedStereo48k.count >= frames * 2 else { return }
+        tapIngestLock.withLock {
+            guard systemAudioAccepting else { return }
+            interleavedStereo48k.withUnsafeBufferPointer { buf in
+                guard let base = buf.baseAddress else { return }
+                singee_rt_process_tap_block(rtCtx, base, UInt32(frames), hostTime)
+            }
+        }
+    }
+
+    private func handleSystemBroadcastStateChange(active: Bool, errorMessage: String?) {
+        let handler = stateLock.withLock { systemBroadcastStateHandler }
+        handler?(active, errorMessage)
     }
 
     private func makeRemoteIOUnitLocked() throws(IOSAudioEngineError) -> AudioUnit {

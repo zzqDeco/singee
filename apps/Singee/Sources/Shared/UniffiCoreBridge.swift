@@ -22,6 +22,7 @@ struct UniffiCoreBridge: UniffiBridge {
         if raw.systemPassthrough { modes.append(.systemPassthrough) }
         if raw.systemManagedMix { modes.append(.systemManagedMix) }
         if raw.filePlayback { modes.append(.filePlayback) }
+        if raw.replaykitBroadcast { modes.append(.replaykitBroadcast) }
         if raw.externalMixVocalOnly { modes.append(.externalMixVocalOnly) }
 
         return PlatformCapabilities(

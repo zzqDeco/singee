@@ -18,6 +18,7 @@ pub enum AccompanimentMode {
     SystemPassthrough,
     SystemManagedMix,
     ExternalMixVocalOnly,
+    ReplaykitBroadcast,
 }
 
 /// Active transport state of a recording session.
@@ -94,7 +95,7 @@ impl PlatformCapabilities {
                 system_passthrough: false,
                 system_managed_mix: false,
                 external_mix_vocal_only: true,
-                replaykit_broadcast: false,
+                replaykit_broadcast: true,
                 live_vocal_monitoring: false,
                 core_ai: true,
                 music_understanding: true,
@@ -127,6 +128,7 @@ impl PlatformCapabilities {
             AccompanimentMode::SystemPassthrough => self.system_passthrough,
             AccompanimentMode::SystemManagedMix => self.system_managed_mix,
             AccompanimentMode::ExternalMixVocalOnly => self.external_mix_vocal_only,
+            AccompanimentMode::ReplaykitBroadcast => self.replaykit_broadcast,
         }
     }
 }
@@ -202,7 +204,9 @@ pub fn compute_alignment_offset_ms(inputs: AlignmentInputs) -> f64 {
     let raw = match inputs.mode {
         AccompanimentMode::ExternalMixVocalOnly => 0.0,
         AccompanimentMode::FilePlayback => -(d_in + d_out),
-        AccompanimentMode::SystemPassthrough => stream_start_delta - (d_in + d_out),
+        AccompanimentMode::SystemPassthrough | AccompanimentMode::ReplaykitBroadcast => {
+            stream_start_delta - (d_in + d_out)
+        }
         AccompanimentMode::SystemManagedMix => stream_start_delta - (d_in + d_tap_to_mix + d_out),
     };
     if raw.is_nan() {
@@ -234,13 +238,13 @@ mod tests {
     }
 
     #[test]
-    fn ios_capabilities_disable_system_taps_and_replaykit() {
+    fn ios_capabilities_enable_broadcast_and_disable_vocal_ear_return() {
         let caps = PlatformCapabilities::for_platform(TargetPlatform::IOS);
         assert!(caps.file_playback);
         assert!(!caps.system_passthrough);
         assert!(!caps.system_managed_mix);
         assert!(caps.external_mix_vocal_only);
-        assert!(!caps.replaykit_broadcast);
+        assert!(caps.replaykit_broadcast);
         assert!(!caps.live_vocal_monitoring);
         assert!(caps.core_ai);
         assert!(caps.music_understanding);
@@ -314,10 +318,27 @@ mod tests {
 
         assert!(
             state
+                .switch_mode(AccompanimentMode::ReplaykitBroadcast, false)
+                .is_ok()
+        );
+        assert_eq!(state.mode, AccompanimentMode::ReplaykitBroadcast);
+
+        assert!(
+            state
                 .switch_mode(AccompanimentMode::ExternalMixVocalOnly, false)
                 .is_ok()
         );
         assert_eq!(state.mode, AccompanimentMode::ExternalMixVocalOnly);
+    }
+
+    #[test]
+    fn macos_rejects_replaykit_broadcast_mode() {
+        let mut state = SessionModeState::new(TargetPlatform::MacOS);
+        assert_eq!(
+            state.switch_mode(AccompanimentMode::ReplaykitBroadcast, true),
+            Err(MonitorModeError::UnsupportedOnPlatform)
+        );
+        assert_eq!(state.mode, AccompanimentMode::FilePlayback);
     }
 
     #[test]
@@ -376,6 +397,12 @@ mod tests {
             ..base
         };
         assert!((compute_alignment_offset_ms(managed) - (-9.0)).abs() < 1e-9);
+
+        let broadcast = AlignmentInputs {
+            mode: AccompanimentMode::ReplaykitBroadcast,
+            ..base
+        };
+        assert!((compute_alignment_offset_ms(broadcast) - (-7.0)).abs() < 1e-9);
     }
 
     #[test]

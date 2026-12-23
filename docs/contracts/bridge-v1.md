@@ -10,14 +10,14 @@ The control plane crosses between SwiftUI (`apps/Singee`) and the Rust compositi
 
 ## Phase 0 Surface
 - `TargetPlatform`: `MacOS`, `IOS`, `Android`
-- `PlatformCapabilities`: 12 authoritative boolean flags (`file_playback`, `system_passthrough`, `system_managed_mix`, `external_mix_vocal_only`, `replaykit_broadcast`, `live_vocal_monitoring`, plus 6 Apple ML framework flags). On Android 10+, `system_passthrough` is `true` (`AudioPlaybackCaptureConfiguration` with `excludeUid(Process.myUid())`), Apple ML flags are `false`, and `live_vocal_monitoring` is `false` on mobile (`IOS` and `Android`).
+- `PlatformCapabilities`: 12 authoritative boolean flags (`file_playback`, `system_passthrough`, `system_managed_mix`, `external_mix_vocal_only`, `replaykit_broadcast`, `live_vocal_monitoring`, plus 6 Apple ML framework flags). On iOS, `replaykit_broadcast` is `true` (in-process iOS 27 `ScreenCaptureKit` system audio capture); on Android 10+, `system_passthrough` is `true` (`AudioPlaybackCaptureConfiguration` with `excludeUid(Process.myUid())`) and Apple ML flags are `false`; `live_vocal_monitoring` is `false` on mobile (`IOS` and `Android`).
 - `core_version() -> String`
 - `platform_capabilities(platform: TargetPlatform) -> PlatformCapabilities`
 
 ## Phase 1 Surface
 
 ### Enums & Errors
-- `AccompanimentMode`: `FilePlayback`, `SystemPassthrough`, `SystemManagedMix`, `ExternalMixVocalOnly`
+- `AccompanimentMode`: `FilePlayback`, `SystemPassthrough`, `SystemManagedMix`, `ExternalMixVocalOnly`, `ReplaykitBroadcast`
 - `RecordingState`: `Idle`, `Monitoring`, `Recording`
 - `BridgeError`: `InvalidArgument`, `InvalidState`, `UnsupportedCapability`, `SelfExclusionRequired`, `PermissionDenied`, `IoFailure`, `SchemaMismatch`, `LockedWhileRecording`
 
