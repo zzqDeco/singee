@@ -25,6 +25,7 @@ internal final class IOSSystemAudioCapturer: NSObject,
 {
     private let lock = NSLock()
     private let sampleQueue = DispatchQueue(label: "dev.singee.ios.sck-audio", qos: .userInteractive)
+    private let screenDrainQueue = DispatchQueue(label: "dev.singee.ios.sck-screen-noop", qos: .utility)
     private var stream: SCStream?
     private var streamGeneration: UInt64 = 0
     private var observerRegistered = false
@@ -168,8 +169,9 @@ internal final class IOSSystemAudioCapturer: NSObject,
         let newStream = SCStream(filter: filter, configuration: config, delegate: self)
         do {
             try newStream.addStreamOutput(self, type: .audio, sampleHandlerQueue: sampleQueue)
-            // Register a lightweight no-op screen handler so iOS 27 display streams stay healthy.
-            try? newStream.addStreamOutput(self, type: .screen, sampleHandlerQueue: sampleQueue)
+            // Register a lightweight no-op screen handler on a separate low-priority queue so
+            // iOS 27 display streams stay healthy without contending with audio sample delivery.
+            try? newStream.addStreamOutput(self, type: .screen, sampleHandlerQueue: screenDrainQueue)
         } catch {
             let callback = lock.withLock { onStateChange }
             callback?(false, error.localizedDescription)
@@ -229,7 +231,10 @@ internal final class IOSSystemAudioCapturer: NSObject,
             self.capturing = false
             return self.onStateChange
         }
-        callback?(false, error.localizedDescription)
+        let nsError = error as NSError
+        let isUserStopped = nsError.domain == SCStreamErrorDomain
+            && nsError.code == SCStreamError.userStopped.rawValue
+        callback?(false, isUserStopped ? nil : error.localizedDescription)
     }
 }
 #else

@@ -398,12 +398,16 @@ final class IOSSessionStore {
         self.coreSupportsCoreAI = rawCaps.coreAi
         self.supportsLiveVocalMonitoring = rawCaps.liveVocalMonitoring
         var modes: [IOSAccompanimentMode] = []
-        if rawCaps.filePlayback { modes.append(.filePlayback) }
         if rawCaps.replaykitBroadcast { modes.append(.replaykitBroadcast) }
+        if rawCaps.filePlayback { modes.append(.filePlayback) }
         if rawCaps.externalMixVocalOnly { modes.append(.externalMixVocalOnly) }
         if modes.isEmpty { modes = [.filePlayback] }
         self.availableModes = modes
-        self.selectedMode = modes.contains(.filePlayback) ? .filePlayback : (modes.first ?? .filePlayback)
+        let initialMode = modes.contains(.replaykitBroadcast)
+            ? .replaykitBroadcast
+            : (modes.first ?? .filePlayback)
+        self.selectedMode = initialMode
+        try? engine.setMode(initialMode)
 
         let initialHealth = engine.healthSnapshot()
         self.health = initialHealth
@@ -552,11 +556,22 @@ final class IOSSessionStore {
         }
         if tab == .projects && !isRecording && isMonitoring {
             engine.stopMonitoring()
-            stopTelemetryLoop()
+            if !engine.isSystemBroadcastActive() {
+                stopTelemetryLoop()
+            }
             resetMeters()
             telemetry = engine.telemetry()
         }
         activeTab = tab
+        if tab == .record && selectedMode == .replaykitBroadcast && engine.isSystemBroadcastActive() {
+            isSystemBroadcastActive = true
+            startTelemetryLoop()
+            if !isMonitoring && !isRecording {
+                Task {
+                    await self.ensureLevelMonitoringForSystemBroadcast()
+                }
+            }
+        }
     }
 
     func dismissBanner() {
@@ -631,6 +646,7 @@ final class IOSSessionStore {
                 self.isSystemBroadcastActive = active
                 self.telemetry = self.engine.telemetry()
                 if active {
+                    self.startTelemetryLoop()
                     if self.selectedMode == .replaykitBroadcast && !self.isMonitoring && !self.isRecording {
                         await self.ensureLevelMonitoringForSystemBroadcast()
                     }
@@ -1051,7 +1067,7 @@ final class IOSSessionStore {
                     self.refreshHealth()
                 }
 
-                if !snapshot.isMonitoring && !snapshot.isRecording {
+                if !snapshot.isMonitoring && !snapshot.isRecording && !snapshot.isSystemBroadcastActive {
                     break
                 }
             }

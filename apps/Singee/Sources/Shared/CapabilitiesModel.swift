@@ -143,8 +143,8 @@ struct Phase0CoreBridgeStub: UniffiBridge {
             PlatformCapabilities(
                 platform: .iOS,
                 supportedAccompanimentModes: [
-                    .filePlayback,
                     .replaykitBroadcast,
+                    .filePlayback,
                     .externalMixVocalOnly,
                 ],
                 supportsProcessTap: false,
