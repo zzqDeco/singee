@@ -204,6 +204,10 @@ mod tests {
                 room_clarity: -0.01,
                 ..Default::default()
             },
+            VocalPolishSettings {
+                mix_glue: 1.05,
+                ..Default::default()
+            },
         ] {
             assert_eq!(
                 save_manifest_polish(&PanicRepo, "/unused", true, &bad),

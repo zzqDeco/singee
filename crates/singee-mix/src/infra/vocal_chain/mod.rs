@@ -3,11 +3,12 @@
 use std::f64::consts::TAU;
 
 use crate::domain::{
-    MixError, VocalChainV2Params, VocalPitchTelemetry, VocalPolishChainParams, VocalPolishPort,
-    VocalPolishV2Port, compute_active_rms,
+    AccompanimentGlueContext, AccompanimentPocketCarverPort, MixError, VocalChainV2Params,
+    VocalPitchTelemetry, VocalPolishChainParams, VocalPolishPort, VocalPolishV2Port,
+    compute_active_rms,
 };
 use crate::infra::biquad::Biquad;
-use singee_core_shared::limits::soft_limit_export;
+use singee_core_shared::limits::{EXPORT_LIMITER_LINEAR, soft_limit_export};
 
 const REFERENCE_SAMPLE_RATE_HZ: f64 = 48_000.0;
 const MAX_DELAY_SCALE: f64 = 16.0;
@@ -155,6 +156,31 @@ const REVERB_TAP_NORM: f64 = 0.707;
 const DENORMAL_FLOOR: f64 = 1e-30;
 const ENV_DB_FLOOR: f64 = 1e-12;
 
+// Stage 5b: accompaniment-aware organic glue constants (spectral tilt, macro rider, ER + ducking, Mid carving).
+const GLUE_EPS: f64 = 1e-4;
+const BGM_MACRO_WIN_MS: f64 = 400.0;
+const BGM_MACRO_HOP_MS: f64 = 200.0;
+const BGM_MACRO_GATE_DB: f64 = -26.0;
+const BGM_MACRO_MIN_GATE: f64 = 1e-4;
+const BGM_MACRO_ATTACK_MS: f64 = 220.0;
+const BGM_MACRO_RELEASE_MS: f64 = 380.0;
+const ER_HPF_HZ: f64 = 240.0;
+const ER_TAPS_L_48K: [(usize, f64); 4] = [(547, 0.42), (887, -0.31), (1_327, 0.24), (1_787, 0.17)];
+const ER_TAPS_R_48K: [(usize, f64); 4] = [(613, 0.40), (977, 0.30), (1_439, -0.23), (1_871, 0.16)];
+const ER_GAIN_SCALE: f64 = 0.13;
+const REVERB_DUCK_ATTACK_MS: f64 = 12.0;
+const REVERB_DUCK_RELEASE_MS: f64 = 185.0;
+const REVERB_DUCK_MAX_DB: f64 = 4.2;
+const POCKET_VOCAL_PRES_HZ: f64 = 1_850.0;
+const POCKET_VOCAL_PRES_Q: f64 = 0.70;
+const POCKET_BGM_MID_HZ: f64 = 1_950.0;
+const POCKET_BGM_MID_Q: f64 = 0.75;
+const POCKET_SC_ATTACK_MS: f64 = 8.0;
+const POCKET_SC_RELEASE_MS: f64 = 95.0;
+const POCKET_CUT_SMOOTH_MS: f64 = 6.0;
+const POCKET_MAX_CUT_DB: f64 = 2.8;
+const POCKET_MIN_VOCAL_REF: f64 = 0.015;
+
 /// Pure-Rust studio vocal polish chain: expander, adaptive 6-band studio EQ,
 /// split-band de-esser, phrase-aware VAD gate, optical compressor with active-RMS
 /// matching, gated-send 4x4 Hadamard FDN plate reverb, and export limiter.
@@ -197,7 +223,8 @@ impl StudioVocalChainProcessor {
         let mut buf: Vec<f64> = clean.into_iter().map(f64::from).collect();
 
         apply_downward_expander(&mut buf, sr, input_active_rms, f64::from(params.denoise), None);
-        let tilt_deficit_db = measure_active_tilt_deficit_db(&buf, sr, input_active_rms);
+        let tilt_deficit_db =
+            measure_active_tilt_deficit_db(&buf, sr, input_active_rms, TILT_NOMINAL_VOCAL_DB);
         apply_five_band_eq(
             &mut buf,
             sr,
@@ -214,20 +241,39 @@ impl StudioVocalChainProcessor {
             VAD_FLOOR_BASE_DB,
             None,
         );
-        let _ = apply_optical_compressor(&mut buf, sample_rate_hz, input_active_rms);
-        render_stereo_reverb_and_limit(&buf, &vad_gain, sr, f64::from(params.reverb))
+        let post_comp_rms = apply_optical_compressor(&mut buf, sample_rate_hz, input_active_rms);
+        render_glued_space_and_limit(
+            &buf,
+            &vad_gain,
+            sr,
+            f64::from(params.reverb),
+            0.0,
+            REVERB_DAMP_LPF_HZ,
+            post_comp_rms,
+        )
     }
 
-    /// Processes mono PCM into interleaved stereo PCM using the v2 vocal chain:
-    /// voiced-protected expander, F0-coupled high-note vocal rider, pitch-tracked 2x-oversampled
-    /// tube chest harmonic synthesis, adaptive 6-band tilt EQ, 7-15.5 kHz harmonic air extension,
-    /// de-esser, phrase-aware VAD gate, optical compressor + fast peak-catcher, gated Hadamard
-    /// plate reverb, and export limiter.
+    /// Processes mono PCM into interleaved stereo PCM using the v2 vocal chain.
     pub fn process_v2(
         input: &[f32],
         sample_rate_hz: u32,
         params: &VocalChainV2Params,
         telemetry: Option<&VocalPitchTelemetry<'_>>,
+    ) -> Vec<f32> {
+        Self::process_glued(input, sample_rate_hz, params, telemetry, None)
+    }
+
+    /// Processes mono PCM into interleaved stereo PCM using the accompaniment-aware organic glue
+    /// v2 vocal chain: voiced-protected expander, F0-coupled high-note vocal rider, tube chest
+    /// harmonics, BGM-matched adaptive tilt EQ & harmonic air, de-esser, phrase-aware VAD gate,
+    /// optical compressor + peak catcher, BGM-coupled macro vocal rider, 8-tap stereo early
+    /// reflections, and vocal-ducked track-damped Hadamard plate reverb.
+    pub fn process_glued(
+        input: &[f32],
+        sample_rate_hz: u32,
+        params: &VocalChainV2Params,
+        telemetry: Option<&VocalPitchTelemetry<'_>>,
+        bgm_context: Option<&AccompanimentGlueContext<'_>>,
     ) -> Vec<f32> {
         if input.is_empty() {
             return Vec::new();
@@ -244,11 +290,24 @@ impl StudioVocalChainProcessor {
 
         let params = params.clamped();
         let sr = f64::from(sample_rate_hz);
+        let mix_glue = f64::from(params.mix_glue);
         let clean: Vec<f32> = input
             .iter()
             .map(|&sample| if sample.is_finite() { sample } else { 0.0 })
             .collect();
         let input_active_rms = compute_active_rms(&clean, sample_rate_hz);
+
+        let aligned_bgm = bgm_context
+            .filter(|ctx| {
+                !ctx.aligned_bgm_mono.is_empty()
+                    && ctx.bgm_sample_rate_hz == sample_rate_hz
+                    && mix_glue > GLUE_EPS
+            })
+            .map(|ctx| ctx.aligned_bgm_mono);
+
+        let bgm_profile = aligned_bgm
+            .and_then(|bgm| measure_bgm_spectral_profile(bgm, sample_rate_hz, mix_glue))
+            .unwrap_or_default();
 
         let mut buf: Vec<f64> = clean.into_iter().map(f64::from).collect();
 
@@ -271,8 +330,13 @@ impl StudioVocalChainProcessor {
             apply_tube_chest_harmonics(&mut buf, sr, &analysis, high_note_support);
         }
 
-        // Stage 2: Adaptive 6-band studio tilt EQ.
-        let tilt_deficit_db = measure_active_tilt_deficit_db(&buf, sr, input_active_rms);
+        // Stage 2: BGM-matched adaptive 6-band studio tilt EQ.
+        let tilt_deficit_db = measure_active_tilt_deficit_db(
+            &buf,
+            sr,
+            input_active_rms,
+            bgm_profile.nominal_vocal_tilt_db,
+        );
         apply_five_band_eq(
             &mut buf,
             sr,
@@ -281,13 +345,14 @@ impl StudioVocalChainProcessor {
             tilt_deficit_db,
         );
 
-        // Stage 2.5: 7-15.5 kHz voiced harmonic air bandwidth extension (before de-esser).
+        // Stage 2.5: 7-15.5 kHz voiced harmonic air bandwidth extension (BGM warmth-scaled).
         apply_harmonic_air_extension(
             &mut buf,
             sr,
             input_active_rms,
             f64::from(params.base.clarity),
             f64::from(params.room_clarity),
+            bgm_profile.air_ceiling_scale,
             telemetry,
         );
 
@@ -306,8 +371,120 @@ impl StudioVocalChainProcessor {
         let post_comp_rms = apply_optical_compressor(&mut buf, sample_rate_hz, input_active_rms);
         apply_peak_catcher(&mut buf, sr, post_comp_rms);
 
-        // Stage 5: Gated 4x4 Hadamard plate reverb + export limiter.
-        render_stereo_reverb_and_limit(&buf, &vad_gain, sr, f64::from(params.base.reverb))
+        // Stage 4.5: BGM-coupled macro vocal rider (tucks in quiet verses, lifts in loud choruses).
+        if let Some(bgm) = aligned_bgm {
+            apply_bgm_macro_vocal_rider(&mut buf, &vad_gain, sr, bgm, mix_glue);
+        }
+
+        // Stage 5: 8-tap stereo early reflections + vocal-ducked track-damped Hadamard plate reverb.
+        render_glued_space_and_limit(
+            &buf,
+            &vad_gain,
+            sr,
+            f64::from(params.base.reverb),
+            mix_glue,
+            bgm_profile.reverb_damp_hz,
+            post_comp_rms,
+        )
+    }
+
+    /// Dynamically carves a transparent Mid-channel vocal pocket (`900 Hz - 3.6 kHz`) in
+    /// interleaved stereo accompaniment PCM while leaving the stereo Side channel intact.
+    pub fn carve_mid_pocket_stereo_pcm(
+        bgm_interleaved_stereo: &[f32],
+        vocal_mid: &[f32],
+        sample_rate_hz: u32,
+        alignment_offset_frames: i64,
+        mix_glue: f32,
+    ) -> Vec<f32> {
+        let glue = if mix_glue.is_finite() {
+            f64::from(mix_glue.clamp(0.0, 1.0))
+        } else {
+            0.0
+        };
+        if bgm_interleaved_stereo.is_empty()
+            || sample_rate_hz == 0
+            || !bgm_interleaved_stereo.len().is_multiple_of(2)
+            || glue <= GLUE_EPS
+            || vocal_mid.is_empty()
+        {
+            return bgm_interleaved_stereo
+                .iter()
+                .map(|&s| if s.is_finite() { s } else { 0.0 })
+                .collect();
+        }
+
+        let sr = f64::from(sample_rate_hz);
+        let vocal_pres_ref = measure_vocal_presence_ref(vocal_mid, sr);
+        let mut vocal_pres_bp = Biquad::bandpass(sr, POCKET_VOCAL_PRES_HZ, POCKET_VOCAL_PRES_Q);
+        let mut bgm_mid_bp = Biquad::bandpass(sr, POCKET_BGM_MID_HZ, POCKET_BGM_MID_Q);
+
+        let sc_att = smoothing_coeff(POCKET_SC_ATTACK_MS * 0.5, sr);
+        let sc_rel = smoothing_coeff(POCKET_SC_RELEASE_MS * 0.5, sr);
+        let cut_smooth = smoothing_coeff(POCKET_CUT_SMOOTH_MS, sr);
+
+        let num_bgm_frames = bgm_interleaved_stereo.len() / 2;
+        let vocal_len = vocal_mid.len() as i64;
+        let mut out = Vec::with_capacity(bgm_interleaved_stereo.len());
+        let mut env_sq = 0.0_f64;
+        let mut cut_weight = 0.0_f64;
+
+        for frame_idx in 0..num_bgm_frames {
+            let raw_l = bgm_interleaved_stereo[frame_idx * 2];
+            let raw_r = bgm_interleaved_stereo[frame_idx * 2 + 1];
+            let l = f64::from(if raw_l.is_finite() { raw_l } else { 0.0 });
+            let r = f64::from(if raw_r.is_finite() { raw_r } else { 0.0 });
+
+            let v_idx = frame_idx as i64 - alignment_offset_frames;
+            let v_sample = if v_idx >= 0 && v_idx < vocal_len {
+                let s = vocal_mid[v_idx as usize];
+                f64::from(if s.is_finite() { s } else { 0.0 })
+            } else {
+                0.0
+            };
+
+            let v_pres = vocal_pres_bp.process(v_sample);
+            let v_sq = v_pres * v_pres;
+            let sc_c = if v_sq > env_sq { sc_att } else { sc_rel };
+            env_sq = sc_c * env_sq + (1.0 - sc_c) * v_sq;
+            let v_env = env_sq.sqrt();
+            let act = if v_env < 1e-5 {
+                0.0
+            } else {
+                let ratio = v_env / vocal_pres_ref;
+                (ratio / (0.65 + ratio)).clamp(0.0, 1.0)
+            };
+            let cut_db = POCKET_MAX_CUT_DB * glue * act;
+            let target_weight = 1.0 - 10.0_f64.powf(-cut_db / 20.0);
+            cut_weight = cut_smooth * cut_weight + (1.0 - cut_smooth) * target_weight;
+            if cut_weight < 1e-7 {
+                cut_weight = 0.0;
+            }
+
+            let mid = 0.5 * (l + r);
+            let side = 0.5 * (l - r);
+            let mid_band = bgm_mid_bp.process(mid);
+            if cut_weight == 0.0 {
+                out.push(f64_to_finite_f32(l));
+                out.push(f64_to_finite_f32(r));
+            } else {
+                let mid_carved = mid - cut_weight * mid_band;
+                let out_l = f64_to_finite_f32(mid_carved + side);
+                let out_r = f64_to_finite_f32(mid_carved - side);
+                out.push(if out_l.abs() > EXPORT_LIMITER_LINEAR {
+                    soft_limit_export(out_l)
+                } else {
+                    out_l
+                });
+                out.push(if out_r.abs() > EXPORT_LIMITER_LINEAR {
+                    soft_limit_export(out_r)
+                } else {
+                    out_r
+                });
+            }
+        }
+
+        out
     }
 }
 
@@ -338,6 +515,251 @@ impl VocalPolishV2Port for StudioVocalChainProcessor {
         }
         Ok(Self::process_v2(input, sample_rate_hz, params, telemetry))
     }
+
+    fn process_mono_to_stereo_glued(
+        &self,
+        input: &[f32],
+        sample_rate_hz: u32,
+        params: &VocalChainV2Params,
+        telemetry: Option<&VocalPitchTelemetry<'_>>,
+        bgm_context: Option<&AccompanimentGlueContext<'_>>,
+    ) -> Result<Vec<f32>, MixError> {
+        if sample_rate_hz == 0 {
+            return Err(MixError::InvalidSampleRate);
+        }
+        Ok(Self::process_glued(
+            input,
+            sample_rate_hz,
+            params,
+            telemetry,
+            bgm_context,
+        ))
+    }
+}
+
+impl AccompanimentPocketCarverPort for StudioVocalChainProcessor {
+    fn carve_mid_pocket_stereo(
+        &self,
+        bgm_interleaved_stereo: &[f32],
+        vocal_mid: &[f32],
+        sample_rate_hz: u32,
+        alignment_offset_frames: i64,
+        mix_glue: f32,
+    ) -> Result<Vec<f32>, MixError> {
+        if sample_rate_hz == 0 {
+            return Err(MixError::InvalidSampleRate);
+        }
+        Ok(Self::carve_mid_pocket_stereo_pcm(
+            bgm_interleaved_stereo,
+            vocal_mid,
+            sample_rate_hz,
+            alignment_offset_frames,
+            mix_glue,
+        ))
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+struct BgmSpectralProfile {
+    nominal_vocal_tilt_db: f64,
+    air_ceiling_scale: f64,
+    reverb_damp_hz: f64,
+}
+
+impl Default for BgmSpectralProfile {
+    fn default() -> Self {
+        Self {
+            nominal_vocal_tilt_db: TILT_NOMINAL_VOCAL_DB,
+            air_ceiling_scale: 1.0,
+            reverb_damp_hz: REVERB_DAMP_LPF_HZ,
+        }
+    }
+}
+
+fn measure_bgm_spectral_profile(
+    aligned_bgm_mono: &[f32],
+    sample_rate_hz: u32,
+    mix_glue: f64,
+) -> Option<BgmSpectralProfile> {
+    let sr = f64::from(sample_rate_hz);
+    if aligned_bgm_mono.is_empty()
+        || sr < TILT_MIN_SAMPLE_RATE_HZ
+        || !sr.is_finite()
+        || mix_glue <= GLUE_EPS
+    {
+        return None;
+    }
+
+    let bgm_active_rms = compute_active_rms(aligned_bgm_mono, sample_rate_hz);
+    if !bgm_active_rms.is_finite() || bgm_active_rms < EXPANDER_BYPASS_ACTIVE_RMS {
+        return None;
+    }
+
+    let block_len = ((sr * 0.020).round() as usize).max(1);
+    let skip_first_block = aligned_bgm_mono.len() >= 2 * block_len;
+    let active_rms_thresh = TILT_ACTIVE_BLOCK_RATIO * bgm_active_rms;
+
+    let mut low_mid_bp = [Biquad::bandpass(sr, TILT_LOW_MID_HZ, TILT_LOW_MID_Q); 2];
+    let mut pres_bp = [Biquad::bandpass(
+        sr,
+        TILT_PRES_HZ.min(TILT_MAX_NYQUIST_RATIO * sr),
+        TILT_PRES_Q,
+    ); 3];
+
+    let mut low_mid_sum = 0.0_f64;
+    let mut pres_sum = 0.0_f64;
+    let mut active_blocks = 0usize;
+
+    for (block_idx, chunk) in aligned_bgm_mono.chunks(block_len).enumerate() {
+        let mut bb_sum_sq = 0.0_f64;
+        let mut lm_sum_sq = 0.0_f64;
+        let mut pres_sum_sq = 0.0_f64;
+        for &sample in chunk {
+            let x = f64::from(if sample.is_finite() { sample } else { 0.0 });
+            bb_sum_sq += x * x;
+            let lm = low_mid_bp.iter_mut().fold(x, |v, f| f.process(v));
+            let p = pres_bp.iter_mut().fold(x, |v, f| f.process(v));
+            lm_sum_sq += lm * lm;
+            pres_sum_sq += p * p;
+        }
+        if skip_first_block && block_idx == 0 {
+            continue;
+        }
+        let block_rms = (bb_sum_sq / chunk.len() as f64).sqrt();
+        if block_rms >= active_rms_thresh {
+            low_mid_sum += lm_sum_sq;
+            pres_sum += pres_sum_sq;
+            active_blocks += 1;
+        }
+    }
+
+    if active_blocks == 0 || low_mid_sum <= TILT_MIN_LOW_MID_ENERGY {
+        return None;
+    }
+
+    let bgm_tilt_db = 10.0 * (low_mid_sum / pres_sum.max(TILT_PRES_ENERGY_FLOOR)).log10();
+    if !bgm_tilt_db.is_finite() {
+        return None;
+    }
+
+    let tilt_shift = ((bgm_tilt_db - TILT_NOMINAL_VOCAL_DB) * 0.55).clamp(-3.5, 4.5);
+    let nominal_vocal_tilt_db = TILT_NOMINAL_VOCAL_DB + mix_glue * tilt_shift;
+    let warm_excess = ((bgm_tilt_db - TILT_NOMINAL_VOCAL_DB) / 8.0).clamp(-0.5, 1.0);
+    let air_ceiling_scale = (1.0 - 0.35 * mix_glue * warm_excess).clamp(0.55, 1.15);
+    let reverb_damp_hz = (REVERB_DAMP_LPF_HZ
+        - mix_glue * 1_600.0 * warm_excess.max(0.0)
+        + mix_glue * 400.0 * (-warm_excess).max(0.0))
+    .clamp(3_800.0, 6_000.0);
+
+    Some(BgmSpectralProfile {
+        nominal_vocal_tilt_db,
+        air_ceiling_scale,
+        reverb_damp_hz,
+    })
+}
+
+fn apply_bgm_macro_vocal_rider(
+    buf: &mut [f64],
+    vad_gain: &[f64],
+    sr: f64,
+    aligned_bgm_mono: &[f32],
+    mix_glue: f64,
+) {
+    if buf.is_empty() || aligned_bgm_mono.is_empty() || sr <= 0.0 || mix_glue <= GLUE_EPS {
+        return;
+    }
+    let win = ((sr * BGM_MACRO_WIN_MS * 0.001).round() as usize).max(1);
+    let hop = ((sr * BGM_MACRO_HOP_MS * 0.001).round() as usize).max(1);
+    let num_hops = buf.len().div_ceil(hop);
+    if num_hops < 2 {
+        return;
+    }
+
+    let mut hop_rms = Vec::with_capacity(num_hops);
+    for m in 0..num_hops {
+        let center = m * hop + hop / 2;
+        let start = center.saturating_sub(win / 2);
+        let end = (start + win).min(aligned_bgm_mono.len());
+        if start >= end {
+            hop_rms.push(0.0);
+            continue;
+        }
+        let mut sum_sq = 0.0_f64;
+        for &s in &aligned_bgm_mono[start..end] {
+            if s.is_finite() {
+                let v = f64::from(s);
+                sum_sq += v * v;
+            }
+        }
+        hop_rms.push((sum_sq / (end - start) as f64).sqrt());
+    }
+
+    let mut sorted = hop_rms.clone();
+    sorted.sort_by(f64::total_cmp);
+    let p90 = percentile_sorted(&sorted, 0.90);
+    let gate = (p90 * 10.0_f64.powf(BGM_MACRO_GATE_DB / 20.0)).max(BGM_MACRO_MIN_GATE);
+
+    let mut active_rms: Vec<f64> = hop_rms.iter().copied().filter(|&r| r >= gate).collect();
+    if active_rms.len() < 2 {
+        return;
+    }
+    active_rms.sort_by(f64::total_cmp);
+    let med_rms = percentile_sorted(&active_rms, 0.50);
+    if med_rms <= BGM_MACRO_MIN_GATE {
+        return;
+    }
+    let bgm_med_db = 20.0 * med_rms.log10();
+
+    let mut hop_gain = Vec::with_capacity(num_hops);
+    for &r in &hop_rms {
+        let ride_db = if r >= gate {
+            let block_db = 20.0 * r.log10();
+            let delta_db = (block_db - bgm_med_db).clamp(-9.0, 7.0);
+            mix_glue * (delta_db * 0.24).clamp(-1.8, 2.0)
+        } else {
+            0.0
+        };
+        hop_gain.push(10.0_f64.powf(ride_db / 20.0));
+    }
+
+    let att = smoothing_coeff(BGM_MACRO_ATTACK_MS, sr);
+    let rel = smoothing_coeff(BGM_MACRO_RELEASE_MS, sr);
+    let inv_hop = 1.0 / hop as f64;
+    let last_hop = num_hops - 1;
+    let mut state = hop_gain[0];
+
+    for n in 0..buf.len() {
+        let m = (n / hop).min(last_hop);
+        let next_m = (m + 1).min(last_hop);
+        let frac = (n % hop) as f64 * inv_hop;
+        let target = hop_gain[m] + (hop_gain[next_m] - hop_gain[m]) * frac;
+        let coeff = if target > state { att } else { rel };
+        state = coeff * state + (1.0 - coeff) * target;
+        let vg = vad_gain.get(n).copied().unwrap_or(1.0).clamp(0.0, 1.0);
+        let effective = 1.0 + (state - 1.0) * vg;
+        buf[n] *= effective;
+    }
+}
+
+fn measure_vocal_presence_ref(vocal_mid: &[f32], sr: f64) -> f64 {
+    let mut bp = Biquad::bandpass(sr, POCKET_VOCAL_PRES_HZ, POCKET_VOCAL_PRES_Q);
+    let block_len = ((sr * 0.020).round() as usize).max(1);
+    let mut block_rms = Vec::with_capacity(vocal_mid.len().div_ceil(block_len));
+    for chunk in vocal_mid.chunks(block_len) {
+        let mut sum_sq = 0.0_f64;
+        for &s in chunk {
+            let x = f64::from(if s.is_finite() { s } else { 0.0 });
+            let y = bp.process(x);
+            sum_sq += y * y;
+        }
+        block_rms.push((sum_sq / chunk.len() as f64).sqrt());
+    }
+    block_rms.retain(|&r| r > 1e-4);
+    if block_rms.is_empty() {
+        return POCKET_MIN_VOCAL_REF;
+    }
+    block_rms.sort_by(f64::total_cmp);
+    percentile_sorted(&block_rms, 0.85).max(POCKET_MIN_VOCAL_REF)
 }
 
 fn apply_downward_expander(
@@ -625,6 +1047,7 @@ fn apply_harmonic_air_extension(
     input_active_rms: f64,
     clarity: f64,
     room_clarity: f64,
+    air_ceiling_scale: f64,
     telemetry: Option<&VocalPitchTelemetry<'_>>,
 ) {
     if buf.is_empty()
@@ -638,7 +1061,8 @@ fn apply_harmonic_air_extension(
     }
 
     let air_need = measure_air_need(buf, sr, input_active_rms);
-    let blend = AIR_BLEND_SCALE * air_need * (0.65 * clarity + 0.35 * room_clarity);
+    let blend =
+        AIR_BLEND_SCALE * air_need * air_ceiling_scale * (0.65 * clarity + 0.35 * room_clarity);
     if blend <= 1e-6 {
         return;
     }
@@ -734,7 +1158,12 @@ fn air_exciter(u: f64) -> f64 {
     0.55 * d.abs() + 0.45 * (d.tanh() - 0.35 * d)
 }
 
-fn measure_active_tilt_deficit_db(buf: &[f64], sr: f64, input_active_rms: f64) -> f64 {
+fn measure_active_tilt_deficit_db(
+    buf: &[f64],
+    sr: f64,
+    input_active_rms: f64,
+    nominal_tilt_db: f64,
+) -> f64 {
     if buf.is_empty()
         || sr < TILT_MIN_SAMPLE_RATE_HZ
         || !sr.is_finite()
@@ -803,7 +1232,12 @@ fn measure_active_tilt_deficit_db(buf: &[f64], sr: f64, input_active_rms: f64) -
     if !tilt_db.is_finite() {
         return 0.0;
     }
-    (tilt_db - TILT_NOMINAL_VOCAL_DB).clamp(0.0, TILT_MAX_DEFICIT_DB)
+    let nominal = if nominal_tilt_db.is_finite() {
+        nominal_tilt_db
+    } else {
+        TILT_NOMINAL_VOCAL_DB
+    };
+    (tilt_db - nominal).clamp(0.0, TILT_MAX_DEFICIT_DB)
 }
 
 /// Applies adaptive 6-band studio vocal EQ (HPF, mud, body, focus, presence, and optional air shelf).
@@ -1180,10 +1614,20 @@ fn apply_peak_catcher(buf: &mut [f64], sr: f64, active_rms: f64) {
     }
 }
 
-fn render_stereo_reverb_and_limit(buf: &[f64], vad_gain: &[f64], sr: f64, reverb: f64) -> Vec<f32> {
+fn render_glued_space_and_limit(
+    buf: &[f64],
+    vad_gain: &[f64],
+    sr: f64,
+    reverb: f64,
+    mix_glue: f64,
+    reverb_damp_hz: f64,
+    post_comp_rms: f64,
+) -> Vec<f32> {
     debug_assert_eq!(buf.len(), vad_gain.len());
     let mut out = Vec::with_capacity(buf.len() * 2);
-    if reverb <= 0.0 {
+    let has_reverb = reverb > 0.0;
+    let has_er = mix_glue > GLUE_EPS;
+    if !has_reverb && !has_er {
         for (&sample, &g) in buf.iter().zip(vad_gain) {
             let limited = soft_limit_export(f64_to_finite_f32(sample * g));
             out.push(limited);
@@ -1192,7 +1636,16 @@ fn render_stereo_reverb_and_limit(buf: &[f64], vad_gain: &[f64], sr: f64, reverb
         return out;
     }
 
-    let wet_gain = REVERB_WET_GAIN_SCALE * reverb.powf(REVERB_WET_GAIN_EXPONENT);
+    let wet_gain = if has_reverb {
+        REVERB_WET_GAIN_SCALE * reverb.powf(REVERB_WET_GAIN_EXPONENT)
+    } else {
+        0.0
+    };
+    let er_gain = if has_er {
+        ER_GAIN_SCALE * mix_glue * (0.40 + 0.60 * reverb.clamp(0.0, 1.0))
+    } else {
+        0.0
+    };
     let delay_scale = (sr / REFERENCE_SAMPLE_RATE_HZ).min(MAX_DELAY_SCALE);
     let pre_delay_len =
         ((REVERB_PREDELAY_SAMPLES_48K as f64 * delay_scale).round() as usize).max(1);
@@ -1200,10 +1653,10 @@ fn render_stereo_reverb_and_limit(buf: &[f64], vad_gain: &[f64], sr: f64, reverb
         REVERB_TANK_DELAYS_48K.map(|len| ((len as f64 * delay_scale).round() as usize).max(1));
     let gains = tank_lens.map(|len| 10.0_f64.powf(-3.0 * (len as f64) / (sr * REVERB_RT60_SECS)));
 
+    let damp_hz = reverb_damp_hz.clamp(3_200.0, 6_200.0).min(0.45 * sr);
     let hpf_fc = REVERB_HPF_HZ.min(0.45 * sr);
-    let lpf_fc = REVERB_DAMP_LPF_HZ.min(0.45 * sr);
     let hpf_pole = (-TAU * hpf_fc / sr).exp();
-    let lpf_pole = (-TAU * lpf_fc / sr).exp();
+    let lpf_pole = (-TAU * damp_hz / sr).exp();
 
     let mut pre_buf = vec![0.0_f64; pre_delay_len];
     let mut pre_idx = 0usize;
@@ -1213,59 +1666,121 @@ fn render_stereo_reverb_and_limit(buf: &[f64], vad_gain: &[f64], sr: f64, reverb
     let mut tank_idx = [0usize; 4];
     let mut damp = [0.0_f64; 4];
 
+    // 8-tap decorrelated stereo Early Reflections (11-39 ms) anchoring dry vocal inside track depth.
+    let er_taps_l = ER_TAPS_L_48K.map(|(d, g)| (((d as f64 * delay_scale).round() as usize).max(1), g));
+    let er_taps_r = ER_TAPS_R_48K.map(|(d, g)| (((d as f64 * delay_scale).round() as usize).max(1), g));
+    let er_buf_len = er_taps_l
+        .iter()
+        .chain(er_taps_r.iter())
+        .map(|&(d, _)| d)
+        .max()
+        .unwrap_or(1)
+        + 2;
+    let mut er_buf = vec![0.0_f64; er_buf_len];
+    let mut er_idx = 0usize;
+    let mut er_hpf = Biquad::hpf(sr, ER_HPF_HZ.min(0.42 * sr), 0.707);
+    let mut er_lpf = Biquad::lpf(sr, damp_hz.min(5_400.0).min(0.44 * sr), 0.707);
+
+    // Sidechain vocal-ducked late reverb envelope (ducks during active syllables, blooms on tails).
+    let duck_att = smoothing_coeff(REVERB_DUCK_ATTACK_MS * 0.5, sr);
+    let duck_rel = smoothing_coeff(REVERB_DUCK_RELEASE_MS * 0.5, sr);
+    let duck_ref_rms = post_comp_rms.max(1e-4);
+    let mut duck_env_sq = 0.0_f64;
+
     for (&dry, &g) in buf.iter().zip(vad_gain) {
         let dry_out = dry * g;
-        let reverb_send = dry * (g * g);
-        let pre = pre_buf[pre_idx];
-        pre_buf[pre_idx] = reverb_send;
-        pre_idx += 1;
-        if pre_idx == pre_delay_len {
-            pre_idx = 0;
-        }
 
-        hpf_lp = hpf_pole * hpf_lp + (1.0 - hpf_pole) * pre;
-        if hpf_lp.abs() < DENORMAL_FLOOR {
-            hpf_lp = 0.0;
-        }
-        let inject = 0.5 * (pre - hpf_lp);
-
-        let mut d = [0.0_f64; 4];
-        for i in 0..4 {
-            let raw = tanks[i][tank_idx[i]];
-            let next_damp = (1.0 - lpf_pole) * raw + lpf_pole * damp[i];
-            damp[i] = if next_damp.abs() < DENORMAL_FLOOR {
-                0.0
-            } else {
-                next_damp
-            };
-            d[i] = damp[i] * gains[i];
-        }
-
-        let [d0, d1, d2, d3] = d;
-        // Orthonormal 4x4 Hadamard feedback matrix.
-        let fb = [
-            0.5 * (d0 + d1 + d2 + d3),
-            0.5 * (d0 - d1 + d2 - d3),
-            0.5 * (d0 + d1 - d2 - d3),
-            0.5 * (d0 - d1 - d2 + d3),
-        ];
-
-        for i in 0..4 {
-            tanks[i][tank_idx[i]] = fb[i] + inject;
-            tank_idx[i] += 1;
-            if tank_idx[i] == tank_lens[i] {
-                tank_idx[i] = 0;
+        let (er_l, er_r) = if has_er {
+            let er_in = er_lpf.process(er_hpf.process(dry_out));
+            er_buf[er_idx] = er_in;
+            let mut sum_l = 0.0_f64;
+            for &(delay, tap_gain) in &er_taps_l {
+                let ridx = (er_idx + er_buf_len - delay) % er_buf_len;
+                sum_l += er_buf[ridx] * tap_gain;
             }
-        }
+            let mut sum_r = 0.0_f64;
+            for &(delay, tap_gain) in &er_taps_r {
+                let ridx = (er_idx + er_buf_len - delay) % er_buf_len;
+                sum_r += er_buf[ridx] * tap_gain;
+            }
+            er_idx += 1;
+            if er_idx == er_buf_len {
+                er_idx = 0;
+            }
+            (sum_l * er_gain, sum_r * er_gain)
+        } else {
+            (0.0, 0.0)
+        };
 
-        let wet_l = 0.5 * (d0 + d2 - d1 + d3) * REVERB_TAP_NORM;
-        let wet_r = 0.5 * (d0 - d2 + d1 + d3) * REVERB_TAP_NORM;
+        let (wet_l_out, wet_r_out) = if has_reverb {
+            let reverb_send = dry * (g * g);
+            let pre = pre_buf[pre_idx];
+            pre_buf[pre_idx] = reverb_send;
+            pre_idx += 1;
+            if pre_idx == pre_delay_len {
+                pre_idx = 0;
+            }
+
+            hpf_lp = hpf_pole * hpf_lp + (1.0 - hpf_pole) * pre;
+            if hpf_lp.abs() < DENORMAL_FLOOR {
+                hpf_lp = 0.0;
+            }
+            let inject = 0.5 * (pre - hpf_lp);
+
+            let mut d = [0.0_f64; 4];
+            for i in 0..4 {
+                let raw = tanks[i][tank_idx[i]];
+                let next_damp = (1.0 - lpf_pole) * raw + lpf_pole * damp[i];
+                damp[i] = if next_damp.abs() < DENORMAL_FLOOR {
+                    0.0
+                } else {
+                    next_damp
+                };
+                d[i] = damp[i] * gains[i];
+            }
+
+            let [d0, d1, d2, d3] = d;
+            // Orthonormal 4x4 Hadamard feedback matrix.
+            let fb = [
+                0.5 * (d0 + d1 + d2 + d3),
+                0.5 * (d0 - d1 + d2 - d3),
+                0.5 * (d0 + d1 - d2 - d3),
+                0.5 * (d0 - d1 - d2 + d3),
+            ];
+
+            for i in 0..4 {
+                tanks[i][tank_idx[i]] = fb[i] + inject;
+                tank_idx[i] += 1;
+                if tank_idx[i] == tank_lens[i] {
+                    tank_idx[i] = 0;
+                }
+            }
+
+            let wet_l = 0.5 * (d0 + d2 - d1 + d3) * REVERB_TAP_NORM;
+            let wet_r = 0.5 * (d0 - d2 + d1 + d3) * REVERB_TAP_NORM;
+
+            let duck_gain = if mix_glue > GLUE_EPS {
+                let sq = dry_out * dry_out;
+                let dc = if sq > duck_env_sq { duck_att } else { duck_rel };
+                duck_env_sq = dc * duck_env_sq + (1.0 - dc) * sq;
+                let env = duck_env_sq.sqrt();
+                let vocal_act = ((env - 0.35 * duck_ref_rms) / (0.85 * duck_ref_rms)).clamp(0.0, 1.0);
+                let duck_db = REVERB_DUCK_MAX_DB * mix_glue * vocal_act;
+                10.0_f64.powf(-duck_db / 20.0)
+            } else {
+                1.0
+            };
+
+            (wet_l * wet_gain * duck_gain, wet_r * wet_gain * duck_gain)
+        } else {
+            (0.0, 0.0)
+        };
 
         out.push(soft_limit_export(f64_to_finite_f32(
-            dry_out + wet_l * wet_gain,
+            dry_out + er_l + wet_l_out,
         )));
         out.push(soft_limit_export(f64_to_finite_f32(
-            dry_out + wet_r * wet_gain,
+            dry_out + er_r + wet_r_out,
         )));
     }
 

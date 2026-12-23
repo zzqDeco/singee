@@ -140,6 +140,7 @@ pub struct VocalPolishSettings {
     pub reverb: f64,
     pub high_note_support: f64,
     pub room_clarity: f64,
+    pub mix_glue: f64,
     pub note_edits: Vec<NoteEditRecord>,
 }
 
@@ -159,6 +160,17 @@ impl VocalPolishSettings {
             PolishPresetKind::LightElectro => (0.98, 0.92, 0.80, 0.44, 0.70, 0.70),
         }
     }
+
+    /// Returns the default normalized `[0.0, 1.0]` accompaniment mix-glue depth for `preset`.
+    pub const fn preset_default_mix_glue(preset: PolishPresetKind) -> f64 {
+        match preset {
+            PolishPresetKind::Natural => 0.55,
+            PolishPresetKind::PopKtv | PolishPresetKind::Custom => 0.65,
+            PolishPresetKind::Studio => 0.72,
+            PolishPresetKind::WarmFolk => 0.68,
+            PolishPresetKind::LightElectro => 0.60,
+        }
+    }
 }
 
 impl Default for VocalPolishSettings {
@@ -176,6 +188,7 @@ impl Default for VocalPolishSettings {
             reverb,
             high_note_support,
             room_clarity,
+            mix_glue: Self::preset_default_mix_glue(PolishPresetKind::PopKtv),
             note_edits: Vec::new(),
         }
     }
@@ -190,6 +203,7 @@ pub fn validate_polish_settings(polish: &VocalPolishSettings) -> Result<(), Proj
         polish.reverb,
         polish.high_note_support,
         polish.room_clarity,
+        polish.mix_glue,
     ]
     .into_iter()
     .all(|value| value.is_finite() && (0.0..=1.0).contains(&value));
@@ -423,6 +437,7 @@ mod tests {
         assert_eq!(defaults.reverb, 0.36);
         assert_eq!(defaults.high_note_support, 0.65);
         assert_eq!(defaults.room_clarity, 0.65);
+        assert_eq!(defaults.mix_glue, 0.65);
         assert!(defaults.note_edits.is_empty());
         assert_eq!(validate_polish_settings(&defaults), Ok(()));
 
@@ -462,6 +477,7 @@ mod tests {
                 reverb: actual.3,
                 high_note_support: actual.4,
                 room_clarity: actual.5,
+                mix_glue: VocalPolishSettings::preset_default_mix_glue(preset),
                 ..Default::default()
             };
             assert_eq!(validate_polish_settings(&preset_settings), Ok(()));
@@ -478,6 +494,7 @@ mod tests {
             reverb: 1.0,
             high_note_support: -0.0,
             room_clarity: 1.0,
+            mix_glue: 0.65,
             note_edits: vec![
                 NoteEditRecord {
                     note_id: 0,
@@ -511,6 +528,9 @@ mod tests {
             assert_eq!(validate_polish_settings(&s), Err(ProjectError::InvalidArgument));
             let mut s = defaults.clone();
             s.room_clarity = bad;
+            assert_eq!(validate_polish_settings(&s), Err(ProjectError::InvalidArgument));
+            let mut s = defaults.clone();
+            s.mix_glue = bad;
             assert_eq!(validate_polish_settings(&s), Err(ProjectError::InvalidArgument));
         }
 

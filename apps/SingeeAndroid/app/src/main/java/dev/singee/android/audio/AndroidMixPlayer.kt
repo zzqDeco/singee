@@ -13,9 +13,14 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
+import kotlin.math.exp
+import kotlin.math.log10
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.roundToLong
+import kotlin.math.sqrt
+import kotlin.math.tanh
 
 data class MixPlaybackState(
     val isPlaying: Boolean = false,
@@ -42,6 +47,9 @@ internal class AndroidMixPlayer {
     private var originalVocalMix: Float = 1f
 
     @Volatile
+    private var mixGlueAmount: Float = 0f
+
+    @Volatile
     private var alignmentOffsetMs: Double = 0.0
 
     private var vocalStereo: FloatArray = FloatArray(0)
@@ -63,6 +71,7 @@ internal class AndroidMixPlayer {
         bgmInstFile: File? = null,
         alignmentOffsetMs: Double = 0.0,
         originalVocalMix: Float = 1f,
+        mixGlue: Float = 0f,
     ): Boolean {
         val vocalDecoded = WavFloatIo.readWav(vocalFile) ?: return false
         val vocalResampled = WavFloatIo.resampleInterleaved(
@@ -104,12 +113,80 @@ internal class AndroidMixPlayer {
             bgmInstFrames = instResampled.size / 2
             this.alignmentOffsetMs = if (alignmentOffsetMs.isFinite()) alignmentOffsetMs else 0.0
             this.originalVocalMix = originalVocalMix.coerceIn(0f, 1f)
+            this.mixGlueAmount = if (mixGlue.isFinite()) mixGlue.coerceIn(0f, 1f) else 0f
             val durationSec = totalFramesLocked().toDouble() / SINGEE_SAMPLE_RATE_HZ.toDouble()
             _state.value = MixPlaybackState(
                 isPlaying = false,
                 currentTimeSec = 0.0,
                 durationSec = durationSec,
             )
+        }
+        return true
+    }
+
+    fun setMixGlue(glue: Float) {
+        mixGlueAmount = if (glue.isFinite()) glue.coerceIn(0f, 1f) else 0f
+    }
+
+    fun replaceTracks(
+        vocalFile: File,
+        bgmFile: File?,
+        bgmInstFile: File? = null,
+        mixGlue: Float? = null,
+    ): Boolean {
+        val vocalDecoded = WavFloatIo.readWav(vocalFile) ?: return false
+        val vocalResampled = WavFloatIo.resampleInterleaved(
+            WavFloatIo.toInterleavedStereo(vocalDecoded.samples, vocalDecoded.channels),
+            2,
+            vocalDecoded.sampleRateHz,
+            SINGEE_SAMPLE_RATE_HZ,
+        )
+        val bgmDecoded = bgmFile?.let { WavFloatIo.readWav(it) }
+        val bgmResampled = if (bgmDecoded != null && bgmDecoded.frameCount > 0) {
+            WavFloatIo.resampleInterleaved(
+                WavFloatIo.toInterleavedStereo(bgmDecoded.samples, bgmDecoded.channels),
+                2,
+                bgmDecoded.sampleRateHz,
+                SINGEE_SAMPLE_RATE_HZ,
+            )
+        } else {
+            FloatArray(0)
+        }
+        val instDecoded = bgmInstFile?.let { WavFloatIo.readWav(it) }
+        val instResampled = if (instDecoded != null && instDecoded.frameCount > 0) {
+            WavFloatIo.resampleInterleaved(
+                WavFloatIo.toInterleavedStereo(instDecoded.samples, instDecoded.channels),
+                2,
+                instDecoded.sampleRateHz,
+                SINGEE_SAMPLE_RATE_HZ,
+            )
+        } else {
+            FloatArray(0)
+        }
+        synchronized(lock) {
+            val wasPlaying = playingFlag.get()
+            val pos = cursorFrame.get()
+            stopPlaybackLocked(resetPosition = false)
+            vocalStereo = vocalResampled
+            vocalFrames = vocalResampled.size / 2
+            bgmStereo = bgmResampled
+            bgmFrames = bgmResampled.size / 2
+            bgmInstStereo = instResampled
+            bgmInstFrames = instResampled.size / 2
+            if (mixGlue != null) {
+                mixGlueAmount = if (mixGlue.isFinite()) mixGlue.coerceIn(0f, 1f) else 0f
+            }
+            val total = totalFramesLocked()
+            val clamped = pos.coerceIn(0L, total)
+            cursorFrame.set(clamped)
+            _state.value = MixPlaybackState(
+                isPlaying = false,
+                currentTimeSec = clamped.toDouble() / SINGEE_SAMPLE_RATE_HZ.toDouble(),
+                durationSec = total.toDouble() / SINGEE_SAMPLE_RATE_HZ.toDouble(),
+            )
+            if (wasPlaying && clamped < total) {
+                startPlaybackLocked()
+            }
         }
         return true
     }
@@ -260,6 +337,9 @@ internal class AndroidMixPlayer {
             Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
             val blockFrames = 1024
             val outBuf = FloatArray(blockFrames * 2)
+            val busAtt = exp(-1.0 / (0.0125 * SINGEE_SAMPLE_RATE_HZ.toDouble()))
+            val busRel = exp(-1.0 / (0.070 * SINGEE_SAMPLE_RATE_HZ.toDouble()))
+            var busEnvSq = 0.0
             while (playingFlag.get()) {
                 val startFrame = cursorFrame.get()
                 if (startFrame >= total) {
@@ -273,7 +353,11 @@ internal class AndroidMixPlayer {
                 val bGain = bgmGainLinear
                 val origMix = originalVocalMix
                 val hasInst = instFrames > 0
+                val hasBgm = bFrames > 0 || hasInst
                 val offsetMs = alignmentOffsetMs
+                val glue = if (hasBgm) mixGlueAmount.toDouble().coerceIn(0.0, 1.0) else 0.0
+                val makeupLin = if (glue > 1e-4) 10.0.pow((0.75 * glue) / 20.0) else 1.0
+                val satBlend = 0.045 * glue
 
                 for (i in 0 until frames) {
                     val tFrame = startFrame + i
@@ -306,6 +390,30 @@ internal class AndroidMixPlayer {
                             l += bData[base] * bGain
                             r += bData[base + 1] * bGain
                         }
+                    }
+
+                    if (glue > 1e-4) {
+                        val dl = l.toDouble()
+                        val dr = r.toDouble()
+                        val detSq = 0.5 * (dl * dl + dr * dr)
+                        val c = if (detSq > busEnvSq) busAtt else busRel
+                        busEnvSq = c * busEnvSq + (1.0 - c) * detSq
+                        val env = max(sqrt(busEnvSq), 1e-12)
+                        val overDb = 20.0 * log10(env) - (-13.5)
+                        val slope = 1.0 - 1.0 / 1.65
+                        val grDb = when {
+                            overDb <= -3.0 -> 0.0
+                            overDb < 3.0 -> {
+                                val t = overDb + 3.0
+                                slope * (t * t) / 12.0
+                            }
+                            else -> slope * overDb
+                        }.coerceAtMost(2.2 * glue)
+                        val gain = 10.0.pow(-grDb / 20.0) * makeupLin
+                        val gl = dl * gain
+                        val gr = dr * gain
+                        l = (gl + satBlend * (tanh(1.15 * gl) - gl)).toFloat()
+                        r = (gr + satBlend * (tanh(1.15 * gr) - gr)).toFloat()
                     }
 
                     outBuf[i * 2] = WavFloatIo.softLimit(l)

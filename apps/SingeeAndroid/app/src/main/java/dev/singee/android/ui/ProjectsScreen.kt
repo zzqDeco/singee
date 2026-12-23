@@ -598,6 +598,14 @@ fun ProjectsScreen(
                             tint = SingeeColors.BgmAccent,
                             onValueChange = { v -> onUpdatePolishSlider { it.copy(reverb = v) } },
                         )
+                        LabeledSlider(
+                            title = "伴奏融合度",
+                            valueText = "${(polishCfg.mixGlue * 100f).roundToInt()}%",
+                            value = polishCfg.mixGlue,
+                            range = 0f..1f,
+                            tint = SingeeColors.BgmAccent,
+                            onValueChange = { v -> onUpdatePolishSlider { it.copy(mixGlue = v) } },
+                        )
                     }
                 }
             }

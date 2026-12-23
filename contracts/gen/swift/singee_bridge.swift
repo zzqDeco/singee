@@ -1575,11 +1575,12 @@ public struct VocalPolishConfig: Equatable, Hashable {
     public var reverb: Float
     public var highNoteSupport: Float
     public var roomClarity: Float
+    public var mixGlue: Float
     public var noteEdits: [NoteEdit]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(enabled: Bool, preset: VocalPolishPreset, keyRoot: UInt8?, scale: MusicalScale, keyManual: Bool, pitchAmount: Float, pitchSpeed: Float, clarity: Float, reverb: Float, highNoteSupport: Float, roomClarity: Float, noteEdits: [NoteEdit]) {
+    public init(enabled: Bool, preset: VocalPolishPreset, keyRoot: UInt8?, scale: MusicalScale, keyManual: Bool, pitchAmount: Float, pitchSpeed: Float, clarity: Float, reverb: Float, highNoteSupport: Float, roomClarity: Float, mixGlue: Float, noteEdits: [NoteEdit]) {
         self.enabled = enabled
         self.preset = preset
         self.keyRoot = keyRoot
@@ -1591,6 +1592,7 @@ public struct VocalPolishConfig: Equatable, Hashable {
         self.reverb = reverb
         self.highNoteSupport = highNoteSupport
         self.roomClarity = roomClarity
+        self.mixGlue = mixGlue
         self.noteEdits = noteEdits
     }
 
@@ -1621,6 +1623,7 @@ public struct FfiConverterTypeVocalPolishConfig: FfiConverterRustBuffer {
                 reverb: FfiConverterFloat.read(from: &buf), 
                 highNoteSupport: FfiConverterFloat.read(from: &buf), 
                 roomClarity: FfiConverterFloat.read(from: &buf), 
+                mixGlue: FfiConverterFloat.read(from: &buf), 
                 noteEdits: FfiConverterSequenceTypeNoteEdit.read(from: &buf)
         )
     }
@@ -1637,6 +1640,7 @@ public struct FfiConverterTypeVocalPolishConfig: FfiConverterRustBuffer {
         FfiConverterFloat.write(value.reverb, into: &buf)
         FfiConverterFloat.write(value.highNoteSupport, into: &buf)
         FfiConverterFloat.write(value.roomClarity, into: &buf)
+        FfiConverterFloat.write(value.mixGlue, into: &buf)
         FfiConverterSequenceTypeNoteEdit.write(value.noteEdits, into: &buf)
     }
 }

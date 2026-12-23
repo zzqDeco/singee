@@ -25,6 +25,7 @@ public final class MacMixPlayer: @unchecked Sendable {
     private let bgmNode = AVAudioPlayerNode()
     private let bgmInstNode = AVAudioPlayerNode()
     private let mixNode = AVAudioMixerNode()
+    private let busGlueNode: AVAudioUnitEffect?
     private let limiterNode: AVAudioUnitEffect?
     private let timebaseNumer: UInt32
     private let timebaseDenom: UInt32
@@ -36,6 +37,7 @@ public final class MacMixPlayer: @unchecked Sendable {
     private var vocalGainLinear: Float = 1.0
     private var bgmGainLinear: Float = 1.0
     private var originalVocalMix: Float = 1.0
+    private var mixGlueAmount: Float = 0.0
     private var anchorTimelineTime: TimeInterval = 0.0
     private var scheduledStartHostTime: UInt64?
     private var playing: Bool = false
@@ -51,6 +53,13 @@ public final class MacMixPlayer: @unchecked Sendable {
         engine.attach(bgmInstNode)
         engine.attach(mixNode)
 
+        var glueDesc = AudioComponentDescription(
+            componentType: kAudioUnitType_Effect,
+            componentSubType: kAudioUnitSubType_DynamicsProcessor,
+            componentManufacturer: kAudioUnitManufacturer_Apple,
+            componentFlags: 0,
+            componentFlagsMask: 0
+        )
         var limiterDesc = AudioComponentDescription(
             componentType: kAudioUnitType_Effect,
             componentSubType: kAudioUnitSubType_PeakLimiter,
@@ -59,6 +68,22 @@ public final class MacMixPlayer: @unchecked Sendable {
             componentFlagsMask: 0
         )
         let busFormat = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2)
+
+        var attachedGlue: AVAudioUnitEffect?
+        var upstreamNode: AVAudioNode = mixNode
+        if AudioComponentFindNext(nil, &glueDesc) != nil {
+            let glue = AVAudioUnitEffect(audioComponentDescription: glueDesc)
+            engine.attach(glue)
+            do {
+                try engine.connectNode(mixNode, to: glue, format: busFormat)
+                attachedGlue = glue
+                upstreamNode = glue
+            } catch {
+                engine.detach(glue)
+            }
+        }
+        busGlueNode = attachedGlue
+
         if AudioComponentFindNext(nil, &limiterDesc) != nil {
             let limiter = AVAudioUnitEffect(audioComponentDescription: limiterDesc)
             limiter.withAudioUnit { au in
@@ -68,21 +93,22 @@ public final class MacMixPlayer: @unchecked Sendable {
             }
             engine.attach(limiter)
             do {
-                try engine.connectNode(mixNode, to: limiter, format: busFormat)
+                try engine.connectNode(upstreamNode, to: limiter, format: busFormat)
                 try engine.connectNode(limiter, to: engine.mainMixerNode, format: busFormat)
                 engine.mainMixerNode.outputVolume = Self.limiterCeilingLinear
                 limiterNode = limiter
             } catch {
                 engine.detach(limiter)
-                try? engine.connectNode(mixNode, to: engine.mainMixerNode, format: busFormat)
+                try? engine.connectNode(upstreamNode, to: engine.mainMixerNode, format: busFormat)
                 limiterNode = nil
             }
         } else {
-            try? engine.connectNode(mixNode, to: engine.mainMixerNode, format: busFormat)
+            try? engine.connectNode(upstreamNode, to: engine.mainMixerNode, format: busFormat)
             limiterNode = nil
         }
 
         applyVolumesLocked()
+        applyMixGlueLocked()
     }
 
     deinit {
@@ -94,7 +120,8 @@ public final class MacMixPlayer: @unchecked Sendable {
         bgmURL: URL?,
         bgmInstURL: URL? = nil,
         alignmentOffsetMs: Double = 0.0,
-        originalVocalMix: Float = 1.0
+        originalVocalMix: Float = 1.0,
+        mixGlue: Float = 0.0
     ) throws {
         let vocal = try AVAudioFile(forReading: vocalURL)
         let bgm: AVAudioFile? = try bgmURL.map { try AVAudioFile(forReading: $0) }
@@ -124,6 +151,7 @@ public final class MacMixPlayer: @unchecked Sendable {
         if let bgmInst {
             try engine.connectNode(bgmInstNode, to: mixNode, format: bgmInst.processingFormat)
         }
+        busGlueNode?.reset()
         limiterNode?.reset()
 
         self.vocalFile = vocal
@@ -131,8 +159,23 @@ public final class MacMixPlayer: @unchecked Sendable {
         self.bgmInstFile = bgmInst
         self.alignmentOffsetMs = alignmentOffsetMs.isFinite ? alignmentOffsetMs : 0.0
         self.originalVocalMix = clampMix(originalVocalMix)
+        self.mixGlueAmount = clampMix(mixGlue)
         applyVolumesLocked()
+        applyMixGlueLocked()
         engine.prepare()
+    }
+
+    public func setMixGlue(_ mixGlue: Float) {
+        lock.lock()
+        defer { lock.unlock() }
+        mixGlueAmount = clampMix(mixGlue)
+        applyMixGlueLocked()
+    }
+
+    public var appliedMixGlue: Float {
+        lock.lock()
+        defer { lock.unlock() }
+        return mixGlueAmount
     }
 
     public func setGains(vocal: Float, bgm: Float) {
@@ -148,6 +191,87 @@ public final class MacMixPlayer: @unchecked Sendable {
         defer { lock.unlock() }
         originalVocalMix = clampMix(mix)
         applyVolumesLocked()
+    }
+
+    /// Swaps active vocal and optional accompaniment tracks (e.g. raw vs. glued) while preserving
+    /// the current timeline position and play/pause state for instant A/B comparison.
+    public func replaceTracks(
+        vocalURL: URL,
+        bgmURL: URL?,
+        bgmInstURL: URL?,
+        mixGlue: Float? = nil
+    ) throws {
+        let newVocal = try AVAudioFile(forReading: vocalURL)
+        let newBgm: AVAudioFile? = try bgmURL.map { try AVAudioFile(forReading: $0) }
+        let newBgmInst: AVAudioFile? = try bgmInstURL.map { try AVAudioFile(forReading: $0) }
+
+        lock.lock()
+        defer { lock.unlock() }
+
+        let wasPlaying = isPlayingLocked()
+        let resumeTime = wasPlaying ? currentTimeLocked() : anchorTimelineTime
+        let previousVocal = vocalFile
+        let previousBgm = bgmFile
+        let previousBgmInst = bgmInstFile
+
+        stopNodesLocked()
+        if engine.isRunning {
+            engine.stop()
+        }
+        engine.disconnectNodeOutput(vocalNode)
+        engine.disconnectNodeOutput(bgmNode)
+        engine.disconnectNodeOutput(bgmInstNode)
+
+        do {
+            try engine.connectNode(vocalNode, to: mixNode, format: newVocal.processingFormat)
+            if let newBgm {
+                try engine.connectNode(bgmNode, to: mixNode, format: newBgm.processingFormat)
+            }
+            if let newBgmInst {
+                try engine.connectNode(bgmInstNode, to: mixNode, format: newBgmInst.processingFormat)
+            }
+        } catch {
+            engine.disconnectNodeOutput(vocalNode)
+            engine.disconnectNodeOutput(bgmNode)
+            engine.disconnectNodeOutput(bgmInstNode)
+            if let previousVocal {
+                try? engine.connectNode(vocalNode, to: mixNode, format: previousVocal.processingFormat)
+            }
+            if let previousBgm {
+                try? engine.connectNode(bgmNode, to: mixNode, format: previousBgm.processingFormat)
+            }
+            if let previousBgmInst {
+                try? engine.connectNode(bgmInstNode, to: mixNode, format: previousBgmInst.processingFormat)
+            }
+            anchorTimelineTime = min(durationLocked(), max(0.0, resumeTime))
+            scheduledStartHostTime = nil
+            playing = false
+            throw error
+        }
+
+        vocalFile = newVocal
+        bgmFile = newBgm
+        bgmInstFile = newBgmInst
+        if let mixGlue {
+            mixGlueAmount = clampMix(mixGlue)
+        }
+        applyVolumesLocked()
+        applyMixGlueLocked()
+        engine.prepare()
+
+        let updatedTotal = durationLocked()
+        let clampedResume = min(updatedTotal, max(0.0, resumeTime))
+        if wasPlaying {
+            if clampedResume >= updatedTotal {
+                finishPlaybackLocked(at: updatedTotal)
+            } else {
+                schedulePlaybackLocked(from: clampedResume)
+            }
+        } else {
+            anchorTimelineTime = clampedResume
+            scheduledStartHostTime = nil
+            playing = false
+        }
     }
 
     /// Swaps the active vocal track (e.g. raw vs. echo-cancelled) while preserving
@@ -322,6 +446,27 @@ public final class MacMixPlayer: @unchecked Sendable {
         } else {
             bgmNode.volume = clampVolume(bgmGainLinear)
             bgmInstNode.volume = 0.0
+        }
+    }
+
+    private func applyMixGlueLocked() {
+        guard let glueNode = busGlueNode else { return }
+        let g = (bgmFile != nil || bgmInstFile != nil) ? mixGlueAmount : 0.0
+        glueNode.withAudioUnit { au in
+            _ = AudioUnitSetParameter(au, kDynamicsProcessorParam_ExpansionRatio, kAudioUnitScope_Global, 0, 1.0, 0)
+            if g <= 0.001 {
+                _ = AudioUnitSetParameter(au, kDynamicsProcessorParam_Threshold, kAudioUnitScope_Global, 0, 20.0, 0)
+                _ = AudioUnitSetParameter(au, kDynamicsProcessorParam_HeadRoom, kAudioUnitScope_Global, 0, 40.0, 0)
+                _ = AudioUnitSetParameter(au, kDynamicsProcessorParam_AttackTime, kAudioUnitScope_Global, 0, 0.025, 0)
+                _ = AudioUnitSetParameter(au, kDynamicsProcessorParam_ReleaseTime, kAudioUnitScope_Global, 0, 0.140, 0)
+                _ = AudioUnitSetParameter(au, kDynamicsProcessorParam_OverallGain, kAudioUnitScope_Global, 0, 0.0, 0)
+            } else {
+                _ = AudioUnitSetParameter(au, kDynamicsProcessorParam_Threshold, kAudioUnitScope_Global, 0, -13.5, 0)
+                _ = AudioUnitSetParameter(au, kDynamicsProcessorParam_HeadRoom, kAudioUnitScope_Global, 0, 36.0 - 18.0 * g, 0)
+                _ = AudioUnitSetParameter(au, kDynamicsProcessorParam_AttackTime, kAudioUnitScope_Global, 0, 0.025, 0)
+                _ = AudioUnitSetParameter(au, kDynamicsProcessorParam_ReleaseTime, kAudioUnitScope_Global, 0, 0.140, 0)
+                _ = AudioUnitSetParameter(au, kDynamicsProcessorParam_OverallGain, kAudioUnitScope_Global, 0, 0.75 * g, 0)
+            }
         }
     }
 

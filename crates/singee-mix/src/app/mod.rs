@@ -1,9 +1,10 @@
 //! Use-case orchestration for mixing, vocal polish, auto-balance, and denoising operations.
 
 use crate::domain::{
-    AutoBalanceRecommendation, DenoiserPort, MixError, RoomPurifierPort, VocalChainV2Params,
-    VocalPitchTelemetry, VocalPolishChainParams, VocalPolishPort, VocalPolishV2Port,
-    compute_active_rms, compute_auto_balance,
+    AccompanimentGlueContext, AccompanimentPocketCarverPort, AutoBalanceRecommendation,
+    DenoiserPort, MixError, RoomPurifierPort, VocalChainV2Params, VocalPitchTelemetry,
+    VocalPolishChainParams, VocalPolishPort, VocalPolishV2Port, compute_active_rms,
+    compute_auto_balance, compute_glued_auto_balance,
 };
 use singee_core_shared::errors::{ErrorCode, SafeError};
 
@@ -66,6 +67,54 @@ pub fn polish_vocal_v2(
         .map_err(map_mix_error)
 }
 
+/// Runs accompaniment-aware glued v2 mono-to-stereo vocal polish processing.
+pub fn polish_vocal_glued(
+    processor: &dyn VocalPolishV2Port,
+    input: &[f32],
+    sample_rate_hz: u32,
+    params: &VocalChainV2Params,
+    telemetry: Option<&VocalPitchTelemetry<'_>>,
+    bgm_context: Option<&AccompanimentGlueContext<'_>>,
+) -> Result<Vec<f32>, SafeError> {
+    validate_sample_rate(sample_rate_hz)?;
+    let clamped = params.clamped();
+    processor
+        .process_mono_to_stereo_glued(input, sample_rate_hz, &clamped, telemetry, bgm_context)
+        .map_err(map_mix_error)
+}
+
+/// Dynamically carves a transparent Mid-channel vocal pocket on stereo accompaniment PCM.
+pub fn carve_accompaniment_pocket(
+    carver: &dyn AccompanimentPocketCarverPort,
+    bgm_interleaved_stereo: &[f32],
+    vocal_mid: &[f32],
+    sample_rate_hz: u32,
+    alignment_offset_frames: i64,
+    mix_glue: f32,
+) -> Result<Vec<f32>, SafeError> {
+    validate_sample_rate(sample_rate_hz)?;
+    if !bgm_interleaved_stereo.len().is_multiple_of(2) {
+        return Err(SafeError::new(
+            ErrorCode::InvalidArgument,
+            "stereo accompaniment buffer must have an even sample count",
+        ));
+    }
+    let clamped_glue = if mix_glue.is_finite() {
+        mix_glue.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    carver
+        .carve_mid_pocket_stereo(
+            bgm_interleaved_stereo,
+            vocal_mid,
+            sample_rate_hz,
+            alignment_offset_frames,
+            clamped_glue,
+        )
+        .map_err(map_mix_error)
+}
+
 /// Measures active-voiced RMS across `20 ms` gated blocks.
 pub fn measure_active_rms(samples: &[f32], sample_rate_hz: u32) -> Result<f64, SafeError> {
     validate_sample_rate(sample_rate_hz)?;
@@ -78,6 +127,15 @@ pub fn recommend_auto_balance(
     bgm_lufs_or_rms_db: Option<f64>,
 ) -> AutoBalanceRecommendation {
     compute_auto_balance(active_vocal_rms, bgm_lufs_or_rms_db)
+}
+
+/// Computes a glue-aware auto-balance gain recommendation interpolating vocal lead pocket with `mix_glue`.
+pub fn recommend_glued_auto_balance(
+    active_vocal_rms: f64,
+    bgm_lufs_or_rms_db: Option<f64>,
+    mix_glue: f32,
+) -> AutoBalanceRecommendation {
+    compute_glued_auto_balance(active_vocal_rms, bgm_lufs_or_rms_db, mix_glue)
 }
 
 const fn validate_sample_rate(sample_rate_hz: u32) -> Result<(), SafeError> {

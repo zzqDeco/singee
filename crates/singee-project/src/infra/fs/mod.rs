@@ -33,6 +33,10 @@ const BGM_RAW_FILE: &str = "bgm_raw.wav";
 pub const BGM_INST_CACHE_FILE: &str = "render_cache/bgm_inst.wav";
 /// Alias for [`BGM_INST_CACHE_FILE`].
 pub const BGM_INSTRUMENTAL_CACHE_FILE: &str = BGM_INST_CACHE_FILE;
+/// Relative bundle path for the optional disposable 48 kHz stereo Mid-pocket-carved accompaniment WAV.
+pub const BGM_RAW_GLUED_CACHE_FILE: &str = "render_cache/bgm_raw_glued.wav";
+/// Relative bundle path for the optional disposable 48 kHz stereo Mid-pocket-carved instrumental WAV.
+pub const BGM_INST_GLUED_CACHE_FILE: &str = "render_cache/bgm_inst_glued.wav";
 /// Relative bundle path for the optional disposable 48 kHz mono cleaned vocal WAV.
 pub const VOCAL_CLEAN_CACHE_FILE: &str = "render_cache/vocal_clean.wav";
 /// Relative bundle path for the optional disposable 48 kHz mono/stereo polished vocal WAV.
@@ -205,6 +209,8 @@ struct PolishManifest {
     high_note_support: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     room_clarity: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    mix_glue: Option<f64>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     note_edits: Vec<NoteEditManifest>,
 }
@@ -222,6 +228,7 @@ impl PolishManifest {
             reverb: normalize_zero(settings.reverb),
             high_note_support: Some(normalize_zero(settings.high_note_support)),
             room_clarity: Some(normalize_zero(settings.room_clarity)),
+            mix_glue: Some(normalize_zero(settings.mix_glue)),
             note_edits: settings
                 .note_edits
                 .iter()
@@ -237,6 +244,7 @@ impl PolishManifest {
     fn to_domain(&self) -> VocalPolishSettings {
         let (_, _, _, _, default_high_note, default_room) =
             VocalPolishSettings::preset_slider_defaults(self.preset.into());
+        let default_mix_glue = VocalPolishSettings::preset_default_mix_glue(self.preset.into());
         VocalPolishSettings {
             preset: self.preset.into(),
             key_root: self.key_root,
@@ -248,6 +256,7 @@ impl PolishManifest {
             reverb: normalize_zero(self.reverb),
             high_note_support: normalize_zero(self.high_note_support.unwrap_or(default_high_note)),
             room_clarity: normalize_zero(self.room_clarity.unwrap_or(default_room)),
+            mix_glue: normalize_zero(self.mix_glue.unwrap_or(default_mix_glue)),
             note_edits: self
                 .note_edits
                 .iter()
@@ -371,6 +380,7 @@ fn parse_and_validate_manifest(bundle_path: &Path) -> Result<(ProjectManifestV1,
                 Some(serde_json::Value::Null)
             )
             || matches!(polish_obj.get("roomClarity"), Some(serde_json::Value::Null))
+            || matches!(polish_obj.get("mixGlue"), Some(serde_json::Value::Null))
         {
             return Err(ProjectError::UnsupportedSchema);
         }
@@ -928,6 +938,8 @@ pub fn export_mix_wav(
         BGM_RAW_FILE,
         MANIFEST_FILE,
         BGM_INST_CACHE_FILE,
+        BGM_RAW_GLUED_CACHE_FILE,
+        BGM_INST_GLUED_CACHE_FILE,
         VOCAL_CLEAN_CACHE_FILE,
         VOCAL_POLISHED_CACHE_FILE,
         PITCH_F0_CACHE_FILE,
@@ -1006,6 +1018,19 @@ pub fn export_mix_wav(
     let mut bgm_inst_read = Vec::with_capacity(inst_cap * 2);
     let mut bgm_inst_raw = Vec::with_capacity(inst_cap * 8);
     let alpha = original_vocal_mix as f32;
+    let effective_mix_glue = if config.use_polished_vocal
+        && config.include_bgm
+        && record.has_bgm
+        && record.use_polished_vocal
+        && record.polish.mix_glue.is_finite()
+        && record.polish.mix_glue > 1e-4
+    {
+        record.polish.mix_glue.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let mut export_glue = (effective_mix_glue > 1e-4)
+        .then(|| StreamingExportGlue::new(f64::from(INTERNAL_SAMPLE_RATE_HZ), effective_mix_glue));
     let mut mix_block = Vec::with_capacity(EXPORT_BLOCK_FRAMES * 2);
     let mut peak_linear = 0.0_f32;
 
@@ -1081,8 +1106,13 @@ pub fn export_mix_wav(
                 } else {
                     (0.0, 0.0)
                 };
-                let left = soft_limit_export(v_l + bgm_l);
-                let right = soft_limit_export(v_r + bgm_r);
+                let (sum_l, sum_r) = if let Some(glue) = export_glue.as_mut() {
+                    glue.process_frame(v_l, v_r, bgm_l, bgm_r)
+                } else {
+                    (v_l + bgm_l, v_r + bgm_r)
+                };
+                let left = soft_limit_export(sum_l);
+                let right = soft_limit_export(sum_r);
                 peak_linear = peak_linear.max(left.abs()).max(right.abs());
                 mix_block.push(left);
                 mix_block.push(right);
@@ -1122,6 +1152,152 @@ pub fn export_mix_wav(
         peak_linear,
         sample_rate_hz: INTERNAL_SAMPLE_RATE_HZ,
     })
+}
+
+/// Constant-0 dB-peak-gain 2nd-order RBJ bandpass biquad for streaming export glue.
+#[derive(Debug, Clone, Copy)]
+struct ExportBandpassBiquad {
+    b0: f64,
+    b2: f64,
+    a1: f64,
+    a2: f64,
+    z1: f64,
+    z2: f64,
+}
+
+impl ExportBandpassBiquad {
+    fn new(sample_rate_hz: f64, freq_hz: f64, q: f64) -> Self {
+        let clamped_freq = freq_hz.clamp(20.0, 0.45 * sample_rate_hz);
+        let w0 = std::f64::consts::TAU * clamped_freq / sample_rate_hz;
+        let (sin_w0, cos_w0) = w0.sin_cos();
+        let alpha = sin_w0 / (2.0 * q.max(1e-4));
+        let inv_a0 = 1.0 / (1.0 + alpha);
+        Self {
+            b0: alpha * inv_a0,
+            b2: -alpha * inv_a0,
+            a1: -2.0 * cos_w0 * inv_a0,
+            a2: (1.0 - alpha) * inv_a0,
+            z1: 0.0,
+            z2: 0.0,
+        }
+    }
+
+    #[inline]
+    fn process(&mut self, input: f64) -> f64 {
+        let x = if input.is_finite() { input } else { 0.0 };
+        let y = self.b0 * x + self.z1;
+        self.z1 = -self.a1 * y + self.z2;
+        self.z2 = self.b2 * x - self.a2 * y;
+        if y.is_finite() && self.z1.is_finite() && self.z2.is_finite() {
+            y
+        } else {
+            self.z1 = 0.0;
+            self.z2 = 0.0;
+            0.0
+        }
+    }
+}
+
+/// Single-pass streaming Mid-Side presence pocket carver + SSL-style stereo bus glue compressor
+/// + subtle transformer warmth applied during polished mixdown export.
+#[derive(Debug, Clone, Copy)]
+struct StreamingExportGlue {
+    glue: f64,
+    vocal_pres_bp: ExportBandpassBiquad,
+    bgm_mid_bp: ExportBandpassBiquad,
+    sc_att: f64,
+    sc_rel: f64,
+    cut_smooth: f64,
+    sc_env_sq: f64,
+    cut_weight: f64,
+    bus_att: f64,
+    bus_rel: f64,
+    bus_env_sq: f64,
+    makeup_lin: f64,
+    sat_blend: f64,
+}
+
+impl StreamingExportGlue {
+    fn new(sample_rate_hz: f64, glue: f64) -> Self {
+        let g = glue.clamp(0.0, 1.0);
+        let coeff = |ms: f64| (-1.0 / (ms * 0.001 * sample_rate_hz).max(1e-6)).exp();
+        Self {
+            glue: g,
+            vocal_pres_bp: ExportBandpassBiquad::new(sample_rate_hz, 1_850.0, 0.70),
+            bgm_mid_bp: ExportBandpassBiquad::new(sample_rate_hz, 1_950.0, 0.75),
+            sc_att: coeff(4.0),
+            sc_rel: coeff(47.5),
+            cut_smooth: coeff(6.0),
+            sc_env_sq: 0.0,
+            cut_weight: 0.0,
+            bus_att: coeff(12.5),
+            bus_rel: coeff(70.0),
+            bus_env_sq: 0.0,
+            makeup_lin: 10.0_f64.powf((0.75 * g) / 20.0),
+            sat_blend: 0.045 * g,
+        }
+    }
+
+    #[inline]
+    fn process_frame(&mut self, v_l: f32, v_r: f32, bgm_l: f32, bgm_r: f32) -> (f32, f32) {
+        let vl = f64::from(if v_l.is_finite() { v_l } else { 0.0 });
+        let vr = f64::from(if v_r.is_finite() { v_r } else { 0.0 });
+        let bl = f64::from(if bgm_l.is_finite() { bgm_l } else { 0.0 });
+        let br = f64::from(if bgm_r.is_finite() { bgm_r } else { 0.0 });
+
+        // 1. TrackSpacer-style Mid-channel dynamic presence carving (900 Hz - 3.6 kHz).
+        let v_mid = 0.5 * (vl + vr);
+        let v_pres = self.vocal_pres_bp.process(v_mid);
+        let v_sq = v_pres * v_pres;
+        let sc_c = if v_sq > self.sc_env_sq {
+            self.sc_att
+        } else {
+            self.sc_rel
+        };
+        self.sc_env_sq = sc_c * self.sc_env_sq + (1.0 - sc_c) * v_sq;
+        let v_env = self.sc_env_sq.sqrt();
+        let act = (v_env / (0.065 + v_env)).clamp(0.0, 1.0);
+        let cut_db = 2.8 * self.glue * act;
+        let target_weight = 1.0 - 10.0_f64.powf(-cut_db / 20.0);
+        self.cut_weight = self.cut_smooth * self.cut_weight + (1.0 - self.cut_smooth) * target_weight;
+
+        let mid = 0.5 * (bl + br);
+        let side = 0.5 * (bl - br);
+        let mid_carved = mid - self.cut_weight * self.bgm_mid_bp.process(mid);
+        let carved_l = mid_carved + side;
+        let carved_r = mid_carved - side;
+
+        // 2. Linked stereo SSL-style slow-attack bus glue compressor + subtle soft warmth.
+        let sum_l = vl + carved_l;
+        let sum_r = vr + carved_r;
+        let det_sq = 0.5 * (sum_l * sum_l + sum_r * sum_r);
+        let bus_c = if det_sq > self.bus_env_sq {
+            self.bus_att
+        } else {
+            self.bus_rel
+        };
+        self.bus_env_sq = bus_c * self.bus_env_sq + (1.0 - bus_c) * det_sq;
+        let bus_env = self.bus_env_sq.sqrt().max(1e-12);
+        let over_db = 20.0 * bus_env.log10() - (-13.5);
+        let slope = 1.0 - 1.0 / 1.65;
+        let half_knee = 3.0;
+        let gr_db = if over_db <= -half_knee {
+            0.0
+        } else if over_db < half_knee {
+            let t = over_db + half_knee;
+            slope * (t * t) / 12.0
+        } else {
+            slope * over_db
+        }
+        .min(2.2 * self.glue);
+        let bus_gain = 10.0_f64.powf(-gr_db / 20.0) * self.makeup_lin;
+
+        let gl = sum_l * bus_gain;
+        let gr = sum_r * bus_gain;
+        let out_l = gl + self.sat_blend * ((1.15 * gl).tanh() - gl);
+        let out_r = gr + self.sat_blend * ((1.15 * gr).tanh() - gr);
+        (out_l as f32, out_r as f32)
+    }
 }
 
 /// Filesystem-backed implementation of [`ProjectRepositoryPort`].
@@ -2128,6 +2304,7 @@ mod tests {
             reverb: 0.52,
             high_note_support: -0.0,
             room_clarity: 0.74,
+            mix_glue: 0.58,
             note_edits: vec![
                 NoteEditRecord {
                     note_id: 0,
@@ -2153,6 +2330,7 @@ mod tests {
         assert_eq!(saved.polish.clarity.to_bits(), 0.0_f64.to_bits());
         assert_eq!(saved.polish.high_note_support.to_bits(), 0.0_f64.to_bits());
         assert_eq!(saved.polish.room_clarity, 0.74);
+        assert_eq!(saved.polish.mix_glue, 0.58);
         assert_eq!(saved.display_name.as_deref(), Some("夜曲"));
         assert_eq!(saved.vocal_gain_db, -3.0);
         assert_eq!(saved.original_vocal_mix, 0.4);
@@ -2169,6 +2347,7 @@ mod tests {
         assert_eq!(saved_json["polish"]["clarity"].as_f64(), Some(0.0));
         assert_eq!(saved_json["polish"]["highNoteSupport"].as_f64(), Some(0.0));
         assert_eq!(saved_json["polish"]["roomClarity"].as_f64(), Some(0.74));
+        assert_eq!(saved_json["polish"]["mixGlue"].as_f64(), Some(0.58));
         assert_eq!(saved_json["polish"]["noteEdits"][0]["noteId"], serde_json::json!(0));
         assert_eq!(
             saved_json["polish"]["noteEdits"][0]["semitoneOffset"],
@@ -2263,6 +2442,10 @@ mod tests {
             room_clarity: -0.01,
             ..Default::default()
         };
+        let bad_mix_glue = VocalPolishSettings {
+            mix_glue: 1.05,
+            ..Default::default()
+        };
         let bad_root = VocalPolishSettings {
             key_root: Some(12),
             ..Default::default()
@@ -2291,6 +2474,7 @@ mod tests {
             &bad_nan,
             &bad_high_note,
             &bad_room_clarity,
+            &bad_mix_glue,
             &bad_root,
             &bad_semi,
             &too_many,
@@ -2339,6 +2523,10 @@ mod tests {
             assert_eq!(minimal.polish.reverb, 0.1);
             assert_eq!(minimal.polish.high_note_support, expected_high_note);
             assert_eq!(minimal.polish.room_clarity, expected_room);
+            assert_eq!(
+                minimal.polish.mix_glue,
+                VocalPolishSettings::preset_default_mix_glue(preset_kind)
+            );
             assert!(minimal.polish.note_edits.is_empty());
         }
 
@@ -2351,6 +2539,7 @@ mod tests {
         let (_, partial) = load_project_bundle(bundle).unwrap();
         assert_eq!(partial.polish.high_note_support, 0.12);
         assert_eq!(partial.polish.room_clarity, 0.80);
+        assert_eq!(partial.polish.mix_glue, 0.72);
 
         // Invalid persisted polish / usePolishedVocal fail with UnsupportedSchema.
         let base_prefix = r#"{"schemaVersion":1,"projectId":"polish_take_01","createdAt":"2026-12-18T14:00:00Z","sampleRateHz":48000,"tracks":{"vocalRaw":"vocal_raw.wav","bgmRaw":"bgm_raw.wav"},"#;
@@ -2674,5 +2863,151 @@ mod tests {
         assert_eq!(neg_dec[1], 0.0);
         assert!((neg_dec[(4095 - 480) * 2] - 0.14).abs() < 1e-6);
         assert!((neg_dec[(4095 - 480) * 2 + 1] - (-0.28)).abs() < 1e-6);
+    }
+
+    #[test]
+    fn export_mix_wav_applies_mid_pocket_carving_and_protects_glued_caches() {
+        let dir = TempDir::new("export_glue");
+        let id = ProjectId::parse("glue_take_01").unwrap();
+        let rec = FsTakeRecorder::start(
+            dir.path(),
+            &id,
+            "2026-12-23T14:55:00Z",
+            AccompanimentModeKind::SystemPassthrough,
+            true,
+        )
+        .unwrap();
+
+        let sr = INTERNAL_SAMPLE_RATE_HZ as usize;
+        let frames = sr; // 1.0 s
+        let mut vocal = vec![0.0_f32; frames];
+        let mut bgm = vec![0.0_f32; frames * 2];
+        // Vocal sings strong 1950 Hz presence tone (L=R mono) while BGM carries a
+        // 1950 Hz Mid tone AND a 1950 Hz Side (L=-R) tone at a distinct frequency (1950 vs 2050 Hz).
+        for i in 0..frames {
+            let t = i as f64 / sr as f64;
+            let v = (0.35 * (std::f64::consts::TAU * 1_850.0 * t).sin()) as f32;
+            let b_mid = (0.20 * (std::f64::consts::TAU * 1_950.0 * t).sin()) as f32;
+            let b_side = (0.20 * (std::f64::consts::TAU * 2_050.0 * t).sin()) as f32;
+            vocal[i] = v;
+            bgm[i * 2] = b_mid + b_side;
+            bgm[i * 2 + 1] = b_mid - b_side;
+        }
+        rec.append_vocal(&vocal).unwrap();
+        rec.append_bgm(&bgm).unwrap();
+        rec.finish(0.0).unwrap();
+
+        let bundle = rec.bundle_path();
+        let polished_path = bundle.join(VOCAL_POLISHED_CACHE_FILE);
+        fs::create_dir_all(polished_path.parent().unwrap()).unwrap();
+        let mut vocal_stereo = Vec::with_capacity(frames * 2);
+        for &v in &vocal {
+            vocal_stereo.push(v);
+            vocal_stereo.push(v);
+        }
+        let mut writer = WavFloatWriter::create(&polished_path, 2, INTERNAL_SAMPLE_RATE_HZ).unwrap();
+        writer.write_samples(&vocal_stereo).unwrap();
+        writer.finish().unwrap();
+
+        // Protect glued BGM cache files from export overwrite.
+        for protected in [
+            bundle.join(BGM_RAW_GLUED_CACHE_FILE),
+            bundle.join(BGM_INST_GLUED_CACHE_FILE),
+        ] {
+            assert_eq!(
+                export_mix_wav(
+                    bundle,
+                    &protected,
+                    ExportConfig {
+                        vocal_gain_db: 0.0,
+                        bgm_gain_db: 0.0,
+                        alignment_offset_ms: 0.0,
+                        include_bgm: true,
+                        original_vocal_mix: 1.0,
+                        use_clean_vocal: false,
+                        use_polished_vocal: true,
+                    },
+                ),
+                Err(ProjectError::InvalidArgument)
+            );
+        }
+
+        // Export with mix_glue = 0.0 vs mix_glue = 1.0 and compare Mid vs Side 1950/2050 Hz ratio.
+        let mut s_off = VocalPolishSettings::default();
+        s_off.mix_glue = 0.0;
+        save_project_polish(bundle, true, &s_off).unwrap();
+        let out_off = dir.path().join("mix_off.wav");
+        export_mix_wav(
+            bundle,
+            &out_off,
+            ExportConfig {
+                vocal_gain_db: 0.0,
+                bgm_gain_db: 0.0,
+                alignment_offset_ms: 0.0,
+                include_bgm: true,
+                original_vocal_mix: 1.0,
+                use_clean_vocal: false,
+                use_polished_vocal: true,
+            },
+        )
+        .unwrap();
+
+        let mut s_on = VocalPolishSettings::default();
+        s_on.mix_glue = 1.0;
+        save_project_polish(bundle, true, &s_on).unwrap();
+        let out_on = dir.path().join("mix_on.wav");
+        let stats_on = export_mix_wav(
+            bundle,
+            &out_on,
+            ExportConfig {
+                vocal_gain_db: 0.0,
+                bgm_gain_db: 0.0,
+                alignment_offset_ms: 0.0,
+                include_bgm: true,
+                original_vocal_mix: 1.0,
+                use_clean_vocal: false,
+                use_polished_vocal: true,
+            },
+        )
+        .unwrap();
+        assert!(stats_on.peak_linear <= EXPORT_LIMITER_LINEAR);
+
+        let dec_off = WavFloatReader::open(&out_off)
+            .unwrap()
+            .read_frame_chunk(0, frames)
+            .unwrap();
+        let dec_on = WavFloatReader::open(&out_on)
+            .unwrap()
+            .read_frame_chunk(0, frames)
+            .unwrap();
+
+        let tone_rms = |samples: &[f32], side_mode: bool, freq_hz: f64| -> f64 {
+            let start = sr / 4;
+            let end = sr * 3 / 4;
+            let mut re = 0.0_f64;
+            let mut im = 0.0_f64;
+            let n = (end - start) as f64;
+            for idx in start..end {
+                let l = f64::from(samples[idx * 2]);
+                let r = f64::from(samples[idx * 2 + 1]);
+                let ch = if side_mode { 0.5 * (l - r) } else { 0.5 * (l + r) };
+                let ph = std::f64::consts::TAU * freq_hz * idx as f64 / sr as f64;
+                re += ch * ph.cos();
+                im -= ch * ph.sin();
+            }
+            (2.0 * (re * re + im * im).sqrt()) / n
+        };
+
+        let mid_off = tone_rms(&dec_off, false, 1_950.0);
+        let mid_on = tone_rms(&dec_on, false, 1_950.0);
+        let side_off = tone_rms(&dec_off, true, 2_050.0);
+        let side_on = tone_rms(&dec_on, true, 2_050.0);
+        let mid_drop_db = 20.0 * (mid_off / mid_on.max(1e-12)).log10();
+        let side_delta_db = 20.0 * (side_off / side_on.max(1e-12)).log10();
+        // Mid 1950 Hz is carved relative to Side 2050 Hz (Side only sees shared bus glue gain).
+        assert!(
+            mid_drop_db - side_delta_db >= 1.2,
+            "expected Mid 1950 Hz pocket carving >= 1.2 dB relative to Side, mid_drop={mid_drop_db:.2} dB, side_delta={side_delta_db:.2} dB"
+        );
     }
 }

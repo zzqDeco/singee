@@ -284,6 +284,7 @@ fn recorded_manifests_conform_to_project_schema() {
                 reverb: 0.28,
                 high_note_support: 0.48,
                 room_clarity: 0.62,
+                mix_glue: 0.70,
                 note_edits: vec![NoteEditRecord {
                     note_id: 2,
                     semitone_offset: -2,
@@ -299,9 +300,11 @@ fn recorded_manifests_conform_to_project_schema() {
         assert_eq!(polished["polish"]["preset"].as_str(), Some("warm_folk"));
         assert_eq!(polished["polish"]["highNoteSupport"].as_f64(), Some(0.48));
         assert_eq!(polished["polish"]["roomClarity"].as_f64(), Some(0.62));
+        assert_eq!(polished["polish"]["mixGlue"].as_f64(), Some(0.70));
         let (_, loaded_polished) = load_project_bundle(rec.bundle_path()).unwrap();
         assert_eq!(loaded_polished.polish.high_note_support, 0.48);
         assert_eq!(loaded_polished.polish.room_clarity, 0.62);
+        assert_eq!(loaded_polished.polish.mix_glue, 0.70);
 
         if name == "with_bgm"
             && let Ok(dump_path) = std::env::var("SINGEE_SCHEMA_DUMP_PATH")

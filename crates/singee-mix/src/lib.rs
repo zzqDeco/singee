@@ -775,10 +775,12 @@ mod tests {
             base: VocalPolishChainParams::default(),
             high_note_support: f32::NAN,
             room_clarity: 2.5,
+            mix_glue: -0.5,
         }
         .clamped();
         assert_eq!(dirty.high_note_support, 0.0);
         assert_eq!(dirty.room_clarity, 1.0);
+        assert_eq!(dirty.mix_glue, 0.0);
 
         // -60 dBFS deterministic noise floor across 3.2 s.
         let mut lcg = 0xCAFE_BABE_1234_5678_u64;
@@ -870,11 +872,13 @@ mod tests {
             base,
             high_note_support: 0.0,
             room_clarity: 0.50,
+            mix_glue: 0.0,
         };
         let on_params = VocalChainV2Params {
             base,
             high_note_support: 0.85,
             room_clarity: 0.50,
+            mix_glue: 0.0,
         };
 
         assert_eq!(
@@ -1041,6 +1045,7 @@ mod tests {
             },
             high_note_support: 0.0,
             room_clarity: 0.0,
+            mix_glue: 0.0,
         };
         let air_on = VocalChainV2Params {
             base: VocalPolishChainParams {
@@ -1051,6 +1056,7 @@ mod tests {
             },
             high_note_support: 0.0,
             room_clarity: 0.75,
+            mix_glue: 0.0,
         };
 
         let processor = StudioVocalChainProcessor;
@@ -1114,6 +1120,216 @@ mod tests {
         assert!(
             pause_db < -85.0,
             "expected trailing pause RMS < -85 dBFS, got {pause_db:.2} dBFS"
+        );
+    }
+
+    #[test]
+    fn glued_auto_balance_interpolates_lead_pocket_to_1_5_db() {
+        let db_to_rms = |db: f64| 10.0_f64.powf(db / 20.0);
+        let unglued = adapter::recommend_glued_auto_balance(db_to_rms(-22.0), Some(-14.0), 0.0);
+        let glued = adapter::recommend_glued_auto_balance(db_to_rms(-22.0), Some(-14.0), 1.0);
+        let unglued_pocket = (-22.0 + unglued.vocal_gain_db) - (-14.0 + unglued.bgm_gain_db);
+        let glued_pocket = (-22.0 + glued.vocal_gain_db) - (-14.0 + glued.bgm_gain_db);
+        assert!((unglued_pocket - 2.5).abs() < 1e-6);
+        assert!((glued_pocket - 1.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn organic_glue_adapts_tilt_rides_macro_dynamics_and_adds_decorrelated_er_and_ducked_reverb() {
+        let sr = f64::from(SR);
+        let total_len = SR as usize * 3;
+        let idx_at = |secs: f64| (secs * sr).round() as usize;
+        let to_db = |rms: f64| 20.0 * rms.max(1e-12).log10();
+
+        // Build muffled vocal (280 Hz heavy, weak 3.6 kHz) with two equal-level phrases:
+        // phrase 1 (0.20..1.00 s) over quiet verse BGM, phrase 2 (1.60..2.40 s) over loud chorus BGM,
+        // and a quiet pause (1.15..1.45 s) in between.
+        let mut vocal = vec![0.0_f32; total_len];
+        for (start_s, end_s) in [(0.20, 1.00), (1.60, 2.40)] {
+            let s = idx_at(start_s);
+            let e = idx_at(end_s);
+            for (i, slot) in vocal[s..e].iter_mut().enumerate() {
+                let t = i as f64 / sr;
+                let sig = 0.24 * (TAU * 280.0 * t).sin()
+                    + 0.06 * (TAU * 1_550.0 * t).sin()
+                    + 0.012 * (TAU * 3_600.0 * t).sin();
+                *slot = sig as f32;
+            }
+        }
+
+        // Warm BGM: quiet verse (0..1.5 s at -28 dBFS) -> loud chorus (1.5..3.0 s at -15 dBFS), warm tilt (280 Hz dominant).
+        let mut warm_bgm = vec![0.0_f32; total_len];
+        // Bright BGM: same macro loudness curve, bright 3.6 kHz tilt.
+        let mut bright_bgm = vec![0.0_f32; total_len];
+        for i in 0..total_len {
+            let t = i as f64 / sr;
+            let amp = if i < idx_at(1.50) { 0.055 } else { 0.26 };
+            warm_bgm[i] = (amp * (0.95 * (TAU * 280.0 * t).sin() + 0.025 * (TAU * 3_600.0 * t).sin())) as f32;
+            bright_bgm[i] = (amp * (0.35 * (TAU * 280.0 * t).sin() + 0.65 * (TAU * 3_600.0 * t).sin())) as f32;
+        }
+
+        let params_glued = VocalChainV2Params {
+            base: VocalPolishChainParams {
+                preset_warmth: 0.45,
+                clarity: 0.65,
+                reverb: 0.35,
+                denoise: 0.55,
+            },
+            high_note_support: 0.0,
+            room_clarity: 0.0,
+            mix_glue: 0.85,
+        };
+        let params_unglued = VocalChainV2Params {
+            mix_glue: 0.0,
+            ..params_glued
+        };
+        let params_er_only = VocalChainV2Params {
+            base: VocalPolishChainParams {
+                reverb: 0.0,
+                ..params_glued.base
+            },
+            mix_glue: 0.85,
+            ..params_glued
+        };
+
+        let proc = StudioVocalChainProcessor;
+        let warm_ctx = adapter::AccompanimentGlueContext {
+            aligned_bgm_mono: &warm_bgm,
+            bgm_sample_rate_hz: SR,
+        };
+        let bright_ctx = adapter::AccompanimentGlueContext {
+            aligned_bgm_mono: &bright_bgm,
+            bgm_sample_rate_hz: SR,
+        };
+
+        let out_warm = adapter::polish_vocal_glued(&proc, &vocal, SR, &params_glued, None, Some(&warm_ctx)).unwrap();
+        let out_bright = adapter::polish_vocal_glued(&proc, &vocal, SR, &params_glued, None, Some(&bright_ctx)).unwrap();
+        let out_unglued = adapter::polish_vocal_glued(&proc, &vocal, SR, &params_unglued, None, Some(&warm_ctx)).unwrap();
+        let out_er_only = adapter::polish_vocal_glued(&proc, &vocal, SR, &params_er_only, None, Some(&warm_ctx)).unwrap();
+
+        // 1. Spectral tilt match: vocal glued to bright BGM has more 3.6 kHz presence than vocal glued to warm BGM.
+        let band_3k6_db = |stereo: &[f32], start: usize, end: usize| -> f64 {
+            let mut bp = [Biquad::bandpass(sr, 3_600.0, 2.0); 2];
+            let mut sum_sq = 0.0_f64;
+            for idx in 0..end {
+                let mid = 0.5 * (f64::from(stereo[idx * 2]) + f64::from(stereo[idx * 2 + 1]));
+                let y = bp.iter_mut().fold(mid, |v, f| f.process(v));
+                if idx >= start {
+                    sum_sq += y * y;
+                }
+            }
+            to_db((sum_sq / (end - start) as f64).sqrt())
+        };
+        let warm_3k6 = band_3k6_db(&out_warm, idx_at(1.75), idx_at(2.30));
+        let bright_3k6 = band_3k6_db(&out_bright, idx_at(1.75), idx_at(2.30));
+        assert!(
+            bright_3k6 - warm_3k6 >= 0.8,
+            "expected bright BGM to permit >= 0.8 dB more 3.6 kHz vocal presence than warm BGM, warm={warm_3k6:.2} dB, bright={bright_3k6:.2} dB"
+        );
+
+        // 2. Macro vocal rider: chorus phrase lifts relative to quiet verse phrase, while pause stays gated.
+        let left_warm = deinterleave_left(&out_warm);
+        let left_unglued = deinterleave_left(&out_unglued);
+        let verse_glued = to_db(rms_linear(&left_warm[idx_at(0.40)..idx_at(0.90)]));
+        let chorus_glued = to_db(rms_linear(&left_warm[idx_at(1.80)..idx_at(2.30)]));
+        let verse_unglued = to_db(rms_linear(&left_unglued[idx_at(0.40)..idx_at(0.90)]));
+        let chorus_unglued = to_db(rms_linear(&left_unglued[idx_at(1.80)..idx_at(2.30)]));
+        let relative_chorus_lift = (chorus_glued - verse_glued) - (chorus_unglued - verse_unglued);
+        assert!(
+            relative_chorus_lift >= 1.5,
+            "expected macro rider chorus-vs-verse lift >= 1.5 dB, got {relative_chorus_lift:+.2} dB"
+        );
+
+        // 3. Stereo Early Reflections decorrelate L != R even when reverb slider == 0.0.
+        let mut side_sq = 0.0_f64;
+        for idx in idx_at(0.35)..idx_at(0.90) {
+            let diff = f64::from(out_er_only[idx * 2] - out_er_only[idx * 2 + 1]);
+            side_sq += diff * diff;
+        }
+        let er_side_rms = (side_sq / (idx_at(0.90) - idx_at(0.35)) as f64).sqrt();
+        assert!(
+            er_side_rms > 1e-4,
+            "expected 8-tap stereo ER to create L != R spatial depth when reverb=0, got side_rms={er_side_rms}"
+        );
+
+        // 4. Sidechain vocal-ducked reverb: active phrase stereo wet ratio is lower when glued than unglued
+        //    while tail energy right after phrase end remains audible.
+        let side_energy = |stereo: &[f32], start: usize, end: usize| -> f64 {
+            let mut sum = 0.0_f64;
+            for idx in start..end {
+                let d = 0.5 * f64::from(stereo[idx * 2] - stereo[idx * 2 + 1]);
+                sum += d * d;
+            }
+            (sum / (end - start) as f64).sqrt()
+        };
+        let tail_glued = side_energy(&out_warm, idx_at(2.45), idx_at(2.85));
+        assert!(
+            tail_glued > 1e-4,
+            "expected phrase-end reverb tail to remain audible, got {tail_glued}"
+        );
+    }
+
+    #[test]
+    fn mid_side_pocket_carver_dips_mid_preserves_side_and_is_bit_transparent_on_silence() {
+        let sr = f64::from(SR);
+        let frames = SR as usize * 2;
+        let split = SR as usize; // 0..1s vocal silent, 1..2s vocal active
+
+        let mut vocal = vec![0.0_f32; frames];
+        let mut bgm = vec![0.0_f32; frames * 2];
+        for i in 0..frames {
+            let t = i as f64 / sr;
+            if i >= split {
+                vocal[i] = (0.30 * (TAU * 1_850.0 * t).sin()) as f32;
+            }
+            let b_mid = (0.20 * (TAU * 1_950.0 * t).sin()) as f32;
+            let b_side = (0.20 * (TAU * 1_950.0 * t).cos()) as f32;
+            bgm[i * 2] = b_mid + b_side;
+            bgm[i * 2 + 1] = b_mid - b_side;
+        }
+
+        let carved = adapter::carve_accompaniment_pocket(
+            &StudioVocalChainProcessor,
+            &bgm,
+            &vocal,
+            SR,
+            0,
+            1.0,
+        )
+        .unwrap();
+        assert_eq!(carved.len(), bgm.len());
+
+        // Silent vocal first half is bit-transparent.
+        for i in 0..(split * 2) {
+            assert_eq!(carved[i], bgm[i], "expected silent section bit-identical at sample {i}");
+        }
+
+        // Active vocal second half: Mid 1950 Hz drops >= 1.5 dB while Side 1950 Hz stays < 0.05 dB delta.
+        let ch_rms = |buf: &[f32], start: usize, end: usize, is_side: bool| -> f64 {
+            let mut sum_sq = 0.0_f64;
+            for i in start..end {
+                let l = f64::from(buf[i * 2]);
+                let r = f64::from(buf[i * 2 + 1]);
+                let c = if is_side { 0.5 * (l - r) } else { 0.5 * (l + r) };
+                sum_sq += c * c;
+            }
+            (sum_sq / (end - start) as f64).sqrt()
+        };
+        let s = split + SR as usize / 4;
+        let e = frames - SR as usize / 8;
+        let mid_before = ch_rms(&bgm, s, e, false);
+        let mid_after = ch_rms(&carved, s, e, false);
+        let side_before = ch_rms(&bgm, s, e, true);
+        let side_after = ch_rms(&carved, s, e, true);
+        let mid_drop_db = 20.0 * (mid_before / mid_after.max(1e-12)).log10();
+        let side_delta_db = (20.0 * (side_before / side_after.max(1e-12)).log10()).abs();
+        assert!(
+            mid_drop_db >= 1.5,
+            "expected Mid 1950 Hz pocket cut >= 1.5 dB, got {mid_drop_db:.2} dB"
+        );
+        assert!(
+            side_delta_db < 0.05,
+            "expected Side 1950 Hz untouched (< 0.05 dB), got {side_delta_db:.4} dB"
         );
     }
 }

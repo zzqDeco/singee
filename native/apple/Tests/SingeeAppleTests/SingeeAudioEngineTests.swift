@@ -790,6 +790,63 @@ final class SingeeAudioMacEngineTests: XCTestCase {
         XCTAssertEqual(player.duration, 0.5, accuracy: 1e-3)
     }
 
+    func testMixPlayerBusGlueAndTrackSwap() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let vocalRaw = dir.appendingPathComponent("vocal_raw.wav")
+        let vocalPolished = dir.appendingPathComponent("vocal_polished.wav")
+        let bgmRaw = dir.appendingPathComponent("bgm_raw.wav")
+        let bgmGlued = dir.appendingPathComponent("bgm_raw_glued.wav")
+        let bgmInstGlued = dir.appendingPathComponent("bgm_inst_glued.wav")
+        try writeFloatWav(url: vocalRaw, channels: 1, frames: 24_000)
+        try writeFloatWav(url: vocalPolished, channels: 2, frames: 24_000)
+        try writeFloatWav(url: bgmRaw, channels: 2, frames: 24_000)
+        try writeFloatWav(url: bgmGlued, channels: 2, frames: 24_000)
+        try writeFloatWav(url: bgmInstGlued, channels: 2, frames: 24_000)
+
+        let player = MacMixPlayer()
+        defer { player.stop() }
+
+        try player.load(
+            vocalURL: vocalRaw,
+            bgmURL: bgmRaw,
+            bgmInstURL: nil,
+            alignmentOffsetMs: 0.0,
+            originalVocalMix: 1.0,
+            mixGlue: 0.0
+        )
+        XCTAssertEqual(player.appliedMixGlue, 0.0, accuracy: 1e-5)
+
+        player.setMixGlue(0.75)
+        XCTAssertEqual(player.appliedMixGlue, 0.75, accuracy: 1e-5)
+        player.setMixGlue(1.8)
+        XCTAssertEqual(player.appliedMixGlue, 1.0, accuracy: 1e-5)
+        player.setMixGlue(-0.5)
+        XCTAssertEqual(player.appliedMixGlue, 0.0, accuracy: 1e-5)
+
+        player.seek(to: 0.20)
+        try player.replaceTracks(
+            vocalURL: vocalPolished,
+            bgmURL: bgmGlued,
+            bgmInstURL: bgmInstGlued,
+            mixGlue: 0.65
+        )
+        XCTAssertEqual(player.currentTime, 0.20, accuracy: 1e-6)
+        XCTAssertEqual(player.appliedMixGlue, 0.65, accuracy: 1e-5)
+        XCTAssertEqual(player.duration, 0.5, accuracy: 1e-3)
+
+        // Instant dry A/B swap back to uncarved tracks disables bus glue cleanly.
+        try player.replaceTracks(
+            vocalURL: vocalRaw,
+            bgmURL: bgmRaw,
+            bgmInstURL: nil,
+            mixGlue: 0.0
+        )
+        XCTAssertEqual(player.currentTime, 0.20, accuracy: 1e-6)
+        XCTAssertEqual(player.appliedMixGlue, 0.0, accuracy: 1e-5)
+    }
+
     func testEngineHealthSnapshotTelemetryAndFileLoad() throws {
         let dir = try makeTempDir()
         defer { try? FileManager.default.removeItem(at: dir) }
