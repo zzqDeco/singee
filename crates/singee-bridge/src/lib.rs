@@ -43,6 +43,7 @@ static POLISH_TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 pub enum TargetPlatform {
     MacOS,
     IOS,
+    Android,
 }
 
 /// Accompaniment capture and monitoring routing mode for a recording session.
@@ -101,6 +102,7 @@ pub struct PlatformCapabilities {
     pub system_managed_mix: bool,
     pub external_mix_vocal_only: bool,
     pub replaykit_broadcast: bool,
+    pub live_vocal_monitoring: bool,
     pub core_ai: bool,
     pub music_understanding: bool,
     pub bnns_graph: bool,
@@ -274,6 +276,7 @@ impl From<TargetPlatform> for audio_adapter::TargetPlatform {
         match platform {
             TargetPlatform::MacOS => Self::MacOS,
             TargetPlatform::IOS => Self::IOS,
+            TargetPlatform::Android => Self::Android,
         }
     }
 }
@@ -377,6 +380,7 @@ impl From<audio_adapter::PlatformCapabilities> for PlatformCapabilities {
             system_managed_mix: caps.system_managed_mix,
             external_mix_vocal_only: caps.external_mix_vocal_only,
             replaykit_broadcast: caps.replaykit_broadcast,
+            live_vocal_monitoring: caps.live_vocal_monitoring,
             core_ai: caps.core_ai,
             music_understanding: caps.music_understanding,
             bnns_graph: caps.bnns_graph,
@@ -1640,14 +1644,24 @@ mod tests {
     fn bridge_capabilities_delegate_to_audio_core() {
         let mac = platform_capabilities(TargetPlatform::MacOS);
         let ios = platform_capabilities(TargetPlatform::IOS);
+        let android = platform_capabilities(TargetPlatform::Android);
         assert!(mac.system_passthrough);
         assert!(mac.system_managed_mix);
         assert!(!mac.replaykit_broadcast);
+        assert!(mac.live_vocal_monitoring);
         assert!(!ios.system_passthrough);
         assert!(!ios.system_managed_mix);
         assert!(!ios.replaykit_broadcast);
+        assert!(!ios.live_vocal_monitoring);
         assert!(ios.file_playback);
         assert!(ios.external_mix_vocal_only);
+        assert!(android.file_playback);
+        assert!(android.system_passthrough);
+        assert!(!android.system_managed_mix);
+        assert!(android.external_mix_vocal_only);
+        assert!(!android.replaykit_broadcast);
+        assert!(!android.live_vocal_monitoring);
+        assert!(!android.core_ai);
     }
 
     #[test]
@@ -1684,6 +1698,26 @@ mod tests {
                 AccompanimentMode::FilePlayback,
                 RecordingState::Idle,
                 AccompanimentMode::SystemPassthrough,
+                true,
+            ),
+            Err(BridgeError::UnsupportedCapability)
+        );
+        assert_eq!(
+            validate_mode_switch(
+                TargetPlatform::Android,
+                AccompanimentMode::FilePlayback,
+                RecordingState::Idle,
+                AccompanimentMode::SystemPassthrough,
+                true,
+            ),
+            Ok(AccompanimentMode::SystemPassthrough)
+        );
+        assert_eq!(
+            validate_mode_switch(
+                TargetPlatform::Android,
+                AccompanimentMode::FilePlayback,
+                RecordingState::Idle,
+                AccompanimentMode::SystemManagedMix,
                 true,
             ),
             Err(BridgeError::UnsupportedCapability)

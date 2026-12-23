@@ -1347,6 +1347,7 @@ public struct PlatformCapabilities: Equatable, Hashable {
     public var systemManagedMix: Bool
     public var externalMixVocalOnly: Bool
     public var replaykitBroadcast: Bool
+    public var liveVocalMonitoring: Bool
     public var coreAi: Bool
     public var musicUnderstanding: Bool
     public var bnnsGraph: Bool
@@ -1356,12 +1357,13 @@ public struct PlatformCapabilities: Equatable, Hashable {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(filePlayback: Bool, systemPassthrough: Bool, systemManagedMix: Bool, externalMixVocalOnly: Bool, replaykitBroadcast: Bool, coreAi: Bool, musicUnderstanding: Bool, bnnsGraph: Bool, backgroundAssets: Bool, speechAnalyzer: Bool, foundationModels: Bool) {
+    public init(filePlayback: Bool, systemPassthrough: Bool, systemManagedMix: Bool, externalMixVocalOnly: Bool, replaykitBroadcast: Bool, liveVocalMonitoring: Bool, coreAi: Bool, musicUnderstanding: Bool, bnnsGraph: Bool, backgroundAssets: Bool, speechAnalyzer: Bool, foundationModels: Bool) {
         self.filePlayback = filePlayback
         self.systemPassthrough = systemPassthrough
         self.systemManagedMix = systemManagedMix
         self.externalMixVocalOnly = externalMixVocalOnly
         self.replaykitBroadcast = replaykitBroadcast
+        self.liveVocalMonitoring = liveVocalMonitoring
         self.coreAi = coreAi
         self.musicUnderstanding = musicUnderstanding
         self.bnnsGraph = bnnsGraph
@@ -1391,6 +1393,7 @@ public struct FfiConverterTypePlatformCapabilities: FfiConverterRustBuffer {
                 systemManagedMix: FfiConverterBool.read(from: &buf), 
                 externalMixVocalOnly: FfiConverterBool.read(from: &buf), 
                 replaykitBroadcast: FfiConverterBool.read(from: &buf), 
+                liveVocalMonitoring: FfiConverterBool.read(from: &buf), 
                 coreAi: FfiConverterBool.read(from: &buf), 
                 musicUnderstanding: FfiConverterBool.read(from: &buf), 
                 bnnsGraph: FfiConverterBool.read(from: &buf), 
@@ -1406,6 +1409,7 @@ public struct FfiConverterTypePlatformCapabilities: FfiConverterRustBuffer {
         FfiConverterBool.write(value.systemManagedMix, into: &buf)
         FfiConverterBool.write(value.externalMixVocalOnly, into: &buf)
         FfiConverterBool.write(value.replaykitBroadcast, into: &buf)
+        FfiConverterBool.write(value.liveVocalMonitoring, into: &buf)
         FfiConverterBool.write(value.coreAi, into: &buf)
         FfiConverterBool.write(value.musicUnderstanding, into: &buf)
         FfiConverterBool.write(value.bnnsGraph, into: &buf)
@@ -2197,6 +2201,7 @@ public enum TargetPlatform: Equatable, Hashable {
     
     case macOs
     case ios
+    case android
 
 
 
@@ -2222,6 +2227,8 @@ public struct FfiConverterTypeTargetPlatform: FfiConverterRustBuffer {
         
         case 2: return .ios
         
+        case 3: return .android
+        
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
@@ -2236,6 +2243,10 @@ public struct FfiConverterTypeTargetPlatform: FfiConverterRustBuffer {
         
         case .ios:
             writeInt(&buf, Int32(2))
+        
+        
+        case .android:
+            writeInt(&buf, Int32(3))
         
         }
     }

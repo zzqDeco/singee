@@ -143,7 +143,7 @@ struct Phase0CoreBridgeStub: UniffiBridge {
                 ],
                 supportsProcessTap: false,
                 supportsManagedSystemMix: false,
-                supportsLiveMonitoring: true,
+                supportsLiveMonitoring: false,
                 supportsCoreRecordingWithoutModelPacks: true,
                 internalSampleRateHz: 48_000,
                 bridgeBacking: .phase0Stub

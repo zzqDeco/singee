@@ -9,8 +9,8 @@ The control plane crosses between SwiftUI (`apps/Singee`) and the Rust compositi
 - `PlatformCapabilities` returned by `platform_capabilities` is authoritative for UI rendering.
 
 ## Phase 0 Surface
-- `TargetPlatform`: `MacOS`, `IOS`
-- `PlatformCapabilities`: 11 authoritative boolean flags
+- `TargetPlatform`: `MacOS`, `IOS`, `Android`
+- `PlatformCapabilities`: 12 authoritative boolean flags (`file_playback`, `system_passthrough`, `system_managed_mix`, `external_mix_vocal_only`, `replaykit_broadcast`, `live_vocal_monitoring`, plus 6 Apple ML framework flags). On Android 10+, `system_passthrough` is `true` (`AudioPlaybackCaptureConfiguration` with `excludeUid(Process.myUid())`), Apple ML flags are `false`, and `live_vocal_monitoring` is `false` on mobile (`IOS` and `Android`).
 - `core_version() -> String`
 - `platform_capabilities(platform: TargetPlatform) -> PlatformCapabilities`
 

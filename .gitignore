@@ -18,3 +18,9 @@ target/
 apps/Singee/Singee.xcodeproj/
 DerivedData/
 release-manifest.json
+apps/SingeeAndroid/.gradle/
+apps/SingeeAndroid/build/
+apps/SingeeAndroid/app/build/
+apps/SingeeAndroid/local.properties
+apps/SingeeAndroid/app/src/main/jniLibs/
+apps/SingeeAndroid/app/src/main/java/uniffi/

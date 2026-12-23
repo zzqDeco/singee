@@ -485,12 +485,11 @@ fn gather_ref_midis(
         }
     }
 
-    for idx in left..rg.ref_frames.len() {
+    for (idx, &rf) in rg.ref_frames.iter().enumerate().skip(left) {
         let t = time_of(idx);
         if t > hi_ms {
             break;
         }
-        let rf = rg.ref_frames[idx];
         if rf.frequency_hz.is_finite()
             && rf.frequency_hz > 0.0
             && rf.confidence.is_finite()
