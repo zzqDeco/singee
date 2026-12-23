@@ -59,6 +59,8 @@
         "pitchSpeed": { "type": "number", "minimum": 0, "maximum": 1 },
         "clarity": { "type": "number", "minimum": 0, "maximum": 1 },
         "reverb": { "type": "number", "minimum": 0, "maximum": 1 },
+        "highNoteSupport": { "type": "number", "minimum": 0, "maximum": 1 },
+        "roomClarity": { "type": "number", "minimum": 0, "maximum": 1 },
         "noteEdits": {
           "type": "array",
           "maxItems": 4096,

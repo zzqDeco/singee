@@ -10,16 +10,17 @@ use serde::{Deserialize, Serialize};
 use singee_audio::adapter as audio_adapter;
 use singee_core_shared::errors::{ErrorCode, SafeError};
 use singee_mix::adapter as mix_adapter;
-use singee_mix::infra::StudioVocalChainProcessor;
+use singee_mix::infra::{SpectralRoomPurifier, StudioVocalChainProcessor};
 use singee_pitch::adapter as pitch_adapter;
 use singee_pitch::infra::{
     ChromaKeyAnalyzer, FormantPreservingPitchShifter, YinViterbiPitchEstimator,
+    compute_sibilant_mask,
 };
 use singee_project::adapter as project_adapter;
 use singee_project::infra::fs::{
     BGM_INSTRUMENTAL_CACHE_FILE, FsProjectRepository, FsTakeRecorder, PITCH_F0_CACHE_FILE,
-    VOCAL_CLEAN_CACHE_FILE, VOCAL_POLISHED_CACHE_FILE, export_mix_wav as fs_export_mix_wav,
-    write_bytes_atomic,
+    PITCH_REF_F0_CACHE_FILE, VOCAL_CLEAN_CACHE_FILE, VOCAL_POLISHED_CACHE_FILE,
+    export_mix_wav as fs_export_mix_wav, write_bytes_atomic,
 };
 use singee_project::infra::wav::{WavFloatReader, WavFloatWriter};
 
@@ -32,6 +33,8 @@ uniffi::setup_scaffolding!();
 const MAX_POLISH_FRAMES: u64 = 48_000 * 60 * 30;
 const MAX_CONTOUR_POINTS: usize = 3_000;
 const F0_CACHE_VERSION: u32 = 1;
+const REF_F0_CACHE_VERSION: u32 = 1;
+const MIN_REF_VOCAL_ACTIVE_RMS: f64 = 0.003_981_071_7; // -48 dBFS
 static POLISH_TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 /// Target operating system queried for authoritative runtime capabilities.
@@ -172,6 +175,8 @@ pub struct VocalPolishConfig {
     pub pitch_speed: f32,
     pub clarity: f32,
     pub reverb: f32,
+    pub high_note_support: f32,
+    pub room_clarity: f32,
     pub note_edits: Vec<NoteEdit>,
 }
 
@@ -186,6 +191,7 @@ pub struct DetectedVocalNote {
     pub effective_target_midi: i32,
     pub mode: NoteEditMode,
     pub chromatic_preserved: bool,
+    pub reference_midi: Option<f32>,
 }
 
 /// Downsampled F0 contour point returned for visual pitch-trace display.
@@ -195,6 +201,7 @@ pub struct PitchContourPoint {
     pub raw_midi: f32,
     pub target_midi: f32,
     pub voiced: bool,
+    pub reference_midi: Option<f32>,
 }
 
 /// Outcome of rendering `render_cache/vocal_polished.wav` and saving polish metadata.
@@ -543,6 +550,8 @@ fn settings_from_config(config: &VocalPolishConfig) -> project_adapter::VocalPol
         pitch_speed: round_slider_f64(config.pitch_speed),
         clarity: round_slider_f64(config.clarity),
         reverb: round_slider_f64(config.reverb),
+        high_note_support: round_slider_f64(config.high_note_support),
+        room_clarity: round_slider_f64(config.room_clarity),
         note_edits: config
             .note_edits
             .iter()
@@ -569,6 +578,8 @@ fn config_from_settings(
         pitch_speed: settings.pitch_speed as f32,
         clarity: settings.clarity as f32,
         reverb: settings.reverb as f32,
+        high_note_support: settings.high_note_support as f32,
+        room_clarity: settings.room_clarity as f32,
         note_edits: settings
             .note_edits
             .into_iter()
@@ -792,23 +803,20 @@ pub fn list_projects(parent_dir: String) -> Result<Vec<ProjectSummary>, BridgeEr
 /// Returns the default improvisation-safe vocal polish configuration for `preset`.
 #[uniffi::export]
 pub fn preset_default_vocal_polish_config(preset: VocalPolishPreset) -> VocalPolishConfig {
-    let (pitch_amount, pitch_speed, clarity, reverb) = match preset {
-        VocalPolishPreset::Natural => (0.45, 0.30, 0.50, 0.30),
-        VocalPolishPreset::PopKtv | VocalPolishPreset::Custom => (0.65, 0.45, 0.60, 0.36),
-        VocalPolishPreset::Studio => (0.75, 0.58, 0.70, 0.24),
-        VocalPolishPreset::WarmFolk => (0.50, 0.35, 0.42, 0.32),
-        VocalPolishPreset::LightElectro => (0.92, 0.90, 0.80, 0.44),
-    };
+    let (pitch_amount, pitch_speed, clarity, reverb, high_note_support, room_clarity) =
+        project_adapter::VocalPolishSettings::preset_slider_defaults(preset.into());
     VocalPolishConfig {
         enabled: true,
         preset,
         key_root: None,
         scale: MusicalScale::Major,
         key_manual: false,
-        pitch_amount,
-        pitch_speed,
-        clarity,
-        reverb,
+        pitch_amount: pitch_amount as f32,
+        pitch_speed: pitch_speed as f32,
+        clarity: clarity as f32,
+        reverb: reverb as f32,
+        high_note_support: high_note_support as f32,
+        room_clarity: room_clarity as f32,
         note_edits: Vec::new(),
     }
 }
@@ -839,6 +847,20 @@ struct F0CacheFile {
     source_len_bytes: u64,
     source_mtime_secs: u64,
     source_mtime_nanos: u32,
+    frames: Vec<[f32; 2]>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct RefF0CacheFile {
+    version: u32,
+    sample_rate_hz: u32,
+    bgm_raw_len_bytes: u64,
+    bgm_raw_mtime_secs: u64,
+    bgm_raw_mtime_nanos: u32,
+    bgm_inst_len_bytes: u64,
+    bgm_inst_mtime_secs: u64,
+    bgm_inst_mtime_nanos: u32,
+    hop_ms: f64,
     frames: Vec<[f32; 2]>,
 }
 
@@ -995,6 +1017,164 @@ fn save_f0_cache(
     }
 }
 
+fn load_or_extract_reference_vocal_f0(
+    bundle_dir: &Path,
+    bgm_raw_path: &Path,
+    bgm_inst_path: &Path,
+) -> Option<(Vec<pitch_adapter::PitchFrame>, f64)> {
+    let raw_stamp = file_stamp(bgm_raw_path);
+    let inst_stamp = file_stamp(bgm_inst_path);
+    if raw_stamp.0 == 0 || inst_stamp.0 == 0 {
+        return None;
+    }
+
+    let cache_path = bundle_dir.join(PITCH_REF_F0_CACHE_FILE);
+    if let Ok(bytes) = std::fs::read(&cache_path)
+        && let Ok(parsed) = serde_json::from_slice::<RefF0CacheFile>(&bytes)
+        && parsed.version == REF_F0_CACHE_VERSION
+        && parsed.bgm_raw_len_bytes == raw_stamp.0
+        && parsed.bgm_raw_mtime_secs == raw_stamp.1
+        && parsed.bgm_raw_mtime_nanos == raw_stamp.2
+        && parsed.bgm_inst_len_bytes == inst_stamp.0
+        && parsed.bgm_inst_mtime_secs == inst_stamp.1
+        && parsed.bgm_inst_mtime_nanos == inst_stamp.2
+        && parsed.hop_ms.is_finite()
+        && parsed.hop_ms > 0.0
+    {
+        let hop_ms = parsed.hop_ms;
+        let frames = parsed
+            .frames
+            .into_iter()
+            .enumerate()
+            .map(|(k, pair)| pitch_adapter::PitchFrame {
+                time_ms: k as f64 * hop_ms,
+                frequency_hz: if pair[0].is_finite() { pair[0] } else { 0.0 },
+                confidence: if pair[1].is_finite() {
+                    pair[1].clamp(0.0, 1.0)
+                } else {
+                    0.0
+                },
+            })
+            .collect();
+        return Some((frames, hop_ms));
+    }
+
+    let (bgm_raw, raw_sr, _) = read_wav_mono(bgm_raw_path).ok()?;
+    let (bgm_inst, inst_sr, _) = read_wav_mono(bgm_inst_path).ok()?;
+    if raw_sr == 0 || raw_sr != inst_sr {
+        return None;
+    }
+    let min_len = bgm_raw.len().min(bgm_inst.len());
+    if min_len == 0 {
+        return None;
+    }
+
+    let mut orig_vocal = Vec::with_capacity(min_len);
+    for i in 0..min_len {
+        let diff = bgm_raw[i] - bgm_inst[i];
+        orig_vocal.push(if diff.is_finite() { diff } else { 0.0 });
+    }
+
+    let ref_hop = analysis_hop_for_rate(raw_sr);
+    let ref_hop_ms = ref_hop as f64 * 1000.0 / f64::from(raw_sr);
+    let ref_rms = mix_adapter::measure_active_rms(&orig_vocal, raw_sr).unwrap_or(0.0);
+
+    let frames = if ref_rms > MIN_REF_VOCAL_ACTIVE_RMS {
+        let estimator = YinViterbiPitchEstimator::new();
+        pitch_adapter::estimate_f0(&estimator, &orig_vocal, raw_sr).unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+
+    let payload = RefF0CacheFile {
+        version: REF_F0_CACHE_VERSION,
+        sample_rate_hz: raw_sr,
+        bgm_raw_len_bytes: raw_stamp.0,
+        bgm_raw_mtime_secs: raw_stamp.1,
+        bgm_raw_mtime_nanos: raw_stamp.2,
+        bgm_inst_len_bytes: inst_stamp.0,
+        bgm_inst_mtime_secs: inst_stamp.1,
+        bgm_inst_mtime_nanos: inst_stamp.2,
+        hop_ms: ref_hop_ms,
+        frames: frames
+            .iter()
+            .map(|f| [f.frequency_hz, f.confidence])
+            .collect(),
+    };
+    if let Ok(bytes) = serde_json::to_vec(&payload) {
+        let _ = write_bytes_atomic(&cache_path, &bytes);
+    }
+
+    Some((frames, ref_hop_ms))
+}
+
+fn dominant_key_from_segments(
+    segments: &[pitch_adapter::KeySegment],
+) -> (u8, MusicalScale) {
+    let mut totals = [(0.0_f64, 0_u8, MusicalScale::Major); 36];
+    for (idx, slot) in totals.iter_mut().enumerate() {
+        slot.1 = (idx % 12) as u8;
+        slot.2 = match idx / 12 {
+            0 => MusicalScale::Major,
+            1 => MusicalScale::Minor,
+            _ => MusicalScale::Chromatic,
+        };
+    }
+    for seg in segments {
+        let scale_idx = match seg.scale {
+            pitch_adapter::ScaleKind::Major => 0,
+            pitch_adapter::ScaleKind::Minor => 1,
+            pitch_adapter::ScaleKind::Chromatic => 2,
+        };
+        let key_idx = scale_idx * 12 + usize::from(seg.root_pc % 12);
+        let span = (seg.end_ms - seg.start_ms).max(0.0);
+        if span.is_finite() {
+            totals[key_idx].0 += span;
+        }
+    }
+    let dominant = totals
+        .iter()
+        .max_by(|a, b| a.0.total_cmp(&b.0))
+        .copied()
+        .unwrap_or((0.0, 0, MusicalScale::Major));
+    (dominant.1, dominant.2)
+}
+
+fn lookup_projected_reference_midi(
+    ref_frames: &[pitch_adapter::PitchFrame],
+    ref_hop_ms: f64,
+    bgm_time_ms: f64,
+    singer_midi: Option<f32>,
+) -> Option<f32> {
+    if ref_frames.is_empty() || !ref_hop_ms.is_finite() || ref_hop_ms <= 0.0 || !bgm_time_ms.is_finite() {
+        return None;
+    }
+    let idx_f = (bgm_time_ms / ref_hop_ms).round();
+    if idx_f < 0.0 || idx_f >= ref_frames.len() as f64 {
+        return None;
+    }
+    let idx = idx_f as usize;
+    let rf = ref_frames[idx];
+    if !rf.frequency_hz.is_finite() || rf.frequency_hz <= 0.0 || rf.confidence < 0.50 {
+        return None;
+    }
+    let raw_ref = pitch_adapter::hz_to_midi(rf.frequency_hz);
+    if !raw_ref.is_finite() || raw_ref <= 0.0 {
+        return None;
+    }
+    if let Some(anchor) = singer_midi {
+        let octave_shift = 12.0 * ((anchor - raw_ref) / 12.0).round();
+        let projected = raw_ref + octave_shift;
+        if projected.is_finite() {
+            Some(projected)
+        } else {
+            Some(raw_ref)
+        }
+    } else {
+        Some(raw_ref)
+    }
+}
+
 fn rms_to_db(rms: f64) -> f64 {
     if rms.is_finite() && rms > 1e-6 {
         20.0 * rms.log10()
@@ -1006,6 +1186,10 @@ fn rms_to_db(rms: f64) -> f64 {
 fn downsample_contour(
     frames: &[pitch_adapter::PitchFrame],
     target_midi: &[f32],
+    ref_frames: &[pitch_adapter::PitchFrame],
+    ref_hop_ms: f64,
+    alignment_offset_ms: f64,
+    singer_median_midi: Option<f32>,
 ) -> Vec<PitchContourPoint> {
     if frames.is_empty() {
         return Vec::new();
@@ -1022,6 +1206,17 @@ fn downsample_contour(
             0.0
         };
         let tgt = target_midi.get(i).copied().unwrap_or(raw_midi);
+        let anchor = if voiced && raw_midi > 0.0 {
+            Some(raw_midi)
+        } else {
+            singer_median_midi
+        };
+        let reference_midi = lookup_projected_reference_midi(
+            ref_frames,
+            ref_hop_ms,
+            frame.time_ms + alignment_offset_ms,
+            anchor,
+        );
         out.push(PitchContourPoint {
             time_ms: frame.time_ms,
             raw_midi,
@@ -1031,13 +1226,17 @@ fn downsample_contour(
                 raw_midi
             },
             voiced,
+            reference_midi,
         });
     }
     out
 }
 
-/// Renders non-destructive improvisation-safe auto-tune and 6-stage vocal polish to
-/// `render_cache/vocal_polished.wav`, caching F0 frames in `render_cache/pitch_f0_cache.json`.
+/// Renders non-destructive pitch-aware Vocal Engine v2 (room purification, guided 3-way
+/// auto-tune, true-cepstral formant-compensated pitch shifting, high-note support, and
+/// harmonic air polish) to `render_cache/vocal_polished.wav`, caching F0 frames in
+/// `render_cache/pitch_f0_cache.json` and optional reference F0 in
+/// `render_cache/pitch_ref_f0_cache.json`.
 #[uniffi::export]
 pub fn render_project_vocal_polish(
     bundle_path: String,
@@ -1084,6 +1283,19 @@ pub fn render_project_vocal_polish(
         (estimated, false)
     };
 
+    let sibilant_prob = compute_sibilant_mask(&vocal_mono, sample_rate_hz, hop, &frames);
+
+    let (ref_frames, ref_hop_ms) = if record.has_bgm && record.has_bgm_instrumental {
+        load_or_extract_reference_vocal_f0(
+            bundle_dir,
+            &bundle_dir.join("bgm_raw.wav"),
+            &bundle_dir.join(BGM_INSTRUMENTAL_CACHE_FILE),
+        )
+        .unwrap_or_else(|| (Vec::new(), hop_ms))
+    } else {
+        (Vec::new(), hop_ms)
+    };
+
     let sanitized_hints: Vec<pitch_adapter::KeySegment> = key_segments
         .into_iter()
         .filter(|seg| {
@@ -1114,6 +1326,25 @@ pub fn render_project_vocal_polish(
         }
     };
 
+    let mut bgm_timeline_keys: Vec<pitch_adapter::KeySegment> = Vec::new();
+    let mut bgm_chords: Vec<pitch_adapter::ChordFrame> = Vec::new();
+    if record.has_bgm {
+        load_bgm_if_needed(&mut cached_bgm_mono);
+        if let Some((bgm, bgm_sr)) = cached_bgm_mono.as_ref() {
+            let analyzer = ChromaKeyAnalyzer::new();
+            if let Ok((segs, chords)) = analyzer.analyze_timeline(bgm, *bgm_sr) {
+                bgm_timeline_keys = segs;
+                bgm_chords = chords;
+            }
+        }
+    }
+
+    let offset_ms = if record.alignment_offset_ms.is_finite() {
+        record.alignment_offset_ms
+    } else {
+        0.0
+    };
+
     let (active_segments, detected_root, detected_scale, detected_confidence) = if config.key_manual
     {
         let root = config.key_root.unwrap_or(0) % 12;
@@ -1125,40 +1356,64 @@ pub fn render_project_vocal_polish(
         };
         (vec![seg], root, config.scale, 1.0_f32)
     } else if !sanitized_hints.is_empty() {
-        let mut totals = [(0.0_f64, 0_u8, MusicalScale::Major); 36];
-        for (idx, slot) in totals.iter_mut().enumerate() {
-            slot.1 = (idx % 12) as u8;
-            slot.2 = match idx / 12 {
-                0 => MusicalScale::Major,
-                1 => MusicalScale::Minor,
-                _ => MusicalScale::Chromatic,
-            };
-        }
-        for seg in &sanitized_hints {
-            let scale_idx = match seg.scale {
-                pitch_adapter::ScaleKind::Major => 0,
-                pitch_adapter::ScaleKind::Minor => 1,
-                pitch_adapter::ScaleKind::Chromatic => 2,
-            };
-            let key_idx = scale_idx * 12 + usize::from(seg.root_pc % 12);
-            totals[key_idx].0 += seg.end_ms - seg.start_ms;
-        }
-        let dominant = totals
+        let (dom_root, dom_scale) = dominant_key_from_segments(&sanitized_hints);
+        (sanitized_hints, dom_root, dom_scale, 0.90_f32)
+    } else if !bgm_timeline_keys.is_empty() {
+        // Shift BGM timeline key segments into vocal file coordinates (t_vocal = t_bgm - offset).
+        let mut shifted: Vec<pitch_adapter::KeySegment> = bgm_timeline_keys
             .iter()
-            .max_by(|a, b| a.0.total_cmp(&b.0))
-            .copied()
-            .unwrap_or((0.0, 0, MusicalScale::Major));
-        (sanitized_hints, dominant.1, dominant.2, 0.90_f32)
+            .filter_map(|seg| {
+                let s = (seg.start_ms - offset_ms).max(0.0);
+                let e = (seg.end_ms - offset_ms).min(duration_ms.max(1.0));
+                (e > s).then_some(pitch_adapter::KeySegment {
+                    start_ms: s,
+                    end_ms: e,
+                    root_pc: seg.root_pc,
+                    scale: seg.scale,
+                })
+            })
+            .collect();
+        if let Some(first) = shifted.first_mut() {
+            first.start_ms = 0.0;
+        }
+        if let Some(last) = shifted.last_mut() {
+            last.end_ms = duration_ms.max(1.0);
+        }
+        if shifted.is_empty() {
+            let est = cached_bgm_mono
+                .as_ref()
+                .and_then(|(bgm, bgm_sr)| {
+                    let analyzer = ChromaKeyAnalyzer::new();
+                    pitch_adapter::estimate_key_from_audio(&analyzer, bgm, *bgm_sr).ok()
+                })
+                .filter(|key| key.confidence > 0.05)
+                .unwrap_or_else(|| pitch_adapter::estimate_key_from_frames(&frames));
+            let scale = if est.is_minor {
+                MusicalScale::Minor
+            } else {
+                MusicalScale::Major
+            };
+            let root = est.root_pc();
+            let seg = pitch_adapter::KeySegment {
+                start_ms: 0.0,
+                end_ms: duration_ms.max(1.0),
+                root_pc: root,
+                scale: scale.into(),
+            };
+            (vec![seg], root, scale, est.confidence.clamp(0.0, 1.0))
+        } else {
+            let (dom_root, dom_scale) = dominant_key_from_segments(&shifted);
+            let conf = cached_bgm_mono
+                .as_ref()
+                .and_then(|(bgm, bgm_sr)| {
+                    let analyzer = ChromaKeyAnalyzer::new();
+                    pitch_adapter::estimate_key_from_audio(&analyzer, bgm, *bgm_sr).ok()
+                })
+                .map_or(0.80_f32, |k| k.confidence.clamp(0.25, 1.0));
+            (shifted, dom_root, dom_scale, conf)
+        }
     } else {
-        load_bgm_if_needed(&mut cached_bgm_mono);
-        let chroma_est = cached_bgm_mono.as_ref().and_then(|(bgm, bgm_sr)| {
-            let analyzer = ChromaKeyAnalyzer::new();
-            pitch_adapter::estimate_key_from_audio(&analyzer, bgm, *bgm_sr).ok()
-        });
-        let est = match chroma_est {
-            Some(key) if key.confidence > 0.05 => key,
-            _ => pitch_adapter::estimate_key_from_frames(&frames),
-        };
+        let est = pitch_adapter::estimate_key_from_frames(&frames);
         let scale = if est.is_minor {
             MusicalScale::Minor
         } else {
@@ -1197,9 +1452,17 @@ pub fn render_project_vocal_polish(
         })
         .collect();
     let chromatic_guard = config.pitch_speed < 0.85;
-    let notes = pitch_adapter::segment_detected_notes(
+    let ref_guide = pitch_adapter::ReferenceMelodyConfig {
+        ref_frames: &ref_frames,
+        ref_hop_ms,
+        alignment_offset_ms: offset_ms,
+        high_note_support: config.high_note_support,
+    };
+    let notes = pitch_adapter::segment_detected_notes_guided(
         &frames,
         &active_segments,
+        &bgm_chords,
+        Some(ref_guide),
         &overrides,
         hop_ms,
         chromatic_guard,
@@ -1210,45 +1473,89 @@ pub fn render_project_vocal_polish(
         key_segments: active_segments,
         overrides,
     };
-    let curve = pitch_adapter::build_pitch_curve(&frames, &notes, &tune_params, hop_ms);
+    let curve_v2_params = pitch_adapter::PitchCurveV2Params {
+        base: &tune_params,
+        high_note_support: config.high_note_support,
+        sibilant_prob: &sibilant_prob,
+    };
+    let curve_v2 = pitch_adapter::build_pitch_curve_v2(&frames, &notes, &curve_v2_params, hop_ms);
+    let curve = curve_v2.base;
+    let formant_ratios = curve_v2.formant_ratios;
 
-    let needs_shift = config.pitch_amount > 1e-4
-        && curve.ratios.iter().any(|&r| (r - 1.0).abs() > 1e-4);
-    let tuned_mono = if needs_shift {
-        let frame_f0_hz: Vec<f32> = frames.iter().map(|f| f.frequency_hz).collect();
-        let shifter = FormantPreservingPitchShifter::new();
-        shifter.shift_mono(
+    // Stage 0: Frontend room purification before pitch shifting so reflections are not warped.
+    let purified_vocal = if config.room_clarity > 1e-4 {
+        mix_adapter::purify_vocal_room(
+            &SpectralRoomPurifier,
             &vocal_mono,
             sample_rate_hz,
-            &frame_f0_hz,
-            &curve.ratios,
-            hop,
-        )
+            config.room_clarity,
+        )?
     } else {
         vocal_mono.clone()
     };
 
-    let active_vocal_rms = mix_adapter::measure_active_rms(&vocal_mono, sample_rate_hz)?;
-    let preset_defaults = mix_adapter::VocalPolishChainParams::for_preset(config.preset.into());
-    let chain_params = mix_adapter::VocalPolishChainParams {
-        preset_warmth: preset_defaults.preset_warmth,
-        clarity: config.clarity,
-        reverb: config.reverb,
-        denoise: preset_defaults.denoise,
+    let frame_f0_hz: Vec<f32> = frames.iter().map(|f| f.frequency_hz).collect();
+    let frame_conf: Vec<f32> = frames.iter().map(|f| f.confidence).collect();
+
+    let needs_pitch_shift = config.pitch_amount > 1e-4
+        && curve.ratios.iter().any(|&r| (r - 1.0).abs() > 1e-4);
+    let needs_formant_shift = config.high_note_support > 1e-4
+        && formant_ratios.iter().any(|&g| (g - 1.0).abs() > 1e-4);
+    let tuned_mono = if needs_pitch_shift || needs_formant_shift {
+        let shifter = FormantPreservingPitchShifter::new();
+        shifter.shift_mono_v2(
+            &purified_vocal,
+            sample_rate_hz,
+            &frame_f0_hz,
+            &curve.ratios,
+            Some(&formant_ratios),
+            Some(&sibilant_prob),
+            hop,
+        )
+    } else {
+        purified_vocal
     };
-    let polished_stereo = mix_adapter::polish_vocal(
+
+    let preset_defaults = mix_adapter::VocalPolishChainParams::for_preset(config.preset.into());
+    let chain_v2_params = mix_adapter::VocalChainV2Params {
+        base: mix_adapter::VocalPolishChainParams {
+            preset_warmth: preset_defaults.preset_warmth,
+            clarity: config.clarity,
+            reverb: config.reverb,
+            denoise: preset_defaults.denoise,
+        },
+        high_note_support: config.high_note_support,
+        room_clarity: config.room_clarity,
+    };
+    let telemetry = mix_adapter::VocalPitchTelemetry {
+        hop_samples: hop,
+        frame_f0_hz: &frame_f0_hz,
+        frame_voiced_conf: &frame_conf,
+        frame_sibilant_prob: &sibilant_prob,
+    };
+    let polished_stereo = mix_adapter::polish_vocal_v2(
         &StudioVocalChainProcessor,
         &tuned_mono,
         sample_rate_hz,
-        &chain_params,
+        &chain_v2_params,
+        Some(&telemetry),
     )?;
 
     let polished_path = bundle_dir.join(VOCAL_POLISHED_CACHE_FILE);
     write_stereo_wav_atomic(&polished_path, sample_rate_hz, &polished_stereo)?;
 
-    // Account for the vocal chain's +1.2 dB active-RMS makeup lift when balancing against BGM.
-    let expected_post_rms = active_vocal_rms * 10_f64.powf(1.2 / 20.0);
-    let balance = mix_adapter::recommend_auto_balance(expected_post_rms, bgm_rms_db);
+    let active_vocal_rms = mix_adapter::measure_active_rms(&vocal_mono, sample_rate_hz)?;
+    let polished_mid: Vec<f32> = polished_stereo
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|lr| 0.5 * (lr[0] + lr[1]))
+        .collect();
+    let measured_post_rms = mix_adapter::measure_active_rms(&polished_mid, sample_rate_hz)
+        .ok()
+        .filter(|&r| r.is_finite() && r > 1e-6)
+        .unwrap_or_else(|| active_vocal_rms * 10_f64.powf(1.2 / 20.0));
+    let balance = mix_adapter::recommend_auto_balance(measured_post_rms, bgm_rms_db);
 
     let mut persisted_settings = base_settings;
     if !persisted_settings.key_manual {
@@ -1263,6 +1570,19 @@ pub fn render_project_vocal_polish(
     )?;
     let summary = summary_from_record(bundle_path, updated_record);
 
+    let mut voiced_midis_for_anchor: Vec<f32> = frames
+        .iter()
+        .filter(|f| f.frequency_hz.is_finite() && f.frequency_hz > 0.0 && f.confidence >= 0.45)
+        .map(|f| pitch_adapter::hz_to_midi(f.frequency_hz))
+        .filter(|m| m.is_finite() && *m > 0.0)
+        .collect();
+    let singer_median_midi = if voiced_midis_for_anchor.is_empty() {
+        None
+    } else {
+        voiced_midis_for_anchor.sort_by(f32::total_cmp);
+        Some(voiced_midis_for_anchor[voiced_midis_for_anchor.len() / 2])
+    };
+
     let out_notes = notes
         .into_iter()
         .map(|n| DetectedVocalNote {
@@ -1274,9 +1594,17 @@ pub fn render_project_vocal_polish(
             effective_target_midi: n.effective_target_midi,
             mode: n.mode.into(),
             chromatic_preserved: n.chromatic_preserved,
+            reference_midi: n.reference_midi,
         })
         .collect();
-    let contour = downsample_contour(&frames, &curve.target_midi);
+    let contour = downsample_contour(
+        &frames,
+        &curve.target_midi,
+        &ref_frames,
+        ref_hop_ms,
+        offset_ms,
+        singer_median_midi,
+    );
 
     Ok(VocalPolishResult {
         summary,
@@ -1530,8 +1858,10 @@ mod tests {
         let raw_before = std::fs::read(bundle.join("vocal_raw.wav")).unwrap();
 
         let cfg = preset_default_vocal_polish_config(VocalPolishPreset::PopKtv);
-        assert_eq!(cfg.pitch_amount, 0.65);
-        assert_eq!(cfg.pitch_speed, 0.45);
+        assert_eq!(cfg.pitch_amount, 0.88);
+        assert_eq!(cfg.pitch_speed, 0.46);
+        assert_eq!(cfg.high_note_support, 0.65);
+        assert_eq!(cfg.room_clarity, 0.65);
         let hint = vec![KeySegmentInput {
             start_ms: 0.0,
             end_ms: 1000.0,
@@ -1592,6 +1922,113 @@ mod tests {
         )
         .unwrap();
         assert_eq!(export.output_frames, n as u64);
+
+        let raw_after = std::fs::read(bundle.join("vocal_raw.wav")).unwrap();
+        assert_eq!(raw_before, raw_after);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn bridge_vocal_polish_uses_reference_vocal_and_high_note_support() {
+        let id = TEST_COUNTER.fetch_add(1, Ordering::Relaxed);
+        let root = std::env::temp_dir().join(format!(
+            "singee-bridge-ref-test-{}-{id}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+
+        let recorder = TakeRecorder::start(
+            root.to_string_lossy().into_owned(),
+            "bridge_ref_01".to_owned(),
+            "2026-12-23T10:30:00Z".to_owned(),
+            AccompanimentMode::SystemPassthrough,
+            true,
+        )
+        .unwrap();
+
+        let sr = 48_000_u32;
+        let sr_f = sr as f32;
+        let seg_frames = 24_000_usize; // 0.5 s per segment
+        let total = seg_frames * 2;
+        let mut vocal = Vec::with_capacity(total);
+        let mut bgm_raw = Vec::with_capacity(total * 2);
+        let mut bgm_inst = Vec::with_capacity(total * 2);
+
+        // Segment 0 (0.0..0.5s): low chest note C4 (MIDI 60 = 261.63 Hz) strong (-18 dBFS)
+        // Segment 1 (0.5..1.0s): strained high note G#4-30c (MIDI 67.70) while original singer
+        // sings A4 (MIDI 69 = 440 Hz) in bgm_raw - bgm_inst (1.30 st higher!).
+        let c4_hz = pitch_adapter::midi_to_hz(60.0);
+        let strained_hz = pitch_adapter::midi_to_hz(67.70);
+        let ref_a4_hz = pitch_adapter::midi_to_hz(69.0);
+        let inst_hz = 130.81_f32; // C3 drone in accompaniment
+
+        for i in 0..total {
+            let t = i as f32 / sr_f;
+            let in_high = i >= seg_frames;
+            let local_i = if in_high { i - seg_frames } else { i };
+            let env = if local_i < 1200 {
+                local_i as f32 / 1200.0
+            } else if local_i > seg_frames - 1200 {
+                (seg_frames - local_i) as f32 / 1200.0
+            } else {
+                1.0
+            };
+
+            let v = if !in_high {
+                env * (0.18 * (std::f32::consts::TAU * c4_hz * t).sin()
+                    + 0.08 * (std::f32::consts::TAU * 2.0 * c4_hz * t).sin())
+            } else {
+                env * (0.055 * (std::f32::consts::TAU * strained_hz * t).sin())
+            };
+            vocal.push(v);
+
+            let inst = 0.06 * (std::f32::consts::TAU * inst_hz * t).sin();
+            let orig_v = if !in_high {
+                env * 0.14 * (std::f32::consts::TAU * c4_hz * t).sin()
+            } else {
+                env * 0.14 * (std::f32::consts::TAU * ref_a4_hz * t).sin()
+            };
+            bgm_inst.push(inst);
+            bgm_inst.push(inst);
+            bgm_raw.push(inst + orig_v);
+            bgm_raw.push(inst + orig_v);
+        }
+
+        recorder.append_vocal_pcm(vocal).unwrap();
+        recorder.append_bgm_pcm(bgm_raw).unwrap();
+        let summary = recorder.finish(0.0).unwrap();
+        let bundle = Path::new(&summary.bundle_path);
+        write_stereo_wav_atomic(&bundle.join(BGM_INSTRUMENTAL_CACHE_FILE), sr, &bgm_inst).unwrap();
+        let raw_before = std::fs::read(bundle.join("vocal_raw.wav")).unwrap();
+
+        let cfg = preset_default_vocal_polish_config(VocalPolishPreset::PopKtv);
+        let hint = vec![KeySegmentInput {
+            start_ms: 0.0,
+            end_ms: 1000.0,
+            root_pitch_class: 0,
+            scale: MusicalScale::Major,
+        }];
+        let res = render_project_vocal_polish(
+            summary.bundle_path.clone(),
+            cfg,
+            hint,
+            Some(-24.0),
+            false,
+        )
+        .unwrap();
+
+        assert!(bundle.join(PITCH_REF_F0_CACHE_FILE).exists());
+        assert!(res.notes.iter().any(|n| n.reference_midi.is_some()));
+        let high_note = res
+            .notes
+            .iter()
+            .find(|n| n.start_ms >= 420.0)
+            .expect("expected high note segment");
+        assert_eq!(
+            high_note.effective_target_midi, 69,
+            "expected strained high note (67.70) lifted up to reference A4 (69), got {high_note:?}"
+        );
+        assert!(res.contour.iter().any(|pt| pt.reference_midi.is_some()));
 
         let raw_after = std::fs::read(bundle.join("vocal_raw.wav")).unwrap();
         assert_eq!(raw_before, raw_after);

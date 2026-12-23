@@ -10,10 +10,11 @@ mod tests {
     use std::f64::consts::{PI, TAU};
 
     use crate::adapter::{
-        self, DenoiserPort, GainSettings, MixError, VocalChainPreset, VocalPolishChainParams,
-        VocalPolishPort, compute_active_rms, compute_auto_balance,
+        self, DenoiserPort, GainSettings, MixError, RoomPurifierPort, VocalChainPreset,
+        VocalChainV2Params, VocalPitchTelemetry, VocalPolishChainParams, VocalPolishPort,
+        VocalPolishV2Port, compute_active_rms, compute_auto_balance,
     };
-    use crate::infra::{Biquad, NoopDenoiser, StudioVocalChainProcessor};
+    use crate::infra::{Biquad, NoopDenoiser, SpectralRoomPurifier, StudioVocalChainProcessor};
 
     const SR: u32 = 48_000;
     const EXPORT_PEAK_LIMIT: f32 = 0.891_250_9;
@@ -602,6 +603,517 @@ mod tests {
         assert!(
             pause_rms < 1e-4,
             "expected pause RMS (0.1..0.8 s) < 1e-4 (-80 dBFS), got {pause_rms:.3e}"
+        );
+    }
+
+    #[test]
+    fn room_purifier_attenuates_artificial_room_tail_and_380hz_boxy_resonance() {
+        let sr = f64::from(SR);
+        let total_len = SR as usize * 2;
+        let idx_at = |secs: f64| (secs * sr).round() as usize;
+        let to_db = |rms: f64| 20.0 * rms.max(1e-12).log10();
+
+        let phrase_start = idx_at(0.20);
+        let phrase_end = idx_at(0.75);
+        let phrase_len = phrase_end - phrase_start;
+        let fade_len = idx_at(0.015);
+        let f0 = 126.67_f64; // 3 * f0 = 380.0 Hz
+
+        let mut lcg = 0x51A7_9021_CDEF_4321_u64;
+        let mut dry = vec![0.0_f64; total_len];
+        let mut harmonic_amps = [0.0_f64; 20];
+        for (idx, amp) in harmonic_amps.iter_mut().enumerate() {
+            *amp = ((idx + 1) as f64).powf(-0.85);
+        }
+        let harm_rms = (harmonic_amps.iter().map(|a| a * a * 0.5).sum::<f64>()).sqrt();
+        let phrase_scale = 10.0_f64.powf(-18.0 / 20.0) / harm_rms;
+
+        for (i, sample) in dry[phrase_start..phrase_end].iter_mut().enumerate() {
+            let t = i as f64 / sr;
+            let mut voice = 0.0_f64;
+            for (idx, &amp) in harmonic_amps.iter().enumerate() {
+                voice += amp * (TAU * f0 * (idx + 1) as f64 * t).sin();
+            }
+            lcg = lcg
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            let breath = (((lcg >> 11) as f64 / (1_u64 << 53) as f64) * 2.0 - 1.0) * 0.05;
+            let env = if i < fade_len {
+                0.5 * (1.0 - (PI * i as f64 / fade_len as f64).cos())
+            } else if i >= phrase_len - fade_len {
+                let rem = phrase_len - 1 - i;
+                0.5 * (1.0 - (PI * rem as f64 / fade_len as f64).cos())
+            } else {
+                1.0
+            };
+            *sample = phrase_scale * env * (voice + breath);
+        }
+
+        // Inject a strong +18 dB 380 Hz boxy bedroom mode plus a 0.65 s 4-line Hadamard room tail.
+        let mut boxy_eq = Biquad::peaking(sr, 380.0, 7.0, 18.0);
+        let tank_lens = [1_680usize, 2_113, 2_591, 3_109];
+        let tank_gains = tank_lens.map(|len| 10.0_f64.powf(-3.0 * (len as f64) / (sr * 0.65)));
+        let mut tanks = tank_lens.map(|len| vec![0.0_f64; len]);
+        let mut tank_idx = [0usize; 4];
+
+        let mut room_signal = Vec::with_capacity(total_len);
+        for &x in &dry {
+            let boxy = boxy_eq.process(x);
+            let mut d = [0.0_f64; 4];
+            for i in 0..4 {
+                d[i] = tanks[i][tank_idx[i]] * tank_gains[i];
+            }
+            let [d0, d1, d2, d3] = d;
+            let fb = [
+                0.5 * (d0 + d1 + d2 + d3),
+                0.5 * (d0 - d1 + d2 - d3),
+                0.5 * (d0 + d1 - d2 - d3),
+                0.5 * (d0 - d1 - d2 + d3),
+            ];
+            let inject = 0.5 * boxy;
+            for i in 0..4 {
+                tanks[i][tank_idx[i]] = fb[i] + inject;
+                tank_idx[i] = (tank_idx[i] + 1) % tank_lens[i];
+            }
+            let room_wet = 0.5 * (d0 + d1 + d2 + d3);
+            room_signal.push((boxy + 0.60 * room_wet) as f32);
+        }
+
+        let purified = SpectralRoomPurifier::purify_mono(&room_signal, SR, 0.85);
+        assert_eq!(purified.len(), room_signal.len());
+        assert!(purified.iter().all(|s| s.is_finite()));
+
+        // Bypass at room_clarity = 0.0 and invalid sample rate error path.
+        assert_eq!(
+            SpectralRoomPurifier::purify_mono(&room_signal, SR, 0.0),
+            room_signal
+        );
+        assert_eq!(
+            SpectralRoomPurifier.purify_room(&room_signal, 0, 0.85),
+            Err(MixError::InvalidSampleRate)
+        );
+        assert!(adapter::purify_vocal_room(&SpectralRoomPurifier, &room_signal, 0, 0.85).is_err());
+        let adapter_out =
+            adapter::purify_vocal_room(&SpectralRoomPurifier, &room_signal, SR, 0.85)
+                .expect("purify succeeds");
+        assert_eq!(adapter_out.len(), room_signal.len());
+
+        // 1. Artificial late room tail (0.82..1.10 s) is substantially attenuated and
+        //    direct-to-tail ratio improves.
+        let direct_in_db = to_db(rms_linear(&room_signal[idx_at(0.28)..idx_at(0.68)]));
+        let direct_out_db = to_db(rms_linear(&purified[idx_at(0.28)..idx_at(0.68)]));
+        let tail_in_db = to_db(rms_linear(&room_signal[idx_at(0.82)..idx_at(1.10)]));
+        let tail_out_db = to_db(rms_linear(&purified[idx_at(0.82)..idx_at(1.10)]));
+        let tail_atten_db = tail_in_db - tail_out_db;
+        let dtr_gain_db = (direct_out_db - tail_out_db) - (direct_in_db - tail_in_db);
+
+        assert!(
+            tail_atten_db >= 4.5,
+            "expected room tail attenuation >= 4.5 dB, in={tail_in_db:.2} dBFS, out={tail_out_db:.2} dBFS, atten={tail_atten_db:.2} dB"
+        );
+        assert!(
+            dtr_gain_db >= 2.5,
+            "expected direct-to-tail improvement >= 2.5 dB, got {dtr_gain_db:+.2} dB"
+        );
+
+        // 2. 380 Hz boxy resonance is attenuated relative to the clean 1.2 kHz vocal mid band.
+        let boxy_ratio_db = |sig: &[f32]| -> f64 {
+            let mut bp380 = [Biquad::bandpass(sr, 380.0, 5.0); 2];
+            let mut bp1200 = [Biquad::bandpass(sr, 1_200.0, 2.0); 2];
+            let start = idx_at(0.28);
+            let end = idx_at(0.68);
+            let mut e380 = 0.0_f64;
+            let mut e1200 = 0.0_f64;
+            for (i, &s) in sig.iter().enumerate().take(end) {
+                let x = f64::from(s);
+                let y380 = bp380.iter_mut().fold(x, |v, f| f.process(v));
+                let y1200 = bp1200.iter_mut().fold(x, |v, f| f.process(v));
+                if i >= start {
+                    e380 += y380 * y380;
+                    e1200 += y1200 * y1200;
+                }
+            }
+            10.0 * (e380.max(1e-18) / e1200.max(1e-18)).log10()
+        };
+        let boxy_in_db = boxy_ratio_db(&room_signal);
+        let boxy_out_db = boxy_ratio_db(&purified);
+        let boxy_reduction_db = boxy_in_db - boxy_out_db;
+        assert!(
+            boxy_reduction_db >= 2.5,
+            "expected 380 Hz boxy resonance reduction >= 2.5 dB vs 1.2 kHz, in={boxy_in_db:.2} dB, out={boxy_out_db:.2} dB, cut={boxy_reduction_db:.2} dB"
+        );
+
+        // 3. Dry clean vocal without reverb or resonance spike remains transparent (< 1.5 dB loss).
+        let dry_f32: Vec<f32> = dry.iter().map(|&s| s as f32).collect();
+        let dry_purified = SpectralRoomPurifier::purify_mono(&dry_f32, SR, 0.85);
+        let dry_orig_db = to_db(rms_linear(&dry_f32[idx_at(0.28)..idx_at(0.68)]));
+        let dry_pur_db = to_db(rms_linear(&dry_purified[idx_at(0.28)..idx_at(0.68)]));
+        assert!(
+            (dry_orig_db - dry_pur_db).abs() <= 1.5,
+            "expected dry vocal to stay within 1.5 dB, orig={dry_orig_db:.2} dBFS, purified={dry_pur_db:.2} dBFS"
+        );
+    }
+
+    #[test]
+    fn high_note_support_lifts_weak_high_note_and_synthesizes_harmonics_without_raising_pause_floor()
+    {
+        let sr = f64::from(SR);
+        let total_len = (3.2 * sr).round() as usize;
+        let idx_at = |secs: f64| (secs * sr).round() as usize;
+        let to_db = |rms: f64| 20.0 * rms.max(1e-12).log10();
+
+        // Preset / clamping sanity check for VocalChainV2Params.
+        assert_eq!(
+            VocalChainV2Params::default(),
+            VocalChainV2Params::for_preset(VocalChainPreset::PopKtv)
+        );
+        assert_eq!(
+            VocalChainV2Params::for_preset(VocalChainPreset::Studio).room_clarity,
+            0.80
+        );
+        let dirty = VocalChainV2Params {
+            base: VocalPolishChainParams::default(),
+            high_note_support: f32::NAN,
+            room_clarity: 2.5,
+        }
+        .clamped();
+        assert_eq!(dirty.high_note_support, 0.0);
+        assert_eq!(dirty.room_clarity, 1.0);
+
+        // -60 dBFS deterministic noise floor across 3.2 s.
+        let mut lcg = 0xCAFE_BABE_1234_5678_u64;
+        let mut raw_noise = Vec::with_capacity(total_len);
+        for _ in 0..total_len {
+            lcg = lcg
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            raw_noise.push(((lcg >> 11) as f64 / (1_u64 << 53) as f64) * 2.0 - 1.0);
+        }
+        let noise_rms = (raw_noise.iter().map(|s| s * s).sum::<f64>() / total_len as f64).sqrt();
+        let noise_scale = 10.0_f64.powf(-60.0 / 20.0) / noise_rms;
+        let mut input: Vec<f64> = raw_noise.into_iter().map(|s| s * noise_scale).collect();
+
+        // Phrase 1 (0.15..1.65 s): strong -16 dBFS chest phrase at F0 = 220 Hz.
+        let chest_start = idx_at(0.15);
+        let chest_end = idx_at(1.65);
+        let fade_len = idx_at(0.015);
+        let chest_harm_rms = ((1.0_f64.powi(2) + 0.5_f64.powi(2) + 0.25_f64.powi(2)) * 0.5).sqrt();
+        let chest_scale = 10.0_f64.powf(-16.0 / 20.0) / chest_harm_rms;
+        let chest_len = chest_end - chest_start;
+        for (i, sample) in input[chest_start..chest_end].iter_mut().enumerate() {
+            let t = i as f64 / sr;
+            let voice = (TAU * 220.0 * t).sin()
+                + 0.5 * (TAU * 440.0 * t).sin()
+                + 0.25 * (TAU * 660.0 * t).sin();
+            let env = if i < fade_len {
+                0.5 * (1.0 - (PI * i as f64 / fade_len as f64).cos())
+            } else if i >= chest_len - fade_len {
+                let rem = chest_len - 1 - i;
+                0.5 * (1.0 - (PI * rem as f64 / fade_len as f64).cos())
+            } else {
+                1.0
+            };
+            *sample += chest_scale * env * voice;
+        }
+
+        // Phrase 2 (2.65..3.05 s): weak -27 dBFS pure 587.33 Hz (D5) falsetto sine (no 2f0/3f0).
+        let high_f0 = 587.33_f64;
+        let high_start = idx_at(2.65);
+        let high_end = idx_at(3.05);
+        let high_len = high_end - high_start;
+        let high_peak = 10.0_f64.powf(-27.0 / 20.0) * 2.0_f64.sqrt();
+        for (i, sample) in input[high_start..high_end].iter_mut().enumerate() {
+            let t = i as f64 / sr;
+            let env = if i < fade_len {
+                0.5 * (1.0 - (PI * i as f64 / fade_len as f64).cos())
+            } else if i >= high_len - fade_len {
+                let rem = high_len - 1 - i;
+                0.5 * (1.0 - (PI * rem as f64 / fade_len as f64).cos())
+            } else {
+                1.0
+            };
+            *sample += high_peak * env * (TAU * high_f0 * t).sin();
+        }
+
+        let input_f32: Vec<f32> = input.into_iter().map(|s| s as f32).collect();
+
+        // Build per-frame pitch/voicing telemetry matching the two phrases and mid pause.
+        let hop = 256usize;
+        let num_frames = total_len.div_ceil(hop);
+        let mut frame_f0 = vec![0.0_f32; num_frames];
+        let mut frame_conf = vec![0.0_f32; num_frames];
+        let frame_sib = vec![0.0_f32; num_frames];
+        for k in 0..num_frames {
+            let center = k * hop + hop / 2;
+            if (chest_start..chest_end).contains(&center) {
+                frame_f0[k] = 220.0;
+                frame_conf[k] = 0.95;
+            } else if (high_start..high_end).contains(&center) {
+                frame_f0[k] = high_f0 as f32;
+                frame_conf[k] = 0.92;
+            }
+        }
+        let telemetry = VocalPitchTelemetry {
+            hop_samples: hop,
+            frame_f0_hz: &frame_f0,
+            frame_voiced_conf: &frame_conf,
+            frame_sibilant_prob: &frame_sib,
+        };
+
+        let base = VocalPolishChainParams {
+            preset_warmth: 0.45,
+            clarity: 0.60,
+            reverb: 0.0,
+            denoise: 0.65,
+        };
+        let off_params = VocalChainV2Params {
+            base,
+            high_note_support: 0.0,
+            room_clarity: 0.50,
+        };
+        let on_params = VocalChainV2Params {
+            base,
+            high_note_support: 0.85,
+            room_clarity: 0.50,
+        };
+
+        assert_eq!(
+            StudioVocalChainProcessor.process_mono_to_stereo_v2(
+                &input_f32,
+                0,
+                &on_params,
+                Some(&telemetry),
+            ),
+            Err(MixError::InvalidSampleRate)
+        );
+
+        let stereo_off =
+            StudioVocalChainProcessor::process_v2(&input_f32, SR, &off_params, Some(&telemetry));
+        let stereo_on =
+            StudioVocalChainProcessor::process_v2(&input_f32, SR, &on_params, Some(&telemetry));
+
+        assert_eq!(stereo_on.len(), input_f32.len() * 2);
+        assert!(stereo_on.iter().all(|s| s.is_finite()));
+        let peak_on = stereo_on.iter().map(|s| s.abs()).fold(0.0_f32, f32::max);
+        assert!(
+            peak_on <= EXPORT_PEAK_LIMIT,
+            "expected peak <= {EXPORT_PEAK_LIMIT}, got {peak_on}"
+        );
+
+        let left_off = deinterleave_left(&stereo_off);
+        let left_on = deinterleave_left(&stereo_on);
+
+        // 1. Weak high note is lifted relative to chest phrase.
+        let chest_off_db = to_db(rms_linear(&left_off[idx_at(0.35)..idx_at(1.45)]));
+        let chest_on_db = to_db(rms_linear(&left_on[idx_at(0.35)..idx_at(1.45)]));
+        let high_off_db = to_db(rms_linear(&left_off[idx_at(2.73)..idx_at(2.98)]));
+        let high_on_db = to_db(rms_linear(&left_on[idx_at(2.73)..idx_at(2.98)]));
+        let relative_lift_db = (high_on_db - chest_on_db) - (high_off_db - chest_off_db);
+        assert!(
+            relative_lift_db >= 2.5,
+            "expected weak high note relative lift >= 2.5 dB, got {relative_lift_db:+.2} dB (high off={high_off_db:.2}, on={high_on_db:.2}; chest off={chest_off_db:.2}, on={chest_on_db:.2})"
+        );
+
+        // 2. Pitch-tracked triode synthesizes coherent 2*f0 harmonic on the pure sine high note.
+        let tone_mag = |sig: &[f32], freq_hz: f64| -> f64 {
+            let n = sig.len() as f64;
+            let mut re = 0.0_f64;
+            let mut im = 0.0_f64;
+            let mut win_sum = 0.0_f64;
+            for (i, &s) in sig.iter().enumerate() {
+                let w = 0.5 * (1.0 - (TAU * i as f64 / n).cos());
+                let phase = TAU * freq_hz * i as f64 / sr;
+                re += f64::from(s) * w * phase.cos();
+                im -= f64::from(s) * w * phase.sin();
+                win_sum += w;
+            }
+            2.0 * (re * re + im * im).sqrt() / win_sum.max(1e-12)
+        };
+        let high_slice_off = &left_off[idx_at(2.73)..idx_at(2.98)];
+        let high_slice_on = &left_on[idx_at(2.73)..idx_at(2.98)];
+        let f0_on = tone_mag(high_slice_on, high_f0);
+        let h2_off = tone_mag(high_slice_off, 2.0 * high_f0);
+        let h2_on = tone_mag(high_slice_on, 2.0 * high_f0);
+        let h2_gain_db = to_db(h2_on) - to_db(h2_off);
+        let h2_ratio = h2_on / f0_on.max(1e-12);
+        assert!(
+            h2_gain_db >= 15.0 && h2_ratio >= 0.02,
+            "expected coherent 2f0 synthesis, gain={h2_gain_db:+.2} dB, h2/f0={h2_ratio:.4}"
+        );
+
+        // 3. Mid-track pause (2.15..2.40 s) stays strictly gated below -85 dBFS and never rises.
+        let pause_off_db = to_db(rms_linear(&left_off[idx_at(2.15)..idx_at(2.40)]));
+        let pause_on_db = to_db(rms_linear(&left_on[idx_at(2.15)..idx_at(2.40)]));
+        assert!(
+            pause_on_db < -85.0,
+            "expected pause RMS < -85 dBFS, got {pause_on_db:.2} dBFS"
+        );
+        assert!(
+            pause_on_db <= pause_off_db + 1.0,
+            "expected high-note support not to raise pause floor, off={pause_off_db:.2} dBFS, on={pause_on_db:.2} dBFS"
+        );
+    }
+
+    #[test]
+    fn harmonic_air_regenerates_upper_band_on_muffled_bandlimited_vocal() {
+        let sr = f64::from(SR);
+        let total_len = SR as usize * 2;
+        let idx_at = |secs: f64| (secs * sr).round() as usize;
+        let to_db = |rms: f64| 20.0 * rms.max(1e-12).log10();
+
+        // -90 dBFS noise floor across 2.0 s.
+        let mut lcg = 0xFEED_FACE_0102_0304_u64;
+        let mut raw_noise = Vec::with_capacity(total_len);
+        for _ in 0..total_len {
+            lcg = lcg
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            raw_noise.push(((lcg >> 11) as f64 / (1_u64 << 53) as f64) * 2.0 - 1.0);
+        }
+        let noise_rms = (raw_noise.iter().map(|s| s * s).sum::<f64>() / total_len as f64).sqrt();
+        let noise_scale = 10.0_f64.powf(-90.0 / 20.0) / noise_rms;
+        let mut input: Vec<f64> = raw_noise.into_iter().map(|s| s * noise_scale).collect();
+
+        // Strictly bandlimited vocal phrase (0.30..1.30 s): harmonics 220..4,400 Hz ONLY
+        // (zero energy above 4.4 kHz).
+        let phrase_start = idx_at(0.30);
+        let phrase_end = idx_at(1.30);
+        let phrase_len = phrase_end - phrase_start;
+        let fade_len = idx_at(0.015);
+        let f0 = 220.0_f64;
+
+        let mut harmonic_amps = [0.0_f64; 20]; // max harmonic = 20 * 220 = 4,400 Hz
+        for (idx, amp) in harmonic_amps.iter_mut().enumerate() {
+            *amp = ((idx + 1) as f64).powf(-1.1);
+        }
+        let harm_rms = (harmonic_amps.iter().map(|a| a * a * 0.5).sum::<f64>()).sqrt();
+        let phrase_scale = 10.0_f64.powf(-18.0 / 20.0) / harm_rms;
+
+        for (i, sample) in input[phrase_start..phrase_end].iter_mut().enumerate() {
+            let t = i as f64 / sr;
+            let mut voice = 0.0_f64;
+            for (idx, &amp) in harmonic_amps.iter().enumerate() {
+                voice += amp * (TAU * f0 * (idx + 1) as f64 * t).sin();
+            }
+            let env = if i < fade_len {
+                0.5 * (1.0 - (PI * i as f64 / fade_len as f64).cos())
+            } else if i >= phrase_len - fade_len {
+                let rem = phrase_len - 1 - i;
+                0.5 * (1.0 - (PI * rem as f64 / fade_len as f64).cos())
+            } else {
+                1.0
+            };
+            *sample += phrase_scale * env * voice;
+        }
+        let input_f32: Vec<f32> = input.into_iter().map(|s| s as f32).collect();
+
+        // Telemetry marks 0.30..0.80 s as voiced non-sibilant and 0.80..1.30 s as sibilant.
+        let hop = 256usize;
+        let num_frames = total_len.div_ceil(hop);
+        let mut frame_f0 = vec![0.0_f32; num_frames];
+        let mut frame_conf = vec![0.0_f32; num_frames];
+        let mut frame_sib = vec![0.0_f32; num_frames];
+        let split_idx = idx_at(0.80);
+        for k in 0..num_frames {
+            let center = k * hop + hop / 2;
+            if (phrase_start..split_idx).contains(&center) {
+                frame_f0[k] = f0 as f32;
+                frame_conf[k] = 0.95;
+            } else if (split_idx..phrase_end).contains(&center) {
+                frame_f0[k] = f0 as f32;
+                frame_conf[k] = 0.25;
+                frame_sib[k] = 1.0;
+            }
+        }
+        let telemetry = VocalPitchTelemetry {
+            hop_samples: hop,
+            frame_f0_hz: &frame_f0,
+            frame_voiced_conf: &frame_conf,
+            frame_sibilant_prob: &frame_sib,
+        };
+
+        let air_off = VocalChainV2Params {
+            base: VocalPolishChainParams {
+                preset_warmth: 0.40,
+                clarity: 0.0,
+                reverb: 0.0,
+                denoise: 0.55,
+            },
+            high_note_support: 0.0,
+            room_clarity: 0.0,
+        };
+        let air_on = VocalChainV2Params {
+            base: VocalPolishChainParams {
+                preset_warmth: 0.40,
+                clarity: 0.75,
+                reverb: 0.0,
+                denoise: 0.55,
+            },
+            high_note_support: 0.0,
+            room_clarity: 0.75,
+        };
+
+        let processor = StudioVocalChainProcessor;
+        assert!(
+            adapter::polish_vocal_v2(&processor, &input_f32, 0, &air_on, Some(&telemetry)).is_err()
+        );
+        let stereo_off =
+            adapter::polish_vocal_v2(&processor, &input_f32, SR, &air_off, Some(&telemetry))
+                .expect("air_off succeeds");
+        let stereo_on =
+            adapter::polish_vocal_v2(&processor, &input_f32, SR, &air_on, Some(&telemetry))
+                .expect("air_on succeeds");
+
+        assert_eq!(stereo_on.len(), input_f32.len() * 2);
+        assert!(stereo_on.iter().all(|s| s.is_finite()));
+        let peak_on = stereo_on.iter().map(|s| s.abs()).fold(0.0_f32, f32::max);
+        assert!(peak_on <= EXPORT_PEAK_LIMIT);
+
+        let left_off = deinterleave_left(&stereo_off);
+        let left_on = deinterleave_left(&stereo_on);
+
+        // Steep 8..15 kHz band measurement (> 60 dB rejection of <= 4.4 kHz fundamentals).
+        let upper_air_db = |sig: &[f32], start: usize, end: usize| -> f64 {
+            let mut hpf = [Biquad::hpf(sr, 8_000.0, 0.707); 6];
+            let mut lpf = [Biquad::lpf(sr, 15_000.0, 0.707); 2];
+            let mut sum_sq = 0.0_f64;
+            for (i, &s) in sig.iter().enumerate().take(end) {
+                let y = hpf.iter_mut().fold(f64::from(s), |v, f| f.process(v));
+                let y = lpf.iter_mut().fold(y, |v, f| f.process(v));
+                if i >= start {
+                    sum_sq += y * y;
+                }
+            }
+            to_db((sum_sq / (end - start) as f64).sqrt())
+        };
+
+        let voiced_start = idx_at(0.38);
+        let voiced_end = idx_at(0.75);
+        let sib_start = idx_at(0.90);
+        let sib_end = idx_at(1.22);
+
+        let in_air_db = upper_air_db(&input_f32, voiced_start, voiced_end);
+        let off_air_db = upper_air_db(&left_off, voiced_start, voiced_end);
+        let on_air_db = upper_air_db(&left_on, voiced_start, voiced_end);
+        let on_sib_air_db = upper_air_db(&left_on, sib_start, sib_end);
+
+        assert!(
+            in_air_db < -75.0,
+            "expected bandlimited input 8..15 kHz < -75 dBFS, got {in_air_db:.2} dBFS"
+        );
+        assert!(
+            on_air_db - off_air_db >= 12.0 && on_air_db > -62.0,
+            "expected harmonic air regeneration >= +12 dB and > -62 dBFS, off={off_air_db:.2} dBFS, on={on_air_db:.2} dBFS"
+        );
+        assert!(
+            on_air_db - on_sib_air_db >= 10.0,
+            "expected sibilant_prob gating to suppress harmonic air >= 10 dB, voiced={on_air_db:.2} dBFS, sib={on_sib_air_db:.2} dBFS"
+        );
+
+        let pause_db = to_db(rms_linear(&left_on[idx_at(1.80)..idx_at(1.98)]));
+        assert!(
+            pause_db < -85.0,
+            "expected trailing pause RMS < -85 dBFS, got {pause_db:.2} dBFS"
         );
     }
 }

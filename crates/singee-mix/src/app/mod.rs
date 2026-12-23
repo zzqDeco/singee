@@ -1,7 +1,8 @@
 //! Use-case orchestration for mixing, vocal polish, auto-balance, and denoising operations.
 
 use crate::domain::{
-    AutoBalanceRecommendation, DenoiserPort, MixError, VocalPolishChainParams, VocalPolishPort,
+    AutoBalanceRecommendation, DenoiserPort, MixError, RoomPurifierPort, VocalChainV2Params,
+    VocalPitchTelemetry, VocalPolishChainParams, VocalPolishPort, VocalPolishV2Port,
     compute_active_rms, compute_auto_balance,
 };
 use singee_core_shared::errors::{ErrorCode, SafeError};
@@ -18,6 +19,24 @@ pub fn denoise_buffer(
         .map_err(map_mix_error)
 }
 
+/// Runs mono frontend room purification over `samples` using the supplied purifier port.
+pub fn purify_vocal_room(
+    purifier: &dyn RoomPurifierPort,
+    samples: &[f32],
+    sample_rate_hz: u32,
+    room_clarity: f32,
+) -> Result<Vec<f32>, SafeError> {
+    validate_sample_rate(sample_rate_hz)?;
+    let clamped = if room_clarity.is_finite() {
+        room_clarity.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    purifier
+        .purify_room(samples, sample_rate_hz, clamped)
+        .map_err(map_mix_error)
+}
+
 /// Runs mono-to-stereo vocal polish processing using the supplied port with clamped parameters.
 pub fn polish_vocal(
     processor: &dyn VocalPolishPort,
@@ -29,6 +48,21 @@ pub fn polish_vocal(
     let clamped = params.clamped();
     processor
         .process_mono_to_stereo(input, sample_rate_hz, &clamped)
+        .map_err(map_mix_error)
+}
+
+/// Runs v2 mono-to-stereo vocal polish processing with optional pitch/voicing telemetry.
+pub fn polish_vocal_v2(
+    processor: &dyn VocalPolishV2Port,
+    input: &[f32],
+    sample_rate_hz: u32,
+    params: &VocalChainV2Params,
+    telemetry: Option<&VocalPitchTelemetry<'_>>,
+) -> Result<Vec<f32>, SafeError> {
+    validate_sample_rate(sample_rate_hz)?;
+    let clamped = params.clamped();
+    processor
+        .process_mono_to_stereo_v2(input, sample_rate_hz, &clamped, telemetry)
         .map_err(map_mix_error)
 }
 

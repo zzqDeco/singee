@@ -18,6 +18,7 @@ struct NoteTuningSheet: View {
     @State private var marqueeRangeMs: ClosedRange<Double>? = nil
     @State private var draggingNoteID: UInt32? = nil
     @State private var dragSemitoneDelta: Int32 = 0
+    @State private var lastPreviewedMidi: Int32? = nil
     @State private var pixelsPerSecond: CGFloat = 110
     @State private var skeletonShimmer = false
 
@@ -43,12 +44,26 @@ struct NoteTuningSheet: View {
         store.selectedProjectPolishResult?.detectedScale ?? store.polishConfig.scale
     }
 
+    private var hasReferenceMelody: Bool {
+        notes.contains { note in
+            guard let refMidi = note.referenceMidi else { return false }
+            return refMidi.isFinite && refMidi > 0 && refMidi < 128
+        } || contour.contains { point in
+            guard let refMidi = point.referenceMidi else { return false }
+            return refMidi.isFinite && refMidi > 0 && refMidi < 128
+        }
+    }
+
     private var midiRange: ClosedRange<Int32> {
         var lo: Int32 = 55
         var hi: Int32 = 72
         for note in notes {
-            let mMin = min(Int32(floor(note.medianMidi)), note.effectiveTargetMidi)
-            let mMax = max(Int32(ceil(note.medianMidi)), note.effectiveTargetMidi)
+            var mMin = min(Int32(floor(note.medianMidi)), note.effectiveTargetMidi)
+            var mMax = max(Int32(ceil(note.medianMidi)), note.effectiveTargetMidi)
+            if let refMidi = note.referenceMidi, refMidi.isFinite, refMidi > 0, refMidi < 128 {
+                mMin = min(mMin, Int32(floor(refMidi)))
+                mMax = max(mMax, Int32(ceil(refMidi)))
+            }
             lo = min(lo, mMin)
             hi = max(hi, mMax)
         }
@@ -73,6 +88,12 @@ struct NoteTuningSheet: View {
         }
         .frame(minWidth: 840, idealWidth: 980, minHeight: 520, idealHeight: 600)
         .background(SingeePalette.canvasBackground(colorScheme))
+        .onDisappear {
+            draggingNoteID = nil
+            dragSemitoneDelta = 0
+            lastPreviewedMidi = nil
+            NotePreviewTonePlayer.shared.stop()
+        }
     }
 
     // MARK: - Header & Toolbar
@@ -518,6 +539,7 @@ struct NoteTuningSheet: View {
     private func pitchCanvas(range: ClosedRange<Int32>, width: CGFloat, height: CGFloat) -> some View {
         let playheadX = CGFloat(store.playbackTime) * pixelsPerSecond
         let isDark = colorScheme == .dark
+        let curveHaloColor = SingeePalette.stageBackground(colorScheme).opacity(0.48)
 
         return ZStack(alignment: .topLeading) {
             Canvas { ctx, size in
@@ -564,33 +586,58 @@ struct NoteTuningSheet: View {
                     )
                 }
 
-                // Dashed raw sung F0 pitch contour trace
-                var rawPath = Path()
-                var drawing = false
-                for pt in contour {
-                    if pt.voiced && pt.rawMidi > 0 {
-                        let x = CGFloat(pt.timeMs / 1_000.0) * pixelsPerSecond
-                        let y = yPosition(forMidi: Double(pt.rawMidi), in: range)
-                        if !drawing {
-                            rawPath.move(to: CGPoint(x: x, y: y))
-                            drawing = true
-                        } else {
-                            rawPath.addLine(to: CGPoint(x: x, y: y))
+                // Layer 1: Original-singer reference melody ghost bars & dotted trace (when available)
+                if hasReferenceMelody {
+                    let ghostHeight = rowHeight - 4
+                    for note in notes {
+                        guard let refMidi = note.referenceMidi,
+                              refMidi.isFinite,
+                              refMidi > 0,
+                              refMidi < 128
+                        else {
+                            continue
                         }
-                    } else {
-                        drawing = false
+                        let x = CGFloat(note.startMs / 1_000.0) * pixelsPerSecond
+                        let w = max(12, CGFloat((note.endMs - note.startMs) / 1_000.0) * pixelsPerSecond)
+                        let y = yPosition(forMidi: Double(refMidi), in: range) - ghostHeight / 2
+                        let ghostPath = Path(
+                            roundedRect: CGRect(x: x, y: y, width: w, height: ghostHeight),
+                            cornerRadius: 4.5,
+                            style: .continuous
+                        )
+                        ctx.fill(
+                            ghostPath,
+                            with: .color(SingeePalette.bgmAccent.opacity(0.28))
+                        )
+                        ctx.stroke(
+                            ghostPath,
+                            with: .color(SingeePalette.bgmAccent.opacity(0.48)),
+                            style: StrokeStyle(lineWidth: 0.9, dash: [3, 2])
+                        )
                     }
-                }
-                ctx.stroke(
-                    rawPath,
-                    with: .color(SingeePalette.warnAmber.opacity(0.85)),
-                    style: StrokeStyle(
-                        lineWidth: 1.5,
-                        lineCap: .round,
-                        lineJoin: .round,
-                        dash: [4, 3]
+
+                    let refSegments = contourSegments(in: range) { point in
+                        guard let refMidi = point.referenceMidi,
+                              refMidi.isFinite,
+                              refMidi > 0,
+                              refMidi < 128
+                        else {
+                            return nil
+                        }
+                        return Double(refMidi)
+                    }
+                    let refPath = Self.smoothContourPath(segments: refSegments)
+                    ctx.stroke(
+                        refPath,
+                        with: .color(SingeePalette.bgmAccent.opacity(0.62)),
+                        style: StrokeStyle(
+                            lineWidth: 1.4,
+                            lineCap: .round,
+                            lineJoin: .round,
+                            dash: [2, 3]
+                        )
                     )
-                )
+                }
             }
             .contentShape(Rectangle())
             .gesture(
@@ -635,6 +682,50 @@ struct NoteTuningSheet: View {
             ForEach(notes, id: \.noteId) { note in
                 noteCapsule(note, range: range)
             }
+
+            // Layers 2 & 3: Raw sung pitch curve (dashed amber) + post-tuned actual pitch curve (solid rose)
+            Canvas { ctx, _ in
+                let rawSegments = contourSegments(in: range) { point in
+                    guard point.voiced, point.rawMidi.isFinite, point.rawMidi > 0 else { return nil }
+                    return Double(point.rawMidi)
+                }
+                let rawPath = Self.smoothContourPath(segments: rawSegments)
+                ctx.stroke(
+                    rawPath,
+                    with: .color(SingeePalette.warnAmber.opacity(0.88)),
+                    style: StrokeStyle(
+                        lineWidth: 1.5,
+                        lineCap: .round,
+                        lineJoin: .round,
+                        dash: [4, 3]
+                    )
+                )
+
+                let tunedSegments = contourSegments(in: range) { point in
+                    guard point.voiced, point.targetMidi.isFinite, point.targetMidi > 0 else { return nil }
+                    return Double(point.targetMidi)
+                }
+                let tunedPath = Self.smoothContourPath(segments: tunedSegments)
+                ctx.stroke(
+                    tunedPath,
+                    with: .color(curveHaloColor),
+                    style: StrokeStyle(
+                        lineWidth: 3.1,
+                        lineCap: .round,
+                        lineJoin: .round
+                    )
+                )
+                ctx.stroke(
+                    tunedPath,
+                    with: .color(SingeePalette.vocalAccent.opacity(0.92)),
+                    style: StrokeStyle(
+                        lineWidth: 1.85,
+                        lineCap: .round,
+                        lineJoin: .round
+                    )
+                )
+            }
+            .allowsHitTesting(false)
 
             // Playhead
             Rectangle()
@@ -693,16 +784,26 @@ struct NoteTuningSheet: View {
             DragGesture(minimumDistance: 3)
                 .onChanged { value in
                     guard !isMarqueeMode else { return }
-                    draggingNoteID = note.noteId
+                    if draggingNoteID != note.noteId {
+                        draggingNoteID = note.noteId
+                        lastPreviewedMidi = nil
+                    }
                     selectedNoteIDs = [note.noteId]
                     let steps = Int32((-value.translation.height / rowHeight).rounded())
-                    dragSemitoneDelta = max(-24, min(24, steps))
+                    let clampedDelta = max(-24, min(24, steps))
+                    dragSemitoneDelta = clampedDelta
+                    let previewMidi = note.effectiveTargetMidi + clampedDelta
+                    if previewMidi != lastPreviewedMidi {
+                        lastPreviewedMidi = previewMidi
+                        NotePreviewTonePlayer.shared.play(midi: previewMidi)
+                    }
                 }
                 .onEnded { _ in
                     guard draggingNoteID == note.noteId else { return }
                     let delta = dragSemitoneDelta
                     draggingNoteID = nil
                     dragSemitoneDelta = 0
+                    lastPreviewedMidi = nil
                     if delta != 0 {
                         let existingOffset = note.effectiveTargetMidi - note.autoTargetMidi
                         let nextOffset = max(-24, min(24, existingOffset + delta))
@@ -716,27 +817,17 @@ struct NoteTuningSheet: View {
     // MARK: - Footer Legend
 
     private var footerLegend: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 12) {
             legendItem(color: SingeePalette.vocalAccent, text: "自动修准")
             legendItem(color: .purple, text: "拉平稳音")
             legendItem(color: SingeePalette.bgmAccent, text: "半音即兴保护")
             legendItem(color: .gray, text: "保留原音（仅混响润色）")
 
-            HStack(spacing: 5) {
-                Canvas { ctx, size in
-                    var path = Path()
-                    path.move(to: CGPoint(x: 0, y: size.height / 2))
-                    path.addLine(to: CGPoint(x: size.width, y: size.height / 2))
-                    ctx.stroke(
-                        path,
-                        with: .color(SingeePalette.warnAmber),
-                        style: StrokeStyle(lineWidth: 2, dash: [4, 2.5])
-                    )
-                }
-                .frame(width: 18, height: 8)
-                Text("原始音高曲线")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+            legendLineItem(color: SingeePalette.warnAmber, dash: [4, 2.5], text: "原始音高")
+            legendLineItem(color: SingeePalette.vocalAccent.opacity(0.92), dash: [], text: "修后曲线")
+
+            if hasReferenceMelody {
+                referenceLegendItem
             }
 
             Spacer()
@@ -755,6 +846,115 @@ struct NoteTuningSheet: View {
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }
+    }
+
+    private func legendLineItem(color: Color, dash: [CGFloat], text: String) -> some View {
+        HStack(spacing: 5) {
+            Canvas { ctx, size in
+                var path = Path()
+                path.move(to: CGPoint(x: 0, y: size.height / 2))
+                path.addLine(to: CGPoint(x: size.width, y: size.height / 2))
+                ctx.stroke(
+                    path,
+                    with: .color(color),
+                    style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: dash)
+                )
+            }
+            .frame(width: 18, height: 8)
+            Text(text)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var referenceLegendItem: some View {
+        HStack(spacing: 5) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+                    .fill(SingeePalette.bgmAccent.opacity(0.28))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+                            .strokeBorder(SingeePalette.bgmAccent.opacity(0.55), lineWidth: 0.8)
+                    )
+                Canvas { ctx, size in
+                    var path = Path()
+                    path.move(to: CGPoint(x: 2, y: size.height / 2))
+                    path.addLine(to: CGPoint(x: size.width - 2, y: size.height / 2))
+                    ctx.stroke(
+                        path,
+                        with: .color(SingeePalette.bgmAccent.opacity(0.75)),
+                        style: StrokeStyle(lineWidth: 1.3, lineCap: .round, dash: [2, 2.5])
+                    )
+                }
+            }
+            .frame(width: 18, height: 10)
+            Text("原唱参考")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func contourSegments(
+        in range: ClosedRange<Int32>,
+        midiValue: (SingeeCore.PitchContourPoint) -> Double?
+    ) -> [[CGPoint]] {
+        let maxGapMs = 150.0
+        var segments: [[CGPoint]] = []
+        var current: [CGPoint] = []
+        var previousTimeMs: Double?
+
+        for pt in contour {
+            guard let midi = midiValue(pt) else {
+                if current.count >= 2 {
+                    segments.append(current)
+                }
+                current.removeAll(keepingCapacity: true)
+                previousTimeMs = nil
+                continue
+            }
+
+            if let prev = previousTimeMs, pt.timeMs < prev || (pt.timeMs - prev) > maxGapMs {
+                if current.count >= 2 {
+                    segments.append(current)
+                }
+                current.removeAll(keepingCapacity: true)
+            }
+
+            let x = CGFloat(pt.timeMs / 1_000.0) * pixelsPerSecond
+            let y = yPosition(forMidi: midi, in: range)
+            current.append(CGPoint(x: x, y: y))
+            previousTimeMs = pt.timeMs
+        }
+
+        if current.count >= 2 {
+            segments.append(current)
+        }
+        return segments
+    }
+
+    private static func smoothContourPath(segments: [[CGPoint]]) -> Path {
+        var path = Path()
+        for segment in segments {
+            guard segment.count >= 2 else { continue }
+            path.move(to: segment[0])
+            if segment.count == 2 {
+                path.addLine(to: segment[1])
+                continue
+            }
+            for idx in 1..<(segment.count - 1) {
+                let curr = segment[idx]
+                let next = segment[idx + 1]
+                let mid = CGPoint(
+                    x: (curr.x + next.x) * 0.5,
+                    y: (curr.y + next.y) * 0.5
+                )
+                path.addQuadCurve(to: mid, control: curr)
+            }
+            if let last = segment.last {
+                path.addLine(to: last)
+            }
+        }
+        return path
     }
 
     private func capsuleColor(for note: SingeeCore.DetectedVocalNote) -> Color {
@@ -776,7 +976,12 @@ struct NoteTuningSheet: View {
         }
         let targetName = SingeeSessionStore.formatMidiNoteName(note.effectiveTargetMidi)
         let diffCents = Int(((Double(note.effectiveTargetMidi) - Double(note.medianMidi)) * 100.0).rounded())
-        return "\(targetName) · \(modeText) · 偏移 \(diffCents >= 0 ? "+" : "")\(diffCents)¢"
+        var text = "\(targetName) · \(modeText) · 偏移 \(diffCents >= 0 ? "+" : "")\(diffCents)¢"
+        if let refMidi = note.referenceMidi, refMidi.isFinite, refMidi > 0, refMidi < 128 {
+            let refName = SingeeSessionStore.formatMidiNoteName(Int32(refMidi.rounded()))
+            text += " · 原唱参考 \(refName)"
+        }
+        return text
     }
 
     private func yPosition(forMidi midi: Double, in range: ClosedRange<Int32>) -> CGFloat {

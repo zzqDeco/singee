@@ -928,10 +928,11 @@ public struct DetectedVocalNote: Equatable, Hashable {
     public var effectiveTargetMidi: Int32
     public var mode: NoteEditMode
     public var chromaticPreserved: Bool
+    public var referenceMidi: Float?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(noteId: UInt32, startMs: Double, endMs: Double, medianMidi: Float, autoTargetMidi: Int32, effectiveTargetMidi: Int32, mode: NoteEditMode, chromaticPreserved: Bool) {
+    public init(noteId: UInt32, startMs: Double, endMs: Double, medianMidi: Float, autoTargetMidi: Int32, effectiveTargetMidi: Int32, mode: NoteEditMode, chromaticPreserved: Bool, referenceMidi: Float?) {
         self.noteId = noteId
         self.startMs = startMs
         self.endMs = endMs
@@ -940,6 +941,7 @@ public struct DetectedVocalNote: Equatable, Hashable {
         self.effectiveTargetMidi = effectiveTargetMidi
         self.mode = mode
         self.chromaticPreserved = chromaticPreserved
+        self.referenceMidi = referenceMidi
     }
 
     
@@ -965,7 +967,8 @@ public struct FfiConverterTypeDetectedVocalNote: FfiConverterRustBuffer {
                 autoTargetMidi: FfiConverterInt32.read(from: &buf), 
                 effectiveTargetMidi: FfiConverterInt32.read(from: &buf), 
                 mode: FfiConverterTypeNoteEditMode.read(from: &buf), 
-                chromaticPreserved: FfiConverterBool.read(from: &buf)
+                chromaticPreserved: FfiConverterBool.read(from: &buf), 
+                referenceMidi: FfiConverterOptionFloat.read(from: &buf)
         )
     }
 
@@ -978,6 +981,7 @@ public struct FfiConverterTypeDetectedVocalNote: FfiConverterRustBuffer {
         FfiConverterInt32.write(value.effectiveTargetMidi, into: &buf)
         FfiConverterTypeNoteEditMode.write(value.mode, into: &buf)
         FfiConverterBool.write(value.chromaticPreserved, into: &buf)
+        FfiConverterOptionFloat.write(value.referenceMidi, into: &buf)
     }
 }
 
@@ -1273,14 +1277,16 @@ public struct PitchContourPoint: Equatable, Hashable {
     public var rawMidi: Float
     public var targetMidi: Float
     public var voiced: Bool
+    public var referenceMidi: Float?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(timeMs: Double, rawMidi: Float, targetMidi: Float, voiced: Bool) {
+    public init(timeMs: Double, rawMidi: Float, targetMidi: Float, voiced: Bool, referenceMidi: Float?) {
         self.timeMs = timeMs
         self.rawMidi = rawMidi
         self.targetMidi = targetMidi
         self.voiced = voiced
+        self.referenceMidi = referenceMidi
     }
 
     
@@ -1302,7 +1308,8 @@ public struct FfiConverterTypePitchContourPoint: FfiConverterRustBuffer {
                 timeMs: FfiConverterDouble.read(from: &buf), 
                 rawMidi: FfiConverterFloat.read(from: &buf), 
                 targetMidi: FfiConverterFloat.read(from: &buf), 
-                voiced: FfiConverterBool.read(from: &buf)
+                voiced: FfiConverterBool.read(from: &buf), 
+                referenceMidi: FfiConverterOptionFloat.read(from: &buf)
         )
     }
 
@@ -1311,6 +1318,7 @@ public struct FfiConverterTypePitchContourPoint: FfiConverterRustBuffer {
         FfiConverterFloat.write(value.rawMidi, into: &buf)
         FfiConverterFloat.write(value.targetMidi, into: &buf)
         FfiConverterBool.write(value.voiced, into: &buf)
+        FfiConverterOptionFloat.write(value.referenceMidi, into: &buf)
     }
 }
 
@@ -1561,11 +1569,13 @@ public struct VocalPolishConfig: Equatable, Hashable {
     public var pitchSpeed: Float
     public var clarity: Float
     public var reverb: Float
+    public var highNoteSupport: Float
+    public var roomClarity: Float
     public var noteEdits: [NoteEdit]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(enabled: Bool, preset: VocalPolishPreset, keyRoot: UInt8?, scale: MusicalScale, keyManual: Bool, pitchAmount: Float, pitchSpeed: Float, clarity: Float, reverb: Float, noteEdits: [NoteEdit]) {
+    public init(enabled: Bool, preset: VocalPolishPreset, keyRoot: UInt8?, scale: MusicalScale, keyManual: Bool, pitchAmount: Float, pitchSpeed: Float, clarity: Float, reverb: Float, highNoteSupport: Float, roomClarity: Float, noteEdits: [NoteEdit]) {
         self.enabled = enabled
         self.preset = preset
         self.keyRoot = keyRoot
@@ -1575,6 +1585,8 @@ public struct VocalPolishConfig: Equatable, Hashable {
         self.pitchSpeed = pitchSpeed
         self.clarity = clarity
         self.reverb = reverb
+        self.highNoteSupport = highNoteSupport
+        self.roomClarity = roomClarity
         self.noteEdits = noteEdits
     }
 
@@ -1603,6 +1615,8 @@ public struct FfiConverterTypeVocalPolishConfig: FfiConverterRustBuffer {
                 pitchSpeed: FfiConverterFloat.read(from: &buf), 
                 clarity: FfiConverterFloat.read(from: &buf), 
                 reverb: FfiConverterFloat.read(from: &buf), 
+                highNoteSupport: FfiConverterFloat.read(from: &buf), 
+                roomClarity: FfiConverterFloat.read(from: &buf), 
                 noteEdits: FfiConverterSequenceTypeNoteEdit.read(from: &buf)
         )
     }
@@ -1617,6 +1631,8 @@ public struct FfiConverterTypeVocalPolishConfig: FfiConverterRustBuffer {
         FfiConverterFloat.write(value.pitchSpeed, into: &buf)
         FfiConverterFloat.write(value.clarity, into: &buf)
         FfiConverterFloat.write(value.reverb, into: &buf)
+        FfiConverterFloat.write(value.highNoteSupport, into: &buf)
+        FfiConverterFloat.write(value.roomClarity, into: &buf)
         FfiConverterSequenceTypeNoteEdit.write(value.noteEdits, into: &buf)
     }
 }
@@ -2365,6 +2381,30 @@ fileprivate struct FfiConverterOptionUInt8: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionFloat: FfiConverterRustBuffer {
+    typealias SwiftType = Float?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterFloat.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterFloat.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionDouble: FfiConverterRustBuffer {
     typealias SwiftType = Double?
 
@@ -2650,8 +2690,11 @@ public func renameProject(bundlePath: String, displayName: String)throws  -> Pro
 })
 }
 /**
- * Renders non-destructive improvisation-safe auto-tune and 6-stage vocal polish to
- * `render_cache/vocal_polished.wav`, caching F0 frames in `render_cache/pitch_f0_cache.json`.
+ * Renders non-destructive pitch-aware Vocal Engine v2 (room purification, guided 3-way
+ * auto-tune, true-cepstral formant-compensated pitch shifting, high-note support, and
+ * harmonic air polish) to `render_cache/vocal_polished.wav`, caching F0 frames in
+ * `render_cache/pitch_f0_cache.json` and optional reference F0 in
+ * `render_cache/pitch_ref_f0_cache.json`.
  */
 public func renderProjectVocalPolish(bundlePath: String, config: VocalPolishConfig, keySegments: [KeySegmentInput], bgmLufsDb: Double?, useCleanVocal: Bool)throws  -> VocalPolishResult  {
     return try  FfiConverterTypeVocalPolishResult_lift(try rustCallWithError(FfiConverterTypeBridgeError_lift) {
@@ -2748,7 +2791,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_singee_bridge_checksum_func_rename_project() != 53314) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_singee_bridge_checksum_func_render_project_vocal_polish() != 47724) {
+    if (uniffi_singee_bridge_checksum_func_render_project_vocal_polish() != 1982) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_singee_bridge_checksum_func_save_project_mix() != 12872) {

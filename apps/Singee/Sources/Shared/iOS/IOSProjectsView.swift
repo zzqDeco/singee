@@ -1029,7 +1029,7 @@ struct IOSProjectsView: View {
         }
         .studioCard(cornerRadius: 14, padding: 14)
 
-        // 4 Polish Fader Sliders when enabled
+        // 6 Polish Fader Sliders when enabled
         if cfg.enabled {
             VStack(alignment: .leading, spacing: 14) {
                 polishFaderRow(
@@ -1064,6 +1064,26 @@ struct IOSProjectsView: View {
                         set: { store.updatePolishSliders(reverb: Float($0)) }
                     )
                 )
+                polishFaderRow(
+                    title: "高音支撑",
+                    subtitle: "高音发虚时自动托举音量并补充胸声厚度",
+                    tint: SingeePalette.vocalAccent,
+                    accessibilityId: "ios-slider-high-note-support",
+                    value: Binding(
+                        get: { Double(store.polishConfig.highNoteSupport) },
+                        set: { store.updatePolishSliders(highNoteSupport: Float($0)) }
+                    )
+                )
+                polishFaderRow(
+                    title: "房间除闷",
+                    subtitle: "剥离室内反射并动态消除 200–700 Hz 闷罐驻波",
+                    tint: SingeePalette.bgmAccent,
+                    accessibilityId: "ios-slider-room-clarity",
+                    value: Binding(
+                        get: { Double(store.polishConfig.roomClarity) },
+                        set: { store.updatePolishSliders(roomClarity: Float($0)) }
+                    )
+                )
             }
             .studioCard(cornerRadius: 14, padding: 14)
         }
@@ -1071,25 +1091,35 @@ struct IOSProjectsView: View {
 
     private func polishFaderRow(
         title: String,
+        subtitle: String? = nil,
+        tint: Color = SingeePalette.vocalAccent,
         accessibilityId: String,
         value: Binding<Double>
     ) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            HStack {
-                Text(title)
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Text("\(Int((value.wrappedValue * 100).rounded()))%")
-                    .font(.caption.monospacedDigit().weight(.semibold))
-                    .foregroundStyle(.primary)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack {
+                    Text(title)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text("\(Int((value.wrappedValue * 100).rounded()))%")
+                        .font(.caption.monospacedDigit().weight(.semibold))
+                        .foregroundStyle(.primary)
+                }
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             StudioFaderSlider(
                 value: value,
                 range: 0...1,
                 defaultMark: nil,
                 snapEpsilon: 0,
-                tint: SingeePalette.vocalAccent,
+                tint: tint,
                 isEnabled: !store.isExporting,
                 accessibilityId: accessibilityId,
                 accessibilityTitle: title
@@ -1560,6 +1590,9 @@ struct IOSNoteTuningSheet: View {
                 selectedNoteID = notes.first?.noteId
             }
         }
+        .onDisappear {
+            NotePreviewTonePlayer.shared.stop()
+        }
         .onChange(of: notes.first?.noteId) { _, firstID in
             if selectedNoteID == nil {
                 selectedNoteID = firstID
@@ -1621,12 +1654,16 @@ struct IOSNoteTuningSheet: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(SingeePalette.stageBackground(colorScheme))
         } else {
-            let midiValues = notes.map(\.effectiveTargetMidi)
-            let minMidi = midiValues.min() ?? 60
-            let maxMidi = midiValues.max() ?? 72
+            let targetValues = notes.map { Double(liveEffectiveTargetMidi(for: $0)) }
+            let referenceValues = notes.compactMap { validReferenceMidi(for: $0).map(Double.init) }
+            let allPitchValues = targetValues + referenceValues
+            let minMidi = allPitchValues.min() ?? 60.0
+            let maxMidi = allPitchValues.max() ?? 72.0
+            let midMidi = 0.5 * (minMidi + maxMidi)
+            let effectiveSpan = max(maxMidi - minMidi, 4.0)
 
             GeometryReader { geo in
-                let maxTravel = max(0, min(geo.size.height - 156, 130))
+                let maxTravel = max(0, min(geo.size.height - 164, 130))
 
                 ZStack {
                     // Subtle piano-roll pitch reference lanes
@@ -1644,12 +1681,41 @@ struct IOSNoteTuningSheet: View {
                     ScrollView(.horizontal, showsIndicators: true) {
                         LazyHStack(spacing: 10) {
                             ForEach(notes, id: \.noteId) { note in
-                                let normalized: Double = (maxMidi > minMidi)
-                                    ? Double(note.effectiveTargetMidi - minMidi) / Double(maxMidi - minMidi)
-                                    : 0.5
-                                let yOffset = CGFloat(0.5 - normalized) * maxTravel
-                                noteCapsuleCard(note)
-                                    .offset(y: yOffset)
+                                let targetMidi = Double(liveEffectiveTargetMidi(for: note))
+                                let yOffset = CGFloat((midMidi - targetMidi) / effectiveSpan) * maxTravel
+                                let cardWidth = noteCardWidth(for: note)
+                                let refYOffset: CGFloat? = validReferenceMidi(for: note).map { refMidi in
+                                    CGFloat((midMidi - Double(refMidi)) / effectiveSpan) * maxTravel
+                                }
+
+                                ZStack {
+                                    if let refYOffset {
+                                        Capsule()
+                                            .fill(Color.cyan.opacity(0.42))
+                                            .frame(width: cardWidth, height: 2.5)
+                                            .offset(y: refYOffset)
+                                            .allowsHitTesting(false)
+                                    }
+
+                                    noteCapsuleCard(note)
+                                        .offset(y: yOffset)
+
+                                    if let refYOffset {
+                                        HStack(spacing: 0) {
+                                            Capsule()
+                                                .fill(Color.cyan)
+                                                .frame(width: 7, height: 3)
+                                            Spacer(minLength: 0)
+                                            Capsule()
+                                                .fill(Color.cyan)
+                                                .frame(width: 7, height: 3)
+                                        }
+                                        .frame(width: cardWidth + 4)
+                                        .shadow(color: Color.cyan.opacity(0.35), radius: 2, y: 0)
+                                        .offset(y: refYOffset)
+                                        .allowsHitTesting(false)
+                                    }
+                                }
                             }
                         }
                         .padding(.horizontal, 16)
@@ -1664,18 +1730,20 @@ struct IOSNoteTuningSheet: View {
 
     private func noteCapsuleCard(_ note: SingeeCore.DetectedVocalNote) -> some View {
         let isSelected = selectedNote?.noteId == note.noteId
-        let tint = capsuleColor(for: note)
-        let targetName = IOSSessionStore.formatMidiNoteName(note.effectiveTargetMidi)
-        let diffCents = Int(((Double(note.effectiveTargetMidi) - Double(note.medianMidi)) * 100.0).rounded())
+        let effectiveMode = liveMode(for: note)
+        let effectiveTargetMidi = liveEffectiveTargetMidi(for: note)
+        let tint = capsuleColor(for: note, mode: effectiveMode)
+        let targetName = IOSSessionStore.formatMidiNoteName(effectiveTargetMidi)
+        let diffCents = Int(((Double(effectiveTargetMidi) - Double(note.medianMidi)) * 100.0).rounded())
         let centText = "\(diffCents >= 0 ? "+" : "")\(diffCents)¢"
-        let durationMs = max(0, note.endMs - note.startMs)
-        let cardWidth = min(max(CGFloat(durationMs / 12.0), 76), 146)
+        let cardWidth = noteCardWidth(for: note)
+        let refNoteName = referenceNoteName(for: note)
 
         return Button {
             selectedNoteID = note.noteId
         } label: {
-            VStack(spacing: 5) {
-                Text(modeShortLabel(note.mode))
+            VStack(spacing: 4) {
+                Text(modeShortLabel(effectiveMode))
                     .font(.caption2.weight(.semibold))
                     .padding(.horizontal, 8)
                     .padding(.vertical, 2)
@@ -1683,6 +1751,21 @@ struct IOSNoteTuningSheet: View {
 
                 Text(targetName)
                     .font(.title3.weight(.bold).monospacedDigit())
+
+                if let refNoteName {
+                    Text("原唱 \(refNoteName)")
+                        .font(.caption2.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(Color.cyan)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 1.5)
+                        .background(Color.black.opacity(0.28), in: Capsule())
+                        .overlay(
+                            Capsule()
+                                .strokeBorder(Color.cyan.opacity(0.55), lineWidth: 0.75)
+                        )
+                }
 
                 Text(centText)
                     .font(.caption.monospacedDigit())
@@ -1693,7 +1776,7 @@ struct IOSNoteTuningSheet: View {
                     .opacity(0.76)
             }
             .foregroundStyle(.white)
-            .frame(width: cardWidth, height: 112)
+            .frame(width: cardWidth, height: 118)
             .background(
                 tint.opacity(isSelected ? 0.96 : 0.72),
                 in: RoundedRectangle(cornerRadius: 15, style: .continuous)
@@ -1716,12 +1799,49 @@ struct IOSNoteTuningSheet: View {
     private var bottomControlBar: some View {
         VStack(spacing: 10) {
             if let note = selectedNote {
-                let currentOffset = note.effectiveTargetMidi - note.autoTargetMidi
+                let currentOffset = liveSemitoneOffset(for: note)
+                let currentMode = liveMode(for: note)
+                let effectiveTargetMidi = liveEffectiveTargetMidi(for: note)
+                let diffCents = Int(((Double(effectiveTargetMidi) - Double(note.medianMidi)) * 100.0).rounded())
+
+                HStack(spacing: 8) {
+                    Text("目标音高")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.secondary)
+
+                    Text(IOSSessionStore.formatMidiNoteName(effectiveTargetMidi))
+                        .font(.subheadline.weight(.bold).monospacedDigit())
+                        .foregroundStyle(.primary)
+
+                    if let refNoteName = referenceNoteName(for: note) {
+                        Text("原唱 \(refNoteName)")
+                            .font(.caption2.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(Color.cyan)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(
+                                Color.cyan.opacity(colorScheme == .dark ? 0.18 : 0.14),
+                                in: Capsule()
+                            )
+                            .overlay(
+                                Capsule()
+                                    .strokeBorder(Color.cyan.opacity(0.45), lineWidth: 0.75)
+                            )
+                    }
+
+                    Spacer(minLength: 4)
+
+                    Text("\(diffCents >= 0 ? "+" : "")\(diffCents)¢")
+                        .font(.caption.monospacedDigit().weight(.medium))
+                        .foregroundStyle(.secondary)
+                }
 
                 HStack(spacing: 10) {
                     Button {
                         let nextOffset = max(-24, currentOffset - 1)
-                        let nextMode: SingeeCore.NoteEditMode = note.mode == .bypass ? .auto : note.mode
+                        let nextMode: SingeeCore.NoteEditMode = currentMode == .bypass ? .auto : currentMode
+                        let newTargetMidi = max(24, min(108, note.autoTargetMidi + nextOffset))
+                        NotePreviewTonePlayer.shared.play(midi: newTargetMidi)
                         store.updateNoteEdit(noteId: note.noteId, semitoneOffset: nextOffset, mode: nextMode)
                     } label: {
                         Label("-1 半音", systemImage: "minus")
@@ -1733,16 +1853,18 @@ struct IOSNoteTuningSheet: View {
                     Button {
                         store.cycleNoteMode(noteId: note.noteId)
                     } label: {
-                        Text(modeLongLabel(note.mode))
+                        Text(modeLongLabel(currentMode))
                             .font(.subheadline.weight(.semibold))
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
-                    .tint(capsuleColor(for: note))
+                    .tint(capsuleColor(for: note, mode: currentMode))
 
                     Button {
                         let nextOffset = min(24, currentOffset + 1)
-                        let nextMode: SingeeCore.NoteEditMode = note.mode == .bypass ? .auto : note.mode
+                        let nextMode: SingeeCore.NoteEditMode = currentMode == .bypass ? .auto : currentMode
+                        let newTargetMidi = max(24, min(108, note.autoTargetMidi + nextOffset))
+                        NotePreviewTonePlayer.shared.play(midi: newTargetMidi)
                         store.updateNoteEdit(noteId: note.noteId, semitoneOffset: nextOffset, mode: nextMode)
                     } label: {
                         Label("+1 半音", systemImage: "plus")
@@ -1754,6 +1876,7 @@ struct IOSNoteTuningSheet: View {
 
                 HStack(spacing: 10) {
                     Button {
+                        NotePreviewTonePlayer.shared.stop()
                         store.seekAndAudition(at: max(0, (note.startMs - 150) / 1_000.0))
                     } label: {
                         Label(
@@ -1785,8 +1908,45 @@ struct IOSNoteTuningSheet: View {
         .background(SingeePalette.canvasBackground(colorScheme))
     }
 
-    private func capsuleColor(for note: SingeeCore.DetectedVocalNote) -> Color {
-        switch note.mode {
+    private func liveSemitoneOffset(for note: SingeeCore.DetectedVocalNote) -> Int32 {
+        if let edit = store.polishConfig.noteEdits.last(where: { $0.noteId == note.noteId }) {
+            return max(-24, min(24, edit.semitoneOffset))
+        }
+        return 0
+    }
+
+    private func liveEffectiveTargetMidi(for note: SingeeCore.DetectedVocalNote) -> Int32 {
+        max(24, min(108, note.autoTargetMidi + liveSemitoneOffset(for: note)))
+    }
+
+    private func liveMode(for note: SingeeCore.DetectedVocalNote) -> SingeeCore.NoteEditMode {
+        if let edit = store.polishConfig.noteEdits.last(where: { $0.noteId == note.noteId }) {
+            return edit.mode
+        }
+        return .auto
+    }
+
+    private func validReferenceMidi(for note: SingeeCore.DetectedVocalNote) -> Float? {
+        guard let ref = note.referenceMidi, ref.isFinite else { return nil }
+        return ref
+    }
+
+    private func referenceNoteName(for note: SingeeCore.DetectedVocalNote) -> String? {
+        guard let ref = validReferenceMidi(for: note) else { return nil }
+        let roundedMidi = Int32(min(max(ref.rounded(), 0), 127))
+        return IOSSessionStore.formatMidiNoteName(roundedMidi)
+    }
+
+    private func noteCardWidth(for note: SingeeCore.DetectedVocalNote) -> CGFloat {
+        let durationMs = max(0, note.endMs - note.startMs)
+        return min(max(CGFloat(durationMs / 12.0), 82), 146)
+    }
+
+    private func capsuleColor(
+        for note: SingeeCore.DetectedVocalNote,
+        mode: SingeeCore.NoteEditMode
+    ) -> Color {
+        switch mode {
         case .auto:
             return note.chromaticPreserved ? SingeePalette.bgmAccent : SingeePalette.vocalAccent
         case .flatten:

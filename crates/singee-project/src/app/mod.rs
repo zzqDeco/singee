@@ -191,13 +191,24 @@ mod tests {
             }
         }
 
-        let bad = VocalPolishSettings {
-            key_root: Some(12),
-            ..Default::default()
-        };
-        assert_eq!(
-            save_manifest_polish(&PanicRepo, "/unused", true, &bad),
-            Err(ProjectError::InvalidArgument)
-        );
+        for bad in [
+            VocalPolishSettings {
+                key_root: Some(12),
+                ..Default::default()
+            },
+            VocalPolishSettings {
+                high_note_support: 1.01,
+                ..Default::default()
+            },
+            VocalPolishSettings {
+                room_clarity: -0.01,
+                ..Default::default()
+            },
+        ] {
+            assert_eq!(
+                save_manifest_polish(&PanicRepo, "/unused", true, &bad),
+                Err(ProjectError::InvalidArgument)
+            );
+        }
     }
 }

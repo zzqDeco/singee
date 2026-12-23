@@ -54,9 +54,9 @@ The control plane crosses between SwiftUI (`apps/Singee`) and the Rust compositi
 ### Records
 - `NoteEdit`: `{ note_id: u32, semitone_offset: i32, mode: NoteEditMode }` (per-note pitch correction override; `semitone_offset` in `-24..=24`)
 - `KeySegmentInput`: time-bounded musical key hint segment supplied to vocal polish rendering
-- `VocalPolishConfig`: `enabled: bool`, vocal polish preset, key/scale (`key_root: Option<u8>` in `0..=11`, `scale: MusicalScale`, `key_manual: bool`), normalized `[0.0, 1.0]` controls (`pitch_amount`, `pitch_speed`, `clarity`, `reverb`), and `note_edits: Vec<NoteEdit>` (up to 4096 entries)
-- `DetectedVocalNote`: detected sung note span and pitch metadata returned from vocal polish analysis/rendering
-- `PitchContourPoint`: downsampled F0 contour sample (original/corrected pitch trajectory) returned for UI display
+- `VocalPolishConfig`: `enabled: bool`, vocal polish preset, key/scale (`key_root: Option<u8>` in `0..=11`, `scale: MusicalScale`, `key_manual: bool`), normalized `[0.0, 1.0]` controls (`pitch_amount`, `pitch_speed`, `clarity`, `reverb`, `high_note_support`, `room_clarity`), and `note_edits: Vec<NoteEdit>` (up to 4096 entries)
+- `DetectedVocalNote`: detected sung note span and pitch metadata returned from vocal polish analysis/rendering, including optional accompaniment reference pitch (`reference_midi: Option<f32>`)
+- `PitchContourPoint`: downsampled F0 contour sample (original/corrected pitch trajectory and optional accompaniment reference pitch `reference_midi: Option<f32>`) returned for UI display
 - `VocalPolishResult`: outcome of `render_project_vocal_polish`, including updated polish render metrics/key summary, detected notes, and pitch contour points
 
 ### Record Extensions (v1 additive fields)
@@ -65,5 +65,5 @@ The control plane crosses between SwiftUI (`apps/Singee`) and the Rust compositi
 
 ### Functions
 - `preset_default_vocal_polish_config(preset: VocalPolishPreset) -> VocalPolishConfig`
-- `render_project_vocal_polish(bundle_path, config, key_segments, bgm_lufs_db, use_clean_vocal) -> Result<VocalPolishResult, BridgeError>` (runs offline pitch correction and vocal polish on a non-RT thread, writing disposable `render_cache/vocal_polished.wav` and caching F0 analysis in `render_cache/pitch_f0_cache.json` atomically; never modifies `vocal_raw.wav` or `bgm_raw.wav`)
+- `render_project_vocal_polish(bundle_path, config, key_segments, bgm_lufs_db, use_clean_vocal) -> Result<VocalPolishResult, BridgeError>` (runs offline pitch correction and vocal polish on a non-RT thread, writing disposable `render_cache/vocal_polished.wav` and caching F0 analysis in `render_cache/pitch_f0_cache.json` and optional accompaniment reference F0 in `render_cache/pitch_ref_f0_cache.json` atomically; never modifies `vocal_raw.wav` or `bgm_raw.wav`)
 - `save_project_vocal_polish_state(bundle_path, config) -> Result<ProjectSummary, BridgeError>` (validates and atomically persists vocal polish state in `project.json` under `schemaVersion: 1`; raw WAV files stay untouched)

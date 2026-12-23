@@ -2,8 +2,9 @@
 
 use crate::app;
 pub use crate::domain::{
-    AutoBalanceRecommendation, DenoiserPort, GainSettings, MixError, VocalChainPreset,
-    VocalPolishChainParams, VocalPolishPort, compute_active_rms, compute_auto_balance,
+    AutoBalanceRecommendation, DenoiserPort, GainSettings, MixError, RoomPurifierPort,
+    VocalChainPreset, VocalChainV2Params, VocalPitchTelemetry, VocalPolishChainParams,
+    VocalPolishPort, VocalPolishV2Port, compute_active_rms, compute_auto_balance,
 };
 use singee_core_shared::errors::SafeError;
 
@@ -16,6 +17,16 @@ pub fn denoise_buffer(
     app::denoise_buffer(denoiser, samples, sample_rate_hz)
 }
 
+/// Runs mono frontend room purification through the supplied purifier port.
+pub fn purify_vocal_room(
+    purifier: &dyn RoomPurifierPort,
+    samples: &[f32],
+    sample_rate_hz: u32,
+    room_clarity: f32,
+) -> Result<Vec<f32>, SafeError> {
+    app::purify_vocal_room(purifier, samples, sample_rate_hz, room_clarity)
+}
+
 /// Runs mono-to-stereo vocal polish processing through the supplied port.
 pub fn polish_vocal(
     processor: &dyn VocalPolishPort,
@@ -24,6 +35,17 @@ pub fn polish_vocal(
     params: &VocalPolishChainParams,
 ) -> Result<Vec<f32>, SafeError> {
     app::polish_vocal(processor, input, sample_rate_hz, params)
+}
+
+/// Runs v2 mono-to-stereo vocal polish processing through the supplied port.
+pub fn polish_vocal_v2(
+    processor: &dyn VocalPolishV2Port,
+    input: &[f32],
+    sample_rate_hz: u32,
+    params: &VocalChainV2Params,
+    telemetry: Option<&VocalPitchTelemetry<'_>>,
+) -> Result<Vec<f32>, SafeError> {
+    app::polish_vocal_v2(processor, input, sample_rate_hz, params, telemetry)
 }
 
 /// Measures active-voiced RMS across `20 ms` gated blocks.

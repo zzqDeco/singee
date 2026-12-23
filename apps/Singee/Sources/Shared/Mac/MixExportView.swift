@@ -1547,14 +1547,14 @@ struct MixExportView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 14) {
                         polishSliderCell(
-                            title: "修音力度",
+                            title: "修音强度",
                             value: Double(cfg.pitchAmount),
                             identifier: "slider-polish-amount",
                             disabled: isDisabled || !cfg.enabled
                         ) { store.updatePolishSliders(pitchAmount: Float($0)) }
 
                         polishSliderCell(
-                            title: "修音速度",
+                            title: "过渡速度",
                             value: Double(cfg.pitchSpeed),
                             identifier: "slider-polish-speed",
                             disabled: isDisabled || !cfg.enabled
@@ -1563,14 +1563,32 @@ struct MixExportView: View {
 
                     HStack(spacing: 14) {
                         polishSliderCell(
-                            title: "人声清晰度",
+                            title: "高音支撑",
+                            value: Double(cfg.highNoteSupport),
+                            identifier: "slider-polish-high-note",
+                            tooltip: "高音发虚或响度不够时自动托举音量并补充胸声厚度",
+                            disabled: isDisabled || !cfg.enabled
+                        ) { store.updatePolishSliders(highNoteSupport: Float($0)) }
+
+                        polishSliderCell(
+                            title: "房间除闷",
+                            value: Double(cfg.roomClarity),
+                            identifier: "slider-polish-room-clarity",
+                            tooltip: "剥离卧室/桌面反射并动态消除 200–700 Hz 闷罐驻波",
+                            disabled: isDisabled || !cfg.enabled
+                        ) { store.updatePolishSliders(roomClarity: Float($0)) }
+                    }
+
+                    HStack(spacing: 14) {
+                        polishSliderCell(
+                            title: "高频通透",
                             value: Double(cfg.clarity),
                             identifier: "slider-polish-clarity",
                             disabled: isDisabled || !cfg.enabled
                         ) { store.updatePolishSliders(clarity: Float($0)) }
 
                         polishSliderCell(
-                            title: "混响空间",
+                            title: "空间混响",
                             value: Double(cfg.reverb),
                             identifier: "slider-polish-reverb",
                             disabled: isDisabled || !cfg.enabled
@@ -1609,14 +1627,16 @@ struct MixExportView: View {
         .studioCard(cornerRadius: 14, padding: 14)
     }
 
+    @ViewBuilder
     private func polishSliderCell(
         title: String,
         value: Double,
         identifier: String,
+        tooltip: String? = nil,
         disabled: Bool,
         onChange: @escaping (Double) -> Void
     ) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
+        let cell = VStack(alignment: .leading, spacing: 5) {
             HStack {
                 Text(title)
                     .font(.caption2.weight(.medium))
@@ -1642,6 +1662,12 @@ struct MixExportView: View {
             )
         }
         .frame(maxWidth: .infinity)
+
+        if let tooltip {
+            cell.help(tooltip)
+        } else {
+            cell
+        }
     }
 
     // MARK: - 6. Export Card

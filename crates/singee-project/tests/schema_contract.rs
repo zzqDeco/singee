@@ -11,7 +11,7 @@ use singee_project::domain::{
     ScaleModeKind, VocalPolishSettings,
 };
 use singee_project::infra::fs::{
-    FsTakeRecorder, rename_project, save_project_mix, save_project_polish,
+    FsTakeRecorder, load_project_bundle, rename_project, save_project_mix, save_project_polish,
 };
 
 fn validate_against_schema(manifest: &Value, schema: &Value) {
@@ -129,6 +129,10 @@ fn validate_against_schema(manifest: &Value, schema: &Value) {
             .iter()
             .map(|v| v.as_str().expect("polish required key must be string"))
             .collect();
+        assert_eq!(
+            polish_required,
+            BTreeSet::from(["preset", "pitchAmount", "pitchSpeed", "clarity", "reverb"])
+        );
         for key in &polish_required {
             assert!(
                 polish.contains_key(*key),
@@ -161,6 +165,14 @@ fn validate_against_schema(manifest: &Value, schema: &Value) {
             let min = polish_props[field]["minimum"].as_f64().unwrap();
             let max = polish_props[field]["maximum"].as_f64().unwrap();
             assert!((min..=max).contains(&val));
+        }
+        for field in ["highNoteSupport", "roomClarity"] {
+            if let Some(raw) = polish.get(field) {
+                let val = raw.as_f64().expect("optional polish slider must be number");
+                let min = polish_props[field]["minimum"].as_f64().unwrap();
+                let max = polish_props[field]["maximum"].as_f64().unwrap();
+                assert!((min..=max).contains(&val));
+            }
         }
         if let Some(edits_val) = polish.get("noteEdits") {
             let edits = edits_val.as_array().expect("polish.noteEdits must be array");
@@ -270,6 +282,8 @@ fn recorded_manifests_conform_to_project_schema() {
                 pitch_speed: 0.30,
                 clarity: 0.55,
                 reverb: 0.28,
+                high_note_support: 0.48,
+                room_clarity: 0.62,
                 note_edits: vec![NoteEditRecord {
                     note_id: 2,
                     semitone_offset: -2,
@@ -283,6 +297,11 @@ fn recorded_manifests_conform_to_project_schema() {
         validate_against_schema(&polished, &schema);
         assert_eq!(polished["mix"]["usePolishedVocal"].as_bool(), Some(true));
         assert_eq!(polished["polish"]["preset"].as_str(), Some("warm_folk"));
+        assert_eq!(polished["polish"]["highNoteSupport"].as_f64(), Some(0.48));
+        assert_eq!(polished["polish"]["roomClarity"].as_f64(), Some(0.62));
+        let (_, loaded_polished) = load_project_bundle(rec.bundle_path()).unwrap();
+        assert_eq!(loaded_polished.polish.high_note_support, 0.48);
+        assert_eq!(loaded_polished.polish.room_clarity, 0.62);
 
         if name == "with_bgm"
             && let Ok(dump_path) = std::env::var("SINGEE_SCHEMA_DUMP_PATH")
@@ -293,4 +312,34 @@ fn recorded_manifests_conform_to_project_schema() {
     }
 
     let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn legacy_v1_polish_manifest_without_optional_sliders_conforms_to_schema() {
+    let schema: Value =
+        serde_json::from_slice(&fs::read(schema_path()).expect("read project.schema.json"))
+            .expect("parse project.schema.json");
+    let legacy_manifest: Value = serde_json::json!({
+        "schemaVersion": 1,
+        "projectId": "legacy_polish_01",
+        "createdAt": "2026-12-18T11:00:00Z",
+        "sampleRateHz": 48000,
+        "tracks": {
+            "vocalRaw": "vocal_raw.wav",
+            "bgmRaw": "bgm_raw.wav"
+        },
+        "mix": {
+            "vocalGainDb": 0.0,
+            "bgmGainDb": 0.0,
+            "usePolishedVocal": true
+        },
+        "polish": {
+            "preset": "natural",
+            "pitchAmount": 0.80,
+            "pitchSpeed": 0.32,
+            "clarity": 0.50,
+            "reverb": 0.28
+        }
+    });
+    validate_against_schema(&legacy_manifest, &schema);
 }

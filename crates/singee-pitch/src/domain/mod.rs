@@ -6,9 +6,12 @@ mod notes;
 
 use std::fmt;
 
-pub use curve::compute_pitch_ratio_curve;
-pub use key::{correlate_krumhansl_kessler, estimate_key_from_f0};
-pub use notes::segment_notes;
+pub use curve::{compute_pitch_curve_v2, compute_pitch_ratio_curve};
+pub use key::{
+    correlate_all_keys, correlate_krumhansl_kessler, decode_key_segments_viterbi,
+    decode_key_segments_viterbi as decode_key_timeline_viterbi, estimate_key_from_f0,
+};
+pub use notes::{segment_notes, segment_notes_guided};
 
 /// Nominal pitch-analysis hop interval in milliseconds (480 samples at 48 kHz).
 pub const HOP_MS: f64 = 10.0;
@@ -199,6 +202,23 @@ pub struct DetectedNote {
     pub effective_target_midi: i32,
     pub mode: NoteTuneMode,
     pub chromatic_preserved: bool,
+    pub reference_midi: Option<f32>,
+}
+
+/// Time-stamped 12-bin harmonic chroma salience (`[0.0, 1.0]` per pitch class, `0` = C).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ChordFrame {
+    pub time_ms: f64,
+    pub chroma_salience: [f32; 12],
+}
+
+/// Optional reference-melody alignment and high-note support guidance for note target selection.
+#[derive(Debug, Clone, Copy)]
+pub struct ReferenceMelodyConfig<'a> {
+    pub ref_frames: &'a [PitchFrame],
+    pub ref_hop_ms: f64,
+    pub alignment_offset_ms: f64,
+    pub high_note_support: f32,
 }
 
 /// Control parameters for generating a per-frame pitch-correction ratio curve.
@@ -217,6 +237,22 @@ pub struct PitchCurveResult {
     pub target_midi: Vec<f32>,
     pub median_abs_cents_before: f32,
     pub median_abs_cents_after: f32,
+}
+
+/// Engine v2 curve parameters augmenting [`PitchTuneParams`] with high-note formant support
+/// and per-frame sibilant probabilities.
+#[derive(Debug, Clone, Copy)]
+pub struct PitchCurveV2Params<'a> {
+    pub base: &'a PitchTuneParams,
+    pub high_note_support: f32,
+    pub sibilant_prob: &'a [f32],
+}
+
+/// Engine v2 curve output pairing [`PitchCurveResult`] with per-frame formant scaling ratios.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct PitchCurveV2Result {
+    pub base: PitchCurveResult,
+    pub formant_ratios: Vec<f32>,
 }
 
 /// Converts frequency in Hz to continuous MIDI note number (`0.0` for non-finite or `<= 0.0`).
@@ -273,4 +309,19 @@ pub(crate) fn median_f32(values: &[f32]) -> f32 {
     }
     let mut buf = values.to_vec();
     median_f32_mut(&mut buf)
+}
+
+pub(crate) fn percentile_f32_mut(values: &mut [f32], q: f32) -> f32 {
+    if values.is_empty() {
+        return 0.0;
+    }
+    if values.len() == 1 {
+        return values[0];
+    }
+    values.sort_by(f32::total_cmp);
+    let pos = q.clamp(0.0, 1.0) * (values.len() - 1) as f32;
+    let lo = pos.floor() as usize;
+    let hi = (pos.ceil() as usize).min(values.len() - 1);
+    let frac = pos - lo as f32;
+    values[lo] + frac * (values[hi] - values[lo])
 }

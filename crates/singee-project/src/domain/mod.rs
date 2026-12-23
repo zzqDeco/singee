@@ -138,20 +138,44 @@ pub struct VocalPolishSettings {
     pub pitch_speed: f64,
     pub clarity: f64,
     pub reverb: f64,
+    pub high_note_support: f64,
+    pub room_clarity: f64,
     pub note_edits: Vec<NoteEditRecord>,
+}
+
+impl VocalPolishSettings {
+    /// Returns default normalized `[0.0, 1.0]` slider values for `preset` as
+    /// `(pitch_amount, pitch_speed, clarity, reverb, high_note_support, room_clarity)`.
+    pub const fn preset_slider_defaults(
+        preset: PolishPresetKind,
+    ) -> (f64, f64, f64, f64, f64, f64) {
+        match preset {
+            PolishPresetKind::Natural => (0.80, 0.32, 0.50, 0.28, 0.35, 0.45),
+            PolishPresetKind::PopKtv | PolishPresetKind::Custom => {
+                (0.88, 0.46, 0.62, 0.36, 0.65, 0.65)
+            }
+            PolishPresetKind::Studio => (0.92, 0.56, 0.72, 0.24, 0.60, 0.80),
+            PolishPresetKind::WarmFolk => (0.78, 0.34, 0.44, 0.32, 0.45, 0.50),
+            PolishPresetKind::LightElectro => (0.98, 0.92, 0.80, 0.44, 0.70, 0.70),
+        }
+    }
 }
 
 impl Default for VocalPolishSettings {
     fn default() -> Self {
+        let (pitch_amount, pitch_speed, clarity, reverb, high_note_support, room_clarity) =
+            Self::preset_slider_defaults(PolishPresetKind::PopKtv);
         Self {
             preset: PolishPresetKind::PopKtv,
             key_root: None,
             scale: ScaleModeKind::Major,
             key_manual: false,
-            pitch_amount: 0.65,
-            pitch_speed: 0.45,
-            clarity: 0.60,
-            reverb: 0.36,
+            pitch_amount,
+            pitch_speed,
+            clarity,
+            reverb,
+            high_note_support,
+            room_clarity,
             note_edits: Vec::new(),
         }
     }
@@ -164,6 +188,8 @@ pub fn validate_polish_settings(polish: &VocalPolishSettings) -> Result<(), Proj
         polish.pitch_speed,
         polish.clarity,
         polish.reverb,
+        polish.high_note_support,
+        polish.room_clarity,
     ]
     .into_iter()
     .all(|value| value.is_finite() && (0.0..=1.0).contains(&value));
@@ -391,12 +417,55 @@ mod tests {
         assert_eq!(defaults.key_root, None);
         assert_eq!(defaults.scale, ScaleModeKind::Major);
         assert!(!defaults.key_manual);
-        assert_eq!(defaults.pitch_amount, 0.65);
-        assert_eq!(defaults.pitch_speed, 0.45);
-        assert_eq!(defaults.clarity, 0.60);
+        assert_eq!(defaults.pitch_amount, 0.88);
+        assert_eq!(defaults.pitch_speed, 0.46);
+        assert_eq!(defaults.clarity, 0.62);
         assert_eq!(defaults.reverb, 0.36);
+        assert_eq!(defaults.high_note_support, 0.65);
+        assert_eq!(defaults.room_clarity, 0.65);
         assert!(defaults.note_edits.is_empty());
         assert_eq!(validate_polish_settings(&defaults), Ok(()));
+
+        for (preset, expected) in [
+            (
+                PolishPresetKind::Natural,
+                (0.80, 0.32, 0.50, 0.28, 0.35, 0.45),
+            ),
+            (
+                PolishPresetKind::PopKtv,
+                (0.88, 0.46, 0.62, 0.36, 0.65, 0.65),
+            ),
+            (
+                PolishPresetKind::Custom,
+                (0.88, 0.46, 0.62, 0.36, 0.65, 0.65),
+            ),
+            (
+                PolishPresetKind::Studio,
+                (0.92, 0.56, 0.72, 0.24, 0.60, 0.80),
+            ),
+            (
+                PolishPresetKind::WarmFolk,
+                (0.78, 0.34, 0.44, 0.32, 0.45, 0.50),
+            ),
+            (
+                PolishPresetKind::LightElectro,
+                (0.98, 0.92, 0.80, 0.44, 0.70, 0.70),
+            ),
+        ] {
+            let actual = VocalPolishSettings::preset_slider_defaults(preset);
+            assert_eq!(actual, expected);
+            let preset_settings = VocalPolishSettings {
+                preset,
+                pitch_amount: actual.0,
+                pitch_speed: actual.1,
+                clarity: actual.2,
+                reverb: actual.3,
+                high_note_support: actual.4,
+                room_clarity: actual.5,
+                ..Default::default()
+            };
+            assert_eq!(validate_polish_settings(&preset_settings), Ok(()));
+        }
 
         let mut valid = VocalPolishSettings {
             preset: PolishPresetKind::Custom,
@@ -407,6 +476,8 @@ mod tests {
             pitch_speed: 1.0,
             clarity: -0.0,
             reverb: 1.0,
+            high_note_support: -0.0,
+            room_clarity: 1.0,
             note_edits: vec![
                 NoteEditRecord {
                     note_id: 0,
@@ -434,6 +505,12 @@ mod tests {
             assert_eq!(validate_polish_settings(&s), Err(ProjectError::InvalidArgument));
             let mut s = defaults.clone();
             s.reverb = bad;
+            assert_eq!(validate_polish_settings(&s), Err(ProjectError::InvalidArgument));
+            let mut s = defaults.clone();
+            s.high_note_support = bad;
+            assert_eq!(validate_polish_settings(&s), Err(ProjectError::InvalidArgument));
+            let mut s = defaults.clone();
+            s.room_clarity = bad;
             assert_eq!(validate_polish_settings(&s), Err(ProjectError::InvalidArgument));
         }
 

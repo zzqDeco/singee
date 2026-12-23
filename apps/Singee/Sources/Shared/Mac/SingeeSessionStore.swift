@@ -3030,7 +3030,9 @@ final class SingeeSessionStore {
         pitchAmount: Float? = nil,
         pitchSpeed: Float? = nil,
         clarity: Float? = nil,
-        reverb: Float? = nil
+        reverb: Float? = nil,
+        highNoteSupport: Float? = nil,
+        roomClarity: Float? = nil
     ) {
         guard selectedProject != nil else { return }
         var next = polishConfig
@@ -3038,6 +3040,8 @@ final class SingeeSessionStore {
         if let v = pitchSpeed { next.pitchSpeed = min(max(v.isFinite ? v : next.pitchSpeed, 0), 1) }
         if let v = clarity { next.clarity = min(max(v.isFinite ? v : next.clarity, 0), 1) }
         if let v = reverb { next.reverb = min(max(v.isFinite ? v : next.reverb, 0), 1) }
+        if let v = highNoteSupport { next.highNoteSupport = min(max(v.isFinite ? v : next.highNoteSupport, 0), 1) }
+        if let v = roomClarity { next.roomClarity = min(max(v.isFinite ? v : next.roomClarity, 0), 1) }
         next.preset = .custom
         polishConfig = next
         guard next.enabled else { return }

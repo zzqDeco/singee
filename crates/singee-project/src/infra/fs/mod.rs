@@ -39,6 +39,8 @@ pub const VOCAL_CLEAN_CACHE_FILE: &str = "render_cache/vocal_clean.wav";
 pub const VOCAL_POLISHED_CACHE_FILE: &str = "render_cache/vocal_polished.wav";
 /// Relative bundle path for the optional disposable regenerable F0 pitch contour JSON cache.
 pub const PITCH_F0_CACHE_FILE: &str = "render_cache/pitch_f0_cache.json";
+/// Relative bundle path for the optional disposable regenerable accompaniment reference F0 JSON cache.
+pub const PITCH_REF_F0_CACHE_FILE: &str = "render_cache/pitch_ref_f0_cache.json";
 const DEFAULT_ORIGINAL_VOCAL_MIX: f64 = 1.0;
 const ORIGINAL_VOCAL_MIX_DEFAULT_EPS: f64 = 1e-9;
 const EXPORT_BLOCK_FRAMES: usize = 4096;
@@ -199,6 +201,10 @@ struct PolishManifest {
     pitch_speed: f64,
     clarity: f64,
     reverb: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    high_note_support: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    room_clarity: Option<f64>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     note_edits: Vec<NoteEditManifest>,
 }
@@ -214,6 +220,8 @@ impl PolishManifest {
             pitch_speed: normalize_zero(settings.pitch_speed),
             clarity: normalize_zero(settings.clarity),
             reverb: normalize_zero(settings.reverb),
+            high_note_support: Some(normalize_zero(settings.high_note_support)),
+            room_clarity: Some(normalize_zero(settings.room_clarity)),
             note_edits: settings
                 .note_edits
                 .iter()
@@ -227,6 +235,8 @@ impl PolishManifest {
     }
 
     fn to_domain(&self) -> VocalPolishSettings {
+        let (_, _, _, _, default_high_note, default_room) =
+            VocalPolishSettings::preset_slider_defaults(self.preset.into());
         VocalPolishSettings {
             preset: self.preset.into(),
             key_root: self.key_root,
@@ -236,6 +246,8 @@ impl PolishManifest {
             pitch_speed: normalize_zero(self.pitch_speed),
             clarity: normalize_zero(self.clarity),
             reverb: normalize_zero(self.reverb),
+            high_note_support: normalize_zero(self.high_note_support.unwrap_or(default_high_note)),
+            room_clarity: normalize_zero(self.room_clarity.unwrap_or(default_room)),
             note_edits: self
                 .note_edits
                 .iter()
@@ -353,7 +365,13 @@ fn parse_and_validate_manifest(bundle_path: &Path) -> Result<(ProjectManifestV1,
         let Some(polish_obj) = polish_val.as_object() else {
             return Err(ProjectError::UnsupportedSchema);
         };
-        if matches!(polish_obj.get("keyRoot"), Some(serde_json::Value::Null)) {
+        if matches!(polish_obj.get("keyRoot"), Some(serde_json::Value::Null))
+            || matches!(
+                polish_obj.get("highNoteSupport"),
+                Some(serde_json::Value::Null)
+            )
+            || matches!(polish_obj.get("roomClarity"), Some(serde_json::Value::Null))
+        {
             return Err(ProjectError::UnsupportedSchema);
         }
     }
@@ -913,6 +931,7 @@ pub fn export_mix_wav(
         VOCAL_CLEAN_CACHE_FILE,
         VOCAL_POLISHED_CACHE_FILE,
         PITCH_F0_CACHE_FILE,
+        PITCH_REF_F0_CACHE_FILE,
     ] {
         if same_target_file(output_wav_path, &bundle_path.join(protected)) {
             return Err(ProjectError::InvalidArgument);
@@ -2107,6 +2126,8 @@ mod tests {
             pitch_speed: 0.15,
             clarity: -0.0,
             reverb: 0.52,
+            high_note_support: -0.0,
+            room_clarity: 0.74,
             note_edits: vec![
                 NoteEditRecord {
                     note_id: 0,
@@ -2130,6 +2151,8 @@ mod tests {
         assert!(!saved.has_polished_vocal);
         assert_eq!(saved.polish, custom);
         assert_eq!(saved.polish.clarity.to_bits(), 0.0_f64.to_bits());
+        assert_eq!(saved.polish.high_note_support.to_bits(), 0.0_f64.to_bits());
+        assert_eq!(saved.polish.room_clarity, 0.74);
         assert_eq!(saved.display_name.as_deref(), Some("夜曲"));
         assert_eq!(saved.vocal_gain_db, -3.0);
         assert_eq!(saved.original_vocal_mix, 0.4);
@@ -2144,6 +2167,8 @@ mod tests {
         assert_eq!(saved_json["polish"]["scale"], serde_json::json!("minor"));
         assert_eq!(saved_json["polish"]["keyManual"], serde_json::json!(true));
         assert_eq!(saved_json["polish"]["clarity"].as_f64(), Some(0.0));
+        assert_eq!(saved_json["polish"]["highNoteSupport"].as_f64(), Some(0.0));
+        assert_eq!(saved_json["polish"]["roomClarity"].as_f64(), Some(0.74));
         assert_eq!(saved_json["polish"]["noteEdits"][0]["noteId"], serde_json::json!(0));
         assert_eq!(
             saved_json["polish"]["noteEdits"][0]["semitoneOffset"],
@@ -2230,6 +2255,14 @@ mod tests {
             reverb: f64::NAN,
             ..Default::default()
         };
+        let bad_high_note = VocalPolishSettings {
+            high_note_support: 1.01,
+            ..Default::default()
+        };
+        let bad_room_clarity = VocalPolishSettings {
+            room_clarity: -0.01,
+            ..Default::default()
+        };
         let bad_root = VocalPolishSettings {
             key_root: Some(12),
             ..Default::default()
@@ -2253,7 +2286,15 @@ mod tests {
             ],
             ..Default::default()
         };
-        for bad in [&bad_slider, &bad_nan, &bad_root, &bad_semi, &too_many] {
+        for bad in [
+            &bad_slider,
+            &bad_nan,
+            &bad_high_note,
+            &bad_room_clarity,
+            &bad_root,
+            &bad_semi,
+            &too_many,
+        ] {
             assert_eq!(
                 save_project_polish(bundle, true, bad),
                 Err(ProjectError::InvalidArgument)
@@ -2271,18 +2312,45 @@ mod tests {
         assert!(!legacy.use_polished_vocal);
         assert_eq!(legacy.polish, VocalPolishSettings::default());
 
-        // Minimal polish object omitting optional scale, keyManual, keyRoot, noteEdits loads cleanly.
+        // Legacy v1 polish object omitting optional scale, keyManual, keyRoot, highNoteSupport,
+        // roomClarity, and noteEdits loads cleanly with per-preset defaults for the 2 new sliders.
+        for (preset_str, preset_kind) in [
+            ("natural", PolishPresetKind::Natural),
+            ("pop_ktv", PolishPresetKind::PopKtv),
+            ("studio", PolishPresetKind::Studio),
+            ("warm_folk", PolishPresetKind::WarmFolk),
+            ("light_electro", PolishPresetKind::LightElectro),
+            ("custom", PolishPresetKind::Custom),
+        ] {
+            let legacy_polish_body = format!(
+                r#"{{"schemaVersion":1,"projectId":"polish_take_01","createdAt":"2026-12-18T14:00:00Z","sampleRateHz":48000,"tracks":{{"vocalRaw":"vocal_raw.wav","bgmRaw":"bgm_raw.wav"}},"mix":{{"vocalGainDb":0,"bgmGainDb":0}},"polish":{{"preset":"{preset_str}","pitchAmount":0.3,"pitchSpeed":0.2,"clarity":0.4,"reverb":0.1}}}}"#
+            );
+            fs::write(&manifest_path, legacy_polish_body).unwrap();
+            let (_, minimal) = load_project_bundle(bundle).unwrap();
+            let (_, _, _, _, expected_high_note, expected_room) =
+                VocalPolishSettings::preset_slider_defaults(preset_kind);
+            assert_eq!(minimal.polish.preset, preset_kind);
+            assert_eq!(minimal.polish.key_root, None);
+            assert_eq!(minimal.polish.scale, ScaleModeKind::Major);
+            assert!(!minimal.polish.key_manual);
+            assert_eq!(minimal.polish.pitch_amount, 0.3);
+            assert_eq!(minimal.polish.pitch_speed, 0.2);
+            assert_eq!(minimal.polish.clarity, 0.4);
+            assert_eq!(minimal.polish.reverb, 0.1);
+            assert_eq!(minimal.polish.high_note_support, expected_high_note);
+            assert_eq!(minimal.polish.room_clarity, expected_room);
+            assert!(minimal.polish.note_edits.is_empty());
+        }
+
+        // Partial presence defaults only the omitted optional slider by preset.
         fs::write(
             &manifest_path,
-            br#"{"schemaVersion":1,"projectId":"polish_take_01","createdAt":"2026-12-18T14:00:00Z","sampleRateHz":48000,"tracks":{"vocalRaw":"vocal_raw.wav","bgmRaw":"bgm_raw.wav"},"mix":{"vocalGainDb":0,"bgmGainDb":0},"polish":{"preset":"natural","pitchAmount":0.3,"pitchSpeed":0.2,"clarity":0.4,"reverb":0.1}}"#,
+            br#"{"schemaVersion":1,"projectId":"polish_take_01","createdAt":"2026-12-18T14:00:00Z","sampleRateHz":48000,"tracks":{"vocalRaw":"vocal_raw.wav","bgmRaw":"bgm_raw.wav"},"mix":{"vocalGainDb":0,"bgmGainDb":0},"polish":{"preset":"studio","pitchAmount":0.3,"pitchSpeed":0.2,"clarity":0.4,"reverb":0.1,"highNoteSupport":0.12}}"#,
         )
         .unwrap();
-        let (_, minimal) = load_project_bundle(bundle).unwrap();
-        assert_eq!(minimal.polish.preset, PolishPresetKind::Natural);
-        assert_eq!(minimal.polish.key_root, None);
-        assert_eq!(minimal.polish.scale, ScaleModeKind::Major);
-        assert!(!minimal.polish.key_manual);
-        assert!(minimal.polish.note_edits.is_empty());
+        let (_, partial) = load_project_bundle(bundle).unwrap();
+        assert_eq!(partial.polish.high_note_support, 0.12);
+        assert_eq!(partial.polish.room_clarity, 0.80);
 
         // Invalid persisted polish / usePolishedVocal fail with UnsupportedSchema.
         let base_prefix = r#"{"schemaVersion":1,"projectId":"polish_take_01","createdAt":"2026-12-18T14:00:00Z","sampleRateHz":48000,"tracks":{"vocalRaw":"vocal_raw.wav","bgmRaw":"bgm_raw.wav"},"#;
@@ -2304,6 +2372,14 @@ mod tests {
             format!(r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5,"noteEdits":[{{"noteId":-1,"semitoneOffset":0,"mode":"auto"}}]}}}}"#),
             format!(r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5,"noteEdits":[{{"noteId":0,"semitoneOffset":-25,"mode":"auto"}}]}}}}"#),
             format!(r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5,"noteEdits":[{{"noteId":0,"semitoneOffset":0,"mode":"bogus"}}]}}}}"#),
+            format!(r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5,"highNoteSupport":-0.1}}}}"#),
+            format!(r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5,"highNoteSupport":1.1}}}}"#),
+            format!(r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5,"highNoteSupport":null}}}}"#),
+            format!(r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5,"highNoteSupport":"0.5"}}}}"#),
+            format!(r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5,"roomClarity":-0.1}}}}"#),
+            format!(r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5,"roomClarity":1.1}}}}"#),
+            format!(r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5,"roomClarity":null}}}}"#),
+            format!(r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5,"roomClarity":true}}}}"#),
             format!(r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5,"noteEdits":[{{"noteId":0,"semitoneOffset":0,"mode":"auto","extra":true}}]}}}}"#),
         ] {
             fs::write(&manifest_path, &body).unwrap();
@@ -2359,8 +2435,10 @@ mod tests {
         let clean_path = bundle.join(VOCAL_CLEAN_CACHE_FILE);
         let polished_path = bundle.join(VOCAL_POLISHED_CACHE_FILE);
         let f0_path = bundle.join(PITCH_F0_CACHE_FILE);
+        let ref_f0_path = bundle.join(PITCH_REF_F0_CACHE_FILE);
         write_wav(&clean_path, 1, 48_000, &vec![0.03_f32; raw_len]);
         write_bytes_atomic(&f0_path, br#"{"v":1}"#).unwrap();
+        write_bytes_atomic(&ref_f0_path, br#"{"v":1,"ref":true}"#).unwrap();
 
         // Missing / corrupt / 0-frame / wrong-rate / PCM16 vocal_polished.wav -> has_polished_vocal = false.
         assert!(!load_project_bundle(bundle).unwrap().1.has_polished_vocal);
@@ -2453,14 +2531,15 @@ mod tests {
         assert!(load_project_bundle(bundle).unwrap().1.has_polished_vocal);
         let polished_bytes = fs::read(&polished_path).unwrap();
         let f0_bytes = fs::read(&f0_path).unwrap();
+        let ref_f0_bytes = fs::read(&ref_f0_path).unwrap();
 
-        // Protect vocal_polished.wav and pitch_f0_cache.json from export overwrite (including non-normalized path).
+        // Protect vocal_polished.wav, pitch_f0_cache.json, and pitch_ref_f0_cache.json from export overwrite (including non-normalized path).
         let unnormalized_polish = bundle
             .join("render_cache")
             .join("..")
             .join("render_cache")
             .join("vocal_polished.wav");
-        for target in [&polished_path, &f0_path, &unnormalized_polish] {
+        for target in [&polished_path, &f0_path, &ref_f0_path, &unnormalized_polish] {
             assert_eq!(
                 export_mix_wav(
                     bundle,
@@ -2480,6 +2559,7 @@ mod tests {
         }
         assert_eq!(fs::read(&polished_path).unwrap(), polished_bytes);
         assert_eq!(fs::read(&f0_path).unwrap(), f0_bytes);
+        assert_eq!(fs::read(&ref_f0_path).unwrap(), ref_f0_bytes);
 
         // use_polished_vocal = false ignores valid vocal_polished.wav.
         let out_disabled = dir.path().join("disabled_polish.wav");

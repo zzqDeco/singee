@@ -113,6 +113,71 @@ impl Default for VocalPolishChainParams {
     }
 }
 
+/// Extended v2 vocal chain parameters adding high-note support and room clarity.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct VocalChainV2Params {
+    pub base: VocalPolishChainParams,
+    pub high_note_support: f32,
+    pub room_clarity: f32,
+}
+
+impl VocalChainV2Params {
+    /// Returns the default v2 parameters for the given [`VocalChainPreset`].
+    pub const fn for_preset(preset: VocalChainPreset) -> Self {
+        match preset {
+            VocalChainPreset::Natural => Self {
+                base: VocalPolishChainParams::for_preset(VocalChainPreset::Natural),
+                high_note_support: 0.35,
+                room_clarity: 0.45,
+            },
+            VocalChainPreset::PopKtv | VocalChainPreset::Custom => Self {
+                base: VocalPolishChainParams::for_preset(VocalChainPreset::PopKtv),
+                high_note_support: 0.65,
+                room_clarity: 0.65,
+            },
+            VocalChainPreset::Studio => Self {
+                base: VocalPolishChainParams::for_preset(VocalChainPreset::Studio),
+                high_note_support: 0.60,
+                room_clarity: 0.80,
+            },
+            VocalChainPreset::WarmFolk => Self {
+                base: VocalPolishChainParams::for_preset(VocalChainPreset::WarmFolk),
+                high_note_support: 0.45,
+                room_clarity: 0.50,
+            },
+            VocalChainPreset::LightElectro => Self {
+                base: VocalPolishChainParams::for_preset(VocalChainPreset::LightElectro),
+                high_note_support: 0.70,
+                room_clarity: 0.70,
+            },
+        }
+    }
+
+    /// Sanitizes non-finite fields to `0.0` and clamps every field into `[0.0, 1.0]`.
+    pub fn clamped(self) -> Self {
+        Self {
+            base: self.base.clamped(),
+            high_note_support: sanitize_unit(self.high_note_support),
+            room_clarity: sanitize_unit(self.room_clarity),
+        }
+    }
+}
+
+impl Default for VocalChainV2Params {
+    fn default() -> Self {
+        Self::for_preset(VocalChainPreset::default())
+    }
+}
+
+/// Optional per-frame pitch, voicing, and sibilance telemetry supplied to the v2 vocal chain.
+#[derive(Debug, Clone, Copy)]
+pub struct VocalPitchTelemetry<'a> {
+    pub hop_samples: usize,
+    pub frame_f0_hz: &'a [f32],
+    pub frame_voiced_conf: &'a [f32],
+    pub frame_sibilant_prob: &'a [f32],
+}
+
 /// Recommended non-destructive vocal and accompaniment gain adjustments in decibels.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AutoBalanceRecommendation {
@@ -218,6 +283,27 @@ pub trait VocalPolishPort {
         input: &[f32],
         sample_rate_hz: u32,
         params: &VocalPolishChainParams,
+    ) -> Result<Vec<f32>, MixError>;
+}
+
+/// Outbound port for offline mono frontend room purification.
+pub trait RoomPurifierPort {
+    fn purify_room(
+        &self,
+        samples: &[f32],
+        sample_rate_hz: u32,
+        room_clarity: f32,
+    ) -> Result<Vec<f32>, MixError>;
+}
+
+/// Outbound port for v2 mono-to-stereo vocal polish processing with optional pitch telemetry.
+pub trait VocalPolishV2Port {
+    fn process_mono_to_stereo_v2(
+        &self,
+        input: &[f32],
+        sample_rate_hz: u32,
+        params: &VocalChainV2Params,
+        telemetry: Option<&VocalPitchTelemetry<'_>>,
     ) -> Result<Vec<f32>, MixError>;
 }
 

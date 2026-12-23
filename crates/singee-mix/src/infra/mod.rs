@@ -1,9 +1,11 @@
 //! Outbound driven implementations for mixing, vocal polish DSP, and denoising ports.
 
 pub mod biquad;
+pub mod room_purify;
 pub mod vocal_chain;
 
 pub use biquad::Biquad;
+pub use room_purify::SpectralRoomPurifier;
 pub use vocal_chain::StudioVocalChainProcessor;
 
 use crate::domain::{DenoiserPort, MixError};

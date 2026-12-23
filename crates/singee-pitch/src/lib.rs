@@ -11,13 +11,16 @@ mod tests {
 
     use crate::adapter;
     use crate::domain::{
-        HOP_MS, KeySegment, MusicAnalyzerPort, NoteOverride, NoteTuneMode, PitchError,
-        PitchEstimatorPort, PitchFrame, PitchTuneParams, ScaleKind, active_key_at,
+        ChordFrame, HOP_MS, KeySegment, MusicAnalyzerPort, NoteOverride, NoteTuneMode,
+        PitchCurveV2Params, PitchError, PitchEstimatorPort, PitchFrame, PitchTuneParams,
+        ReferenceMelodyConfig, ScaleKind, active_key_at, compute_pitch_curve_v2,
         compute_pitch_ratio_curve, estimate_key_from_f0, hz_to_midi, midi_to_hz, segment_notes,
+        segment_notes_guided,
     };
     use crate::infra::yin::{YinScratch, yin_difference_fft};
     use crate::infra::{
         ChromaKeyAnalyzer, FormantPreservingPitchShifter, Radix2Fft, YinViterbiPitchEstimator,
+        compute_sibilant_mask,
     };
 
     const SR: u32 = 48_000;
@@ -609,5 +612,573 @@ mod tests {
             .collect();
         let err_cents = (1200.0 * (f64::from(median_f32(&mid_hz)) / 330.0).log2()).abs();
         assert!(err_cents < 2.0, "44.1 kHz error was {err_cents:.2} cents");
+    }
+
+    fn spectral_centroid(samples: &[f32], sr: u32, low_hz: f64, high_hz: f64) -> f64 {
+        let fft_len = 4096_usize;
+        let fft = Radix2Fft::new(fft_len);
+        let start = samples.len() / 3;
+        let mut re = vec![0.0_f64; fft_len];
+        let mut im = vec![0.0_f64; fft_len];
+        for (i, slot) in re.iter_mut().enumerate() {
+            let s = samples.get(start + i).copied().unwrap_or(0.0);
+            let w = 0.5 * (1.0 - (TAU * i as f64 / fft_len as f64).cos());
+            *slot = f64::from(s) * w;
+        }
+        fft.forward_f64(&mut re, &mut im);
+        let mut num = 0.0_f64;
+        let mut den = 0.0_f64;
+        for k in 1..=(fft_len / 2) {
+            let hz = k as f64 * f64::from(sr) / fft_len as f64;
+            if (low_hz..=high_hz).contains(&hz) {
+                let power = re[k] * re[k] + im[k] * im[k];
+                num += hz * power;
+                den += power;
+            }
+        }
+        if den > 0.0 { num / den } else { 0.0 }
+    }
+
+    #[test]
+    fn test_11_zero_comb_filtering_across_unity_ratio_crossings() {
+        let f0_hz = 300.0_f64;
+        let harmonics: Vec<(usize, f64)> = (1..=6)
+            .map(|h| (h, 0.2 * formant_gain(f0_hz * h as f64)))
+            .collect();
+        let input = synth_harmonic_tone(f0_hz, &harmonics, 1.0, SR);
+        let num_frames = input.len().div_ceil(HOP_SAMPLES);
+        let f0 = vec![f0_hz as f32; num_frames];
+        let ratios: Vec<f32> = (0..num_frames)
+            .map(|k| {
+                let t = (k * HOP_SAMPLES) as f64 / f64::from(SR);
+                1.0 + 0.006 * (TAU * 2.5 * t).sin() as f32
+            })
+            .collect();
+
+        let shifter = FormantPreservingPitchShifter::new();
+        let output = shifter.shift_mono_v2(&input, SR, &f0, &ratios, None, None, HOP_SAMPLES);
+        assert_eq!(output.len(), input.len());
+        assert!(output.iter().all(|s| s.is_finite()));
+
+        let win_samples = (0.020 * f64::from(SR)).round() as usize; // 20 ms
+        let start = (0.15 * f64::from(SR)) as usize;
+        let end = (0.85 * f64::from(SR)) as usize;
+        let mut min_rms = f64::INFINITY;
+        let mut max_rms = 0.0_f64;
+        let mut pos = start;
+        while pos + win_samples <= end {
+            let energy: f64 = output[pos..(pos + win_samples)]
+                .iter()
+                .map(|&s| f64::from(s) * f64::from(s))
+                .sum();
+            let rms = (energy / win_samples as f64).sqrt();
+            if rms < min_rms {
+                min_rms = rms;
+            }
+            if rms > max_rms {
+                max_rms = rms;
+            }
+            pos += 240;
+        }
+
+        assert!(min_rms > 0.05, "unexpectedly silent output RMS: {min_rms}");
+        let ripple_db = 20.0 * (max_rms / min_rms).log10();
+        assert!(
+            ripple_db < 0.35,
+            "unity-crossing 20 ms RMS ripple was {ripple_db:.3} dB (expected < 0.35 dB)"
+        );
+    }
+
+    #[test]
+    fn test_12_three_way_center_drift_vibrato_decomposition() {
+        let key_segments = vec![KeySegment {
+            start_ms: 0.0,
+            end_ms: 3000.0,
+            root_pc: 0,
+            scale: ScaleKind::Major,
+        }];
+
+        // 1.4 s sustained A4 with +42c offset, -32c linear drift sag, and 6 Hz ±20c vibrato.
+        let n_frames = 140_usize;
+        let mut raw_midi = Vec::with_capacity(n_frames);
+        let mut frames = Vec::with_capacity(n_frames);
+        for i in 0..n_frames {
+            let t_sec = i as f64 * (HOP_MS * 0.001);
+            let drift_st = 0.16 - 0.32 * (i as f32 / (n_frames - 1) as f32);
+            let vib_st = 0.20 * (TAU * 6.0 * t_sec).sin() as f32;
+            let m = 69.0 + 0.42 + drift_st + vib_st;
+            raw_midi.push(m);
+            frames.push(PitchFrame {
+                time_ms: i as f64 * HOP_MS,
+                frequency_hz: midi_to_hz(m),
+                confidence: 0.95,
+            });
+        }
+
+        let notes = segment_notes(&frames, &key_segments, &[], HOP_MS, true);
+        assert_eq!(notes.len(), 1);
+        assert_eq!(notes[0].effective_target_midi, 69);
+
+        let base_params = PitchTuneParams {
+            amount: 0.90,
+            speed: 0.45,
+            key_segments,
+            overrides: Vec::new(),
+        };
+        let v2_params = PitchCurveV2Params {
+            base: &base_params,
+            high_note_support: 0.0,
+            sibilant_prob: &[],
+        };
+        let curve = compute_pitch_curve_v2(&frames, &notes, &v2_params, HOP_MS);
+
+        // Evaluate over settled interior 30..130 (1.0 s = exact 6 cycles of 6 Hz vibrato).
+        let lo = 30_usize;
+        let hi = 130_usize;
+        let len = (hi - lo) as f64;
+        let after_midi: Vec<f64> = (lo..hi)
+            .map(|i| f64::from(raw_midi[i]) + 12.0 * f64::from(curve.base.ratios[i]).log2())
+            .collect();
+        let before_midi: Vec<f64> = (lo..hi).map(|i| f64::from(raw_midi[i])).collect();
+
+        let linear_fit = |ys: &[f64]| -> (f64, f64) {
+            let mean_x = 0.5 * (ys.len() - 1) as f64;
+            let mean_y = ys.iter().sum::<f64>() / ys.len() as f64;
+            let mut num = 0.0_f64;
+            let mut den = 0.0_f64;
+            for (idx, &y) in ys.iter().enumerate() {
+                let dx = idx as f64 - mean_x;
+                num += dx * (y - mean_y);
+                den += dx * dx;
+            }
+            let slope = if den > 0.0 { num / den } else { 0.0 };
+            let intercept = mean_y - slope * mean_x;
+            (intercept, slope)
+        };
+
+        let mean_after = after_midi.iter().sum::<f64>() / len;
+        let center_residual_cents = (mean_after - 69.0).abs() * 100.0;
+        assert!(
+            center_residual_cents < 6.0,
+            "center residual was {center_residual_cents:.2} cents (expected < 6.0 cents)"
+        );
+
+        let (b_int, b_slope) = linear_fit(&before_midi);
+        let (a_int, a_slope) = linear_fit(&after_midi);
+        let drift_reduction = 1.0 - (a_slope.abs() / b_slope.abs().max(1e-9));
+        assert!(
+            drift_reduction >= 0.75,
+            "drift reduction was {:.1}% (expected >= 75%)",
+            drift_reduction * 100.0
+        );
+
+        let p2p_residual = |ys: &[f64], intercept: f64, slope: f64| -> f64 {
+            let mut min_v = f64::INFINITY;
+            let mut max_v = f64::NEG_INFINITY;
+            for (idx, &y) in ys.iter().enumerate() {
+                let r = y - (intercept + slope * idx as f64);
+                if r < min_v {
+                    min_v = r;
+                }
+                if r > max_v {
+                    max_v = r;
+                }
+            }
+            max_v - min_v
+        };
+        let vib_before_p2p = p2p_residual(&before_midi, b_int, b_slope);
+        let vib_after_p2p = p2p_residual(&after_midi, a_int, a_slope);
+        let vib_retention = vib_after_p2p / vib_before_p2p.max(1e-9);
+        assert!(
+            vib_retention >= 0.85,
+            "vibrato p2p retention was {:.1}% (expected >= 85%)",
+            vib_retention * 100.0
+        );
+    }
+
+    #[test]
+    fn test_13_reference_melody_octave_fold_high_note_lift_and_improv_escape() {
+        let key_segments = vec![KeySegment {
+            start_ms: 0.0,
+            end_ms: 5000.0,
+            root_pc: 0,
+            scale: ScaleKind::Major,
+        }];
+
+        // Build vocal contour with 5 notes (200 ms each, 50 ms gaps):
+        //   0: C4+20c (60.20), ref C5 (72.0) -> octave-folded capture to 60
+        //   1: E4+25c (64.25), ref E5 (76.0) -> octave-folded capture to 64
+        //   2: G4     (67.00), ref G5 (79.0) -> octave-folded capture to 67
+        //   3: strained high note 70.10, ref C6 (84.0 -> folded 72.0, +1.90 st up) -> high-note lift to 72
+        //   4: improv harmony G4 (67.05), ref C5 (72.0, +4.95 st) -> improv escape keeps 67
+        let mut vocal_frames = Vec::new();
+        let mut ref_frames = Vec::new();
+        let align_offset_ms = 200.0_f64;
+
+        let segments: [(f32, f32); 5] = [
+            (60.20, 72.0),
+            (64.25, 76.0),
+            (67.00, 79.0),
+            (70.10, 84.0),
+            (67.05, 72.0),
+        ];
+
+        // Pad reference before vocal t = 0 so ref_frames starts at t = 0 ms.
+        for k in 0..20 {
+            ref_frames.push(PitchFrame {
+                time_ms: k as f64 * HOP_MS,
+                frequency_hz: 0.0,
+                confidence: 0.0,
+            });
+        }
+
+        for &(v_midi, r_midi) in &segments {
+            for _ in 0..20 {
+                let idx = vocal_frames.len();
+                vocal_frames.push(PitchFrame {
+                    time_ms: idx as f64 * HOP_MS,
+                    frequency_hz: midi_to_hz(v_midi),
+                    confidence: 0.95,
+                });
+                let r_idx = ref_frames.len();
+                ref_frames.push(PitchFrame {
+                    time_ms: r_idx as f64 * HOP_MS,
+                    frequency_hz: midi_to_hz(r_midi),
+                    confidence: 0.90,
+                });
+            }
+            for _ in 0..5 {
+                let idx = vocal_frames.len();
+                vocal_frames.push(PitchFrame {
+                    time_ms: idx as f64 * HOP_MS,
+                    frequency_hz: 0.0,
+                    confidence: 0.0,
+                });
+                let r_idx = ref_frames.len();
+                ref_frames.push(PitchFrame {
+                    time_ms: r_idx as f64 * HOP_MS,
+                    frequency_hz: 0.0,
+                    confidence: 0.0,
+                });
+            }
+        }
+
+        let ref_cfg = ReferenceMelodyConfig {
+            ref_frames: &ref_frames,
+            ref_hop_ms: HOP_MS,
+            alignment_offset_ms: align_offset_ms,
+            high_note_support: 0.80,
+        };
+        let guided = adapter::segment_detected_notes_guided(
+            &vocal_frames,
+            &key_segments,
+            &[],
+            Some(ref_cfg),
+            &[],
+            HOP_MS,
+            false,
+        );
+        assert_eq!(guided.len(), 5, "expected 5 notes, got {guided:?}");
+
+        // 1. Octave folding: C5 (72) projected into singer's octave -> ~60.
+        let ref0 = guided[0]
+            .reference_midi
+            .expect("note 0 must have reference_midi");
+        assert!(
+            (ref0 - 60.0).abs() < 0.05,
+            "expected octave-folded ref ~60.0, got {ref0}"
+        );
+        assert_eq!(guided[0].auto_target_midi, 60);
+        assert_eq!(guided[1].auto_target_midi, 64);
+        assert_eq!(guided[2].auto_target_midi, 67);
+
+        // 2. High-note upward lift: 70.10 lifted +1.90 st to C5 (72) when high_note_support=0.80.
+        assert_eq!(
+            guided[3].auto_target_midi, 72,
+            "expected high-note upward lift to 72, got {:?}",
+            guided[3]
+        );
+
+        // Without high_note_support, +1.90 st (> 1.65) falls back to C major scale snap (71).
+        let no_lift_cfg = ReferenceMelodyConfig {
+            high_note_support: 0.0,
+            ..ref_cfg
+        };
+        let no_lift = segment_notes_guided(
+            &vocal_frames,
+            &key_segments,
+            &[],
+            Some(no_lift_cfg),
+            &[],
+            HOP_MS,
+            false,
+        );
+        assert_eq!(no_lift[3].auto_target_midi, 71);
+
+        // 3. Improvisation escape: G4 (67.05) stays 67 despite C5 (72) reference.
+        assert_eq!(
+            guided[4].auto_target_midi, 67,
+            "expected improv escape to preserve 67, got {:?}",
+            guided[4]
+        );
+
+        // 4. Local chord accidental support: Bb4 (70.20) in C Major snapped to 70 when chord
+        //    salience for Bb (pc = 10) >= 0.78 even with chromatic_guard = false.
+        let bb_frames: Vec<PitchFrame> = (0..20)
+            .map(|i| PitchFrame {
+                time_ms: i as f64 * HOP_MS,
+                frequency_hz: midi_to_hz(70.20),
+                confidence: 0.95,
+            })
+            .collect();
+        let mut salience = [0.0_f32; 12];
+        salience[10] = 0.90;
+        let chords = [ChordFrame {
+            time_ms: 100.0,
+            chroma_salience: salience,
+        }];
+        let bb_notes = segment_notes_guided(
+            &bb_frames,
+            &key_segments,
+            &chords,
+            None,
+            &[],
+            HOP_MS,
+            false,
+        );
+        assert_eq!(bb_notes.len(), 1);
+        assert_eq!(bb_notes[0].auto_target_midi, 70);
+        assert_eq!(bb_notes[0].reference_midi, None);
+
+        // 5. Key-modulation Viterbi timeline: 8 s C major -> 8 s G major, and stray-flip absorb.
+        let c_chroma = [1.0, 0.0, 0.2, 0.0, 0.9, 0.3, 0.0, 0.9, 0.0, 0.2, 0.0, 0.2];
+        let g_chroma = [0.2, 0.0, 0.9, 0.0, 0.2, 0.0, 0.3, 1.0, 0.0, 0.2, 0.0, 0.9];
+        let mut mod_windows = Vec::new();
+        for w in 0..32 {
+            let start = w as f64 * 500.0;
+            let end = start + 2000.0;
+            mod_windows.push((start, end, if w < 16 { c_chroma } else { g_chroma }));
+        }
+        let mod_segs = adapter::decode_key_timeline_viterbi(&mod_windows);
+        assert_eq!(mod_segs.len(), 2, "expected 2 key segments, got {mod_segs:?}");
+        assert_eq!((mod_segs[0].root_pc, mod_segs[0].scale), (0, ScaleKind::Major));
+        assert_eq!((mod_segs[1].root_pc, mod_segs[1].scale), (7, ScaleKind::Major));
+
+        // 2-second stray G-major flip inside 16 s C-major track is absorbed.
+        let mut stray_windows = Vec::new();
+        for w in 0..32 {
+            let start = w as f64 * 500.0;
+            let end = start + 2000.0;
+            let ch = if (14..18).contains(&w) {
+                g_chroma
+            } else {
+                c_chroma
+            };
+            stray_windows.push((start, end, ch));
+        }
+        let stray_segs = adapter::decode_key_timeline_viterbi(&stray_windows);
+        assert_eq!(
+            stray_segs.len(),
+            1,
+            "expected stray flip absorbed into 1 segment, got {stray_segs:?}"
+        );
+        assert_eq!((stray_segs[0].root_pc, stray_segs[0].scale), (0, ScaleKind::Major));
+
+        // 6. ChromaKeyAnalyzer::analyze_timeline produces valid key segments and normalized chords.
+        let analyzer = ChromaKeyAnalyzer::new();
+        let c_chord_audio = {
+            let n = (SR as usize) * 3; // 3.0 s C-major chord
+            let mut buf = vec![0.0_f32; n];
+            for (i, slot) in buf.iter_mut().enumerate() {
+                let t = i as f64 / f64::from(SR);
+                let mut acc = 0.0_f64;
+                for &m in &[60.0_f32, 64.0, 67.0, 72.0] {
+                    acc += 0.25 * (TAU * f64::from(midi_to_hz(m)) * t).sin();
+                }
+                *slot = acc as f32;
+            }
+            buf
+        };
+        let (tl_keys, tl_chords) = analyzer
+            .analyze_timeline(&c_chord_audio, SR)
+            .expect("analyze_timeline");
+        assert!(!tl_keys.is_empty());
+        assert_eq!((tl_keys[0].root_pc, tl_keys[0].scale), (0, ScaleKind::Major));
+        assert!(!tl_chords.is_empty());
+        assert!(tl_chords.iter().all(|cf| {
+            cf.time_ms.is_finite()
+                && cf
+                    .chroma_salience
+                    .iter()
+                    .all(|&v| v.is_finite() && (0.0..=1.0).contains(&v))
+        }));
+        assert!(
+            tl_chords[0].chroma_salience[0] >= 0.8
+                && tl_chords[0].chroma_salience[4] >= 0.5
+                && tl_chords[0].chroma_salience[7] >= 0.5,
+            "expected C/E/G chord salience in first window, got {:?}",
+            tl_chords[0].chroma_salience
+        );
+    }
+
+    #[test]
+    fn test_14_sibilant_mask_and_formant_downshift() {
+        // Part A: Sibilant mask separates clean voiced vowel (< 0.20) from 7 kHz burst (>= 0.70).
+        let vowel_hz = 261.63_f64;
+        let vowel_harmonics: Vec<(usize, f64)> = (1..=8)
+            .map(|h| (h, 0.2 * formant_gain(vowel_hz * h as f64)))
+            .collect();
+        let mut signal = synth_harmonic_tone(vowel_hz, &vowel_harmonics, 0.5, SR);
+
+        let burst_len = (SR / 2) as usize;
+        let mut state = 0x1234_5678_9abc_def0_u64;
+        let mut lp = 0.0_f64;
+        for i in 0..burst_len {
+            state = state.wrapping_mul(6364136223846793005).wrapping_add(1);
+            let r = ((state >> 33) as f64 / (1_u64 << 31) as f64) - 1.0;
+            lp = 0.85 * lp + 0.15 * r;
+            let t = i as f64 / f64::from(SR);
+            signal.push((0.6 * lp * (TAU * 7_000.0 * t).sin()) as f32);
+        }
+
+        let estimator = YinViterbiPitchEstimator::new();
+        let frames = estimator.estimate_f0(&signal, SR).expect("estimate_f0");
+        let mask = compute_sibilant_mask(&signal, SR, HOP_SAMPLES, &frames);
+        assert_eq!(mask.len(), frames.len());
+        assert!(mask.iter().all(|&v| v.is_finite() && (0.0..=1.0).contains(&v)));
+
+        let vowel_med = median_f32(&mask[10..40]);
+        let burst_med = median_f32(&mask[60..90]);
+        assert!(
+            vowel_med < 0.20,
+            "expected clean vowel sibilant prob < 0.20, got {vowel_med:.3}"
+        );
+        assert!(
+            burst_med >= 0.70,
+            "expected 7 kHz burst sibilant prob >= 0.70, got {burst_med:.3}"
+        );
+
+        // Edge-case safety on empty / zero-SR / non-finite buffers.
+        assert!(compute_sibilant_mask(&[], SR, HOP_SAMPLES, &[]).is_empty());
+        assert_eq!(
+            compute_sibilant_mask(&signal, 0, HOP_SAMPLES, &frames[..4]),
+            vec![0.0; 4]
+        );
+        assert_eq!(
+            compute_sibilant_mask(&signal, SR, 0, &frames[..4]),
+            vec![0.0; 4]
+        );
+        let nan_mask = compute_sibilant_mask(
+            &[f32::NAN, f32::INFINITY, f32::NEG_INFINITY, 0.1],
+            SR,
+            HOP_SAMPLES,
+            &frames[..2],
+        );
+        assert!(nan_mask.iter().all(|v| v.is_finite() && (0.0..=1.0).contains(v)));
+
+        // Part B: Formant ratio generation in compute_pitch_curve_v2 & formant downshift in shifter.
+        let key_segments = vec![KeySegment {
+            start_ms: 0.0,
+            end_ms: 2000.0,
+            root_pc: 0,
+            scale: ScaleKind::Major,
+        }];
+        let mut phrase_frames = Vec::new();
+        let mut push_p = |hz: f32, conf: f32, count: usize| {
+            for _ in 0..count {
+                let idx = phrase_frames.len();
+                phrase_frames.push(PitchFrame {
+                    time_ms: idx as f64 * HOP_MS,
+                    frequency_hz: hz,
+                    confidence: conf,
+                });
+            }
+        };
+        push_p(midi_to_hz(60.0), 0.95, 30);
+        push_p(0.0, 0.0, 4);
+        push_p(midi_to_hz(64.0), 0.95, 30);
+        push_p(0.0, 0.0, 4);
+        push_p(midi_to_hz(70.5), 0.95, 20); // high note lifted to 72 with override/target
+        push_p(0.0, 0.0, 5); // unvoiced tail
+
+        let phrase_notes = segment_notes(
+            &phrase_frames,
+            &key_segments,
+            &[NoteOverride {
+                note_id: 2,
+                semitone_offset: 1,
+                mode: NoteTuneMode::Auto,
+            }],
+            HOP_MS,
+            false,
+        );
+        let base_params = PitchTuneParams {
+            amount: 0.90,
+            speed: 0.60,
+            key_segments,
+            overrides: Vec::new(),
+        };
+        let v2_params = PitchCurveV2Params {
+            base: &base_params,
+            high_note_support: 0.90,
+            sibilant_prob: &[],
+        };
+        let v2_curve = adapter::build_pitch_curve_v2(&phrase_frames, &phrase_notes, &v2_params, HOP_MS);
+        assert_eq!(v2_curve.formant_ratios.len(), phrase_frames.len());
+        let high_formant = median_f32(&v2_curve.formant_ratios[74..86]);
+        assert!(
+            (0.935..0.975).contains(&high_formant),
+            "expected high-note formant downshift in (0.935..0.975), got {high_formant:.4}"
+        );
+        for (i, frame) in phrase_frames.iter().enumerate() {
+            if frame.frequency_hz == 0.0 {
+                assert_eq!(v2_curve.base.ratios[i], 1.0);
+                assert_eq!(v2_curve.formant_ratios[i], 1.0);
+            }
+        }
+
+        // Verify shifter actually shifts spectral centroid downward when formant_ratios = 0.85
+        // while keeping F0 steady at 440 Hz.
+        let tone_hz = 440.0_f64;
+        let tone_harmonics: Vec<(usize, f64)> = (1..=8)
+            .map(|h| (h, 0.2 * formant_gain(tone_hz * h as f64)))
+            .collect();
+        let tone = synth_harmonic_tone(tone_hz, &tone_harmonics, 0.5, SR);
+        let n_f = tone.len().div_ceil(HOP_SAMPLES);
+        let f0_vec = vec![tone_hz as f32; n_f];
+        let ones = vec![1.0_f32; n_f];
+        let formants_down = vec![0.85_f32; n_f];
+
+        let shifter = FormantPreservingPitchShifter::new();
+        let shifted_unity =
+            shifter.shift_mono_v2(&tone, SR, &f0_vec, &ones, Some(&ones), None, HOP_SAMPLES);
+        let shifted_down = shifter.shift_mono_v2(
+            &tone,
+            SR,
+            &f0_vec,
+            &ones,
+            Some(&formants_down),
+            None,
+            HOP_SAMPLES,
+        );
+
+        let c_unity = spectral_centroid(&shifted_unity, SR, 200.0, 4000.0);
+        let c_down = spectral_centroid(&shifted_down, SR, 200.0, 4000.0);
+        assert!(
+            c_down < c_unity * 0.94,
+            "expected formant downshift to lower spectral centroid: unity={c_unity:.1} Hz, down={c_down:.1} Hz"
+        );
+
+        let re_f0 = estimator.estimate_f0(&shifted_down, SR).expect("re-est");
+        let mid_hz: Vec<f32> = re_f0[12..38]
+            .iter()
+            .filter(|f| f.frequency_hz > 0.0)
+            .map(|f| f.frequency_hz)
+            .collect();
+        let f0_err_cents = (1200.0 * (f64::from(median_f32(&mid_hz)) / tone_hz).log2()).abs();
+        assert!(
+            f0_err_cents < 5.0,
+            "formant downshift drifted F0 by {f0_err_cents:.2} cents (expected < 5 cents)"
+        );
     }
 }

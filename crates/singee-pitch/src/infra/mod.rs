@@ -10,7 +10,7 @@ use crate::domain::{KeyEstimate, MusicAnalyzerPort, PitchError, PitchEstimatorPo
 pub use chroma::ChromaKeyAnalyzer;
 pub use fft::Radix2Fft;
 pub use shifter::FormantPreservingPitchShifter;
-pub use yin::YinViterbiPitchEstimator;
+pub use yin::{YinViterbiPitchEstimator, compute_sibilant_mask};
 
 /// Phase 0 stub pitch estimator reporting the engine as unavailable.
 #[derive(Debug, Default, Clone, Copy)]
