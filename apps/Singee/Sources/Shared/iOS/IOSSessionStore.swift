@@ -263,6 +263,7 @@ final class IOSSessionStore {
     private var telemetryTask: Task<Void, Never>?
     private var playbackTask: Task<Void, Never>?
     private var alignmentDebounceTask: Task<Void, Never>?
+    private var mixSaveDebounceTask: Task<Void, Never>?
     private var stemTask: Task<Void, Never>?
     private var echoTask: Task<Void, Never>?
     private var polishDebounceTask: Task<Void, Never>?
@@ -555,6 +556,7 @@ final class IOSSessionStore {
 
     func selectTab(_ tab: IOSWorkspaceTab) {
         if activeTab == .projects && tab != .projects {
+            flushPendingMixSaveIfNeeded()
             if isPlaying {
                 stopPlayback()
             }
@@ -1139,8 +1141,13 @@ final class IOSSessionStore {
 
     func selectProject(id: String?, reloadPlayer: Bool = true) {
         if !reloadPlayer && id == selectedProjectID { return }
+        if id != selectedProjectID {
+            flushPendingMixSaveIfNeeded()
+        }
         alignmentDebounceTask?.cancel()
         alignmentDebounceTask = nil
+        mixSaveDebounceTask?.cancel()
+        mixSaveDebounceTask = nil
         polishDebounceTask?.cancel()
         polishDebounceTask = nil
         isComparingDryVocal = false
@@ -1236,6 +1243,7 @@ final class IOSSessionStore {
         let rounded = (clamped * 2).rounded() / 2
         mixVocalGainDb = rounded == 0 ? 0 : rounded
         applyMixGainsToPlayer()
+        scheduleAutoSaveMix()
     }
 
     func updateMixBgmGainDb(_ db: Double) {
@@ -1243,6 +1251,7 @@ final class IOSSessionStore {
         let rounded = (clamped * 2).rounded() / 2
         mixBgmGainDb = rounded == 0 ? 0 : rounded
         applyMixGainsToPlayer()
+        scheduleAutoSaveMix()
     }
 
     func updateMixAlignmentOffsetMs(_ ms: Double, immediate: Bool = false) {
@@ -1258,6 +1267,7 @@ final class IOSSessionStore {
             if mixPlayer.duration > 0 {
                 playbackDuration = mixPlayer.duration
             }
+            scheduleAutoSaveMix()
             return
         }
 
@@ -1270,6 +1280,7 @@ final class IOSSessionStore {
                 self.playbackDuration = self.mixPlayer.duration
             }
         }
+        scheduleAutoSaveMix()
     }
 
     /// Estimates vocal-to-BGM alignment offset across `[-600 ms, +600 ms]` using F0 melody
@@ -1304,7 +1315,7 @@ final class IOSSessionStore {
         }
 
         updateMixAlignmentOffsetMs(estimatedMs, immediate: true)
-        saveSelectedProjectMix()
+        saveSelectedProjectMix(silent: true)
         if polishConfig.enabled {
             renderVocalPolishForSelectedProject()
         }
@@ -1506,6 +1517,7 @@ final class IOSSessionStore {
         let rounded = (clamped * 100.0).rounded() / 100.0
         mixOriginalVocalMix = rounded == 0 ? 0.0 : rounded
         mixPlayer.setOriginalVocalMix(Float(mixOriginalVocalMix))
+        scheduleAutoSaveMix()
     }
 
     func updateMixUseCleanVocal(_ useClean: Bool) {
@@ -1516,11 +1528,36 @@ final class IOSSessionStore {
         mixUseCleanVocal = useClean
         if polishConfig.enabled && !isComparingDryVocal {
             lastPolishResults.removeValue(forKey: project.projectId)
+            scheduleAutoSaveMix()
             renderVocalPolishForSelectedProject()
             return
         }
         if !hotSwapVocalTrack(for: project) {
             mixUseCleanVocal = previous
+        } else {
+            scheduleAutoSaveMix()
+        }
+    }
+
+    private func scheduleAutoSaveMix() {
+        guard selectedProject != nil else { return }
+        mixSaveDebounceTask?.cancel()
+        mixSaveDebounceTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled, let self else { return }
+            self.mixSaveDebounceTask = nil
+            if self.hasUnsavedMixChanges {
+                self.saveSelectedProjectMix(silent: true)
+            }
+        }
+    }
+
+    func flushPendingMixSaveIfNeeded() {
+        let hadPending = mixSaveDebounceTask != nil
+        mixSaveDebounceTask?.cancel()
+        mixSaveDebounceTask = nil
+        if hadPending || hasUnsavedMixChanges {
+            saveSelectedProjectMix(silent: true)
         }
     }
 
@@ -1533,10 +1570,12 @@ final class IOSSessionStore {
         mixPlayer.setGains(vocal: vocalLinear, bgm: bgmLinear)
     }
 
-    func saveSelectedProjectMix() {
+    func saveSelectedProjectMix(silent: Bool = false) {
         guard let project = selectedProject else { return }
         alignmentDebounceTask?.cancel()
         alignmentDebounceTask = nil
+        mixSaveDebounceTask?.cancel()
+        mixSaveDebounceTask = nil
         let vocalGainDb = Self.clamp(mixVocalGainDb, min: Self.minCoreGainDb, max: Self.maxCoreGainDb)
         let bgmGainDb = Self.clamp(mixBgmGainDb, min: Self.minCoreGainDb, max: Self.maxCoreGainDb)
         let alignmentOffsetMs = Self.clamp(mixAlignmentOffsetMs, min: -10_000.0, max: 10_000.0)
@@ -1563,11 +1602,17 @@ final class IOSSessionStore {
             applyMixGainsToPlayer()
             mixPlayer.setOriginalVocalMix(Float(mixOriginalVocalMix))
             mixPlayer.setAlignmentOffsetMs(updated.alignmentOffsetMs)
-            setInfo("混音参数已保存（原始干声与伴奏保持不变）。")
+            if !silent {
+                setInfo("混音参数已保存（原始干声与伴奏保持不变）。")
+            }
         } catch let error as SingeeCore.BridgeError {
-            setError("保存混音参数失败：\(Self.describeBridgeError(error))")
+            if !silent {
+                setError("保存混音参数失败：\(Self.describeBridgeError(error))")
+            }
         } catch {
-            setError("保存混音参数失败，请稍后重试。")
+            if !silent {
+                setError("保存混音参数失败，请稍后重试。")
+            }
         }
     }
 
@@ -1656,6 +1701,8 @@ final class IOSSessionStore {
               !isProcessing(projectID: project.projectId),
               !isExporting
         else { return }
+
+        flushPendingMixSaveIfNeeded()
 
         guard ensureStorageDirectoriesExist() else {
             setError("无法创建导出目录，请检查设备剩余空间。")
@@ -1746,6 +1793,8 @@ final class IOSSessionStore {
         if wasSelected {
             alignmentDebounceTask?.cancel()
             alignmentDebounceTask = nil
+            mixSaveDebounceTask?.cancel()
+            mixSaveDebounceTask = nil
             stopPlayback()
             if let index = projects.firstIndex(where: { $0.projectId == id }) {
                 if index + 1 < projects.count {
