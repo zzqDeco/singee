@@ -3,11 +3,12 @@
 package dev.singee.android.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,11 +16,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -69,59 +70,76 @@ fun SettingsScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        SettingsCard(title = "外观与默认偏好") {
+        StudioSurfaceCard {
+            Text(
+                text = "外观与默认偏好",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+
             Text(
                 text = "外观模式",
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                AppearanceMode.entries.forEach { mode ->
-                    FilterChip(
-                        selected = state.appearanceMode == mode,
-                        onClick = { onSelectAppearanceMode(mode) },
-                        label = { Text(mode.label) },
-                    )
-                }
-            }
+            StudioSegmentedControl(
+                options = AppearanceMode.entries.map { it to it.label },
+                selected = state.appearanceMode,
+                onSelect = onSelectAppearanceMode,
+            )
 
-            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
 
             Text(
-                text = "默认修音风格",
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
+                text = "一键优化默认修音风格",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp),
             ) {
                 presetChoices.forEach { (preset, title) ->
-                    FilterChip(
+                    StudioPresetChip(
+                        label = title,
                         selected = state.defaultPolishPreset == preset,
                         onClick = { onSelectDefaultPolishPreset(preset) },
-                        label = { Text(title) },
                     )
                 }
             }
         }
 
-        SettingsCard(title = "离线 AI 模型与净声策略（已就绪 $readyCount/${state.modelPacks.size}）") {
-            Text(
-                text = "使用 MIT 许可的 ONNX Runtime 在本机离线运行，未安装模型时核心录制、修音与混音完全可用。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        StudioSurfaceCard {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = "离线 AI 模型",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                StudioStatusPill(
+                    text = "已就绪 $readyCount/${state.modelPacks.size}",
+                    tint = if (readyCount == state.modelPacks.size && readyCount > 0) {
+                        SingeeColors.OkGreen
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+            }
 
-            state.modelPacks.forEach { item ->
-                ModelPackItemRow(
+            state.modelPacks.forEachIndexed { idx, item ->
+                if (idx > 0) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
+                }
+                ModelPackRow(
                     item = item,
                     busy = state.isSeparatingStem || state.isExtractingCleanVocal,
                     onDownload = { onDownloadModelPack(item.entry.id) },
@@ -132,22 +150,22 @@ fun SettingsScreen(
                 )
             }
 
-            HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.weight(1f).padding(end = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = "外放提取启用三级 AI 深度净声",
+                        text = "外放提取启用三级 AI 净声",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                     )
                     Text(
-                        text = "依次串联声学回声消除 → MDX 去残留伴奏 → DeepFilterNet3 48 kHz 净噪。",
-                        style = MaterialTheme.typography.bodySmall,
+                        text = "串联声学回声消除 → MDX 去残留伴奏 → DeepFilterNet3 净噪。",
+                        style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -159,32 +177,40 @@ fun SettingsScreen(
 
             OutlinedButton(
                 onClick = onRescanStagingModels,
+                shape = CircleShape,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text("扫描预置模型目录（Android/data/.../Models）")
+                Text("扫描预置模型目录", style = MaterialTheme.typography.labelMedium)
             }
         }
 
-        SettingsCard(title = "音频与系统内录") {
-            SettingsInfoRow("内部采集规格", "48 kHz / 32-bit Float 无损双轨")
-            SettingsInfoRow("系统伴奏内录", "Android 10+ AudioPlaybackCapture（已排除自身进程）")
-            SettingsInfoRow("端侧推理引擎", "ONNX Runtime 1.20（CPU / XNNPACK 加速）")
-            SettingsInfoRow("移动端实时耳返", "已关闭（避免回环与蓝牙延迟干扰）")
-        }
-
-        SettingsCard(title = "关于") {
-            SettingsInfoRow("已保存作品", "${state.projects.size} 首")
+        StudioSurfaceCard(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)) {
+            Text(
+                text = "音频与引擎",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            SettingsInfoRow("内部采集规格", "48 kHz / 32-bit Float")
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            SettingsInfoRow("系统伴奏内录", "AudioPlaybackCapture")
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            SettingsInfoRow("端侧推理引擎", "ONNX Runtime 1.20")
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
             SettingsInfoRow("核心版本", "Singee Core v${state.coreVersion}")
-            SettingsInfoRow("开源许可", "Apache-2.0（Rust UniFFI 核心）")
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            SettingsInfoRow("已保存作品", "${state.projects.size} 首")
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            SettingsInfoRow("开源许可", "Apache-2.0")
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(10.dp))
     }
 
     val pendingDialog = licenseDialogItem
     if (pendingDialog != null) {
         AlertDialog(
             onDismissRequest = { licenseDialogItem = null },
+            containerColor = MaterialTheme.colorScheme.surface,
             title = { Text("确认模型权重许可") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -229,7 +255,7 @@ fun SettingsScreen(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ModelPackItemRow(
+private fun ModelPackRow(
     item: AndroidModelPackUiItem,
     busy: Boolean,
     onDownload: () -> Unit,
@@ -240,20 +266,13 @@ private fun ModelPackItemRow(
 ) {
     val (statusLabel, statusTint) = when (item.state) {
         is AndroidModelPackState.Ready -> "已就绪" to SingeeColors.OkGreen
-        is AndroidModelPackState.InstalledPendingLicense -> "待确认许可" to SingeeColors.BgmAccent
+        is AndroidModelPackState.InstalledPendingLicense -> "待同意许可" to SingeeColors.BgmAccent
         is AndroidModelPackState.Downloading -> "下载中 ${(item.state.progress * 100f).toInt()}%" to SingeeColors.BgmAccent
         is AndroidModelPackState.Failed -> "失败" to SingeeColors.DangerRed
         AndroidModelPackState.NotInstalled -> "未安装" to Color.Gray
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -263,37 +282,33 @@ private fun ModelPackItemRow(
                 text = item.entry.displayName,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).padding(end = 8.dp),
             )
-            Text(
-                text = statusLabel,
-                style = MaterialTheme.typography.labelSmall,
-                color = statusTint,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(statusTint.copy(alpha = 0.14f))
-                    .padding(horizontal = 8.dp, vertical = 3.dp),
-            )
+            StudioStatusPill(text = statusLabel, tint = statusTint)
         }
 
         Text(
             text = item.entry.summary,
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
         if (item.state is AndroidModelPackState.Downloading) {
             LinearProgressIndicator(
                 progress = { item.state.progress.coerceIn(0f, 1f) },
-                modifier = Modifier.fillMaxWidth(),
+                color = SingeeColors.BgmAccent,
+                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .clip(CircleShape),
             )
         }
 
         if (item.state is AndroidModelPackState.Failed) {
             Text(
                 text = item.state.message,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.labelSmall,
                 color = SingeeColors.DangerRed,
             )
         }
@@ -304,38 +319,37 @@ private fun ModelPackItemRow(
         ) {
             when (item.state) {
                 is AndroidModelPackState.Downloading -> {
-                    OutlinedButton(onClick = onCancelDownload) {
-                        Text("取消下载")
-                    }
+                    SmallActionPill("取消下载", SingeeColors.DangerRed, onClick = onCancelDownload)
                 }
 
                 is AndroidModelPackState.InstalledPendingLicense -> {
-                    Button(onClick = onReviewLicense) {
-                        Text("阅读并同意许可")
+                    Button(
+                        onClick = onReviewLicense,
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp),
+                    ) {
+                        Text("同意许可", style = MaterialTheme.typography.labelSmall)
                     }
-                    OutlinedButton(onClick = onRemove, enabled = !busy) {
-                        Text("移除")
-                    }
+                    SmallActionPill("移除", MaterialTheme.colorScheme.onSurfaceVariant, enabled = !busy, onClick = onRemove)
                 }
 
                 is AndroidModelPackState.Ready -> {
-                    OutlinedButton(onClick = onImport, enabled = !busy) {
-                        Text("重新导入 .onnx")
-                    }
-                    OutlinedButton(onClick = onRemove, enabled = !busy) {
-                        Text("移除模型")
-                    }
+                    SmallActionPill("重新导入", MaterialTheme.colorScheme.onSurface, enabled = !busy, onClick = onImport)
+                    SmallActionPill("移除", SingeeColors.DangerRed, enabled = !busy, onClick = onRemove)
                 }
 
                 is AndroidModelPackState.NotInstalled, is AndroidModelPackState.Failed -> {
                     if (item.entry.downloadUrl != null) {
-                        Button(onClick = onDownload, enabled = !busy) {
-                            Text("在线下载")
+                        Button(
+                            onClick = onDownload,
+                            enabled = !busy,
+                            shape = CircleShape,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp),
+                        ) {
+                            Text("下载", style = MaterialTheme.typography.labelSmall)
                         }
                     }
-                    OutlinedButton(onClick = onImport, enabled = !busy) {
-                        Text("导入 .onnx")
-                    }
+                    SmallActionPill("导入 .onnx", MaterialTheme.colorScheme.onSurface, enabled = !busy, onClick = onImport)
                 }
             }
         }
@@ -343,31 +357,23 @@ private fun ModelPackItemRow(
 }
 
 @Composable
-private fun SettingsCard(
-    title: String,
-    content: @Composable () -> Unit,
+private fun SmallActionPill(
+    label: String,
+    tint: Color,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
 ) {
-    Column(
+    Text(
+        text = label,
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = FontWeight.Medium,
+        color = if (enabled) tint else tint.copy(alpha = 0.4f),
         modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surface)
-            .border(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant,
-                shape = RoundedCornerShape(16.dp),
-            )
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        content()
-    }
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+    )
 }
 
 @Composable
@@ -376,7 +382,7 @@ private fun SettingsInfoRow(
     value: String,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 1.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {

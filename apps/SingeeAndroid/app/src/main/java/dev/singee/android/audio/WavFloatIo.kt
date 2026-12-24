@@ -381,4 +381,114 @@ internal object WavFloatIo {
         val rms = sqrt(sumSq / n.toDouble()).toFloat()
         return peak to rms
     }
+
+    /**
+     * Fast strided waveform peak extractor for UI timelines. Parses only the RIFF header
+     * and samples up to 96 frames per bucket across `buckets` evenly spaced windows without
+     * loading the full WAV file into memory.
+     */
+    fun extractWaveformPeaks(file: File, buckets: Int = 112): List<Float> {
+        if (buckets <= 0 || !file.isFile || file.length() < 44L) return emptyList()
+        return runCatching {
+            RandomAccessFile(file, "r").use { raf ->
+                val header = ByteArray(12)
+                if (raf.read(header) != 12) return emptyList()
+                if (String(header, 0, 4, Charsets.US_ASCII) != "RIFF") return emptyList()
+                if (String(header, 8, 4, Charsets.US_ASCII) != "WAVE") return emptyList()
+
+                var audioFormat = 0
+                var channels = 0
+                var bitsPerSample = 0
+                var dataOffset = -1L
+                var dataSize = 0L
+
+                val chunkHeader = ByteArray(8)
+                while (raf.filePointer + 8L <= raf.length()) {
+                    if (raf.read(chunkHeader) != 8) break
+                    val chunkId = String(chunkHeader, 0, 4, Charsets.US_ASCII)
+                    val chunkSize = ByteBuffer.wrap(chunkHeader, 4, 4)
+                        .order(ByteOrder.LITTLE_ENDIAN)
+                        .int
+                        .toLong() and 0xFFFFFFFFL
+                    val chunkStart = raf.filePointer
+                    when (chunkId) {
+                        "fmt " -> {
+                            val fmtLen = min(chunkSize, 40L).toInt()
+                            if (fmtLen < 16) return emptyList()
+                            val fmtBytes = ByteArray(fmtLen)
+                            if (raf.read(fmtBytes) != fmtLen) return emptyList()
+                            val bb = ByteBuffer.wrap(fmtBytes).order(ByteOrder.LITTLE_ENDIAN)
+                            audioFormat = bb.short.toInt() and 0xFFFF
+                            channels = bb.short.toInt() and 0xFFFF
+                            bb.int // sampleRate
+                            bb.int // byteRate
+                            bb.short // blockAlign
+                            bitsPerSample = bb.short.toInt() and 0xFFFF
+                            if (audioFormat == WAVE_FORMAT_EXTENSIBLE && fmtLen >= 26) {
+                                audioFormat = bb.getShort(24).toInt() and 0xFFFF
+                            }
+                        }
+
+                        "data" -> {
+                            dataOffset = chunkStart
+                            dataSize = min(chunkSize, raf.length() - chunkStart)
+                        }
+                    }
+                    val nextPos = chunkStart + chunkSize + (chunkSize and 1L)
+                    if (nextPos <= chunkStart || nextPos > raf.length()) break
+                    raf.seek(nextPos)
+                }
+
+                if (dataOffset < 0L || channels <= 0) return emptyList()
+                val isFloat32 = audioFormat == WAVE_FORMAT_IEEE_FLOAT && bitsPerSample == 32
+                val isPcm16 = audioFormat == WAVE_FORMAT_PCM && bitsPerSample == 16
+                if (!isFloat32 && !isPcm16) return emptyList()
+
+                val bytesPerSample = bitsPerSample / 8
+                val frameBytes = bytesPerSample * channels
+                val totalFrames = dataSize / frameBytes.toLong()
+                if (totalFrames <= 0L) return emptyList()
+
+                val rawPeaks = FloatArray(buckets)
+                var maxPeak = 0f
+                val framesPerWindow = min(96L, max(1L, totalFrames / buckets.toLong())).toInt()
+                val buf = ByteArray(framesPerWindow * frameBytes)
+
+                for (b in 0 until buckets) {
+                    val startFrame = ((totalFrames * b.toLong()) / buckets.toLong())
+                        .coerceIn(0L, max(0L, totalFrames - framesPerWindow.toLong()))
+                    raf.seek(dataOffset + startFrame * frameBytes.toLong())
+                    val nRead = raf.read(buf, 0, buf.size)
+                    if (nRead <= 0) continue
+                    val bb = ByteBuffer.wrap(buf, 0, nRead).order(ByteOrder.LITTLE_ENDIAN)
+                    val sampleCount = nRead / bytesPerSample
+                    var bucketPeak = 0f
+                    if (isFloat32) {
+                        for (i in 0 until sampleCount) {
+                            val v = bb.float
+                            if (v.isFinite()) {
+                                val a = abs(v)
+                                if (a > bucketPeak) bucketPeak = a
+                            }
+                        }
+                    } else {
+                        for (i in 0 until sampleCount) {
+                            val a = abs(bb.short.toFloat() / 32_768f)
+                            if (a > bucketPeak) bucketPeak = a
+                        }
+                    }
+                    rawPeaks[b] = bucketPeak
+                    if (bucketPeak > maxPeak) maxPeak = bucketPeak
+                }
+
+                if (maxPeak <= 1e-5f) {
+                    return List(buckets) { 0f }
+                }
+                val normScale = 1f / maxPeak
+                rawPeaks.map { p ->
+                    if (p <= 1e-5f) 0f else (p * normScale).coerceIn(0.05f, 1f)
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
 }

@@ -2,33 +2,36 @@
 
 package dev.singee.android.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import uniffi.singee_bridge.DetectedVocalNote
 import uniffi.singee_bridge.NoteEdit
@@ -47,7 +50,10 @@ fun NoteTuningSheet(
 ) {
     val editById = edits.associateBy { it.noteId }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -59,13 +65,13 @@ fun NoteTuningSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("手动修音符（非破坏性）", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("手动音符微调", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Row {
                     TextButton(onClick = onResetAll, enabled = edits.isNotEmpty()) {
                         Text("重置")
                     }
                     TextButton(onClick = onDismiss) {
-                        Text("完成")
+                        Text("完成", fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -77,7 +83,7 @@ fun NoteTuningSheet(
                         .height(140.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    CircularProgressIndicator()
+                    CircularProgressIndicator(color = SingeeColors.VocalAccent)
                 }
             } else if (notes.isEmpty()) {
                 Text(
@@ -90,73 +96,95 @@ fun NoteTuningSheet(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 420.dp),
+                        .heightIn(max = 440.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(notes, key = { it.noteId.toLong() }) { note ->
                         val edit = editById[note.noteId]
                         val offset = edit?.semitoneOffset ?: 0
                         val mode = edit?.mode ?: note.mode
-                        Card(
-                            shape = RoundedCornerShape(12.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                        StudioSurfaceCard(
+                            cornerRadius = 14.dp,
+                            contentPadding = PaddingValues(12.dp),
                         ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(10.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     Text(
-                                        text = "${SingeeViewModel.formatDurationMs(note.startMs.toLong())} · ${midiNoteName(note.effectiveTargetMidi)}",
-                                        style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                    val refText = note.referenceMidi?.let { "原唱 ${midiNoteName(it.roundToInt())}" }
-                                    Text(
-                                        text = refText ?: "实唱 ${midiNoteName(note.medianMidi.roundToInt())}",
-                                        style = MaterialTheme.typography.labelSmall,
+                                        text = SingeeViewModel.formatDurationMs(note.startMs.toLong()),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    StudioStatusPill(
+                                        text = midiNoteName(note.effectiveTargetMidi),
+                                        tint = SingeeColors.VocalAccent,
                                     )
                                 }
 
+                                val refText = note.referenceMidi?.let { "原唱 ${midiNoteName(it.roundToInt())}" }
+                                Text(
+                                    text = refText ?: "实唱 ${midiNoteName(note.medianMidi.roundToInt())}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                // Compact semitone stepper capsule
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                                        .padding(horizontal = 4.dp, vertical = 3.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    OutlinedButton(onClick = { onUpdateEdit(note.noteId, offset - 1, mode) }) {
-                                        Text("-1")
-                                    }
+                                    Text(
+                                        text = "-1",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .clickable { onUpdateEdit(note.noteId, offset - 1, mode) }
+                                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                                    )
                                     Text(
                                         text = if (offset > 0) "+${offset}st" else "${offset}st",
-                                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                        fontWeight = FontWeight.Bold,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.width(38.dp),
                                     )
-                                    OutlinedButton(onClick = { onUpdateEdit(note.noteId, offset + 1, mode) }) {
-                                        Text("+1")
-                                    }
-                                    Spacer(modifier = Modifier.weight(1f))
-                                    FilterChip(
-                                        selected = mode == NoteEditMode.AUTO,
-                                        onClick = { onUpdateEdit(note.noteId, offset, NoteEditMode.AUTO) },
-                                        label = { Text("自动") },
-                                    )
-                                    FilterChip(
-                                        selected = mode == NoteEditMode.FLATTEN,
-                                        onClick = { onUpdateEdit(note.noteId, offset, NoteEditMode.FLATTEN) },
-                                        label = { Text("抹平") },
-                                    )
-                                    FilterChip(
-                                        selected = mode == NoteEditMode.BYPASS,
-                                        onClick = { onUpdateEdit(note.noteId, offset, NoteEditMode.BYPASS) },
-                                        label = { Text("原声") },
+                                    Text(
+                                        text = "+1",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .clickable { onUpdateEdit(note.noteId, offset + 1, mode) }
+                                            .padding(horizontal = 8.dp, vertical = 4.dp),
                                     )
                                 }
+
+                                StudioSegmentedControl(
+                                    options = listOf(
+                                        NoteEditMode.AUTO to "自动",
+                                        NoteEditMode.FLATTEN to "抹平",
+                                        NoteEditMode.BYPASS to "原声",
+                                    ),
+                                    selected = mode,
+                                    onSelect = { nextMode -> onUpdateEdit(note.noteId, offset, nextMode) },
+                                    modifier = Modifier.weight(1f),
+                                )
                             }
                         }
                     }
