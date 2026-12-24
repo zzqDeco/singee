@@ -3,6 +3,11 @@
 import Foundation
 import SwiftUI
 
+#if os(iOS)
+import QuartzCore
+import UIKit
+#endif
+
 private extension View {
     @ViewBuilder
     func optionalAccessibilityIdentifier(_ id: String?) -> some View {
@@ -13,6 +18,153 @@ private extension View {
         }
     }
 }
+
+#if os(iOS)
+/// Directional UIKit gesture overlay for horizontal sliders and waveform scrubbers inside iOS
+/// vertical `ScrollView`s. Yields vertical swipes (`|dy| >= |dx|`) immediately to the enclosing
+/// scroll view while capturing horizontal scrubs and supporting instant single/double taps.
+struct IOSHorizontalScrubOverlay: UIViewRepresentable {
+    var isEnabled: Bool
+    var onScrubBegan: @MainActor (CGFloat, CGFloat) -> Void
+    var onScrubChanged: @MainActor (CGFloat, CGFloat) -> Void
+    var onScrubEnded: @MainActor (CGFloat, CGFloat) -> Void
+    var onTap: @MainActor (CGFloat, CGFloat, Bool) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(parent: self)
+    }
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.backgroundColor = .clear
+        view.isOpaque = false
+        view.isMultipleTouchEnabled = false
+        view.isAccessibilityElement = false
+
+        let pan = UIPanGestureRecognizer(
+            target: context.coordinator,
+            action: #selector(Coordinator.handlePan(_:))
+        )
+        pan.maximumNumberOfTouches = 1
+        pan.cancelsTouchesInView = true
+        pan.delegate = context.coordinator
+        pan.isEnabled = isEnabled
+        view.addGestureRecognizer(pan)
+        context.coordinator.panRecognizer = pan
+
+        let tap = UITapGestureRecognizer(
+            target: context.coordinator,
+            action: #selector(Coordinator.handleTap(_:))
+        )
+        tap.numberOfTapsRequired = 1
+        tap.numberOfTouchesRequired = 1
+        tap.cancelsTouchesInView = true
+        tap.delegate = context.coordinator
+        tap.isEnabled = isEnabled
+        view.addGestureRecognizer(tap)
+        context.coordinator.tapRecognizer = tap
+
+        return view
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        context.coordinator.parent = self
+        context.coordinator.panRecognizer?.isEnabled = isEnabled
+        context.coordinator.tapRecognizer?.isEnabled = isEnabled
+    }
+
+    @MainActor
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var parent: IOSHorizontalScrubOverlay
+        weak var panRecognizer: UIPanGestureRecognizer?
+        weak var tapRecognizer: UITapGestureRecognizer?
+        private var lastPanX: CGFloat = 0
+        private var lastTapTimestamp: CFTimeInterval = -1_000
+        private var lastTapX: CGFloat = -1_000
+
+        init(parent: IOSHorizontalScrubOverlay) {
+            self.parent = parent
+        }
+
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard parent.isEnabled, let view = gestureRecognizer.view else {
+                return false
+            }
+            if gestureRecognizer === panRecognizer,
+               let pan = gestureRecognizer as? UIPanGestureRecognizer
+            {
+                let translation = pan.translation(in: view)
+                if abs(translation.x) + abs(translation.y) > 0.5 {
+                    return abs(translation.x) > abs(translation.y)
+                }
+                let velocity = pan.velocity(in: view)
+                return abs(velocity.x) > abs(velocity.y)
+            }
+            return true
+        }
+
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer
+        ) -> Bool {
+            guard parent.isEnabled,
+                  gestureRecognizer === panRecognizer,
+                  otherGestureRecognizer !== panRecognizer,
+                  otherGestureRecognizer is UIPanGestureRecognizer,
+                  !(otherGestureRecognizer is UIScreenEdgePanGestureRecognizer),
+                  let myView = gestureRecognizer.view,
+                  let otherView = otherGestureRecognizer.view
+            else {
+                return false
+            }
+            return myView.isDescendant(of: otherView)
+        }
+
+        @objc
+        func handlePan(_ recognizer: UIPanGestureRecognizer) {
+            guard parent.isEnabled, let view = recognizer.view else { return }
+            let width = max(view.bounds.width, 1)
+            let x = recognizer.location(in: view).x
+            switch recognizer.state {
+            case .began:
+                lastPanX = x
+                lastTapTimestamp = -1_000
+                lastTapX = -1_000
+                parent.onScrubBegan(x, width)
+            case .changed:
+                lastPanX = x
+                parent.onScrubChanged(x, width)
+            case .ended:
+                lastPanX = x
+                parent.onScrubEnded(x, width)
+            case .cancelled:
+                parent.onScrubEnded(lastPanX, width)
+            default:
+                break
+            }
+        }
+
+        @objc
+        func handleTap(_ recognizer: UITapGestureRecognizer) {
+            guard parent.isEnabled, recognizer.state == .ended, let view = recognizer.view else {
+                return
+            }
+            let width = max(view.bounds.width, 1)
+            let x = recognizer.location(in: view).x
+            let now = CACurrentMediaTime()
+            let isDoubleTap = (now - lastTapTimestamp) <= 0.32 && abs(x - lastTapX) <= 22
+            if isDoubleTap {
+                lastTapTimestamp = -1_000
+                lastTapX = -1_000
+            } else {
+                lastTapTimestamp = now
+                lastTapX = x
+            }
+            parent.onTap(x, width, isDoubleTap)
+        }
+    }
+}
+#endif
 
 /// Tactile studio fader slider with optional bipolar center-fill, detent snapping, double-click reset,
 /// and a native `Slider` accessibility representation for macOS/iOS accessibility automation.
@@ -30,9 +182,11 @@ struct StudioFaderSlider: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var isDragging = false
     @State private var isHovering = false
+    #if os(macOS)
     @State private var lastTapDate: Date = .distantPast
     @State private var lastTapLocationX: CGFloat = -1000
     @State private var pendingDoubleTapReset = false
+    #endif
 
     init(
         value: Binding<Double>,
@@ -154,6 +308,7 @@ struct StudioFaderSlider: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .contentShape(Rectangle())
+            #if os(macOS)
             .highPriorityGesture(
                 DragGesture(minimumDistance: 0, coordinateSpace: .local)
                     .onChanged { gesture in
@@ -230,6 +385,77 @@ struct StudioFaderSlider: View {
                         onEditingEnded?(finalVal)
                     }
             )
+            #elseif os(iOS)
+            .overlay {
+                IOSHorizontalScrubOverlay(
+                    isEnabled: isEnabled,
+                    onScrubBegan: { x, overlayWidth in
+                        let effectiveUsableWidth = max(max(overlayWidth, activeThumb) - activeThumb, 1)
+                        isDragging = true
+                        value = Self.valueForLocationX(
+                            x,
+                            inset: inset,
+                            usableWidth: effectiveUsableWidth,
+                            lower: lower,
+                            span: span,
+                            safeRange: safeRange,
+                            mark: validMark,
+                            snapEpsilon: snapEpsilon
+                        )
+                    },
+                    onScrubChanged: { x, overlayWidth in
+                        let effectiveUsableWidth = max(max(overlayWidth, activeThumb) - activeThumb, 1)
+                        isDragging = true
+                        value = Self.valueForLocationX(
+                            x,
+                            inset: inset,
+                            usableWidth: effectiveUsableWidth,
+                            lower: lower,
+                            span: span,
+                            safeRange: safeRange,
+                            mark: validMark,
+                            snapEpsilon: snapEpsilon
+                        )
+                    },
+                    onScrubEnded: { x, overlayWidth in
+                        defer { isDragging = false }
+                        let effectiveUsableWidth = max(max(overlayWidth, activeThumb) - activeThumb, 1)
+                        let finalVal = Self.valueForLocationX(
+                            x,
+                            inset: inset,
+                            usableWidth: effectiveUsableWidth,
+                            lower: lower,
+                            span: span,
+                            safeRange: safeRange,
+                            mark: validMark,
+                            snapEpsilon: snapEpsilon
+                        )
+                        value = finalVal
+                        onEditingEnded?(finalVal)
+                    },
+                    onTap: { x, overlayWidth, isDoubleTap in
+                        if isDoubleTap, let mark = validMark {
+                            value = mark
+                            onEditingEnded?(mark)
+                            return
+                        }
+                        let effectiveUsableWidth = max(max(overlayWidth, activeThumb) - activeThumb, 1)
+                        let finalVal = Self.valueForLocationX(
+                            x,
+                            inset: inset,
+                            usableWidth: effectiveUsableWidth,
+                            lower: lower,
+                            span: span,
+                            safeRange: safeRange,
+                            mark: validMark,
+                            snapEpsilon: snapEpsilon
+                        )
+                        value = finalVal
+                        onEditingEnded?(finalVal)
+                    }
+                )
+            }
+            #endif
             .onHover { hovering in
                 isHovering = hovering
             }
