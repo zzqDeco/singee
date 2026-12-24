@@ -30,6 +30,8 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -63,6 +65,7 @@ class MainActivity : ComponentActivity() {
     private val viewModel: SingeeViewModel by viewModels()
     private var serviceBound = false
     private var pendingAfterMicPermission: (() -> Unit)? = null
+    private var pendingModelImportPackId: String? = null
 
     private val serviceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
@@ -106,6 +109,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val modelFilePickerLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        val packId = pendingModelImportPackId
+        pendingModelImportPackId = null
+        if (uri != null && packId != null) {
+            viewModel.importModelPackFromUri(packId, uri)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val serviceIntent = Intent(this, SingeeCaptureService::class.java)
@@ -133,6 +146,10 @@ class MainActivity : ComponentActivity() {
                         }
                     },
                     onShareExport = { path -> shareExportedWav(path) },
+                    onPickModelOnnx = { packId ->
+                        pendingModelImportPackId = packId
+                        modelFilePickerLauncher.launch(arrayOf("*/*"))
+                    },
                 )
             }
         }
@@ -192,6 +209,7 @@ private fun SingeeAppScaffold(
     onToggleLevelPreview: () -> Unit,
     onToggleRecording: () -> Unit,
     onShareExport: (String) -> Unit,
+    onPickModelOnnx: (String) -> Unit,
 ) {
     Scaffold(
         topBar = {
@@ -221,7 +239,17 @@ private fun SingeeAppScaffold(
                 NavigationBarItem(
                     selected = state.activeTab == AndroidWorkspaceTab.SETTINGS,
                     onClick = { viewModel.selectTab(AndroidWorkspaceTab.SETTINGS) },
-                    icon = { Icon(Icons.Rounded.Settings, contentDescription = "设置") },
+                    icon = {
+                        BadgedBox(
+                            badge = {
+                                if (state.pendingLicensePackCount > 0) {
+                                    Badge { Text("${state.pendingLicensePackCount}") }
+                                }
+                            },
+                        ) {
+                            Icon(Icons.Rounded.Settings, contentDescription = "设置")
+                        }
+                    },
                     label = { Text("设置") },
                 )
             }
@@ -291,6 +319,12 @@ private fun SingeeAppScaffold(
                         onChangeVocalGainDb = { viewModel.updateMixVocalGainDb(it) },
                         onChangeBgmGainDb = { viewModel.updateMixBgmGainDb(it) },
                         onChangeAlignmentOffsetMs = { viewModel.updateMixAlignmentOffsetMs(it) },
+                        onChangeOriginalVocalMix = { viewModel.updateMixOriginalVocalMix(it) },
+                        onToggleUseCleanVocal = { viewModel.updateMixUseCleanVocal(it) },
+                        onRunOneClickOptimize = { viewModel.runOneClickOptimizeSelectedProject() },
+                        onSeparateBgm = { viewModel.separateSelectedProjectBgm() },
+                        onExtractCleanVocal = { viewModel.extractCleanVocalForSelectedProject() },
+                        onCancelAiJob = { viewModel.cancelActiveAiJob() },
                         onToggleVocalMute = { viewModel.toggleVocalMute() },
                         onToggleBgmMute = { viewModel.toggleBgmMute() },
                         onToggleSolo = { viewModel.toggleSolo(it) },
@@ -314,6 +348,13 @@ private fun SingeeAppScaffold(
                         state = state,
                         onSelectAppearanceMode = { viewModel.setAppearanceMode(it) },
                         onSelectDefaultPolishPreset = { viewModel.setDefaultPolishPreset(it) },
+                        onDownloadModelPack = { viewModel.downloadModelPack(it) },
+                        onCancelModelDownload = { viewModel.cancelModelPackDownload(it) },
+                        onPickModelOnnx = onPickModelOnnx,
+                        onAcceptModelLicense = { viewModel.acceptModelPackLicense(it) },
+                        onRemoveModelPack = { viewModel.removeModelPack(it) },
+                        onRescanStagingModels = { viewModel.rescanStagingModels() },
+                        onToggleEchoUseAi = { viewModel.setEchoUseAiResidualCleanup(it) },
                         modifier = Modifier.weight(1f),
                     )
                 }

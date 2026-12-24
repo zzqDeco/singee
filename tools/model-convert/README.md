@@ -25,6 +25,16 @@ Downloads `DeepFilterNet3.zip` (`MIT OR Apache-2.0`, verified against its pinned
 python3 ops/manifest.py verify-model-manifest --manifest .runtime/models/denoise-dfnet3/model-manifest.json
 ```
 
+### `prepare_android_onnx_packs.py` (Android ONNX Runtime)
+Stages `stem-mdx-inst-hq-3` (`UVR-MDX-NET-Inst_HQ_3.onnx`) and exports the causal stateful `denoise-dfnet3` (`S = 50`, ONNX opset 17) module into `.runtime/android-models/<pack_id>/` with schema-compliant `model-manifest.json` (`"format": "onnx"`, `"minOsVersion": "10.0"`), matching `stem_config.json` / `dfnet3_config.json`, and `pack_meta.json`:
+
+```sh
+.runtime/ml-venv/bin/python tools/model-convert/prepare_android_onnx_packs.py --accept-license
+.runtime/ml-venv/bin/python tools/model-convert/prepare_android_onnx_packs.py --accept-license --adb-push
+python3 ops/manifest.py verify-model-manifest --manifest .runtime/android-models/stem-mdx-inst-hq-3/model-manifest.json
+python3 ops/manifest.py verify-model-manifest --manifest .runtime/android-models/denoise-dfnet3/model-manifest.json
+```
+
 ## Packaging & Governance Rules
 
 1. **Never commit model weights to Git.** Extensions `*.onnx`, `*.mlpackage`, `*.aimodel`, `*.aimodelc`, `*.pt`, `*.pth`, `*.safetensors`, and `*.ckpt` are rejected by `ops/check-architecture.sh`. Write intermediate and converted artifacts under `.runtime/` or outside the repository.

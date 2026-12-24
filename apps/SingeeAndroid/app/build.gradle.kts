@@ -53,6 +53,8 @@ android {
 dependencies {
     // JNA is dual-licensed (Apache-2.0 OR LGPL-2.1-or-later); Singee elects Apache-2.0.
     implementation("net.java.dev.jna:jna:5.14.0@aar")
+    // ONNX Runtime Android (MIT License) for optional on-device offline AI packs.
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
 
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.activity:activity-compose:1.9.3")

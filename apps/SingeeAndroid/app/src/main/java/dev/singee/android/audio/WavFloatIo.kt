@@ -3,9 +3,13 @@
 package dev.singee.android.audio
 
 import java.io.File
+import java.io.FileOutputStream
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -192,6 +196,142 @@ internal object WavFloatIo {
             }
         }
         return out
+    }
+
+    /**
+     * Downmixes mono, stereo, or N-channel interleaved PCM into mono Float32,
+     * sanitizing non-finite values to `0f`.
+     */
+    fun toMono(input: FloatArray, channels: Int): FloatArray {
+        if (input.isEmpty() || channels <= 0) return FloatArray(0)
+        val frames = input.size / channels
+        if (frames <= 0) return FloatArray(0)
+        val out = FloatArray(frames)
+        if (channels == 1) {
+            for (i in 0 until frames) {
+                val s = input[i]
+                out[i] = if (s.isFinite()) s else 0f
+            }
+        } else if (channels == 2) {
+            for (i in 0 until frames) {
+                val l = input[i * 2]
+                val r = input[i * 2 + 1]
+                val sl = if (l.isFinite()) l else 0f
+                val sr = if (r.isFinite()) r else 0f
+                out[i] = 0.5f * (sl + sr)
+            }
+        } else {
+            val inv = 1f / channels.toFloat()
+            for (i in 0 until frames) {
+                val base = i * channels
+                var sum = 0f
+                for (ch in 0 until channels) {
+                    val s = input[base + ch]
+                    if (s.isFinite()) sum += s
+                }
+                out[i] = sum * inv
+            }
+        }
+        return out
+    }
+
+    /**
+     * Atomically writes a 44-byte-header IEEE-754 Float32 WAV file (`fsync` + atomic replace),
+     * sanitizing non-finite values to `0f`.
+     */
+    fun writeWavFloat32Atomic(
+        targetFile: File,
+        channels: Int,
+        sampleRateHz: Int = SINGEE_SAMPLE_RATE_HZ,
+        interleavedSamples: FloatArray,
+    ) {
+        require(channels == 1 || channels == 2) { "Unsupported WAV channels: $channels" }
+        require(sampleRateHz > 0) { "Invalid sample rate: $sampleRateHz" }
+        require(interleavedSamples.isNotEmpty() && interleavedSamples.size % channels == 0) {
+            "Sample buffer must be non-empty and aligned to $channels channels"
+        }
+
+        val dataBytesLong = interleavedSamples.size.toLong() * 4L
+        require(dataBytesLong <= (0xFFFFFFFFL - 36L)) { "WAV file exceeds RIFF 4 GiB limit" }
+        val dataBytes = dataBytesLong.toInt()
+        val riffSize = 36 + dataBytes
+        val blockAlign = channels * 4
+        val byteRate = sampleRateHz * blockAlign
+
+        val parent = targetFile.absoluteFile.parentFile
+            ?: throw IllegalArgumentException("Target WAV has no parent directory")
+        if (!parent.exists() && !parent.mkdirs()) {
+            throw java.io.IOException("Failed to create parent directory for WAV output")
+        }
+        val tmpFile = File(parent, ".${targetFile.name}.${System.nanoTime()}.tmp")
+        var succeeded = false
+        try {
+            FileOutputStream(tmpFile).use { fos ->
+                val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN)
+                header.put('R'.code.toByte())
+                header.put('I'.code.toByte())
+                header.put('F'.code.toByte())
+                header.put('F'.code.toByte())
+                header.putInt(riffSize)
+                header.put('W'.code.toByte())
+                header.put('A'.code.toByte())
+                header.put('V'.code.toByte())
+                header.put('E'.code.toByte())
+                header.put('f'.code.toByte())
+                header.put('m'.code.toByte())
+                header.put('t'.code.toByte())
+                header.put(' '.code.toByte())
+                header.putInt(16)
+                header.putShort(WAVE_FORMAT_IEEE_FLOAT.toShort())
+                header.putShort(channels.toShort())
+                header.putInt(sampleRateHz)
+                header.putInt(byteRate)
+                header.putShort(blockAlign.toShort())
+                header.putShort(32.toShort())
+                header.put('d'.code.toByte())
+                header.put('a'.code.toByte())
+                header.put('t'.code.toByte())
+                header.put('a'.code.toByte())
+                header.putInt(dataBytes)
+                fos.write(header.array())
+
+                val chunkFloats = 16_384
+                val byteBuf = ByteBuffer.allocate(chunkFloats * 4).order(ByteOrder.LITTLE_ENDIAN)
+                val backing = byteBuf.array()
+                var offset = 0
+                while (offset < interleavedSamples.size) {
+                    val count = min(chunkFloats, interleavedSamples.size - offset)
+                    byteBuf.clear()
+                    for (i in 0 until count) {
+                        val v = interleavedSamples[offset + i]
+                        byteBuf.putFloat(if (v.isFinite()) v else 0f)
+                    }
+                    fos.write(backing, 0, count * 4)
+                    offset += count
+                }
+                fos.flush()
+                fos.fd.sync()
+            }
+            try {
+                Files.move(
+                    tmpFile.toPath(),
+                    targetFile.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.ATOMIC_MOVE,
+                )
+            } catch (_: AtomicMoveNotSupportedException) {
+                Files.move(
+                    tmpFile.toPath(),
+                    targetFile.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING,
+                )
+            }
+            succeeded = true
+        } finally {
+            if (!succeeded && tmpFile.exists()) {
+                tmpFile.delete()
+            }
+        }
     }
 
     /**

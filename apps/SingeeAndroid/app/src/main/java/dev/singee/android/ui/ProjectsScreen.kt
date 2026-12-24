@@ -45,6 +45,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -84,6 +85,12 @@ fun ProjectsScreen(
     onChangeVocalGainDb: (Double) -> Unit,
     onChangeBgmGainDb: (Double) -> Unit,
     onChangeAlignmentOffsetMs: (Double) -> Unit,
+    onChangeOriginalVocalMix: (Double) -> Unit,
+    onToggleUseCleanVocal: (Boolean) -> Unit,
+    onRunOneClickOptimize: () -> Unit,
+    onSeparateBgm: () -> Unit,
+    onExtractCleanVocal: () -> Unit,
+    onCancelAiJob: () -> Unit,
     onToggleVocalMute: () -> Unit,
     onToggleBgmMute: () -> Unit,
     onToggleSolo: (AndroidSoloTrack) -> Unit,
@@ -168,6 +175,25 @@ fun ProjectsScreen(
                             imageVector = Icons.Rounded.ChevronRight,
                             contentDescription = "进入编辑",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    val badgeText = when {
+                        project.hasPolishedVocal && project.usePolishedVocal -> "已修音"
+                        project.hasCleanVocal -> "已净声"
+                        project.hasBgmInstrumental -> "已去原唱"
+                        else -> null
+                    }
+                    if (badgeText != null) {
+                        Text(
+                            text = badgeText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = SingeeColors.OkGreen,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier
+                                .padding(start = 14.dp, bottom = 10.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(SingeeColors.OkGreen.copy(alpha = 0.14f))
+                                .padding(horizontal = 8.dp, vertical = 2.dp),
                         )
                     }
                 }
@@ -320,6 +346,89 @@ fun ProjectsScreen(
             }
         }
 
+        // Offline AI One-Click Optimize, Stem Separation & Clean Vocal Card
+        Card(
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = "AI 净声与去原唱",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    val readyModels = (if (state.stemPackReady) 1 else 0) + (if (state.denoisePackReady) 1 else 0)
+                    Text(
+                        text = "模型 $readyModels/2",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (readyModels == 2) SingeeColors.OkGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
+                if (state.isSeparatingStem || state.isExtractingCleanVocal) {
+                    Text(
+                        text = state.aiJobStatusText.ifEmpty { "正在处理…" },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    LinearProgressIndicator(
+                        progress = { state.aiJobProgress.coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedButton(onClick = onCancelAiJob) {
+                        Text("取消处理")
+                    }
+                } else {
+                    Button(
+                        onClick = onRunOneClickOptimize,
+                        enabled = !state.isBusyProcessingAi,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = SingeeColors.VocalAccent),
+                    ) {
+                        Text("一键全部优化（净声 + 自动修音）")
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (selected.hasBgm) {
+                            OutlinedButton(
+                                onClick = onSeparateBgm,
+                                enabled = !state.isBusyProcessingAi,
+                            ) {
+                                Text(if (selected.hasBgmInstrumental) "重新去原唱" else "去伴奏原唱")
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = onExtractCleanVocal,
+                            enabled = !state.isBusyProcessingAi,
+                        ) {
+                            Text(if (selected.hasCleanVocal) "重新提取净声" else "人声深度净噪")
+                        }
+                        if (selected.hasCleanVocal) {
+                            FilterChip(
+                                selected = state.mixUseCleanVocal,
+                                onClick = { onToggleUseCleanVocal(!state.mixUseCleanVocal) },
+                                label = { Text("使用 AI 净声") },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         // Mix gains & alignment card
         Card(
             shape = RoundedCornerShape(16.dp),
@@ -378,6 +487,21 @@ fun ProjectsScreen(
                         OutlinedButton(onClick = { onChangeAlignmentOffsetMs(state.mixAlignmentOffsetMs + 10.0) }) {
                             Text("+10 ms")
                         }
+                    }
+
+                    if (selected.hasBgmInstrumental) {
+                        LabeledSlider(
+                            title = "原唱保留比例",
+                            valueText = if (state.mixOriginalVocalMix <= 0.005) {
+                                "0%（纯伴奏）"
+                            } else {
+                                "${(state.mixOriginalVocalMix * 100.0).roundToInt()}%"
+                            },
+                            value = state.mixOriginalVocalMix.toFloat(),
+                            range = 0f..1f,
+                            tint = SingeeColors.BgmAccent,
+                            onValueChange = { onChangeOriginalVocalMix(it.toDouble()) },
+                        )
                     }
                 }
             }

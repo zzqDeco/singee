@@ -16,6 +16,15 @@ import dev.singee.android.audio.MixPlaybackState
 import dev.singee.android.audio.SINGEE_SAMPLE_RATE_HZ
 import dev.singee.android.audio.SingeeCaptureService
 import dev.singee.android.audio.WavFloatIo
+import dev.singee.android.ml.AndroidModelPackCatalog
+import dev.singee.android.ml.AndroidModelPackEntry
+import dev.singee.android.ml.AndroidModelPackManager
+import dev.singee.android.ml.AndroidModelPackState
+import dev.singee.android.ml.AndroidOfflineEchoCanceller
+import dev.singee.android.ml.InstalledModelPackMeta
+import dev.singee.android.ml.OnnxDeepFilterNet3Enhancer
+import dev.singee.android.ml.OnnxStemSeparator
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -24,6 +33,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import uniffi.singee_bridge.AccompanimentMode
 import uniffi.singee_bridge.BridgeException
@@ -41,6 +52,7 @@ import uniffi.singee_bridge.VocalPolishResult
 import uniffi.singee_bridge.coreVersion
 import uniffi.singee_bridge.exportMixWav
 import uniffi.singee_bridge.listProjects
+import uniffi.singee_bridge.loadProject
 import uniffi.singee_bridge.platformCapabilities
 import uniffi.singee_bridge.presetDefaultVocalPolishConfig
 import uniffi.singee_bridge.renameProject
@@ -68,11 +80,20 @@ enum class AndroidSoloTrack {
     BGM,
 }
 
+data class AndroidModelPackUiItem(
+    val entry: AndroidModelPackEntry,
+    val state: AndroidModelPackState,
+    val metadata: InstalledModelPackMeta? = null,
+)
+
 data class SingeeUiState(
     val activeTab: AndroidWorkspaceTab = AndroidWorkspaceTab.RECORD,
     val appearanceMode: AppearanceMode = AppearanceMode.SYSTEM,
     val defaultPolishPreset: VocalPolishPreset = VocalPolishPreset.POP_KTV,
     val coreVersion: String = "0.3.0",
+    val modelPacks: List<AndroidModelPackUiItem> = emptyList(),
+    val pendingLicensePackCount: Int = 0,
+    val echoUseAiResidualCleanup: Boolean = true,
     val availableModes: List<AccompanimentMode> = listOf(
         AccompanimentMode.SYSTEM_PASSTHROUGH,
         AccompanimentMode.FILE_PLAYBACK,
@@ -95,11 +116,17 @@ data class SingeeUiState(
     val mixVocalGainDb: Double = 0.0,
     val mixBgmGainDb: Double = 0.0,
     val mixAlignmentOffsetMs: Double = 0.0,
+    val mixOriginalVocalMix: Double = 1.0,
+    val mixUseCleanVocal: Boolean = false,
     val mixVocalMuted: Boolean = false,
     val mixBgmMuted: Boolean = false,
     val soloTrack: AndroidSoloTrack = AndroidSoloTrack.NONE,
     val polishConfig: VocalPolishConfig? = null,
     val isComparingDryVocal: Boolean = false,
+    val isSeparatingStem: Boolean = false,
+    val isExtractingCleanVocal: Boolean = false,
+    val aiJobProgress: Float = 0f,
+    val aiJobStatusText: String = "",
     val isPolishing: Boolean = false,
     val polishResult: VocalPolishResult? = null,
     val isExporting: Boolean = false,
@@ -110,6 +137,15 @@ data class SingeeUiState(
 ) {
     val selectedProject: ProjectSummary?
         get() = selectedProjectId?.let { id -> projects.firstOrNull { it.projectId == id } }
+
+    val isBusyProcessingAi: Boolean
+        get() = isSeparatingStem || isExtractingCleanVocal || isPolishing || isExporting
+
+    val stemPackReady: Boolean
+        get() = modelPacks.firstOrNull { it.entry.id == AndroidModelPackCatalog.STEM_VOCAL_REMOVAL_ID }?.state?.isReady == true
+
+    val denoisePackReady: Boolean
+        get() = modelPacks.firstOrNull { it.entry.id == AndroidModelPackCatalog.VOCAL_DENOISE_ID }?.state?.isReady == true
 }
 
 internal fun supportedAndroidModes(caps: PlatformCapabilities): List<AccompanimentMode> {
@@ -125,12 +161,16 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
     private val projectsDir = File(application.filesDir, "projects").apply { mkdirs() }
     private val exportsDir = File(application.filesDir, "exports").apply { mkdirs() }
     private val mixPlayer = AndroidMixPlayer()
+    private val modelPackManager = AndroidModelPackManager(application)
+    private val inferenceMutex = Mutex()
+    private val downloadJobs = mutableMapOf<String, Job>()
 
     private var captureService: SingeeCaptureService? = null
     private var telemetryJob: Job? = null
     private var waveSamplerJob: Job? = null
     private var polishJob: Job? = null
     private var polishDebounceJob: Job? = null
+    private var aiJob: Job? = null
     private var bannerDismissJob: Job? = null
 
     private val _uiState = MutableStateFlow(SingeeUiState())
@@ -145,11 +185,13 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
         val savedPreset = prefs.getString("default_polish_preset", null)?.let { name ->
             VocalPolishPreset.entries.firstOrNull { it.name == name && it != VocalPolishPreset.CUSTOM }
         } ?: VocalPolishPreset.POP_KTV
+        val savedEchoAi = prefs.getBoolean("echo_use_ai_residual_cleanup", true)
         val defaultPolish = presetDefaultVocalPolishConfig(savedPreset).copy(enabled = false)
         _uiState.update {
             it.copy(
                 appearanceMode = savedAppearance,
                 defaultPolishPreset = savedPreset,
+                echoUseAiResidualCleanup = savedEchoAi,
                 coreVersion = coreVersion(),
                 availableModes = modes,
                 selectedMode = modes.first(),
@@ -163,6 +205,14 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
                 _uiState.update { it.copy(playback = playbackState) }
             }
         }
+        refreshModelPackStates()
+        viewModelScope.launch {
+            val imported = modelPackManager.scanExternalStaging()
+            if (imported > 0) {
+                refreshModelPackStates()
+                setInfo("已自动导入 $imported 个预置离线 AI 模型包。")
+            }
+        }
         reloadProjects()
     }
 
@@ -171,6 +221,9 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
         waveSamplerJob?.cancel()
         polishJob?.cancel()
         polishDebounceJob?.cancel()
+        aiJob?.cancel()
+        downloadJobs.values.forEach { it.cancel() }
+        downloadJobs.clear()
         bannerDismissJob?.cancel()
         mixPlayer.release()
         super.onCleared()
@@ -218,6 +271,123 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { it.copy(defaultPolishPreset = preset) }
     }
 
+    fun setEchoUseAiResidualCleanup(enabled: Boolean) {
+        prefs.edit().putBoolean("echo_use_ai_residual_cleanup", enabled).apply()
+        _uiState.update { it.copy(echoUseAiResidualCleanup = enabled) }
+    }
+
+    // MARK: - On-Device ONNX Model Packs
+
+    fun refreshModelPackStates() {
+        val items = AndroidModelPackCatalog.all.map { entry ->
+            val currentDownload = downloadJobs[entry.id]
+            val existingItem = _uiState.value.modelPacks.firstOrNull { it.entry.id == entry.id }
+            val state = if (currentDownload != null && currentDownload.isActive && existingItem?.state is AndroidModelPackState.Downloading) {
+                existingItem.state
+            } else {
+                modelPackManager.status(entry.id)
+            }
+            AndroidModelPackUiItem(
+                entry = entry,
+                state = state,
+                metadata = modelPackManager.metadata(entry.id),
+            )
+        }
+        val pending = items.count { it.state is AndroidModelPackState.InstalledPendingLicense }
+        _uiState.update { it.copy(modelPacks = items, pendingLicensePackCount = pending) }
+    }
+
+    fun rescanStagingModels() {
+        viewModelScope.launch {
+            val imported = modelPackManager.scanExternalStaging()
+            refreshModelPackStates()
+            if (imported > 0) {
+                setInfo("已导入 $imported 个预置离线 AI 模型包。")
+            } else {
+                setInfo("未在预置目录发现新的 .onnx 模型包。")
+            }
+        }
+    }
+
+    fun downloadModelPack(packId: String) {
+        val entry = AndroidModelPackCatalog.entry(packId) ?: return
+        if (downloadJobs[packId]?.isActive == true) return
+        updateModelPackItemState(packId, AndroidModelPackState.Downloading(0f))
+        val job = viewModelScope.launch {
+            try {
+                val nextState = modelPackManager.downloadPack(entry) { progress ->
+                    updateModelPackItemState(packId, AndroidModelPackState.Downloading(progress))
+                }
+                updateModelPackItemState(packId, nextState)
+                refreshModelPackStates()
+                setInfo("模型包「${entry.displayName}」下载并校验完成，请确认许可协议后启用。")
+            } catch (_: CancellationException) {
+                refreshModelPackStates()
+                setInfo("已取消下载「${entry.displayName}」。")
+            } catch (e: Throwable) {
+                updateModelPackItemState(packId, AndroidModelPackState.Failed(e.message ?: "下载失败"))
+                setError("下载失败：${e.message ?: "请检查网络后重试"}")
+            } finally {
+                downloadJobs.remove(packId)
+            }
+        }
+        downloadJobs[packId] = job
+    }
+
+    fun cancelModelPackDownload(packId: String) {
+        downloadJobs[packId]?.cancel()
+    }
+
+    fun importModelPackFromUri(packId: String, uri: Uri) {
+        val entry = AndroidModelPackCatalog.entry(packId) ?: return
+        if (_uiState.value.isSeparatingStem || _uiState.value.isExtractingCleanVocal) {
+            setError("正在进行 AI 音频处理，请稍后再导入模型。")
+            return
+        }
+        viewModelScope.launch {
+            runCatching { modelPackManager.importLocalOnnx(uri, entry) }
+                .onSuccess {
+                    refreshModelPackStates()
+                    setInfo("已导入「${entry.displayName}」，请阅读并同意许可协议后启用。")
+                }
+                .onFailure { err ->
+                    setError("导入模型失败：${err.message ?: "文件无效"}")
+                }
+        }
+    }
+
+    fun acceptModelPackLicense(packId: String) {
+        runCatching { modelPackManager.acceptLicense(packId) }
+            .onSuccess {
+                refreshModelPackStates()
+                val title = AndroidModelPackCatalog.entry(packId)?.displayName ?: packId
+                setInfo("已启用离线模型「$title」。")
+            }
+            .onFailure { err ->
+                setError("启用模型失败：${err.message ?: "请重试"}")
+            }
+    }
+
+    fun removeModelPack(packId: String) {
+        if (_uiState.value.isSeparatingStem || _uiState.value.isExtractingCleanVocal) {
+            setError("正在进行 AI 音频处理，请先取消后再移除模型。")
+            return
+        }
+        modelPackManager.removePack(packId)
+        refreshModelPackStates()
+        setInfo("已移除离线模型包（不会影响已保存作品）。")
+    }
+
+    private fun updateModelPackItemState(packId: String, nextState: AndroidModelPackState) {
+        _uiState.update { cur ->
+            val updated = cur.modelPacks.map { item ->
+                if (item.entry.id == packId) item.copy(state = nextState) else item
+            }
+            val pending = updated.count { it.state is AndroidModelPackState.InstalledPendingLicense }
+            cur.copy(modelPacks = updated, pendingLicensePackCount = pending)
+        }
+    }
+
     fun selectTab(tab: AndroidWorkspaceTab) {
         if (_uiState.value.activeTab == AndroidWorkspaceTab.PROJECTS && tab != AndroidWorkspaceTab.PROJECTS) {
             mixPlayer.stop()
@@ -225,6 +395,16 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
         }
         if (tab != AndroidWorkspaceTab.RECORD && !_uiState.value.telemetry.isRecording) {
             captureService?.stopLevelPreview()
+        }
+        if (tab == AndroidWorkspaceTab.SETTINGS) {
+            refreshModelPackStates()
+            viewModelScope.launch {
+                val imported = modelPackManager.scanExternalStaging()
+                if (imported > 0) {
+                    refreshModelPackStates()
+                    setInfo("已自动导入 $imported 个预置离线 AI 模型包。")
+                }
+            }
         }
         _uiState.update { it.copy(activeTab = tab) }
     }
@@ -462,6 +642,8 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
                     mixVocalGainDb = 0.0,
                     mixBgmGainDb = 0.0,
                     mixAlignmentOffsetMs = 0.0,
+                    mixOriginalVocalMix = 1.0,
+                    mixUseCleanVocal = false,
                     mixVocalMuted = false,
                     mixBgmMuted = false,
                     soloTrack = AndroidSoloTrack.NONE,
@@ -480,6 +662,8 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
                 mixVocalGainDb = project.vocalGainDb,
                 mixBgmGainDb = project.bgmGainDb,
                 mixAlignmentOffsetMs = project.alignmentOffsetMs,
+                mixOriginalVocalMix = project.originalVocalMix.coerceIn(0.0, 1.0),
+                mixUseCleanVocal = project.useCleanVocal && project.hasCleanVocal,
                 mixVocalMuted = false,
                 mixBgmMuted = false,
                 soloTrack = AndroidSoloTrack.NONE,
@@ -591,6 +775,395 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
         mixPlayer.setAlignmentOffsetMs(clamped)
     }
 
+    fun updateMixOriginalVocalMix(value: Double) {
+        val clamped = value.coerceIn(0.0, 1.0)
+        _uiState.update { it.copy(mixOriginalVocalMix = clamped) }
+        mixPlayer.setOriginalVocalMix(clamped.toFloat())
+    }
+
+    fun updateMixUseCleanVocal(useClean: Boolean) {
+        val project = _uiState.value.selectedProject ?: return
+        if (useClean && !project.hasCleanVocal) return
+        _uiState.update { it.copy(mixUseCleanVocal = useClean) }
+        viewModelScope.launch {
+            val s = _uiState.value
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    saveProjectMix(
+                        bundlePath = project.bundlePath,
+                        vocalGainDb = s.mixVocalGainDb,
+                        bgmGainDb = s.mixBgmGainDb,
+                        alignmentOffsetMs = s.mixAlignmentOffsetMs,
+                        originalVocalMix = s.mixOriginalVocalMix,
+                        useCleanVocal = useClean,
+                    )
+                }
+            }
+            res.onSuccess { updated ->
+                replaceProjectInState(updated)
+                val bundleDir = File(updated.bundlePath)
+                val vocalFile = activeVocalFile(bundleDir, updated, _uiState.value.isComparingDryVocal)
+                val (bgmFile, bgmInstFile, mixGlue) = activeBgmFiles(bundleDir, updated, _uiState.value.isComparingDryVocal)
+                withContext(Dispatchers.IO) { mixPlayer.replaceTracks(vocalFile, bgmFile, bgmInstFile, mixGlue) }
+                if (_uiState.value.polishConfig?.enabled == true) {
+                    renderVocalPolish(debounced = false)
+                }
+            }
+        }
+    }
+
+    // MARK: - Offline ONNX AI Processing (Stem Separation & 3-Stage Clean Vocal)
+
+    fun cancelActiveAiJob() {
+        aiJob?.cancel()
+        aiJob = null
+        _uiState.update {
+            it.copy(
+                isSeparatingStem = false,
+                isExtractingCleanVocal = false,
+                aiJobProgress = 0f,
+                aiJobStatusText = "",
+            )
+        }
+        setInfo("已取消 AI 音频处理。")
+    }
+
+    fun separateSelectedProjectBgm() {
+        val project = _uiState.value.selectedProject ?: return
+        if (!project.hasBgm || _uiState.value.isSeparatingStem || _uiState.value.isExtractingCleanVocal) return
+        val stemState = modelPackManager.status(AndroidModelPackCatalog.STEM_VOCAL_REMOVAL_ID)
+        if (stemState !is AndroidModelPackState.Ready) {
+            setError("请先在「设置 → 离线 AI 模型」中下载或导入并启用 UVR MDX-Net 模型。")
+            return
+        }
+        mixPlayer.stop()
+        aiJob?.cancel()
+        aiJob = viewModelScope.launch {
+            _uiState.update { it.copy(isSeparatingStem = true, aiJobProgress = 0.02f, aiJobStatusText = "准备分离伴奏原唱…") }
+            try {
+                val updated = runStemSeparationInternal(project, stemState)
+                replaceProjectInState(updated)
+                _uiState.update { it.copy(mixOriginalVocalMix = 0.0) }
+                reloadActiveTracks(updated)
+                setInfo("伴奏原唱分离完成，已自动切至纯伴奏。")
+                if (_uiState.value.polishConfig?.enabled == true) {
+                    renderVocalPolish(debounced = false)
+                }
+            } catch (_: CancellationException) {
+                // handled cleanly
+            } catch (err: Throwable) {
+                setError("伴奏分离失败：${err.message ?: "请重试"}")
+            } finally {
+                _uiState.update { it.copy(isSeparatingStem = false, aiJobProgress = 0f, aiJobStatusText = "") }
+                aiJob = null
+            }
+        }
+    }
+
+    fun extractCleanVocalForSelectedProject() {
+        val project = _uiState.value.selectedProject ?: return
+        if (_uiState.value.isSeparatingStem || _uiState.value.isExtractingCleanVocal) return
+        val denoiseState = modelPackManager.status(AndroidModelPackCatalog.VOCAL_DENOISE_ID) as? AndroidModelPackState.Ready
+        if (!project.hasBgm && denoiseState == null) {
+            setError("纯干声深度净噪需先在「设置 → 离线 AI 模型」中启用 DeepFilterNet3。")
+            return
+        }
+        mixPlayer.stop()
+        aiJob?.cancel()
+        aiJob = viewModelScope.launch {
+            _uiState.update { it.copy(isExtractingCleanVocal = true, aiJobProgress = 0.02f, aiJobStatusText = "准备提取人声净声…") }
+            try {
+                val outcome = runCleanVocalInternal(project)
+                if (outcome.project != null) {
+                    replaceProjectInState(outcome.project)
+                    _uiState.update { it.copy(mixUseCleanVocal = true) }
+                    reloadActiveTracks(outcome.project)
+                    setInfo(outcome.summary)
+                    if (_uiState.value.polishConfig?.enabled == true) {
+                        renderVocalPolish(debounced = false)
+                    }
+                } else {
+                    setInfo(outcome.summary)
+                }
+            } catch (_: CancellationException) {
+                // handled cleanly
+            } catch (err: Throwable) {
+                setError("人声净声失败：${err.message ?: "请重试"}")
+            } finally {
+                _uiState.update { it.copy(isExtractingCleanVocal = false, aiJobProgress = 0f, aiJobStatusText = "") }
+                aiJob = null
+            }
+        }
+    }
+
+    fun runOneClickOptimizeSelectedProject() {
+        val initial = _uiState.value.selectedProject ?: return
+        if (_uiState.value.isSeparatingStem || _uiState.value.isExtractingCleanVocal || _uiState.value.isPolishing) return
+        mixPlayer.stop()
+        aiJob?.cancel()
+        aiJob = viewModelScope.launch {
+            try {
+                var current = initial
+                val stemState = modelPackManager.status(AndroidModelPackCatalog.STEM_VOCAL_REMOVAL_ID) as? AndroidModelPackState.Ready
+                val denoiseState = modelPackManager.status(AndroidModelPackCatalog.VOCAL_DENOISE_ID) as? AndroidModelPackState.Ready
+
+                if (current.hasBgm && !current.hasBgmInstrumental && stemState != null) {
+                    _uiState.update { it.copy(isSeparatingStem = true, aiJobProgress = 0.02f, aiJobStatusText = "步骤 1/3：分离伴奏原唱…") }
+                    current = runStemSeparationInternal(current, stemState)
+                    replaceProjectInState(current)
+                    _uiState.update { it.copy(isSeparatingStem = false, mixOriginalVocalMix = 0.0) }
+                }
+
+                if (!current.hasCleanVocal && (denoiseState != null || current.hasBgm)) {
+                    _uiState.update { it.copy(isExtractingCleanVocal = true, aiJobProgress = 0.02f, aiJobStatusText = "步骤 2/3：人声净声与去底噪…") }
+                    val cleanOut = runCleanVocalInternal(current)
+                    if (cleanOut.project != null) {
+                        current = cleanOut.project
+                        replaceProjectInState(current)
+                        _uiState.update { it.copy(mixUseCleanVocal = true) }
+                    }
+                    _uiState.update { it.copy(isExtractingCleanVocal = false) }
+                }
+
+                _uiState.update { it.copy(aiJobProgress = 0.9f, aiJobStatusText = "步骤 3/3：自动修音与伴奏融合…") }
+                val basePreset = _uiState.value.defaultPolishPreset
+                val existingCfg = _uiState.value.polishConfig ?: current.polishConfig
+                val polishCfg = if (existingCfg.enabled) existingCfg else presetDefaultVocalPolishConfig(basePreset).copy(enabled = true)
+                _uiState.update { it.copy(isPolishing = true, polishConfig = polishCfg) }
+                val polishRes = withContext(Dispatchers.IO) {
+                    renderProjectVocalPolish(
+                        bundlePath = current.bundlePath,
+                        config = polishCfg,
+                        keySegments = emptyList(),
+                        bgmLufsDb = null,
+                        useCleanVocal = current.hasCleanVocal && _uiState.value.mixUseCleanVocal,
+                    )
+                }
+                val vGain = polishRes.recommendedVocalGainDb
+                val bGain = if (polishRes.summary.hasBgm) polishRes.recommendedBgmGainDb else polishRes.summary.bgmGainDb
+                val saved = withContext(Dispatchers.IO) {
+                    saveProjectMix(
+                        bundlePath = polishRes.summary.bundlePath,
+                        vocalGainDb = vGain,
+                        bgmGainDb = bGain,
+                        alignmentOffsetMs = _uiState.value.mixAlignmentOffsetMs,
+                        originalVocalMix = if (polishRes.summary.hasBgmInstrumental) 0.0 else _uiState.value.mixOriginalVocalMix,
+                        useCleanVocal = polishRes.summary.hasCleanVocal && _uiState.value.mixUseCleanVocal,
+                    )
+                }
+                replaceProjectInState(saved)
+                _uiState.update {
+                    it.copy(
+                        isPolishing = false,
+                        polishConfig = saved.polishConfig,
+                        polishResult = polishRes,
+                        mixVocalGainDb = saved.vocalGainDb,
+                        mixBgmGainDb = saved.bgmGainDb,
+                        mixOriginalVocalMix = saved.originalVocalMix,
+                        mixUseCleanVocal = saved.useCleanVocal,
+                        isComparingDryVocal = false,
+                    )
+                }
+                reloadActiveTracks(saved)
+                setInfo("一键优化完成（净声 + 修音 + 音量平衡已应用）。")
+            } catch (_: CancellationException) {
+                // handled cleanly
+            } catch (err: Throwable) {
+                setError("一键优化失败：${err.message ?: "请重试"}")
+            } finally {
+                _uiState.update {
+                    it.copy(
+                        isSeparatingStem = false,
+                        isExtractingCleanVocal = false,
+                        isPolishing = false,
+                        aiJobProgress = 0f,
+                        aiJobStatusText = "",
+                    )
+                }
+                aiJob = null
+            }
+        }
+    }
+
+    private suspend fun runStemSeparationInternal(
+        project: ProjectSummary,
+        stemState: AndroidModelPackState.Ready,
+    ): ProjectSummary = inferenceMutex.withLock {
+        val bundleDir = File(project.bundlePath)
+        val bgmRaw = File(bundleDir, "bgm_raw.wav")
+        val renderCache = File(bundleDir, "render_cache").apply { mkdirs() }
+        val outputFile = File(renderCache, "bgm_inst.wav")
+        withContext(Dispatchers.IO) {
+            OnnxStemSeparator.separateInstrumental(
+                inputWav = bgmRaw,
+                outputStereo48kWav = outputFile,
+                modelFile = stemState.modelFile,
+                configFile = stemState.configFile,
+            ) { p, msg ->
+                _uiState.update { it.copy(aiJobProgress = p, aiJobStatusText = msg) }
+            }
+            val reloaded = loadProject(project.bundlePath)
+            saveProjectMix(
+                bundlePath = project.bundlePath,
+                vocalGainDb = _uiState.value.mixVocalGainDb,
+                bgmGainDb = _uiState.value.mixBgmGainDb,
+                alignmentOffsetMs = _uiState.value.mixAlignmentOffsetMs,
+                originalVocalMix = 0.0,
+                useCleanVocal = reloaded.useCleanVocal,
+            )
+        }
+    }
+
+    private data class CleanVocalOutcome(val project: ProjectSummary?, val summary: String)
+
+    private suspend fun runCleanVocalInternal(project: ProjectSummary): CleanVocalOutcome = inferenceMutex.withLock {
+        val bundleDir = File(project.bundlePath)
+        val vocalRaw = File(bundleDir, "vocal_raw.wav")
+        val bgmRaw = File(bundleDir, "bgm_raw.wav")
+        val renderCache = File(bundleDir, "render_cache").apply { mkdirs() }
+        val outputFile = File(renderCache, "vocal_clean.wav")
+        val tmpAec = File(renderCache, ".vocal_aec.${System.nanoTime()}.wav")
+        val tmpMdx = File(renderCache, ".vocal_mdx.${System.nanoTime()}.wav")
+
+        val useAiResidual = _uiState.value.echoUseAiResidualCleanup
+        val stemState = if (useAiResidual) {
+            modelPackManager.status(AndroidModelPackCatalog.STEM_VOCAL_REMOVAL_ID) as? AndroidModelPackState.Ready
+        } else null
+        val denoiseState = if (useAiResidual || !project.hasBgm) {
+            modelPackManager.status(AndroidModelPackCatalog.VOCAL_DENOISE_ID) as? AndroidModelPackState.Ready
+        } else null
+
+        return@withLock withContext(Dispatchers.IO) {
+            try {
+                // Case A: vocal-only recording -> direct DeepFilterNet3
+                if (!project.hasBgm) {
+                    val df = denoiseState ?: return@withContext CleanVocalOutcome(null, "请先启用 DeepFilterNet3 模型。")
+                    OnnxDeepFilterNet3Enhancer.enhanceVocal(
+                        inputMonoWav = vocalRaw,
+                        outputMono48kWav = outputFile,
+                        modelFile = df.modelFile,
+                        configFile = df.configFile,
+                    ) { p, msg ->
+                        _uiState.update { it.copy(aiJobProgress = p, aiJobStatusText = msg) }
+                    }
+                    val saved = saveProjectMix(
+                        bundlePath = project.bundlePath,
+                        vocalGainDb = _uiState.value.mixVocalGainDb,
+                        bgmGainDb = _uiState.value.mixBgmGainDb,
+                        alignmentOffsetMs = _uiState.value.mixAlignmentOffsetMs,
+                        originalVocalMix = _uiState.value.mixOriginalVocalMix,
+                        useCleanVocal = true,
+                    )
+                    return@withContext CleanVocalOutcome(saved, "已完成 DeepFilterNet3 48 kHz 人声净噪。")
+                }
+
+                // Case B: accompaniment recording -> Stage 1 AEC
+                val hasNeural = stemState != null || denoiseState != null
+                val stage1Out = if (hasNeural) tmpAec else outputFile
+                val aecRes = AndroidOfflineEchoCanceller.cancelEcho(
+                    vocalWav = vocalRaw,
+                    bgmWav = bgmRaw,
+                    outputMono48kWav = stage1Out,
+                    hintDelayMs = -project.alignmentOffsetMs,
+                    preserveNaturalResidualForNeuralStage = hasNeural,
+                ) { p, msg ->
+                    val scaled = p * if (hasNeural) 0.30f else 1f
+                    _uiState.update { it.copy(aiJobProgress = scaled, aiJobStatusText = msg) }
+                }
+
+                if (!aecRes.detectedBleed) {
+                    if (denoiseState != null) {
+                        OnnxDeepFilterNet3Enhancer.enhanceVocal(
+                            inputMonoWav = vocalRaw,
+                            outputMono48kWav = outputFile,
+                            modelFile = denoiseState.modelFile,
+                            configFile = denoiseState.configFile,
+                        ) { p, msg ->
+                            val scaled = 0.25f + p * 0.75f
+                            _uiState.update { it.copy(aiJobProgress = scaled, aiJobStatusText = msg) }
+                        }
+                        val saved = saveProjectMix(
+                            bundlePath = project.bundlePath,
+                            vocalGainDb = _uiState.value.mixVocalGainDb,
+                            bgmGainDb = _uiState.value.mixBgmGainDb,
+                            alignmentOffsetMs = _uiState.value.mixAlignmentOffsetMs,
+                            originalVocalMix = _uiState.value.mixOriginalVocalMix,
+                            useCleanVocal = true,
+                        )
+                        return@withContext CleanVocalOutcome(saved, "未检测到外放串音，已完成 DeepFilterNet3 人声净噪。")
+                    }
+                    return@withContext CleanVocalOutcome(
+                        null,
+                        String.format(Locale.US, "未检测到明显外放串音（z=%.1f），保持原干声。", aecRes.peakZScore),
+                    )
+                }
+
+                var currentFile = tmpAec
+                val stagesUsed = mutableListOf("声学回声消除")
+
+                // Stage 2: ONNX MDX-Net removes residual accompaniment bleed
+                if (stemState != null) {
+                    val dest = if (denoiseState != null) tmpMdx else outputFile
+                    OnnxStemSeparator.extractVocalRemovingInstrumental(
+                        inputWav = currentFile,
+                        outputMono48kWav = dest,
+                        modelFile = stemState.modelFile,
+                        configFile = stemState.configFile,
+                    ) { p, msg ->
+                        val base = 0.30f
+                        val span = if (denoiseState != null) 0.42f else 0.70f
+                        _uiState.update { it.copy(aiJobProgress = base + p * span, aiJobStatusText = msg) }
+                    }
+                    currentFile = dest
+                    stagesUsed.add("MDX 去残留伴奏")
+                }
+
+                // Stage 3: ONNX DeepFilterNet3 48 kHz denoise
+                if (denoiseState != null) {
+                    OnnxDeepFilterNet3Enhancer.enhanceVocal(
+                        inputMonoWav = currentFile,
+                        outputMono48kWav = outputFile,
+                        modelFile = denoiseState.modelFile,
+                        configFile = denoiseState.configFile,
+                    ) { p, msg ->
+                        val base = if (stemState != null) 0.72f else 0.30f
+                        _uiState.update { it.copy(aiJobProgress = base + p * (1f - base), aiJobStatusText = msg) }
+                    }
+                    currentFile = outputFile
+                    stagesUsed.add("DeepFilterNet3 净噪")
+                }
+
+                if (currentFile != outputFile && currentFile.isFile) {
+                    currentFile.copyTo(outputFile, overwrite = true)
+                }
+
+                val saved = saveProjectMix(
+                    bundlePath = project.bundlePath,
+                    vocalGainDb = _uiState.value.mixVocalGainDb,
+                    bgmGainDb = _uiState.value.mixBgmGainDb,
+                    alignmentOffsetMs = _uiState.value.mixAlignmentOffsetMs,
+                    originalVocalMix = _uiState.value.mixOriginalVocalMix,
+                    useCleanVocal = true,
+                )
+                CleanVocalOutcome(saved, "已完成三级净声：${stagesUsed.joinToString(" → ")}。")
+            } finally {
+                tmpAec.delete()
+                tmpMdx.delete()
+            }
+        }
+    }
+
+    private suspend fun reloadActiveTracks(project: ProjectSummary) {
+        val bundleDir = File(project.bundlePath)
+        val comparingDry = _uiState.value.isComparingDryVocal
+        val vocalFile = activeVocalFile(bundleDir, project, comparingDry)
+        val (bgmFile, bgmInstFile, mixGlue) = activeBgmFiles(bundleDir, project, comparingDry)
+        withContext(Dispatchers.IO) {
+            mixPlayer.replaceTracks(vocalFile, bgmFile, bgmInstFile, mixGlue)
+            mixPlayer.setOriginalVocalMix(_uiState.value.mixOriginalVocalMix.toFloat())
+        }
+    }
+
     fun toggleVocalMute() {
         _uiState.update { it.copy(mixVocalMuted = !it.mixVocalMuted) }
         applyMixGains()
@@ -635,8 +1208,8 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
                         vocalGainDb = s.mixVocalGainDb,
                         bgmGainDb = s.mixBgmGainDb,
                         alignmentOffsetMs = s.mixAlignmentOffsetMs,
-                        originalVocalMix = project.originalVocalMix,
-                        useCleanVocal = project.useCleanVocal,
+                        originalVocalMix = s.mixOriginalVocalMix,
+                        useCleanVocal = s.mixUseCleanVocal && project.hasCleanVocal,
                     )
                 }
             }
@@ -811,7 +1384,7 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
                             config = config,
                             keySegments = emptyList(),
                             bgmLufsDb = null,
-                            useCleanVocal = project.useCleanVocal,
+                            useCleanVocal = _uiState.value.mixUseCleanVocal && project.hasCleanVocal,
                         )
                     }
                 }
@@ -857,8 +1430,8 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
                             bgmGainDb = s.mixBgmGainDb,
                             alignmentOffsetMs = s.mixAlignmentOffsetMs,
                             includeBgm = project.hasBgm && !s.mixBgmMuted,
-                            originalVocalMix = project.originalVocalMix,
-                            useCleanVocal = project.useCleanVocal,
+                            originalVocalMix = s.mixOriginalVocalMix,
+                            useCleanVocal = s.mixUseCleanVocal && project.hasCleanVocal,
                             usePolishedVocal = project.usePolishedVocal && project.hasPolishedVocal,
                         ),
                     )
