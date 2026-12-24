@@ -5,6 +5,7 @@ package dev.singee.android
 import dev.singee.android.audio.SINGEE_EXPORT_CEILING
 import dev.singee.android.audio.SINGEE_SAMPLE_RATE_HZ
 import dev.singee.android.audio.WavFloatIo
+import dev.singee.android.ui.SingeeViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -65,6 +66,39 @@ class AudioUtilsTest {
         assertEquals(0.25f, WavFloatIo.softLimit(0.25f), 1e-6f)
         assertTrue(abs(WavFloatIo.softLimit(4.0f)) <= SINGEE_EXPORT_CEILING)
         assertTrue(abs(WavFloatIo.softLimit(-4.0f)) <= SINGEE_EXPORT_CEILING)
+    }
+
+    @Test
+    fun extractWaveformPeaksNormalizesMonoAndStereoWavs() {
+        val monoTmp = File.createTempFile("singee-peaks-mono-", ".wav")
+        val stereoTmp = File.createTempFile("singee-peaks-stereo-", ".wav")
+        try {
+            val monoSamples = FloatArray(1600) { i -> if (i in 400..799) 0.5f else if (i in 1200..1599) 0.25f else 0f }
+            WavFloatIo.writeWavFloat32Atomic(monoTmp, 1, SINGEE_SAMPLE_RATE_HZ, monoSamples)
+            val monoPeaks = WavFloatIo.extractWaveformPeaks(monoTmp, buckets = 8)
+            assertEquals(8, monoPeaks.size)
+            assertEquals(0f, monoPeaks[0], 1e-5f)
+            assertEquals(1f, monoPeaks[2], 1e-4f)
+            assertEquals(0.5f, monoPeaks[6], 1e-4f)
+
+            val stereoSamples = FloatArray(3200) { i -> if (i in 0..799 && i % 2 == 1) 0.8f else 0.2f }
+            WavFloatIo.writeWavFloat32Atomic(stereoTmp, 2, SINGEE_SAMPLE_RATE_HZ, stereoSamples)
+            val stereoPeaks = WavFloatIo.extractWaveformPeaks(stereoTmp, buckets = 8)
+            assertEquals(8, stereoPeaks.size)
+            assertEquals(1f, stereoPeaks[0], 1e-4f)
+            assertEquals(0.25f, stereoPeaks[6], 1e-4f)
+        } finally {
+            monoTmp.delete()
+            stereoTmp.delete()
+        }
+    }
+
+    @Test
+    fun formatProjectTitleHumanizesTakeIdsAndPreservesCustomNames() {
+        assertEquals("12月24日 10:57 录音", SingeeViewModel.formatProjectTitle(null, "take-20261224-105713"))
+        assertEquals("12月24日 10:57 录音", SingeeViewModel.formatProjectTitle("   ", "take-20261224-105713-2"))
+        assertEquals("晴天试唱", SingeeViewModel.formatProjectTitle(" 晴天试唱 ", "take-20261224-105713"))
+        assertEquals("custom-id", SingeeViewModel.formatProjectTitle(null, "custom-id"))
     }
 
     private fun writeFloatWav(file: File, sampleRate: Int, channels: Int, samples: FloatArray) {

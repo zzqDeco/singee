@@ -113,6 +113,8 @@ data class SingeeUiState(
     val selectedProjectId: String? = null,
     val editingProjectId: String? = null,
     val playback: MixPlaybackState = MixPlaybackState(),
+    val editorVocalPeaks: List<Float> = emptyList(),
+    val editorBgmPeaks: List<Float> = emptyList(),
     val mixVocalGainDb: Double = 0.0,
     val mixBgmGainDb: Double = 0.0,
     val mixAlignmentOffsetMs: Double = 0.0,
@@ -168,6 +170,7 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
     private var captureService: SingeeCaptureService? = null
     private var telemetryJob: Job? = null
     private var waveSamplerJob: Job? = null
+    private var waveformPeaksJob: Job? = null
     private var polishJob: Job? = null
     private var polishDebounceJob: Job? = null
     private var aiJob: Job? = null
@@ -219,6 +222,7 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
     override fun onCleared() {
         telemetryJob?.cancel()
         waveSamplerJob?.cancel()
+        waveformPeaksJob?.cancel()
         polishJob?.cancel()
         polishDebounceJob?.cancel()
         aiJob?.cancel()
@@ -639,6 +643,8 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
             _uiState.update {
                 it.copy(
                     selectedProjectId = null,
+                    editorVocalPeaks = emptyList(),
+                    editorBgmPeaks = emptyList(),
                     mixVocalGainDb = 0.0,
                     mixBgmGainDb = 0.0,
                     mixAlignmentOffsetMs = 0.0,
@@ -677,11 +683,35 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
         loadSelectedProjectIntoPlayer(project)
     }
 
+    private fun refreshEditorWaveforms(project: ProjectSummary) {
+        waveformPeaksJob?.cancel()
+        val bundleDir = File(project.bundlePath)
+        val comparingDry = _uiState.value.isComparingDryVocal
+        val vocalFile = activeVocalFile(bundleDir, project, comparingDry)
+        val (bgmFile, _, _) = activeBgmFiles(bundleDir, project, comparingDry)
+        val targetId = project.projectId
+        waveformPeaksJob = viewModelScope.launch {
+            val (vPeaks, bPeaks) = withContext(Dispatchers.IO) {
+                val vp = WavFloatIo.extractWaveformPeaks(vocalFile, 108)
+                val bp = if (project.hasBgm && bgmFile != null) {
+                    WavFloatIo.extractWaveformPeaks(bgmFile, 108)
+                } else {
+                    emptyList()
+                }
+                vp to bp
+            }
+            if (_uiState.value.selectedProjectId == targetId) {
+                _uiState.update { it.copy(editorVocalPeaks = vPeaks, editorBgmPeaks = bPeaks) }
+            }
+        }
+    }
+
     private fun loadSelectedProjectIntoPlayer(project: ProjectSummary) {
         val bundleDir = File(project.bundlePath)
         val state = _uiState.value
         val vocalFile = activeVocalFile(bundleDir, project, state.isComparingDryVocal)
         val (bgmFile, bgmInstFile, mixGlue) = activeBgmFiles(bundleDir, project, state.isComparingDryVocal)
+        refreshEditorWaveforms(project)
         viewModelScope.launch(Dispatchers.IO) {
             mixPlayer.load(
                 vocalFile = vocalFile,
@@ -1158,9 +1188,39 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
         val comparingDry = _uiState.value.isComparingDryVocal
         val vocalFile = activeVocalFile(bundleDir, project, comparingDry)
         val (bgmFile, bgmInstFile, mixGlue) = activeBgmFiles(bundleDir, project, comparingDry)
+        refreshEditorWaveforms(project)
         withContext(Dispatchers.IO) {
             mixPlayer.replaceTracks(vocalFile, bgmFile, bgmInstFile, mixGlue)
             mixPlayer.setOriginalVocalMix(_uiState.value.mixOriginalVocalMix.toFloat())
+        }
+    }
+
+    fun commitMixChangesSilently(refreshPolishIfAlignedChanged: Boolean = false) {
+        val project = _uiState.value.selectedProject ?: return
+        val s = _uiState.value
+        val prevAlignment = project.alignmentOffsetMs
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    saveProjectMix(
+                        bundlePath = project.bundlePath,
+                        vocalGainDb = s.mixVocalGainDb,
+                        bgmGainDb = s.mixBgmGainDb,
+                        alignmentOffsetMs = s.mixAlignmentOffsetMs,
+                        originalVocalMix = s.mixOriginalVocalMix,
+                        useCleanVocal = s.mixUseCleanVocal && project.hasCleanVocal,
+                    )
+                }
+            }
+            res.onSuccess { updated ->
+                replaceProjectInState(updated)
+                if (refreshPolishIfAlignedChanged &&
+                    _uiState.value.polishConfig?.enabled == true &&
+                    abs(updated.alignmentOffsetMs - prevAlignment) >= 0.5
+                ) {
+                    renderVocalPolish(debounced = true)
+                }
+            }
         }
     }
 
@@ -1412,10 +1472,18 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
     // MARK: - Export
 
     fun exportSelectedWav() {
+        exportSelectedWavInternal(onShareReady = null)
+    }
+
+    fun exportAndShareSelectedWav(onShareReady: (String) -> Unit) {
+        exportSelectedWavInternal(onShareReady = onShareReady)
+    }
+
+    private fun exportSelectedWavInternal(onShareReady: ((String) -> Unit)?) {
         val project = _uiState.value.selectedProject ?: return
         if (_uiState.value.isExporting) return
         val s = _uiState.value
-        val fileStem = safeExportStem(project.displayName ?: project.projectId, project.projectId)
+        val fileStem = safeExportStem(displayProjectTitle(project), project.projectId)
         val outFile = File(exportsDir, "$fileStem.wav")
 
         _uiState.update { it.copy(isExporting = true, lastExportSummary = null, lastExportPath = null) }
@@ -1443,10 +1511,14 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
                 _uiState.update {
                     it.copy(
                         lastExportPath = outFile.absolutePath,
-                        lastExportSummary = "WAV 48 kHz 无损导出完成 · $durText",
+                        lastExportSummary = "已导出无损 WAV · $durText",
                     )
                 }
-                setInfo("已导出无损 WAV，可点击「分享」发送给其他应用。")
+                if (onShareReady != null) {
+                    onShareReady(outFile.absolutePath)
+                } else {
+                    setInfo("已导出 48 kHz 无损 WAV，可点击右上角分享。")
+                }
             }.onFailure { err ->
                 setError(if (err is BridgeException) describeBridgeException(err) else "导出失败。")
             }
@@ -1532,6 +1604,43 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
 
     companion object {
         val PITCH_CLASS_NAMES = listOf("C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B")
+        private val TAKE_ID_REGEX = Regex("""^take-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})(?:-\d+)?$""")
+
+        fun formatProjectTitle(displayName: String?, projectId: String): String {
+            val trimmed = displayName?.trim()
+            if (!trimmed.isNullOrEmpty()) return trimmed
+            val m = TAKE_ID_REGEX.matchEntire(projectId)
+            if (m != null) {
+                val month = m.groupValues[2].toIntOrNull() ?: return projectId
+                val day = m.groupValues[3].toIntOrNull() ?: return projectId
+                val hour = m.groupValues[4]
+                val min = m.groupValues[5]
+                return "${month}月${day}日 $hour:$min 录音"
+            }
+            return projectId
+        }
+
+        fun displayProjectTitle(project: ProjectSummary): String =
+            formatProjectTitle(project.displayName, project.projectId)
+
+        fun formatCreatedAtShort(createdAt: String, projectId: String): String {
+            runCatching {
+                val parser = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
+                    timeZone = TimeZone.getTimeZone("UTC")
+                }
+                val date = parser.parse(createdAt)
+                if (date != null) {
+                    val out = SimpleDateFormat("MM-dd HH:mm", Locale.getDefault())
+                    return out.format(date)
+                }
+            }
+            val m = TAKE_ID_REGEX.matchEntire(projectId)
+            return if (m != null) {
+                "${m.groupValues[2]}-${m.groupValues[3]} ${m.groupValues[4]}:${m.groupValues[5]}"
+            } else {
+                ""
+            }
+        }
 
         fun formatStopwatch(frames: Long): String {
             val totalTenths = ((frames.coerceAtLeast(0L).toDouble() / SINGEE_SAMPLE_RATE_HZ.toDouble()) * 10.0).toLong()

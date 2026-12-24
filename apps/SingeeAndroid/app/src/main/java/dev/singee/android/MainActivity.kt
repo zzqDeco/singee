@@ -15,50 +15,74 @@ import android.os.Bundle
 import android.os.IBinder
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import dev.singee.android.audio.SingeeCaptureService
 import dev.singee.android.ui.AndroidWorkspaceTab
+import dev.singee.android.ui.FloatingToastBanner
 import dev.singee.android.ui.ProjectsScreen
 import dev.singee.android.ui.RecordScreen
 import dev.singee.android.ui.SettingsScreen
 import dev.singee.android.ui.SingeeColors
 import dev.singee.android.ui.SingeeTheme
+import dev.singee.android.ui.SingeeUiState
 import dev.singee.android.ui.SingeeViewModel
+import dev.singee.android.ui.StudioStatusPill
 import java.io.File
 
 class MainActivity : ComponentActivity() {
@@ -121,6 +145,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         val serviceIntent = Intent(this, SingeeCaptureService::class.java)
         startService(serviceIntent)
         bindService(serviceIntent, serviceConnection, Context.BIND_AUTO_CREATE)
@@ -202,7 +227,7 @@ class MainActivity : ComponentActivity() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SingeeAppScaffold(
-    state: dev.singee.android.ui.SingeeUiState,
+    state: SingeeUiState,
     viewModel: SingeeViewModel,
     onRequestMediaProjection: () -> Unit,
     onImportAccompaniment: () -> Unit,
@@ -211,85 +236,234 @@ private fun SingeeAppScaffold(
     onShareExport: (String) -> Unit,
     onPickModelOnnx: (String) -> Unit,
 ) {
+    val editingProject = if (state.activeTab == AndroidWorkspaceTab.PROJECTS) {
+        state.editingProjectId?.let { id -> state.projects.firstOrNull { it.projectId == id } }
+    } else {
+        null
+    }
+    var showEditorMenu by remember { mutableStateOf(false) }
+    var showRenameDialog by remember { mutableStateOf(false) }
+    var renameDraft by remember { mutableStateOf("") }
+    var showDeleteDialog by remember { mutableStateOf(false) }
+
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    titleContentColor = MaterialTheme.colorScheme.onBackground,
+                    navigationIconContentColor = MaterialTheme.colorScheme.onBackground,
+                    actionIconContentColor = MaterialTheme.colorScheme.onBackground,
+                ),
+                navigationIcon = {
+                    if (editingProject != null) {
+                        IconButton(onClick = { viewModel.closeProjectEditor() }) {
+                            Icon(
+                                imageVector = Icons.Rounded.ChevronLeft,
+                                contentDescription = "返回作品列表",
+                                modifier = Modifier.size(28.dp),
+                            )
+                        }
+                    }
+                },
                 title = {
-                    Text(
-                        text = state.activeTab.label,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    if (editingProject != null) {
+                        Text(
+                            text = SingeeViewModel.displayProjectTitle(editingProject),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    } else {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = state.activeTab.label,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            if (state.activeTab == AndroidWorkspaceTab.PROJECTS && state.projects.isNotEmpty()) {
+                                StudioStatusPill(
+                                    text = "${state.projects.size} 首",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                },
+                actions = {
+                    if (editingProject != null) {
+                        IconButton(
+                            onClick = { viewModel.exportAndShareSelectedWav(onShareExport) },
+                            enabled = !state.isBusyProcessingAi,
+                        ) {
+                            if (state.isExporting) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = SingeeColors.VocalAccent,
+                                )
+                            } else {
+                                Icon(Icons.Rounded.Share, contentDescription = "导出并分享")
+                            }
+                        }
+
+                        Box {
+                            IconButton(onClick = { showEditorMenu = true }) {
+                                Icon(Icons.Rounded.MoreVert, contentDescription = "作品选项")
+                            }
+                            DropdownMenu(
+                                expanded = showEditorMenu,
+                                onDismissRequest = { showEditorMenu = false },
+                                containerColor = MaterialTheme.colorScheme.surface,
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("重命名作品") },
+                                    leadingIcon = { Icon(Icons.Rounded.Edit, null, modifier = Modifier.size(18.dp)) },
+                                    onClick = {
+                                        showEditorMenu = false
+                                        renameDraft = SingeeViewModel.displayProjectTitle(editingProject)
+                                        showRenameDialog = true
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("导出无损 WAV") },
+                                    leadingIcon = { Icon(Icons.Rounded.Save, null, modifier = Modifier.size(18.dp)) },
+                                    enabled = !state.isBusyProcessingAi,
+                                    onClick = {
+                                        showEditorMenu = false
+                                        viewModel.exportSelectedWav()
+                                    },
+                                )
+                                if (editingProject.hasCleanVocal) {
+                                    DropdownMenuItem(
+                                        text = { Text(if (state.mixUseCleanVocal) "切换为原始干声" else "使用 AI 净声干声") },
+                                        leadingIcon = { Icon(Icons.Rounded.GraphicEq, null, modifier = Modifier.size(18.dp)) },
+                                        onClick = {
+                                            showEditorMenu = false
+                                            viewModel.updateMixUseCleanVocal(!state.mixUseCleanVocal)
+                                        },
+                                    )
+                                }
+                                if (state.polishResult != null) {
+                                    DropdownMenuItem(
+                                        text = { Text("智能配平音量") },
+                                        leadingIcon = { Icon(Icons.Rounded.Tune, null, modifier = Modifier.size(18.dp)) },
+                                        onClick = {
+                                            showEditorMenu = false
+                                            viewModel.applyAutoBalance()
+                                        },
+                                    )
+                                }
+                                HorizontalDivider()
+                                if (editingProject.hasBgm) {
+                                    DropdownMenuItem(
+                                        text = { Text(if (editingProject.hasBgmInstrumental) "重新去伴奏原唱" else "单独去伴奏原唱") },
+                                        leadingIcon = { Icon(Icons.Rounded.AutoFixHigh, null, modifier = Modifier.size(18.dp)) },
+                                        enabled = !state.isBusyProcessingAi,
+                                        onClick = {
+                                            showEditorMenu = false
+                                            viewModel.separateSelectedProjectBgm()
+                                        },
+                                    )
+                                }
+                                DropdownMenuItem(
+                                    text = { Text(if (editingProject.hasCleanVocal) "重新提取人声净声" else "单独提取人声净声") },
+                                    leadingIcon = { Icon(Icons.Rounded.AutoFixHigh, null, modifier = Modifier.size(18.dp)) },
+                                    enabled = !state.isBusyProcessingAi,
+                                    onClick = {
+                                        showEditorMenu = false
+                                        viewModel.extractCleanVocalForSelectedProject()
+                                    },
+                                )
+                                HorizontalDivider()
+                                DropdownMenuItem(
+                                    text = { Text("删除作品", color = SingeeColors.DangerRed) },
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Rounded.Delete,
+                                            null,
+                                            tint = SingeeColors.DangerRed,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    },
+                                    enabled = !state.isBusyProcessingAi,
+                                    onClick = {
+                                        showEditorMenu = false
+                                        showDeleteDialog = true
+                                    },
+                                )
+                            }
+                        }
+                    }
                 },
             )
         },
         bottomBar = {
-            NavigationBar {
-                NavigationBarItem(
-                    selected = state.activeTab == AndroidWorkspaceTab.RECORD,
-                    onClick = { viewModel.selectTab(AndroidWorkspaceTab.RECORD) },
-                    icon = { Icon(Icons.Rounded.Mic, contentDescription = "录音") },
-                    label = { Text("录音") },
-                )
-                NavigationBarItem(
-                    selected = state.activeTab == AndroidWorkspaceTab.PROJECTS,
-                    onClick = { viewModel.selectTab(AndroidWorkspaceTab.PROJECTS) },
-                    icon = { Icon(Icons.Rounded.LibraryMusic, contentDescription = "作品") },
-                    label = { Text("作品") },
-                )
-                NavigationBarItem(
-                    selected = state.activeTab == AndroidWorkspaceTab.SETTINGS,
-                    onClick = { viewModel.selectTab(AndroidWorkspaceTab.SETTINGS) },
-                    icon = {
-                        BadgedBox(
-                            badge = {
-                                if (state.pendingLicensePackCount > 0) {
-                                    Badge { Text("${state.pendingLicensePackCount}") }
+            if (editingProject == null) {
+                Column {
+                    HorizontalDivider(
+                        thickness = 0.75.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                    )
+                    NavigationBar(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        tonalElevation = 0.dp,
+                    ) {
+                        val itemColors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = SingeeColors.VocalAccent,
+                            selectedTextColor = SingeeColors.VocalAccent,
+                            indicatorColor = SingeeColors.VocalAccent.copy(alpha = 0.14f),
+                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        NavigationBarItem(
+                            selected = state.activeTab == AndroidWorkspaceTab.RECORD,
+                            onClick = { viewModel.selectTab(AndroidWorkspaceTab.RECORD) },
+                            icon = { Icon(Icons.Rounded.Mic, contentDescription = "录音") },
+                            label = { Text("录音") },
+                            colors = itemColors,
+                        )
+                        NavigationBarItem(
+                            selected = state.activeTab == AndroidWorkspaceTab.PROJECTS,
+                            onClick = { viewModel.selectTab(AndroidWorkspaceTab.PROJECTS) },
+                            icon = { Icon(Icons.Rounded.LibraryMusic, contentDescription = "作品") },
+                            label = { Text("作品") },
+                            colors = itemColors,
+                        )
+                        NavigationBarItem(
+                            selected = state.activeTab == AndroidWorkspaceTab.SETTINGS,
+                            onClick = { viewModel.selectTab(AndroidWorkspaceTab.SETTINGS) },
+                            icon = {
+                                BadgedBox(
+                                    badge = {
+                                        if (state.pendingLicensePackCount > 0) {
+                                            Badge(containerColor = SingeeColors.VocalAccent) {
+                                                Text("${state.pendingLicensePackCount}")
+                                            }
+                                        }
+                                    },
+                                ) {
+                                    Icon(Icons.Rounded.Settings, contentDescription = "设置")
                                 }
                             },
-                        ) {
-                            Icon(Icons.Rounded.Settings, contentDescription = "设置")
-                        }
-                    },
-                    label = { Text("设置") },
-                )
-            }
-        },
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-        ) {
-            val banner = state.bannerMessage
-            if (banner != null) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 6.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(
-                            if (state.bannerIsError) {
-                                SingeeColors.DangerRed.copy(alpha = 0.14f)
-                            } else {
-                                SingeeColors.OkGreen.copy(alpha = 0.14f)
-                            },
+                            label = { Text("设置") },
+                            colors = itemColors,
                         )
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = banner,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (state.bannerIsError) SingeeColors.DangerRed else MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f),
-                    )
-                    IconButton(onClick = { viewModel.dismissBanner() }) {
-                        Icon(Icons.Rounded.Close, contentDescription = "关闭提示")
                     }
                 }
             }
-
+        },
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .background(MaterialTheme.colorScheme.background),
+        ) {
             when (state.activeTab) {
                 AndroidWorkspaceTab.RECORD -> {
                     RecordScreen(
@@ -302,44 +476,35 @@ private fun SingeeAppScaffold(
                         onToggleLevelPreview = onToggleLevelPreview,
                         onToggleRecording = onToggleRecording,
                         onOpenProjects = { viewModel.selectTab(AndroidWorkspaceTab.PROJECTS) },
-                        modifier = Modifier.weight(1f),
                     )
                 }
 
                 AndroidWorkspaceTab.PROJECTS -> {
                     ProjectsScreen(
                         state = state,
+                        onGoToRecord = { viewModel.selectTab(AndroidWorkspaceTab.RECORD) },
                         onOpenProject = { viewModel.openProjectEditor(it) },
                         onCloseEditor = { viewModel.closeProjectEditor() },
-                        onRenameProject = { viewModel.renameSelectedProject(it) },
-                        onDeleteProject = { viewModel.deleteSelectedProject() },
                         onTogglePlayback = { viewModel.togglePlayback() },
-                        onStopPlayback = { viewModel.stopPlayback() },
                         onSeekPlayback = { viewModel.seekPlayback(it) },
                         onChangeVocalGainDb = { viewModel.updateMixVocalGainDb(it) },
                         onChangeBgmGainDb = { viewModel.updateMixBgmGainDb(it) },
                         onChangeAlignmentOffsetMs = { viewModel.updateMixAlignmentOffsetMs(it) },
                         onChangeOriginalVocalMix = { viewModel.updateMixOriginalVocalMix(it) },
-                        onToggleUseCleanVocal = { viewModel.updateMixUseCleanVocal(it) },
+                        onCommitMixSilently = { refreshPolish -> viewModel.commitMixChangesSilently(refreshPolish) },
                         onRunOneClickOptimize = { viewModel.runOneClickOptimizeSelectedProject() },
-                        onSeparateBgm = { viewModel.separateSelectedProjectBgm() },
-                        onExtractCleanVocal = { viewModel.extractCleanVocalForSelectedProject() },
                         onCancelAiJob = { viewModel.cancelActiveAiJob() },
                         onToggleVocalMute = { viewModel.toggleVocalMute() },
                         onToggleBgmMute = { viewModel.toggleBgmMute() },
                         onToggleSolo = { viewModel.toggleSolo(it) },
-                        onSaveMix = { viewModel.saveSelectedMix() },
                         onSelectPolishPreset = { viewModel.selectPolishPreset(it) },
                         onUpdatePolishSlider = { viewModel.updatePolishSlider(it) },
                         onUpdatePolishKey = { root, scale, manual -> viewModel.updatePolishKey(root, scale, manual) },
                         onToggleDryCompare = { viewModel.toggleDryCompare() },
-                        onApplyAutoBalance = { viewModel.applyAutoBalance() },
                         onEnsureNotesAnalyzed = { viewModel.ensureNotesAnalyzedForEditor() },
                         onUpdateNoteEdit = { id, semi, mode -> viewModel.updateNoteEdit(id, semi, mode) },
                         onResetAllNoteEdits = { viewModel.resetAllNoteEdits() },
-                        onExportWav = { viewModel.exportSelectedWav() },
                         onShareExport = onShareExport,
-                        modifier = Modifier.weight(1f),
                     )
                 }
 
@@ -355,10 +520,70 @@ private fun SingeeAppScaffold(
                         onRemoveModelPack = { viewModel.removeModelPack(it) },
                         onRescanStagingModels = { viewModel.rescanStagingModels() },
                         onToggleEchoUseAi = { viewModel.setEchoUseAiResidualCleanup(it) },
-                        modifier = Modifier.weight(1f),
                     )
                 }
             }
+
+            // Floating overlay toast (never shifts layout)
+            FloatingToastBanner(
+                message = state.bannerMessage,
+                isError = state.bannerIsError,
+                onDismiss = { viewModel.dismissBanner() },
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
         }
+    }
+
+    if (showRenameDialog && editingProject != null) {
+        AlertDialog(
+            onDismissRequest = { showRenameDialog = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = { Text("重命名作品") },
+            text = {
+                OutlinedTextField(
+                    value = renameDraft,
+                    onValueChange = { renameDraft = it },
+                    singleLine = true,
+                    label = { Text("作品名称") },
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showRenameDialog = false
+                    viewModel.renameSelectedProject(renameDraft)
+                }) {
+                    Text("确定")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRenameDialog = false }) {
+                    Text("取消")
+                }
+            },
+        )
+    }
+
+    if (showDeleteDialog && editingProject != null) {
+        AlertDialog(
+            onDismissRequest = { showDeleteDialog = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = { Text("删除作品") },
+            text = {
+                Text("确定要永久删除「${SingeeViewModel.displayProjectTitle(editingProject)}」及其原始分轨文件吗？")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDeleteDialog = false
+                    viewModel.deleteSelectedProject()
+                }) {
+                    Text("删除", color = SingeeColors.DangerRed)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteDialog = false }) {
+                    Text("取消")
+                }
+            },
+        )
     }
 }
