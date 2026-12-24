@@ -749,15 +749,6 @@ struct MixExportView: View {
 
                     Spacer(minLength: 8)
 
-                    if store.supportsCoreAI {
-                        Button("模型包") {
-                            store.openModelPackSheet()
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .accessibilityIdentifier("btn-model-pack")
-                    }
-
                     processAllButton(
                         bothDone: bothDone,
                         disabled: store.exportingProjectID == project.projectId || otherAIBusy,
@@ -1070,14 +1061,6 @@ struct MixExportView: View {
                             compactBadge("自动前奏自学习", tint: .secondary)
                         }
                         Spacer(minLength: 4)
-                        Button("本机采样标定") {
-                            store.showSpeakerCalibrationSheet = true
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .disabled(store.isRecording || store.isBusyProcessingAudio)
-                        .accessibilityIdentifier("btn-open-speaker-calibration")
-                        .help("播放 18 秒测试信号并在本地训练当前扬声器→麦克风去背景模型")
 
                         Button(project.hasCleanVocal ? "重新提取人声" : "仅提取干净人声") {
                             store.extractCleanVocalForSelectedProject()
@@ -1097,20 +1080,6 @@ struct MixExportView: View {
                             .foregroundStyle(.secondary)
                             .disabled(isProcessingThis)
                         }
-                    }
-
-                    if store.supportsCoreAI && (store.stemPackState.isReady || store.denoisePackState.isReady) {
-                        let toggleLabel: String = if store.stemPackState.isReady && store.denoisePackState.isReady {
-                            "启用三级 AI 净声（MDX 去乐器 + DFNet3 48 kHz 净噪，推荐）"
-                        } else if store.denoisePackState.isReady {
-                            "同时用 DeepFilterNet3 进行 48 kHz 人声净噪（推荐）"
-                        } else {
-                            "同时用 AI 深度清理残留伴奏（推荐）"
-                        }
-                        Toggle(toggleLabel, isOn: echoUseAIBinding)
-                            .toggleStyle(.checkbox)
-                            .controlSize(.small)
-                            .disabled(store.isCancellingEcho || isExportingThis)
                     }
 
                     if let echo = store.selectedProjectEchoResult {
@@ -1964,13 +1933,6 @@ struct MixExportView: View {
         Binding(
             get: { store.mixUseCleanVocal },
             set: { store.updateMixUseCleanVocal($0) }
-        )
-    }
-
-    private var echoUseAIBinding: Binding<Bool> {
-        Binding(
-            get: { store.echoUseAIResidualCleanup },
-            set: { store.echoUseAIResidualCleanup = $0 }
         )
     }
 }

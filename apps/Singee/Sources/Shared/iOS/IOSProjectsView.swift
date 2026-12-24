@@ -12,8 +12,6 @@ struct IOSProjectsView: View {
     let store: IOSSessionStore
 
     @Environment(\.colorScheme) private var colorScheme
-    @AppStorage(SingeeAppearanceMode.storageKey)
-    private var appearanceRaw: String = SingeeAppearanceMode.system.rawValue
 
     @State private var librarySearchQuery = ""
     @State private var isScrubbing = false
@@ -24,10 +22,6 @@ struct IOSProjectsView: View {
     @State private var pendingRenameProject: SingeeCore.ProjectSummary?
     @State private var renameDraft = ""
     @State private var pendingDeleteProject: SingeeCore.ProjectSummary?
-
-    private var currentAppearance: SingeeAppearanceMode {
-        SingeeAppearanceMode(rawValue: appearanceRaw) ?? .system
-    }
 
     private var editorPathBinding: Binding<[String]> {
         Binding(
@@ -67,11 +61,6 @@ struct IOSProjectsView: View {
                 placement: .navigationBarDrawer(displayMode: .automatic),
                 prompt: "搜索作品…"
             )
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    listMoreToolbarMenu
-                }
-            }
             .navigationDestination(for: String.self) { projectID in
                 projectEditorDestination(projectID: projectID)
             }
@@ -134,49 +123,6 @@ struct IOSProjectsView: View {
     }
 
     // MARK: - Clean Root Project List
-
-    private var listMoreToolbarMenu: some View {
-        Menu {
-            Button {
-                store.openModelPackSheet()
-            } label: {
-                Label(
-                    store.pendingLicensePackCount > 0
-                        ? "离线 AI 模型管理（\(store.pendingLicensePackCount) 待确认）"
-                        : "离线 AI 模型管理",
-                    systemImage: "sparkles.rectangle.stack"
-                )
-            }
-
-            Menu {
-                ForEach(SingeeAppearanceMode.allCases) { mode in
-                    Button {
-                        appearanceRaw = mode.rawValue
-                    } label: {
-                        if currentAppearance == mode {
-                            Label(mode.title, systemImage: "checkmark")
-                        } else {
-                            Label(mode.title, systemImage: mode.iconName)
-                        }
-                    }
-                }
-            } label: {
-                Label("外观模式", systemImage: currentAppearance.iconName)
-            }
-        } label: {
-            ZStack(alignment: .topTrailing) {
-                Image(systemName: "ellipsis.circle")
-                    .font(.body.weight(.medium))
-                if store.pendingLicensePackCount > 0 {
-                    Circle()
-                        .fill(SingeePalette.warnAmber)
-                        .frame(width: 7, height: 7)
-                        .offset(x: 2, y: -2)
-                }
-            }
-        }
-        .accessibilityLabel("更多选项")
-    }
 
     private var projectListContent: some View {
         List {
@@ -377,17 +323,6 @@ struct IOSProjectsView: View {
                             Label("单独提取人声净声", systemImage: "sparkles")
                         }
                         .disabled(store.isCancellingEcho || store.isExporting)
-
-                        Button {
-                            store.openModelPackSheet()
-                        } label: {
-                            Label(
-                                store.pendingLicensePackCount > 0
-                                    ? "离线 AI 模型管理（\(store.pendingLicensePackCount) 待确认）"
-                                    : "离线 AI 模型管理",
-                                systemImage: "sparkles.rectangle.stack"
-                            )
-                        }
 
                         Divider()
 

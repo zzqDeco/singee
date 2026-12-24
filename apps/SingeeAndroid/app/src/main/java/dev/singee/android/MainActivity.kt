@@ -19,7 +19,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,14 +26,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.LibraryMusic
-import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -47,9 +42,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,9 +51,9 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import dev.singee.android.audio.SingeeCaptureService
 import dev.singee.android.ui.AndroidWorkspaceTab
-import dev.singee.android.ui.AppearanceMode
 import dev.singee.android.ui.ProjectsScreen
 import dev.singee.android.ui.RecordScreen
+import dev.singee.android.ui.SettingsScreen
 import dev.singee.android.ui.SingeeColors
 import dev.singee.android.ui.SingeeTheme
 import dev.singee.android.ui.SingeeViewModel
@@ -201,8 +193,6 @@ private fun SingeeAppScaffold(
     onToggleRecording: () -> Unit,
     onShareExport: (String) -> Unit,
 ) {
-    var showAppearanceMenu by remember { mutableStateOf(false) }
-
     Scaffold(
         topBar = {
             TopAppBar(
@@ -211,34 +201,6 @@ private fun SingeeAppScaffold(
                         text = state.activeTab.label,
                         fontWeight = FontWeight.SemiBold,
                     )
-                },
-                actions = {
-                    Box {
-                        IconButton(onClick = { showAppearanceMenu = true }) {
-                            Icon(
-                                imageVector = when (state.appearanceMode) {
-                                    AppearanceMode.SYSTEM -> Icons.Rounded.BrightnessAuto
-                                    AppearanceMode.LIGHT -> Icons.Rounded.LightMode
-                                    AppearanceMode.DARK -> Icons.Rounded.DarkMode
-                                },
-                                contentDescription = "外观模式",
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = showAppearanceMenu,
-                            onDismissRequest = { showAppearanceMenu = false },
-                        ) {
-                            AppearanceMode.entries.forEach { mode ->
-                                DropdownMenuItem(
-                                    text = { Text(mode.label) },
-                                    onClick = {
-                                        showAppearanceMenu = false
-                                        viewModel.setAppearanceMode(mode)
-                                    },
-                                )
-                            }
-                        }
-                    }
                 },
             )
         },
@@ -255,6 +217,12 @@ private fun SingeeAppScaffold(
                     onClick = { viewModel.selectTab(AndroidWorkspaceTab.PROJECTS) },
                     icon = { Icon(Icons.Rounded.LibraryMusic, contentDescription = "作品") },
                     label = { Text("作品") },
+                )
+                NavigationBarItem(
+                    selected = state.activeTab == AndroidWorkspaceTab.SETTINGS,
+                    onClick = { viewModel.selectTab(AndroidWorkspaceTab.SETTINGS) },
+                    icon = { Icon(Icons.Rounded.Settings, contentDescription = "设置") },
+                    label = { Text("设置") },
                 )
             }
         },
@@ -337,6 +305,15 @@ private fun SingeeAppScaffold(
                         onResetAllNoteEdits = { viewModel.resetAllNoteEdits() },
                         onExportWav = { viewModel.exportSelectedWav() },
                         onShareExport = onShareExport,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+
+                AndroidWorkspaceTab.SETTINGS -> {
+                    SettingsScreen(
+                        state = state,
+                        onSelectAppearanceMode = { viewModel.setAppearanceMode(it) },
+                        onSelectDefaultPolishPreset = { viewModel.setDefaultPolishPreset(it) },
                         modifier = Modifier.weight(1f),
                     )
                 }

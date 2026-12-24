@@ -15,8 +15,6 @@ struct IOSRecordView: View {
     let store: IOSSessionStore
 
     @Environment(\.colorScheme) private var colorScheme
-    @AppStorage(SingeeAppearanceMode.storageKey)
-    private var appearanceRaw: String = SingeeAppearanceMode.system.rawValue
 
     @State private var showAccompanimentImporter = false
     @State private var showBgmVolumeSheet = false
@@ -25,10 +23,6 @@ struct IOSRecordView: View {
 
     private var hasBgmCaptureLane: Bool {
         store.selectedMode == .filePlayback || store.selectedMode == .replaykitBroadcast
-    }
-
-    private var currentAppearance: SingeeAppearanceMode {
-        SingeeAppearanceMode(rawValue: appearanceRaw) ?? .system
     }
 
     private var isLiveStageActive: Bool {
@@ -61,11 +55,6 @@ struct IOSRecordView: View {
             .background(SingeePalette.canvasBackground(colorScheme))
             .navigationTitle("录音")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    moreToolbarMenu
-                }
-            }
             .fileImporter(
                 isPresented: $showAccompanimentImporter,
                 allowedContentTypes: [.audio, .movie, .mpeg4Movie, .quickTimeMovie]
@@ -113,51 +102,6 @@ struct IOSRecordView: View {
                 }
             }
         }
-    }
-
-    // MARK: - Single Trailing More Menu
-
-    private var moreToolbarMenu: some View {
-        Menu {
-            Button {
-                store.openModelPackSheet()
-            } label: {
-                Label(
-                    store.pendingLicensePackCount > 0
-                        ? "离线 AI 模型管理（\(store.pendingLicensePackCount) 待确认）"
-                        : "离线 AI 模型管理",
-                    systemImage: "sparkles.rectangle.stack"
-                )
-            }
-
-            Menu {
-                ForEach(SingeeAppearanceMode.allCases) { mode in
-                    Button {
-                        appearanceRaw = mode.rawValue
-                    } label: {
-                        if currentAppearance == mode {
-                            Label(mode.title, systemImage: "checkmark")
-                        } else {
-                            Label(mode.title, systemImage: mode.iconName)
-                        }
-                    }
-                }
-            } label: {
-                Label("外观模式", systemImage: currentAppearance.iconName)
-            }
-        } label: {
-            ZStack(alignment: .topTrailing) {
-                Image(systemName: "ellipsis.circle")
-                    .font(.body.weight(.medium))
-                if store.pendingLicensePackCount > 0 {
-                    Circle()
-                        .fill(SingeePalette.warnAmber)
-                        .frame(width: 7, height: 7)
-                        .offset(x: 2, y: -2)
-                }
-            }
-        }
-        .accessibilityLabel("更多选项")
     }
 
     // MARK: - Minimal Top Bar (Audio Output Pill + Tucked Mode Menu)

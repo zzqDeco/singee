@@ -130,6 +130,7 @@ private final class ProgressGate: @unchecked Sendable {
 enum MacWorkspaceTab: String, Hashable, CaseIterable, Identifiable, Sendable {
     case record
     case projects
+    case settings
 
     var id: Self { self }
 
@@ -139,6 +140,8 @@ enum MacWorkspaceTab: String, Hashable, CaseIterable, Identifiable, Sendable {
             "录音"
         case .projects:
             "作品与导出"
+        case .settings:
+            "设置"
         }
     }
 
@@ -148,6 +151,8 @@ enum MacWorkspaceTab: String, Hashable, CaseIterable, Identifiable, Sendable {
             "mic.fill"
         case .projects:
             "music.note.list"
+        case .settings:
+            "gearshape.fill"
         }
     }
 }
@@ -479,9 +484,14 @@ final class SingeeSessionStore {
         self.vocalDenoiser = CoreAIDeepFilterNet3Enhancer()
         self.echoCanceller = OfflineEchoCanceller()
         self.musicAnalyzer = MusicUnderstandingAnalyzer()
-        var defaultPolish = SingeeCore.presetDefaultVocalPolishConfig(preset: .popKtv)
+        var defaultPolish = SingeeCore.presetDefaultVocalPolishConfig(preset: Self.preferredDefaultPolishPreset())
         defaultPolish.enabled = false
         self.polishConfig = defaultPolish
+        if let storedFormat = UserDefaults.standard.string(forKey: SingeePreferenceKeys.macDefaultExportFormat),
+           let parsedFormat = MacExportFormat(rawValue: storedFormat)
+        {
+            self.selectedExportFormat = parsedFormat
+        }
         self.stemPackEntry = ModelPackCatalog.all.first { $0.id == ModelPackCatalog.stemVocalRemovalID }!
         self.denoisePackEntry = ModelPackCatalog.all.first { $0.id == ModelPackCatalog.vocalDenoiseID }!
 
@@ -736,13 +746,45 @@ final class SingeeSessionStore {
         if activeTab == .projects && tab != .projects && isPlaying {
             stopPlayback()
         }
-        if tab == .projects && !isRecording && isMonitoring {
+        if tab != .record && !isRecording && isMonitoring {
             engine.stopMonitoring()
             stopTelemetryLoop()
             resetMeters()
             telemetry = engine.telemetry()
         }
+        if tab == .settings {
+            refreshDevices()
+            refreshModelPackState()
+        }
         activeTab = tab
+    }
+
+    var pendingLicensePackCount: Int {
+        var count = 0
+        if stemPackState == .installedPendingLicense { count += 1 }
+        if denoisePackState == .installedPendingLicense { count += 1 }
+        return count
+    }
+
+    func setDefaultExportFormat(_ format: MacExportFormat) {
+        UserDefaults.standard.set(format.rawValue, forKey: SingeePreferenceKeys.macDefaultExportFormat)
+        selectedExportFormat = format
+    }
+
+    func revealProjectsDirectoryInFinder() {
+        ensureProjectsDirectoryExists()
+        NSWorkspace.shared.open(projectsDirectoryURL)
+    }
+
+    static func preferredDefaultPolishPreset() -> SingeeCore.VocalPolishPreset {
+        let raw = UserDefaults.standard.string(forKey: SingeeDefaultPolishPreset.storageKey)
+        switch SingeeDefaultPolishPreset(rawValue: raw ?? "") ?? .popKtv {
+        case .natural: return .natural
+        case .popKtv: return .popKtv
+        case .studio: return .studio
+        case .warmFolk: return .warmFolk
+        case .lightElectro: return .lightElectro
+        }
     }
 
     func dismissBanner() {
@@ -1347,7 +1389,7 @@ final class SingeeSessionStore {
             mixOriginalVocalMix = 1.0
             mixUseCleanVocal = false
             mixIncludeBgm = false
-            var defaultPolish = SingeeCore.presetDefaultVocalPolishConfig(preset: .popKtv)
+            var defaultPolish = SingeeCore.presetDefaultVocalPolishConfig(preset: Self.preferredDefaultPolishPreset())
             defaultPolish.enabled = false
             polishConfig = defaultPolish
             playbackTime = 0
@@ -1467,14 +1509,19 @@ final class SingeeSessionStore {
         alignmentPolishRefreshTask = nil
         guard let project = selectedProject,
               project.hasBgm,
-              polishConfig.enabled
+              polishConfig.enabled,
+              abs(mixAlignmentOffsetMs - project.alignmentOffsetMs) >= 0.5
         else { return }
         let projectID = project.projectId
         alignmentPolishRefreshTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .milliseconds(400))
             guard !Task.isCancelled, let self else { return }
             self.alignmentPolishRefreshTask = nil
-            guard self.selectedProjectID == projectID, self.polishConfig.enabled else { return }
+            guard self.selectedProjectID == projectID,
+                  let currentProject = self.selectedProject,
+                  self.polishConfig.enabled,
+                  abs(self.mixAlignmentOffsetMs - currentProject.alignmentOffsetMs) >= 0.5
+            else { return }
             self.saveSelectedProjectMix(silent: true)
             self.renderVocalPolishForSelectedProject()
         }
@@ -1534,7 +1581,7 @@ final class SingeeSessionStore {
         mixPlayer.setGains(vocal: vocalLinear, bgm: bgmLinear)
     }
 
-    func saveSelectedProjectMix() {
+    func saveSelectedProjectMix(silent: Bool = false) {
         guard let project = selectedProject else { return }
         alignmentDebounceTask?.cancel()
         alignmentDebounceTask = nil
@@ -1568,7 +1615,9 @@ final class SingeeSessionStore {
             applyMixGainsToPlayer()
             mixPlayer.setOriginalVocalMix(Float(mixOriginalVocalMix))
             mixPlayer.setAlignmentOffsetMs(updated.alignmentOffsetMs)
-            setInfo("混音参数已保存（原始干声与伴奏保持不变）。")
+            if !silent {
+                setInfo("混音参数已保存（原始干声与伴奏保持不变）。")
+            }
         } catch let error as SingeeCore.BridgeError {
             setError("保存混音参数失败：\(Self.describeBridgeError(error))")
         } catch {
@@ -3261,7 +3310,7 @@ final class SingeeSessionStore {
         guard separatingProjectID != projectID && echoProjectID != projectID else { return }
         guard pendingAutoPolishProjectIDs.remove(projectID) != nil else { return }
         guard let project = projects.first(where: { $0.projectId == projectID }) else { return }
-        var config = SingeeCore.presetDefaultVocalPolishConfig(preset: .popKtv)
+        var config = SingeeCore.presetDefaultVocalPolishConfig(preset: Self.preferredDefaultPolishPreset())
         config.enabled = true
         if selectedProjectID == projectID {
             polishConfig = config

@@ -3,6 +3,7 @@
 package dev.singee.android.ui
 
 import android.app.Application
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -37,6 +38,7 @@ import uniffi.singee_bridge.TargetPlatform
 import uniffi.singee_bridge.VocalPolishConfig
 import uniffi.singee_bridge.VocalPolishPreset
 import uniffi.singee_bridge.VocalPolishResult
+import uniffi.singee_bridge.coreVersion
 import uniffi.singee_bridge.exportMixWav
 import uniffi.singee_bridge.listProjects
 import uniffi.singee_bridge.platformCapabilities
@@ -57,6 +59,7 @@ import kotlin.math.round
 enum class AndroidWorkspaceTab(val label: String) {
     RECORD("录音"),
     PROJECTS("作品"),
+    SETTINGS("设置"),
 }
 
 enum class AndroidSoloTrack {
@@ -68,6 +71,8 @@ enum class AndroidSoloTrack {
 data class SingeeUiState(
     val activeTab: AndroidWorkspaceTab = AndroidWorkspaceTab.RECORD,
     val appearanceMode: AppearanceMode = AppearanceMode.SYSTEM,
+    val defaultPolishPreset: VocalPolishPreset = VocalPolishPreset.POP_KTV,
+    val coreVersion: String = "0.3.0",
     val availableModes: List<AccompanimentMode> = listOf(
         AccompanimentMode.SYSTEM_PASSTHROUGH,
         AccompanimentMode.FILE_PLAYBACK,
@@ -116,6 +121,7 @@ internal fun supportedAndroidModes(caps: PlatformCapabilities): List<Accompanime
 }
 
 class SingeeViewModel(application: Application) : AndroidViewModel(application) {
+    private val prefs = application.getSharedPreferences("singee_prefs", Context.MODE_PRIVATE)
     private val projectsDir = File(application.filesDir, "projects").apply { mkdirs() }
     private val exportsDir = File(application.filesDir, "exports").apply { mkdirs() }
     private val mixPlayer = AndroidMixPlayer()
@@ -133,9 +139,18 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
     init {
         val caps = platformCapabilities(TargetPlatform.ANDROID)
         val modes = supportedAndroidModes(caps)
-        val defaultPolish = presetDefaultVocalPolishConfig(VocalPolishPreset.POP_KTV).copy(enabled = false)
+        val savedAppearance = prefs.getString("appearance_mode", null)?.let { name ->
+            AppearanceMode.entries.firstOrNull { it.name == name }
+        } ?: AppearanceMode.SYSTEM
+        val savedPreset = prefs.getString("default_polish_preset", null)?.let { name ->
+            VocalPolishPreset.entries.firstOrNull { it.name == name && it != VocalPolishPreset.CUSTOM }
+        } ?: VocalPolishPreset.POP_KTV
+        val defaultPolish = presetDefaultVocalPolishConfig(savedPreset).copy(enabled = false)
         _uiState.update {
             it.copy(
+                appearanceMode = savedAppearance,
+                defaultPolishPreset = savedPreset,
+                coreVersion = coreVersion(),
                 availableModes = modes,
                 selectedMode = modes.first(),
                 supportsLiveVocalMonitoring = caps.liveVocalMonitoring,
@@ -194,7 +209,13 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun setAppearanceMode(mode: AppearanceMode) {
+        prefs.edit().putString("appearance_mode", mode.name).apply()
         _uiState.update { it.copy(appearanceMode = mode) }
+    }
+
+    fun setDefaultPolishPreset(preset: VocalPolishPreset) {
+        prefs.edit().putString("default_polish_preset", preset.name).apply()
+        _uiState.update { it.copy(defaultPolishPreset = preset) }
     }
 
     fun selectTab(tab: AndroidWorkspaceTab) {
@@ -202,7 +223,7 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
             mixPlayer.stop()
             _uiState.update { it.copy(editingProjectId = null) }
         }
-        if (tab == AndroidWorkspaceTab.PROJECTS && !_uiState.value.telemetry.isRecording) {
+        if (tab != AndroidWorkspaceTab.RECORD && !_uiState.value.telemetry.isRecording) {
             captureService?.stopLevelPreview()
         }
         _uiState.update { it.copy(activeTab = tab) }

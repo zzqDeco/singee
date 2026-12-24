@@ -34,6 +34,11 @@ struct IOSMainView: View {
                 Tab("作品", systemImage: "music.note.list", value: IOSWorkspaceTab.projects) {
                     IOSProjectsView(store: store)
                 }
+
+                Tab("设置", systemImage: "gearshape.fill", value: IOSWorkspaceTab.settings) {
+                    IOSSettingsView(store: store)
+                }
+                .badge(store.pendingLicensePackCount)
             }
             .tint(SingeePalette.vocalAccent)
 
