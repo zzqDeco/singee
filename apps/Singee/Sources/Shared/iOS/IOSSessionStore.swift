@@ -13,6 +13,7 @@ import UniformTypeIdentifiers
 enum IOSWorkspaceTab: String, Hashable, CaseIterable, Identifiable, Sendable {
     case record
     case projects
+    case settings
 
     var id: Self { self }
 
@@ -22,6 +23,8 @@ enum IOSWorkspaceTab: String, Hashable, CaseIterable, Identifiable, Sendable {
             "录音"
         case .projects:
             "作品"
+        case .settings:
+            "设置"
         }
     }
 
@@ -31,6 +34,8 @@ enum IOSWorkspaceTab: String, Hashable, CaseIterable, Identifiable, Sendable {
             "mic.fill"
         case .projects:
             "music.note.list"
+        case .settings:
+            "gearshape.fill"
         }
     }
 }
@@ -258,6 +263,7 @@ final class IOSSessionStore {
 
     let stemPackEntry: ModelPackCatalogEntry
     let denoisePackEntry: ModelPackCatalogEntry
+    let coreVersionText: String
 
     private var activeRecorderSink: IOSRecorderPcmSink?
     private var telemetryTask: Task<Void, Never>?
@@ -392,9 +398,16 @@ final class IOSSessionStore {
         self.echoCanceller = OfflineEchoCanceller()
         self.musicAnalyzer = MusicUnderstandingAnalyzer()
 
-        var defaultPolish = SingeeCore.presetDefaultVocalPolishConfig(preset: .popKtv)
+        self.coreVersionText = SingeeCore.coreVersion()
+        var defaultPolish = SingeeCore.presetDefaultVocalPolishConfig(preset: Self.preferredDefaultPolishPreset())
         defaultPolish.enabled = false
         self.polishConfig = defaultPolish
+
+        if let storedExport = UserDefaults.standard.string(forKey: SingeePreferenceKeys.iosDefaultExportFormat),
+           let parsedFormat = IOSExportFormat(rawValue: storedExport)
+        {
+            self.selectedExportFormat = parsedFormat
+        }
 
         self.stemPackEntry = ModelPackCatalog.all.first { $0.id == ModelPackCatalog.stemVocalRemovalID }!
         self.denoisePackEntry = ModelPackCatalog.all.first { $0.id == ModelPackCatalog.vocalDenoiseID }!
@@ -564,7 +577,7 @@ final class IOSSessionStore {
             }
             projectEditorPath.removeAll()
         }
-        if tab == .projects && !isRecording && isMonitoring {
+        if tab != .record && !isRecording && isMonitoring {
             engine.stopMonitoring()
             if !engine.isSystemBroadcastActive() {
                 stopTelemetryLoop()
@@ -573,6 +586,12 @@ final class IOSSessionStore {
             telemetry = engine.telemetry()
         }
         activeTab = tab
+        if tab == .record || tab == .settings {
+            refreshHealth()
+        }
+        if tab == .settings {
+            refreshModelPackState()
+        }
         if tab == .record && selectedMode == .replaykitBroadcast && engine.isSystemBroadcastActive() {
             isSystemBroadcastActive = true
             startTelemetryLoop()
@@ -581,6 +600,22 @@ final class IOSSessionStore {
                     await self.ensureLevelMonitoringForSystemBroadcast()
                 }
             }
+        }
+    }
+
+    func setDefaultExportFormat(_ format: IOSExportFormat) {
+        UserDefaults.standard.set(format.rawValue, forKey: SingeePreferenceKeys.iosDefaultExportFormat)
+        selectedExportFormat = format
+    }
+
+    static func preferredDefaultPolishPreset() -> SingeeCore.VocalPolishPreset {
+        let raw = UserDefaults.standard.string(forKey: SingeeDefaultPolishPreset.storageKey)
+        switch SingeeDefaultPolishPreset(rawValue: raw ?? "") ?? .popKtv {
+        case .natural: return .natural
+        case .popKtv: return .popKtv
+        case .studio: return .studio
+        case .warmFolk: return .warmFolk
+        case .lightElectro: return .lightElectro
         }
     }
 
@@ -1171,7 +1206,7 @@ final class IOSSessionStore {
         guard let project = selectedProject else {
             mixOriginalVocalMix = 1.0
             mixUseCleanVocal = false
-            var defaultPolish = SingeeCore.presetDefaultVocalPolishConfig(preset: .popKtv)
+            var defaultPolish = SingeeCore.presetDefaultVocalPolishConfig(preset: Self.preferredDefaultPolishPreset())
             defaultPolish.enabled = false
             polishConfig = defaultPolish
             playbackTime = 0
@@ -2988,7 +3023,7 @@ final class IOSSessionStore {
         guard separatingProjectID != projectID && echoProjectID != projectID else { return }
         guard pendingAutoPolishProjectIDs.remove(projectID) != nil else { return }
         guard let project = projects.first(where: { $0.projectId == projectID }) else { return }
-        var config = SingeeCore.presetDefaultVocalPolishConfig(preset: .popKtv)
+        var config = SingeeCore.presetDefaultVocalPolishConfig(preset: Self.preferredDefaultPolishPreset())
         config.enabled = true
         if selectedProjectID == projectID {
             polishConfig = config

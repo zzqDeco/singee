@@ -439,30 +439,6 @@ if let projTab = findByIdentifier(win, "sidebar-tab-projects") {
             "aiAll=\(aiAllBtn != nil) cancelAll=\(aiCancelBtn != nil) extract=\(extractBtn != nil) separate=\(separateBtn != nil) origSlider=\(origMixSlider != nil) shot=\(capturedExpanded ? expandedShot : "none")"
         )
 
-        // 2c-bis. Speaker acoustic calibration sheet opens from vocal drawer and closes cleanly.
-        if let calBtn = findByIdentifier(win, "btn-open-speaker-calibration") {
-            let opened = press(calBtn)
-            Thread.sleep(forTimeInterval: 0.45)
-            let startCal = findInSheetsOrModals(win, axApp) {
-                stringAttr($0, kAXIdentifierAttribute) == "btn-start-speaker-calibration"
-            } ?? findByIdentifier(axApp, "btn-start-speaker-calibration")
-            let closeCal = findInSheetsOrModals(win, axApp) {
-                stringAttr($0, kAXIdentifierAttribute) == "btn-close-calibration-sheet"
-            } ?? findByIdentifier(axApp, "btn-close-calibration-sheet")
-            var closed = false
-            if let cb = closeCal {
-                closed = press(cb)
-                Thread.sleep(forTimeInterval: 0.35)
-            }
-            record(
-                "speaker-calibration-sheet-opens-and-closes",
-                opened && startCal != nil && closeCal != nil && closed,
-                "opened=\(opened) hasStart=\(startCal != nil) hasClose=\(closeCal != nil) closed=\(closed)"
-            )
-        } else {
-            record("speaker-calibration-sheet-opens-and-closes", false, "btn-open-speaker-calibration not found")
-        }
-
         // 2d. Rename & delete native alerts open and cancel cleanly without mutating takes.
         var renameOK = false
         var renameDetail = ""
@@ -519,43 +495,6 @@ if let projTab = findByIdentifier(win, "sidebar-tab-projects") {
             deleteDetail = "delete(missing)"
         }
         record("rename-and-delete-alerts-work", renameOK && deleteOK, "\(renameDetail) \(deleteDetail)")
-
-        if let modelPackBtn = findByIdentifier(win, "btn-model-pack") {
-            let opened = press(modelPackBtn)
-            Thread.sleep(forTimeInterval: 0.4)
-            var closeBtn: AXUIElement?
-            if let sheets = attr(win, "AXSheets") as? [AXUIElement] {
-                for sheet in sheets where closeBtn == nil {
-                    closeBtn = findByIdentifier(sheet, "btn-close-model-sheet")
-                }
-            }
-            if closeBtn == nil {
-                closeBtn = findByIdentifier(win, "btn-close-model-sheet")
-            }
-            if closeBtn == nil, let wins = attr(axApp, kAXWindowsAttribute) as? [AXUIElement] {
-                for candidate in wins where closeBtn == nil {
-                    closeBtn = findByIdentifier(candidate, "btn-close-model-sheet")
-                }
-            }
-            if closeBtn == nil {
-                closeBtn = findByIdentifier(axApp, "btn-close-model-sheet")
-            }
-            let sheetShot = "\(outDir)/model_sheet.png"
-            var captured = false
-            var closed = false
-            if let cb = closeBtn {
-                captured = captureWindow(pid: app.processIdentifier, to: sheetShot)
-                closed = press(cb)
-                Thread.sleep(forTimeInterval: 0.3)
-            }
-            record(
-                "model-pack-sheet-opens-and-closes",
-                opened && closeBtn != nil && closed,
-                "opened=\(opened) foundClose=\(closeBtn != nil) closed=\(closed) shot=\(captured ? sheetShot : "none")"
-            )
-        } else {
-            record("model-pack-sheet-opens-and-closes", false, "btn-model-pack not found")
-        }
 
         // 2e. Auto-tune & vocal polish preset strip present and interactive.
         let presetIDs = [
@@ -628,6 +567,83 @@ if let projTab = findByIdentifier(win, "sidebar-tab-projects") {
     }
 } else {
     record("switch-to-projects-tab", false, "sidebar-tab-projects not found")
+}
+
+// 2g. Switch to Settings tab and verify global preferences, speaker calibration sheet, and model pack sheet.
+if let settingsTab = findByIdentifier(win, "sidebar-tab-settings") {
+    let pressed = press(settingsTab)
+    Thread.sleep(forTimeInterval: 0.5)
+    let settingsTitle = stringAttr(win, kAXTitleAttribute)
+    let appearancePicker = findByIdentifier(win, "menu-appearance-mode")
+    let settingsShot = "\(outDir)/settings.png"
+    _ = captureWindow(pid: app.processIdentifier, to: settingsShot)
+    record(
+        "switch-to-settings-tab",
+        pressed && settingsTitle == "设置" && appearancePicker != nil,
+        "pressed=\(pressed) title=\(settingsTitle) appearance=\(appearancePicker != nil)"
+    )
+
+    if let calBtn = findByIdentifier(win, "btn-open-speaker-calibration") {
+        let opened = press(calBtn)
+        Thread.sleep(forTimeInterval: 0.45)
+        let startCal = findInSheetsOrModals(win, axApp) {
+            stringAttr($0, kAXIdentifierAttribute) == "btn-start-speaker-calibration"
+        } ?? findByIdentifier(axApp, "btn-start-speaker-calibration")
+        let closeCal = findInSheetsOrModals(win, axApp) {
+            stringAttr($0, kAXIdentifierAttribute) == "btn-close-calibration-sheet"
+        } ?? findByIdentifier(axApp, "btn-close-calibration-sheet")
+        var closed = false
+        if let cb = closeCal {
+            closed = press(cb)
+            Thread.sleep(forTimeInterval: 0.35)
+        }
+        record(
+            "speaker-calibration-sheet-opens-and-closes",
+            opened && startCal != nil && closeCal != nil && closed,
+            "opened=\(opened) hasStart=\(startCal != nil) hasClose=\(closeCal != nil) closed=\(closed)"
+        )
+    } else {
+        record("speaker-calibration-sheet-opens-and-closes", false, "btn-open-speaker-calibration not found on settings tab")
+    }
+
+    if let modelPackBtn = findByIdentifier(win, "btn-model-pack") {
+        let opened = press(modelPackBtn)
+        Thread.sleep(forTimeInterval: 0.4)
+        var closeBtn: AXUIElement?
+        if let sheets = attr(win, "AXSheets") as? [AXUIElement] {
+            for sheet in sheets where closeBtn == nil {
+                closeBtn = findByIdentifier(sheet, "btn-close-model-sheet")
+            }
+        }
+        if closeBtn == nil {
+            closeBtn = findByIdentifier(win, "btn-close-model-sheet")
+        }
+        if closeBtn == nil, let wins = attr(axApp, kAXWindowsAttribute) as? [AXUIElement] {
+            for candidate in wins where closeBtn == nil {
+                closeBtn = findByIdentifier(candidate, "btn-close-model-sheet")
+            }
+        }
+        if closeBtn == nil {
+            closeBtn = findByIdentifier(axApp, "btn-close-model-sheet")
+        }
+        let sheetShot = "\(outDir)/model_sheet.png"
+        var captured = false
+        var closed = false
+        if let cb = closeBtn {
+            captured = captureWindow(pid: app.processIdentifier, to: sheetShot)
+            closed = press(cb)
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+        record(
+            "model-pack-sheet-opens-and-closes",
+            opened && closeBtn != nil && closed,
+            "opened=\(opened) foundClose=\(closeBtn != nil) closed=\(closed) shot=\(captured ? sheetShot : "none")"
+        )
+    } else {
+        record("model-pack-sheet-opens-and-closes", false, "btn-model-pack not found on settings tab")
+    }
+} else {
+    record("switch-to-settings-tab", false, "sidebar-tab-settings not found")
 }
 
 // 3. Switch back to Record tab.

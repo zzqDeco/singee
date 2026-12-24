@@ -30,6 +30,8 @@ struct MacMainView: View {
                     RecordView(store: store)
                 case .projects:
                     MixExportView(store: store)
+                case .settings:
+                    MacSettingsView(store: store, showStatusSheet: $showStatusSheet)
                 }
             }
             .id(store.activeTab)
@@ -37,33 +39,6 @@ struct MacMainView: View {
         .navigationSplitViewStyle(.balanced)
         .frame(minWidth: 960, minHeight: 720)
         .preferredColorScheme(appearanceMode.preferredColorScheme)
-        .toolbar {
-            ToolbarItem(placement: .automatic) {
-                Menu {
-                    Picker("外观模式", selection: $appearanceRaw) {
-                        ForEach(SingeeAppearanceMode.allCases) { mode in
-                            Label(mode.title, systemImage: mode.iconName)
-                                .tag(mode.rawValue)
-                        }
-                    }
-                    .pickerStyle(.inline)
-                    .labelsHidden()
-                } label: {
-                    Label("外观", systemImage: appearanceMode.iconName)
-                }
-                .help("切换外观模式（跟随系统 / 浅色 / 录音棚暗色）")
-                .accessibilityIdentifier("menu-appearance-mode")
-            }
-
-            ToolbarItem(placement: .automatic) {
-                Button {
-                    showStatusSheet = true
-                } label: {
-                    Label("状态", systemImage: "info.circle")
-                }
-                .help("查看核心版本与平台能力状态")
-            }
-        }
         .sheet(isPresented: $showStatusSheet) {
             VStack(spacing: 0) {
                 RootView()
@@ -200,7 +175,16 @@ struct MacMainView: View {
     private func sidebarButton(for tab: MacWorkspaceTab) -> some View {
         let isSelected = store.activeTab == tab
         let isHovered = hoveredTab == tab
-        let accent = tab == .record ? SingeePalette.vocalAccent : SingeePalette.bgmAccent
+        let accent: Color = switch tab {
+        case .record: SingeePalette.vocalAccent
+        case .projects: SingeePalette.bgmAccent
+        case .settings: SingeePalette.bgmAccent
+        }
+        let shortcutKey: KeyEquivalent = switch tab {
+        case .record: KeyEquivalent("1")
+        case .projects: KeyEquivalent("2")
+        case .settings: KeyEquivalent("3")
+        }
 
         return Button {
             store.selectTab(tab)
@@ -236,6 +220,13 @@ struct MacMainView: View {
                         )
                         .accessibilityHidden(true)
                 }
+
+                if tab == .settings && store.pendingLicensePackCount > 0 {
+                    Circle()
+                        .fill(SingeePalette.warnAmber)
+                        .frame(width: 7, height: 7)
+                        .accessibilityHidden(true)
+                }
             }
             .foregroundStyle(isSelected ? accent : Color.primary)
             .padding(.leading, 6)
@@ -260,7 +251,7 @@ struct MacMainView: View {
                 hoveredTab = nil
             }
         }
-        .keyboardShortcut(tab == .record ? KeyEquivalent("1") : KeyEquivalent("2"), modifiers: .command)
+        .keyboardShortcut(shortcutKey, modifiers: .command)
         .accessibilityIdentifier("sidebar-tab-\(tab.rawValue)")
         .accessibilityLabel(tab.title)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -281,45 +272,15 @@ struct MacMainView: View {
             (SingeePalette.warnAmber, String(format: "%.1f ms · 偏高", ms))
         }
 
-        let readyCount = (store.stemPackState.isReady ? 1 : 0) + (store.denoisePackState.isReady ? 1 : 0)
-
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(dotColor)
-                    .frame(width: 7, height: 7)
-                Text(latencyText)
-                    .font(.caption2.weight(.medium).monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                Spacer(minLength: 0)
-            }
-
-            if store.supportsCoreAI {
-                Divider()
-                    .opacity(0.5)
-
-                Button {
-                    store.openModelPackSheet()
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "sparkles.rectangle.stack")
-                            .font(.caption)
-                            .foregroundStyle(readyCount > 0 ? SingeePalette.vocalAccent : Color.secondary)
-                        Text("离线模型包")
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(.primary)
-                        Spacer(minLength: 4)
-                        Text("\(readyCount)/2")
-                            .font(.caption2.weight(.medium).monospacedDigit())
-                            .foregroundStyle(readyCount == 2 ? SingeePalette.okGreen : Color.secondary)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help("管理离线 CoreAI 伴奏分离与净声模型包")
-                .accessibilityIdentifier("sidebar-btn-model-pack")
-            }
+        return HStack(spacing: 6) {
+            Circle()
+                .fill(dotColor)
+                .frame(width: 7, height: 7)
+            Text(latencyText)
+                .font(.caption2.weight(.medium).monospacedDigit())
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            Spacer(minLength: 0)
         }
         .studioInset(cornerRadius: 10, padding: 9)
     }

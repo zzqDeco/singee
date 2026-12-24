@@ -38,6 +38,36 @@ enum SingeeAppearanceMode: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+/// Shared UserDefaults keys for global studio preferences stored in the Settings tab.
+enum SingeePreferenceKeys {
+    static let defaultPolishPreset = "singee.defaults.polishPreset"
+    static let iosDefaultExportFormat = "singee.defaults.iosExportFormat"
+    static let macDefaultExportFormat = "singee.defaults.macExportFormat"
+}
+
+/// User-selectable default auto-tune & vocal polish preset used by one-tap optimization.
+enum SingeeDefaultPolishPreset: String, CaseIterable, Identifiable, Sendable {
+    case natural = "natural"
+    case popKtv = "pop_ktv"
+    case studio = "studio"
+    case warmFolk = "warm_folk"
+    case lightElectro = "light_electro"
+
+    static let storageKey = SingeePreferenceKeys.defaultPolishPreset
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .natural: "自然微修"
+        case .popKtv: "流行 KTV"
+        case .studio: "录音棚"
+        case .warmFolk: "温暖民谣"
+        case .lightElectro: "轻电音"
+        }
+    }
+}
+
 /// Unified color tokens shared across macOS and iOS studio views.
 enum SingeePalette {
     static let vocalAccent = Color(red: 0.957, green: 0.247, blue: 0.369) // #F43F5E
