@@ -592,6 +592,7 @@ struct MultiTrackWaveformTimeline: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(Rectangle())
+            #if os(macOS)
             .highPriorityGesture(
                 DragGesture(minimumDistance: 0, coordinateSpace: .local)
                     .onChanged { gesture in
@@ -609,6 +610,37 @@ struct MultiTrackWaveformTimeline: View {
                         isDragging = false
                     }
             )
+            #elseif os(iOS)
+            .overlay {
+                IOSHorizontalScrubOverlay(
+                    isEnabled: active,
+                    onScrubBegan: { x, overlayWidth in
+                        let target = Self.time(forX: x, width: overlayWidth, duration: safeDuration)
+                        isDragging = true
+                        dragTime = target
+                        onScrub(target)
+                    },
+                    onScrubChanged: { x, overlayWidth in
+                        let target = Self.time(forX: x, width: overlayWidth, duration: safeDuration)
+                        isDragging = true
+                        dragTime = target
+                        onScrub(target)
+                    },
+                    onScrubEnded: { x, overlayWidth in
+                        defer { isDragging = false }
+                        let target = Self.time(forX: x, width: overlayWidth, duration: safeDuration)
+                        dragTime = target
+                        onCommit(target)
+                    },
+                    onTap: { x, overlayWidth, _ in
+                        let target = Self.time(forX: x, width: overlayWidth, duration: safeDuration)
+                        dragTime = target
+                        onScrub(target)
+                        onCommit(target)
+                    }
+                )
+            }
+            #endif
             .onHover { hovering in
                 isHovering = hovering
             }
