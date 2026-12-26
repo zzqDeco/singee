@@ -41,10 +41,10 @@ struct ModelPackSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             SlidingCapsuleSwitch(
                 options: [
-                    (title: "伴奏分离", value: store.stemPackEntry.id),
-                    (title: "人声净噪", value: store.denoisePackEntry.id),
-                    (title: "混音通用", value: store.voxglueGeneralPackEntry.id),
-                    (title: "混音净噪", value: store.voxglueDfnet3PackEntry.id),
+                    (title: L10n.tr("mac.model.tab.stem"), value: store.stemPackEntry.id),
+                    (title: L10n.tr("mac.model.tab.denoise"), value: store.denoisePackEntry.id),
+                    (title: L10n.tr("mac.model.tab.voxglue_general"), value: store.voxglueGeneralPackEntry.id),
+                    (title: L10n.tr("mac.model.tab.voxglue_dfnet3"), value: store.voxglueDfnet3PackEntry.id),
                 ],
                 selection: activePackIDBinding,
                 accent: SingeePalette.vocalAccent,
@@ -141,15 +141,15 @@ struct ModelPackSheet: View {
     private var statusPill: some View {
         let (label, tint): (String, Color) = switch packState {
         case .ready:
-            ("已就绪", SingeePalette.okGreen)
+            (L10n.tr("mac.model.status.ready"), SingeePalette.okGreen)
         case .installedPendingLicense:
-            ("待确认许可", SingeePalette.warnAmber)
+            (L10n.tr("mac.model.status.pending_license"), SingeePalette.warnAmber)
         case .notInstalled:
-            ("未安装", .secondary)
+            (L10n.tr("mac.model.status.not_installed"), .secondary)
         case .downloading:
-            ("下载中", SingeePalette.vocalAccent)
+            (L10n.tr("mac.model.status.downloading"), SingeePalette.vocalAccent)
         case .failed:
-            ("状态异常", SingeePalette.dangerRed)
+            (L10n.tr("mac.model.status.failed"), SingeePalette.dangerRed)
         }
 
         return Text(label)
@@ -173,18 +173,18 @@ struct ModelPackSheet: View {
 
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
-                Text("许可与署名")
+                Text(L10n.tr("mac.model.license.section_title"))
                     .font(.subheadline.weight(.semibold))
                 Spacer(minLength: 6)
                 if entry.descriptor.nonCommercialOnly {
-                    Text("仅限非商业用途（保守标注）")
+                    Text(L10n.tr("mac.model.license.non_commercial"))
                         .font(.caption2.weight(.medium))
                         .foregroundStyle(SingeePalette.warnAmber)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 2)
                         .background(SingeePalette.warnAmber.opacity(0.14), in: Capsule())
                 } else {
-                    Text("开源宽松许可（可商用）")
+                    Text(L10n.tr("mac.model.license.permissive"))
                         .font(.caption2.weight(.medium))
                         .foregroundStyle(SingeePalette.okGreen)
                         .padding(.horizontal, 7)
@@ -194,7 +194,7 @@ struct ModelPackSheet: View {
             }
 
             VStack(alignment: .leading, spacing: 4) {
-                Text("权重许可")
+                Text(L10n.tr("mac.model.license.weights_license"))
                     .font(.caption2.weight(.medium))
                     .foregroundStyle(.tertiary)
                 Text(licenseText)
@@ -205,7 +205,7 @@ struct ModelPackSheet: View {
             }
 
             VStack(alignment: .leading, spacing: 4) {
-                Text("署名信息")
+                Text(L10n.tr("mac.model.license.attribution"))
                     .font(.caption2.weight(.medium))
                     .foregroundStyle(.tertiary)
                 Text(attributionText)
@@ -220,7 +220,7 @@ struct ModelPackSheet: View {
                     .opacity(0.55)
 
                 HStack(spacing: 8) {
-                    Text("模型大小")
+                    Text(L10n.tr("mac.model.meta.size"))
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
                     Spacer()
@@ -230,7 +230,7 @@ struct ModelPackSheet: View {
                 }
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("规范 SHA-256")
+                    Text(L10n.tr("mac.model.meta.sha256"))
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
                     Text(meta.sha256)
@@ -249,7 +249,7 @@ struct ModelPackSheet: View {
         switch packState {
         case .notInstalled:
             VStack(alignment: .leading, spacing: 6) {
-                Text("可先在终端运行以下命令将模型转换为 CoreAI 格式并自动安装，或直接点击下方导入已准备好的本地 .aimodel：")
+                Text(L10n.tr("mac.model.not_installed.hint"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -262,7 +262,7 @@ struct ModelPackSheet: View {
                         .lineLimit(2)
                         .frame(maxWidth: .infinity, alignment: .leading)
 
-                    Button(didCopyCommand ? "已复制" : "复制命令") {
+                    Button(didCopyCommand ? L10n.tr("mac.common.copied") : L10n.tr("mac.model.copy_command")) {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(entry.convertHintCommand, forType: .string)
                         didCopyCommand = true
@@ -274,7 +274,7 @@ struct ModelPackSheet: View {
             }
 
         case .installedPendingLicense:
-            Text("模型文件已导入本地。启用该离线 AI 模型前，请阅读并确认同意上方许可与署名条款。")
+            Text(L10n.tr("mac.model.pending_license.notice"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -285,7 +285,12 @@ struct ModelPackSheet: View {
 
         case let .downloading(progress):
             VStack(alignment: .leading, spacing: 6) {
-                Text("正在下载模型包（\(Int((min(max(progress, 0), 1) * 100).rounded()))%）…")
+                Text(
+                    L10n.fmt(
+                        "mac.model.downloading_progress",
+                        String(Int((min(max(progress, 0), 1) * 100).rounded()))
+                    )
+                )
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
                 ProgressView(value: min(max(progress, 0), 1), total: 1.0)
@@ -293,7 +298,7 @@ struct ModelPackSheet: View {
             .studioInset(cornerRadius: 10, padding: 10)
 
         case let .failed(message):
-            Text(message.isEmpty ? "模型包状态异常，请尝试重新导入本地 .aimodel 或移除后重试。" : message)
+            Text(message.isEmpty ? L10n.tr("mac.model.failed.fallback") : message)
                 .font(.caption)
                 .foregroundStyle(SingeePalette.dangerRed)
                 .fixedSize(horizontal: false, vertical: true)
@@ -307,7 +312,7 @@ struct ModelPackSheet: View {
             HStack(spacing: 8) {
                 importButton
                 Spacer()
-                Button("关闭") {
+                Button(L10n.tr("mac.common.close")) {
                     store.dismissModelPackSheet()
                 }
                 .keyboardShortcut(.cancelAction)
@@ -317,20 +322,20 @@ struct ModelPackSheet: View {
 
         case .installedPendingLicense:
             HStack(spacing: 8) {
-                Button("移除模型包", role: .destructive) {
+                Button(L10n.tr("mac.model.action.remove"), role: .destructive) {
                     store.removeActiveModelPack()
                 }
                 .disabled(store.isBusyProcessingAudio || store.isImportingModelPack)
 
                 Spacer()
 
-                Button("取消") {
+                Button(L10n.tr("mac.common.cancel")) {
                     store.dismissModelPackSheet()
                 }
                 .keyboardShortcut(.cancelAction)
                 .accessibilityIdentifier("btn-close-model-sheet")
 
-                Button("同意许可并启用") {
+                Button(L10n.tr("mac.model.action.accept_license")) {
                     store.acceptActiveModelPackLicense()
                 }
                 .buttonStyle(.borderedProminent)
@@ -342,19 +347,19 @@ struct ModelPackSheet: View {
         case .ready:
             HStack(alignment: .center, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Button("移除模型包", role: .destructive) {
+                    Button(L10n.tr("mac.model.action.remove"), role: .destructive) {
                         store.removeActiveModelPack()
                     }
                     .disabled(store.isBusyProcessingAudio || store.isImportingModelPack)
 
-                    Text("移除不会影响任何已保存的作品")
+                    Text(L10n.tr("mac.model.remove_safe_note"))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
 
                 Spacer()
 
-                Button("完成") {
+                Button(L10n.tr("mac.common.done")) {
                     store.dismissModelPackSheet()
                 }
                 .buttonStyle(.borderedProminent)
@@ -366,7 +371,7 @@ struct ModelPackSheet: View {
         case .downloading:
             HStack {
                 Spacer()
-                Button("关闭") {
+                Button(L10n.tr("mac.common.close")) {
                     store.dismissModelPackSheet()
                 }
                 .keyboardShortcut(.cancelAction)
@@ -376,12 +381,12 @@ struct ModelPackSheet: View {
         case .failed:
             HStack(spacing: 8) {
                 importButton
-                Button("移除模型包", role: .destructive) {
+                Button(L10n.tr("mac.model.action.remove"), role: .destructive) {
                     store.removeActiveModelPack()
                 }
                 .disabled(store.isBusyProcessingAudio || store.isImportingModelPack)
                 Spacer()
-                Button("关闭") {
+                Button(L10n.tr("mac.common.close")) {
                     store.dismissModelPackSheet()
                 }
                 .keyboardShortcut(.cancelAction)
@@ -400,7 +405,11 @@ struct ModelPackSheet: View {
                     ProgressView()
                         .controlSize(.small)
                 }
-                Text(store.isImportingModelPack ? "正在导入…" : "导入本地 .aimodel")
+                Text(
+                    store.isImportingModelPack
+                        ? L10n.tr("mac.model.action.importing")
+                        : L10n.tr("mac.model.action.import_local")
+                )
             }
         }
         .buttonStyle(.borderedProminent)

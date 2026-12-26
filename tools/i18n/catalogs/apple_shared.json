@@ -1,0 +1,844 @@
+{
+  "_infoplist": {
+    "NSMicrophoneUsageDescription": {
+      "zh-Hans": "Singee 需要使用麦克风进行低延迟人声耳返并录制您的干声音轨。",
+      "en": "Singee uses your microphone for low-latency vocal monitoring and recording your dry vocal track.",
+      "ja": "Singee は低遅延のボーカルモニター（耳返し）とドライボーカルトラックの録音のためにマイクを使用します。",
+      "ko": "Singee는 저지연 보컬 실시간 모니터와 드라이 보컬 트랙 녹음을 위해 마이크를 사용합니다.",
+      "fr": "Singee utilise votre microphone pour le retour casque vocal à faible latence et l'enregistrement de votre piste de voix sèche.",
+      "de": "Singee verwendet Ihr Mikrofon für latenzarmes Live-Monitoring und die Aufnahme Ihrer trockenen Stimmspur."
+    },
+    "NSAudioCaptureUsageDescription": {
+      "zh-Hans": "Singee 需要捕获所选播放器或系统输出的伴奏音频，用于独立录制伴奏音轨并保持人声耳返同步。",
+      "en": "Singee captures accompaniment audio from your chosen player or system output so it can record a separate backing track and keep vocal monitoring synchronized.",
+      "ja": "Singee は選択したプレーヤーまたはシステム出力から伴奏オーディオを取り込み、伴奏トラックを別録音してボーカルモニターとの同期を保ちます。",
+      "ko": "Singee는 선택한 플레이어나 시스템 출력의 반주 오디오를 캡처하여 별도의 반주 트랙을 녹음하고 보컬 모니터를 동기화합니다.",
+      "fr": "Singee capture l'audio d'accompagnement depuis le lecteur choisi ou la sortie système afin d'enregistrer une piste d'accompagnement séparée et de garder le retour casque synchronisé.",
+      "de": "Singee erfasst das Begleitaudio Ihres gewählten Players oder der Systemausgabe, um eine separate Begleitspur aufzunehmen und das Live-Monitoring synchron zu halten."
+    }
+  },
+  "common.language.system": {
+    "zh-Hans": "跟随系统",
+    "en": "System Default",
+    "ja": "システム設定に従う",
+    "ko": "시스템 기본값",
+    "fr": "Langue du système",
+    "de": "Systemsprache"
+  },
+  "common.cancel": {
+    "zh-Hans": "取消",
+    "en": "Cancel",
+    "ja": "キャンセル",
+    "ko": "취소",
+    "fr": "Annuler",
+    "de": "Abbrechen"
+  },
+  "common.appearance.system": {
+    "zh-Hans": "跟随系统",
+    "en": "System",
+    "ja": "システム設定に従う",
+    "ko": "시스템 설정",
+    "fr": "Système",
+    "de": "System"
+  },
+  "common.appearance.light": {
+    "zh-Hans": "浅色",
+    "en": "Light",
+    "ja": "ライト",
+    "ko": "라이트",
+    "fr": "Clair",
+    "de": "Hell"
+  },
+  "common.appearance.dark": {
+    "zh-Hans": "录音棚暗色",
+    "en": "Studio Dark",
+    "ja": "スタジオダーク",
+    "ko": "스튜디오 다크",
+    "fr": "Studio sombre",
+    "de": "Studio-Dunkel"
+  },
+  "common.preset.natural": {
+    "zh-Hans": "自然微修",
+    "en": "Natural",
+    "ja": "ナチュラル微補正",
+    "ko": "자연스러운 보정",
+    "fr": "Naturel subtil",
+    "de": "Natürlich dezent"
+  },
+  "common.preset.pop_ktv": {
+    "zh-Hans": "流行 KTV",
+    "en": "Pop KTV",
+    "ja": "ポップ KTV",
+    "ko": "팝 KTV",
+    "fr": "Pop KTV",
+    "de": "Pop-KTV"
+  },
+  "common.preset.studio": {
+    "zh-Hans": "录音棚",
+    "en": "Studio",
+    "ja": "スタジオ",
+    "ko": "스튜디오",
+    "fr": "Studio",
+    "de": "Studio"
+  },
+  "common.preset.warm_folk": {
+    "zh-Hans": "温暖民谣",
+    "en": "Warm Folk",
+    "ja": "ウォームフォーク",
+    "ko": "따뜻한 포크",
+    "fr": "Folk chaleureux",
+    "de": "Warmer Folk"
+  },
+  "common.preset.light_electro": {
+    "zh-Hans": "轻电音",
+    "en": "Light Electro",
+    "ja": "ライトエレクトロ",
+    "ko": "라이트 일렉트로",
+    "fr": "Électro léger",
+    "de": "Leichter Elektro"
+  },
+  "models.pack.stem_mdx_inst_hq_3.name": {
+    "zh-Hans": "UVR MDX-Net 伴奏分离（Inst HQ 3）",
+    "en": "UVR MDX-Net Backing Separation (Inst HQ 3)",
+    "ja": "UVR MDX-Net 伴奏分離（Inst HQ 3）",
+    "ko": "UVR MDX-Net 반주 분리 (Inst HQ 3)",
+    "fr": "Séparation d'accompagnement UVR MDX-Net (Inst HQ 3)",
+    "de": "UVR MDX-Net Begleittrennung (Inst HQ 3)"
+  },
+  "models.pack.stem_mdx_inst_hq_3.summary": {
+    "zh-Hans": "约 32 MB（FP16），离线从原曲中分离高质量纯伴奏（Apple CoreAI 神经网络引擎加速）。",
+    "en": "~32 MB (FP16). Offline high-quality backing track separation from full songs, accelerated by Apple CoreAI Neural Engine.",
+    "ja": "約 32 MB（FP16）。Apple CoreAI ニューラルエンジンで加速し、原曲から高品質な純伴奏をオフライン分離します。",
+    "ko": "약 32 MB(FP16). Apple CoreAI 뉴럴 엔진 가속으로 원곡에서 고품질 순수 반주를 오프라인으로 분리합니다.",
+    "fr": "Environ 32 Mo (FP16). Sépare hors ligne un accompagnement haute qualité depuis le morceau original, accéléré par Apple CoreAI.",
+    "de": "Ca. 32 MB (FP16). Trennt offline eine hochwertige Begleitung vom Originaltitel, beschleunigt durch Apple CoreAI."
+  },
+  "models.pack.denoise_dfnet3.name": {
+    "zh-Hans": "DeepFilterNet3 全频带人声净噪（48 kHz）",
+    "en": "DeepFilterNet3 Full-Band Vocal Denoise (48 kHz)",
+    "ja": "DeepFilterNet3 フルバンドボーカルノイズ除去（48 kHz）",
+    "ko": "DeepFilterNet3 풀밴드 보컬 노이즈 제거 (48 kHz)",
+    "fr": "DeepFilterNet3 Débruitage vocal large bande (48 kHz)",
+    "de": "DeepFilterNet3 Vollband-Stimmenentrauschung (48 kHz)"
+  },
+  "models.pack.denoise_dfnet3.summary": {
+    "zh-Hans": "约 9.4 MB，48 kHz 全频带神经网络深度滤波（210 万参数），消除唱歌时的麦克风底噪、房间混响与非人声残余。",
+    "en": "~9.4 MB. 48 kHz full-band neural deep filtering (2.1M parameters) that removes mic hiss, room reverb, and non-vocal bleed.",
+    "ja": "約 9.4 MB。48 kHz フルバンドのディープフィルタリング（210 万パラメータ）で、マイクのホワイトノイズや部屋の残響、非ボーカル成分を除去します。",
+    "ko": "약 9.4 MB. 48 kHz 풀밴드 신경망 딥 필터링(210만 파라미터)으로 마이크 노이즈, 실내 잔향 및 비보컬 잔여음을 제거합니다.",
+    "fr": "Environ 9,4 Mo. Filtrage neuronal large bande à 48 kHz (2,1 M de paramètres) qui élimine le souffle micro, la réverbération de pièce et les bruits non vocaux.",
+    "de": "Ca. 9,4 MB. Neuronale 48-kHz-Vollband-Filterung (2,1 Mio. Parameter) entfernt Mikrofonrauschen, Raumhall und Störgeräusche."
+  },
+  "models.pack.mix_voxglue_v4.name": {
+    "zh-Hans": "VoxGlue v4 智能混音融合（通用干声）",
+    "en": "VoxGlue v4 Smart Mix Glue (General Dry Vocal)",
+    "ja": "VoxGlue v4 スマートミックス融合（汎用ドライボーカル）",
+    "ko": "VoxGlue v4 스마트 믹스 글루 (범용 드라이 보컬)",
+    "fr": "VoxGlue v4 Mixage intelligent (voix sèche générale)",
+    "de": "VoxGlue v4 Smart-Mix-Glue (Allgemeine trockene Stimme)"
+  },
+  "models.pack.mix_voxglue_v4.summary": {
+    "zh-Hans": "约 17.4 MB（FP16），结合伴奏频谱与空间实时生成 12 段动态 EQ、人声电平骑乘、齿音控制、Abbey Road 混响与伴奏中频避让。",
+    "en": "~17.4 MB (FP16). Adapts to the backing track spectrum and space to generate 12-band dynamic EQ, vocal level riding, de-essing, Abbey Road reverb, and backing mid-scoop.",
+    "ja": "約 17.4 MB（FP16）。伴奏の周波数特性と空間に合わせて 12 バンド動的 EQ、ボーカルレベルライディング、ディエッシング、Abbey Road リバーブ、伴奏の中域ダッキングを自動生成します。",
+    "ko": "약 17.4 MB(FP16). 반주 스펙트럼과 공간에 맞춰 12밴드 다이내믹 EQ, 보컬 레벨 라이딩, 치찰음 제어, Abbey Road 리버브 및 반주 중역대 덕킹을 생성합니다.",
+    "fr": "Environ 17,4 Mo (FP16). S'adapte au spectre et à l'espace de l'accompagnement pour générer un EQ dynamique 12 bandes, un lissage de niveau vocal, un dé-esseur, une réverbération Abbey Road et un creusement des médiums.",
+    "de": "Ca. 17,4 MB (FP16). Erzeugt passend zum Spektrum der Begleitung einen dynamischen 12-Band-EQ, Vocal-Rider, De-Esser, Abbey-Road-Hall und Mittenabsenkung der Begleitung."
+  },
+  "models.pack.mix_voxglue_dfnet3_v4.name": {
+    "zh-Hans": "VoxGlue v4 智能混音融合（DFNet3 净声专版）",
+    "en": "VoxGlue v4 Smart Mix Glue (DFNet3 Denoised Edition)",
+    "ja": "VoxGlue v4 スマートミックス融合（DFNet3 ノイズ除去専用）",
+    "ko": "VoxGlue v4 스마트 믹스 글루 (DFNet3 정제 전용)",
+    "fr": "VoxGlue v4 Mixage intelligent (édition débruitée DFNet3)",
+    "de": "VoxGlue v4 Smart-Mix-Glue (DFNet3-Entrauscht-Edition)"
+  },
+  "models.pack.mix_voxglue_dfnet3_v4.summary": {
+    "zh-Hans": "约 17.4 MB（FP16），专为 DeepFilterNet3 净声后的干声微调频响补偿与齿音护栏，开启人声净声时自动优先启用。",
+    "en": "~17.4 MB (FP16). Tuned for DeepFilterNet3-denoised dry vocals with tonal compensation and de-ess guardrails; automatically preferred when vocal denoise is enabled.",
+    "ja": "約 17.4 MB（FP16）。DeepFilterNet3 でノイズ除去したドライボーカル向けに周波数補正と歯擦音ガードを最適化。ボーカルノイズ除去が有効な場合に自動で優先使用されます。",
+    "ko": "약 17.4 MB(FP16). DeepFilterNet3로 정제된 드라이 보컬에 맞춰 주파수 보상과 치찰음 보호를 최적화했으며, 보컬 노이즈 제거가 켜져 있으면 자동으로 우선 적용됩니다.",
+    "fr": "Environ 17,4 Mo (FP16). Calibré pour les voix sèches débruitées par DeepFilterNet3 avec compensation spectrale et garde-fou anti-sibilance ; utilisé en priorité lorsque le débruitage vocal est actif.",
+    "de": "Ca. 17,4 MB (FP16). Speziell für mit DeepFilterNet3 entrauschte trockene Stimmen mit Klangkompensation und Zischlaut-Schutz abgestimmt; bei aktiver Stimmenentrauschung automatisch bevorzugt."
+  },
+  "models.error.remove_failed": {
+    "zh-Hans": "无法移除模型包目录。",
+    "en": "Failed to remove model pack directory.",
+    "ja": "モデルパックのディレクトリを削除できませんでした。",
+    "ko": "모델 팩 디렉터리를 제거하지 못했습니다.",
+    "fr": "Impossible de supprimer le dossier du pack de modèles.",
+    "de": "Modellpaket-Verzeichnis konnte nicht entfernt werden."
+  },
+  "models.error.artifact_not_found": {
+    "zh-Hans": "模型文件不存在。",
+    "en": "Model artifact does not exist.",
+    "ja": "モデルファイルが存在しません。",
+    "ko": "모델 파일이 존재하지 않습니다.",
+    "fr": "Le fichier du modèle est introuvable.",
+    "de": "Modelldatei existiert nicht."
+  },
+  "models.error.enumerate_failed": {
+    "zh-Hans": "无法遍历模型目录。",
+    "en": "Failed to enumerate model directory.",
+    "ja": "モデルディレクトリを列挙できませんでした。",
+    "ko": "모델 디렉터리를 탐색하지 못했습니다.",
+    "fr": "Impossible de parcourir le dossier du modèle.",
+    "de": "Modellverzeichnis konnte nicht durchsucht werden."
+  },
+  "models.error.inspect_attributes_failed": {
+    "zh-Hans": "无法读取模型文件属性。",
+    "en": "Failed to inspect model file attributes.",
+    "ja": "モデルファイルの属性を取得できませんでした。",
+    "ko": "모델 파일 속성을 확인하지 못했습니다.",
+    "fr": "Impossible de lire les attributs du fichier du modèle.",
+    "de": "Attribute der Modelldatei konnten nicht gelesen werden."
+  },
+  "models.error.entry_outside_root": {
+    "zh-Hans": "模型包中的条目路径超出了根目录范围。",
+    "en": "Model entry resolved outside root directory.",
+    "ja": "モデル内のファイルパスがルートディレクトリ外を指しています。",
+    "ko": "모델 항목의 경로가 루트 디렉터리 범위를 벗어났습니다.",
+    "fr": "Une entrée du modèle pointe hors du dossier racine.",
+    "de": "Modelleintrag verweist außerhalb des Stammverzeichnisses."
+  },
+  "models.error.config_not_found": {
+    "zh-Hans": "指定的模型配置文件不存在。",
+    "en": "Provided model config file does not exist.",
+    "ja": "指定されたモデル設定ファイルが存在しません。",
+    "ko": "지정한 모델 구성 파일이 존재하지 않습니다.",
+    "fr": "Le fichier de configuration du modèle fourni est introuvable.",
+    "de": "Die angegebene Modellkonfigurationsdatei existiert nicht."
+  },
+  "models.error.create_storage_dir_failed": {
+    "zh-Hans": "无法创建模型存储目录。",
+    "en": "Failed to create model storage directory.",
+    "ja": "モデルの保存先ディレクトリを作成できませんでした。",
+    "ko": "모델 저장 디렉터리를 생성하지 못했습니다.",
+    "fr": "Impossible de créer le dossier de stockage des modèles.",
+    "de": "Modellspeicherverzeichnis konnte nicht erstellt werden."
+  },
+  "models.error.stage_files_failed": {
+    "zh-Hans": "无法暂存模型包文件。",
+    "en": "Failed to stage model pack files.",
+    "ja": "モデルパックのファイルを一時配置できませんでした。",
+    "ko": "모델 팩 파일을 임시 준비하지 못했습니다.",
+    "fr": "Impossible de préparer les fichiers du pack de modèles.",
+    "de": "Modellpaketdateien konnten nicht bereitgestellt werden."
+  },
+  "models.error.commit_pack_failed": {
+    "zh-Hans": "无法提交已暂存的模型包。",
+    "en": "Failed to commit staged model pack.",
+    "ja": "一時配置したモデルパックを確定できませんでした。",
+    "ko": "준비된 모델 팩을 적용하지 못했습니다.",
+    "fr": "Impossible de finaliser l'installation du pack de modèles.",
+    "de": "Bereitgestelltes Modellpaket konnte nicht übernommen werden."
+  },
+  "models.error.encode_metadata_failed": {
+    "zh-Hans": "无法编码模型包元数据。",
+    "en": "Failed to encode model pack metadata.",
+    "ja": "モデルパックのメタデータをエンコードできませんでした。",
+    "ko": "모델 팩 메타데이터를 인코딩하지 못했습니다.",
+    "fr": "Impossible d'encoder les métadonnées du pack de modèles.",
+    "de": "Metadaten des Modellpakets konnten nicht codiert werden."
+  },
+  "models.error.open_temp_metadata_failed": {
+    "zh-Hans": "无法打开临时元数据文件。",
+    "en": "Failed to open temporary metadata file.",
+    "ja": "一時メタデータファイルを開けませんでした。",
+    "ko": "임시 메타데이터 파일을 열지 못했습니다.",
+    "fr": "Impossible d'ouvrir le fichier temporaire de métadonnées.",
+    "de": "Temporäre Metadatendatei konnte nicht geöffnet werden."
+  },
+  "models.error.flush_metadata_failed": {
+    "zh-Hans": "无法将模型包元数据写入磁盘。",
+    "en": "Failed to flush model pack metadata.",
+    "ja": "モデルパックのメタデータをディスクに書き込めませんでした。",
+    "ko": "모델 팩 메타데이터를 디스크에 기록하지 못했습니다.",
+    "fr": "Impossible d'écrire les métadonnées du pack de modèles sur le disque.",
+    "de": "Metadaten des Modellpakets konnten nicht gespeichert werden."
+  },
+  "models.error.replace_metadata_failed": {
+    "zh-Hans": "无法更新模型包元数据文件。",
+    "en": "Failed to replace model pack metadata.",
+    "ja": "モデルパックのメタデータファイルを置換できませんでした。",
+    "ko": "모델 팩 메타데이터 파일을 교체하지 못했습니다.",
+    "fr": "Impossible de remplacer les métadonnées du pack de modèles.",
+    "de": "Metadaten des Modellpakets konnten nicht ersetzt werden."
+  },
+  "models.error.open_hash_file_failed": {
+    "zh-Hans": "无法打开模型文件以计算校验和。",
+    "en": "Failed to open model file for hashing.",
+    "ja": "ハッシュ計算のためにモデルファイルを開けませんでした。",
+    "ko": "해시 계산을 위해 모델 파일을 열지 못했습니다.",
+    "fr": "Impossible d'ouvrir le fichier du modèle pour le calcul de l'empreinte.",
+    "de": "Modelldatei konnte zur Prüfsummenberechnung nicht geöffnet werden."
+  },
+  "models.error.read_hash_file_failed": {
+    "zh-Hans": "计算校验和时读取模型文件失败。",
+    "en": "Failed to read model file during hashing.",
+    "ja": "ハッシュ計算中にモデルファイルを読み込めませんでした。",
+    "ko": "해시 계산 중 모델 파일을 읽지 못했습니다.",
+    "fr": "Impossible de lire le fichier du modèle pendant le calcul de l'empreinte.",
+    "de": "Modelldatei konnte während der Prüfsummenberechnung nicht gelesen werden."
+  },
+  "models.error.file_size_changed_hashing": {
+    "zh-Hans": "计算校验和期间模型文件大小发生变化。",
+    "en": "Model file size changed while hashing.",
+    "ja": "ハッシュ計算中にモデルファイルのサイズが変更されました。",
+    "ko": "해시 계산 중 모델 파일 크기가 변경되었습니다.",
+    "fr": "La taille du fichier du modèle a changé pendant le calcul de l'empreinte.",
+    "de": "Die Größe der Modelldatei hat sich während der Prüfsummenberechnung geändert."
+  },
+  "audio.mac.warning.built_in_speaker_monitor_locked": {
+    "zh-Hans": "内置扬声器模式下已锁定关闭耳返以防止啸叫，请连接有线耳机后再开启耳返。",
+    "en": "Live monitor is locked off on built-in speakers to prevent feedback. Connect wired headphones to monitor.",
+    "ja": "ハウリング防止のため、内蔵スピーカー使用時はモニター（耳返し）が無効にロックされています。有線ヘッドフォンを接続してください。",
+    "ko": "하울링 방지를 위해 내장 스피커에서는 실시간 모니터가 잠겨 있습니다. 유선 헤드폰을 연결해 모니터링하세요.",
+    "fr": "Le retour casque est verrouillé sur les haut-parleurs intégrés pour éviter le Larsen. Branchez un casque filaire pour le monitoring.",
+    "de": "Live-Monitoring ist über integrierte Lautsprecher zum Schutz vor Rückkopplung gesperrt. Schließen Sie kabelgebundene Kopfhörer an."
+  },
+  "audio.mac.warning.bluetooth_output": {
+    "zh-Hans": "检测到蓝牙输出，建议关闭耳返或使用通透模式/有线耳机。",
+    "en": "Bluetooth output detected. Turning off live monitor or using Transparency Mode / wired headphones is recommended.",
+    "ja": "Bluetooth 出力を検出しました。モニター（耳返し）をオフにするか、外部音取り込みモード／有線ヘッドフォンの使用をおすすめします。",
+    "ko": "블루투스 출력이 감지되었습니다. 실시간 모니터를 끄거나 주변음 허용 모드 또는 유선 헤드폰 사용을 권장합니다.",
+    "fr": "Sortie Bluetooth détectée. Il est recommandé de désactiver le retour casque ou d'utiliser le mode Transparence ou un casque filaire.",
+    "de": "Bluetooth-Ausgabe erkannt. Es wird empfohlen, das Live-Monitoring zu deaktivieren oder den Transparenzmodus bzw. kabelgebundene Kopfhörer zu verwenden."
+  },
+  "audio.mac.warning.bluetooth_input": {
+    "zh-Hans": "检测到蓝牙麦克风，可能触发通话降质，建议改用内置或有线麦克风。",
+    "en": "Bluetooth microphone detected, which may lower audio quality to call mode. Using a built-in or wired microphone is recommended.",
+    "ja": "Bluetooth マイクを検出しました。通話品質へ低下する可能性があるため、内蔵または有線マイクの使用をおすすめします。",
+    "ko": "블루투스 마이크가 감지되었습니다. 통화 음질로 저하될 수 있으므로 내장 또는 유선 마이크 사용을 권장합니다.",
+    "fr": "Microphone Bluetooth détecté, ce qui peut réduire la qualité audio en mode appel. Un microphone intégré ou filaire est recommandé.",
+    "de": "Bluetooth-Mikrofon erkannt. Dies kann die Audioqualität in den Anrufmodus reduzieren; ein integriertes oder kabelgebundenes Mikrofon wird empfohlen."
+  },
+  "audio.mac.warning.no_input_device": {
+    "zh-Hans": "未检测到可用的音频输入设备。",
+    "en": "No audio input device is available.",
+    "ja": "利用可能なオーディオ入力デバイスがありません。",
+    "ko": "사용 가능한 오디오 입력 장치가 없습니다.",
+    "fr": "Aucun périphérique d'entrée audio n'est disponible.",
+    "de": "Kein Audio-Eingabegerät verfügbar."
+  },
+  "audio.mac.warning.no_output_device": {
+    "zh-Hans": "未检测到可用的音频输出设备。",
+    "en": "No audio output device is available.",
+    "ja": "利用可能なオーディオ出力デバイスがありません。",
+    "ko": "사용 가능한 오디오 출력 장치가 없습니다.",
+    "fr": "Aucun périphérique de sortie audio n'est disponible.",
+    "de": "Kein Audio-Ausgabegerät verfügbar."
+  },
+  "audio.mac.device.fallback_name": {
+    "zh-Hans": "音频设备",
+    "en": "Audio Device",
+    "ja": "オーディオデバイス",
+    "ko": "오디오 장치",
+    "fr": "Périphérique audio",
+    "de": "Audiogerät"
+  },
+  "audio.mac.process.fallback_name": {
+    "zh-Hans": "进程 {0}",
+    "en": "Process {0}",
+    "ja": "プロセス {0}",
+    "ko": "프로세스 {0}",
+    "fr": "Processus {0}",
+    "de": "Prozess {0}"
+  },
+  "audio.ios.device.built_in_mic": {
+    "zh-Hans": "内置麦克风",
+    "en": "Built-in Microphone",
+    "ja": "内蔵マイク",
+    "ko": "내장 마이크",
+    "fr": "Microphone intégré",
+    "de": "Integriertes Mikrofon"
+  },
+  "audio.ios.device.speaker": {
+    "zh-Hans": "扬声器",
+    "en": "Speaker",
+    "ja": "スピーカー",
+    "ko": "스피커",
+    "fr": "Haut-parleur",
+    "de": "Lautsprecher"
+  },
+  "audio.ios.system_capture.unavailable": {
+    "zh-Hans": "当前设备或系统策略不支持系统内录捕获。",
+    "en": "System internal audio capture is not supported by this device or system policy.",
+    "ja": "このデバイスまたはシステムポリシーではシステム内部音声のキャプチャがサポートされていません。",
+    "ko": "현재 기기 또는 시스템 정책에서 시스템 내부 오디오 캡처를 지원하지 않습니다.",
+    "fr": "La capture audio interne du système n'est pas prise en charge par cet appareil ou la politique système.",
+    "de": "Die interne Systemaudioaufnahme wird von diesem Gerät oder der Systemrichtlinie nicht unterstützt."
+  },
+  "audio.ios.system_capture.simulator_unsupported": {
+    "zh-Hans": "iOS 模拟器不支持系统内录捕获，请在真机上使用。",
+    "en": "iOS Simulator does not support system internal audio capture. Please use a physical device.",
+    "ja": "iOS シミュレータではシステム内部音声のキャプチャに対応していません。実機でご利用ください。",
+    "ko": "iOS 시뮬레이터에서는 시스템 내부 오디오 캡처를 지원하지 않습니다. 실제 기기에서 사용해 주세요.",
+    "fr": "Le simulateur iOS ne prend pas en charge la capture audio interne du système. Veuillez utiliser un appareil physique.",
+    "de": "Der iOS-Simulator unterstützt keine interne Systemaudioaufnahme. Bitte verwenden Sie ein physisches Gerät."
+  },
+  "shared.project.default_title": {
+    "zh-Hans": "{0}月{1}日 {2} 录音",
+    "en": "Recording {0}/{1} {2}",
+    "ja": "{0}月{1}日 {2} 録音",
+    "ko": "{0}월 {1}일 {2} 녹음",
+    "fr": "Enregistrement {1}/{0} {2}",
+    "de": "Aufnahme {1}.{0}. {2}"
+  },
+  "shared.meter.clip_help": {
+    "zh-Hans": "信号削波（爆音）",
+    "en": "Signal clipped (distortion)",
+    "ja": "信号クリッピング（音割れ）",
+    "ko": "신호 클리핑(음 깨짐)",
+    "fr": "Écrêtage du signal (saturation)",
+    "de": "Signal übersteuert (Clipping)"
+  },
+  "shared.meter.normal_help": {
+    "zh-Hans": "电平正常",
+    "en": "Level normal",
+    "ja": "レベル正常",
+    "ko": "레벨 정상",
+    "fr": "Niveau normal",
+    "de": "Pegel normal"
+  },
+  "shared.meter.accessibility_label": {
+    "zh-Hans": "电平表",
+    "en": "Level meter",
+    "ja": "レベルメーター",
+    "ko": "레벨 미터",
+    "fr": "Indicateur de niveau",
+    "de": "Pegelanzeige"
+  },
+  "shared.meter.clipped": {
+    "zh-Hans": "爆音",
+    "en": "Clipped",
+    "ja": "クリッピング",
+    "ko": "클리핑",
+    "fr": "Écrêté",
+    "de": "Übersteuert"
+  },
+  "shared.meter.silent": {
+    "zh-Hans": "静音",
+    "en": "Silent",
+    "ja": "無音",
+    "ko": "무음",
+    "fr": "Silencieux",
+    "de": "Stumm"
+  },
+  "shared.meter.db_value": {
+    "zh-Hans": "{0} 分贝",
+    "en": "{0} dB",
+    "ja": "{0} dB",
+    "ko": "{0} dB",
+    "fr": "{0} dB",
+    "de": "{0} dB"
+  },
+  "shared.ai_stage.remove_vocals": {
+    "zh-Hans": "去原唱",
+    "en": "Remove Vocals",
+    "ja": "原曲ボーカル除去",
+    "ko": "원곡 보컬 제거",
+    "fr": "Suppr. voix",
+    "de": "Gesang entf."
+  },
+  "shared.ai_stage.denoise_vocal": {
+    "zh-Hans": "人声净声",
+    "en": "Vocal Denoise",
+    "ja": "ボーカル浄化",
+    "ko": "보컬 정제",
+    "fr": "Débruitage",
+    "de": "Entrauschen"
+  },
+  "shared.ai_stage.tune_and_balance": {
+    "zh-Hans": "修音配平",
+    "en": "Tune & Balance",
+    "ja": "補正＆バランス",
+    "ko": "보정·밸런스",
+    "fr": "Correction & mix",
+    "de": "Korrektur & Mix"
+  },
+  "shared.ai_stage.preparing": {
+    "zh-Hans": "正在准备计算...",
+    "en": "Preparing processing…",
+    "ja": "処理の準備中…",
+    "ko": "처리 준비 중…",
+    "fr": "Préparation du traitement…",
+    "de": "Verarbeitung wird vorbereitet…"
+  },
+  "shared.waveform.dry_compare": {
+    "zh-Hans": "干声对照",
+    "en": "Dry Vocal A/B",
+    "ja": "ドライボーカル比較",
+    "ko": "드라이 보컬 비교",
+    "fr": "Comparaison voix sèche",
+    "de": "Trockene Stimme A/B"
+  },
+  "shared.waveform.vocal": {
+    "zh-Hans": "人声",
+    "en": "Vocal",
+    "ja": "ボーカル",
+    "ko": "보컬",
+    "fr": "Voix",
+    "de": "Stimme"
+  },
+  "shared.waveform.vocal_muted": {
+    "zh-Hans": "人声（静音）",
+    "en": "Vocal (Muted)",
+    "ja": "ボーカル（ミュート）",
+    "ko": "보컬(음소거)",
+    "fr": "Voix (muet)",
+    "de": "Stimme (Stumm)"
+  },
+  "shared.waveform.bgm": {
+    "zh-Hans": "伴奏",
+    "en": "Backing Track",
+    "ja": "伴奏",
+    "ko": "반주",
+    "fr": "Accompagnement",
+    "de": "Begleitung"
+  },
+  "shared.waveform.bgm_muted": {
+    "zh-Hans": "伴奏（静音）",
+    "en": "Backing Track (Muted)",
+    "ja": "伴奏（ミュート）",
+    "ko": "반주(음소거)",
+    "fr": "Accompagnement (muet)",
+    "de": "Begleitung (Stumm)"
+  },
+  "shared.waveform.playback_progress": {
+    "zh-Hans": "播放进度",
+    "en": "Playback progress",
+    "ja": "再生位置",
+    "ko": "재생 위치",
+    "fr": "Position de lecture",
+    "de": "Wiedergabeposition"
+  },
+  "shared.waveform.offset_ms": {
+    "zh-Hans": "偏移 {0} ms",
+    "en": "Offset {0} ms",
+    "ja": "オフセット {0} ms",
+    "ko": "오프셋 {0} ms",
+    "fr": "Décalage {0} ms",
+    "de": "Versatz {0} ms"
+  },
+  "shared.accompaniment.system_passthrough.title": {
+    "zh-Hans": "系统直通内录",
+    "en": "System Passthrough",
+    "ja": "システムパススルー",
+    "ko": "시스템 패스스루",
+    "fr": "Pass-through système",
+    "de": "System-Passthrough"
+  },
+  "shared.accompaniment.system_passthrough.subtitle": {
+    "zh-Hans": "零附加播放延迟捕获系统音频，默认推子前录制伴奏轨。",
+    "en": "Captures system audio with zero added playback latency; records backing track pre-fader.",
+    "ja": "再生遅延を増やさずにシステム音声を取り込み、伴奏トラックをプリフェーダーで録音します。",
+    "ko": "추가 재생 지연 없이 시스템 오디오를 캡처하고 반주 트랙을 프리페이더로 녹음합니다.",
+    "fr": "Capture l'audio système sans latence de lecture ajoutée et enregistre l'accompagnement pré-fader.",
+    "de": "Erfasst Systemaudio ohne zusätzliche Wiedergabelatenz und nimmt die Begleitung Pre-Fader auf."
+  },
+  "shared.accompaniment.system_managed_mix.title": {
+    "zh-Hans": "托管实时混音",
+    "en": "Managed Live Mix",
+    "ja": "マネージドライブミックス",
+    "ko": "관리형 실시간 믹스",
+    "fr": "Mixage direct géré",
+    "de": "Verwalteter Live-Mix"
+  },
+  "shared.accompaniment.system_managed_mix.subtitle": {
+    "zh-Hans": "将捕获的伴奏接入 Singee 耳返混音，严格排除自身音频并推子前录制伴奏。",
+    "en": "Routes tapped audio through Singee's monitor mix with self-exclusion and pre-fader recording.",
+    "ja": "取り込んだ伴奏を自プロセス除外のうえ Singee のモニターミックスへ統合し、プリフェーダーで録音します。",
+    "ko": "캡처한 반주를 자체 오디오 제외 상태에서 Singee 모니터 믹스로 라우팅하고 프리페이더로 녹음합니다.",
+    "fr": "Achemine l'audio capturé dans le mixage de retour casque Singee avec auto-exclusion et enregistrement pré-fader.",
+    "de": "Leitet erfasstes Audio mit Selbstausschluss in Singees Monitor-Mix und nimmt Pre-Fader auf."
+  },
+  "shared.accompaniment.file_playback.title": {
+    "zh-Hans": "本地文件播放",
+    "en": "File Playback",
+    "ja": "ファイル再生",
+    "ko": "파일 재생",
+    "fr": "Lecture de fichier",
+    "de": "Dateiwiedergabe"
+  },
+  "shared.accompaniment.file_playback.subtitle": {
+    "zh-Hans": "在 Singee 内播放导入的本地音频，支持独立混音平衡与采样级精准对齐。",
+    "en": "Plays imported local audio inside Singee with independent mix balance and sample-accurate alignment.",
+    "ja": "取り込んだローカル音声を Singee 内で再生し、独立したミックスバランスとサンプル単位の同期に対応します。",
+    "ko": "가져온 로컬 오디오를 Singee 내부에서 재생하며 독립 믹스 밸런스와 샘플 단위 정밀 정렬을 지원합니다.",
+    "fr": "Lit un fichier audio local importé dans Singee avec balance de mixage indépendante et alignement à l'échantillon près.",
+    "de": "Spielt importierte lokale Audiodateien in Singee mit unabhängiger Mix-Balance und samplegenauer Ausrichtung ab."
+  },
+  "shared.accompaniment.replaykit_broadcast.title": {
+    "zh-Hans": "系统内录捕获",
+    "en": "System Internal Capture",
+    "ja": "システム内部キャプチャ",
+    "ko": "시스템 내부 캡처",
+    "fr": "Capture interne du système",
+    "de": "Interne Systemaufnahme"
+  },
+  "shared.accompaniment.replaykit_broadcast.subtitle": {
+    "zh-Hans": "通过 iOS 27 ScreenCaptureKit 捕获第三方 App 系统音频，并同步录制干声。",
+    "en": "Captures third-party app system audio via iOS 27 ScreenCaptureKit alongside dry vocal recording.",
+    "ja": "iOS 27 の ScreenCaptureKit で他社アプリのシステム音声を取り込みながら、ドライボーカルを同時録音します。",
+    "ko": "iOS 27 ScreenCaptureKit을 통해 서드파티 앱의 시스템 오디오를 캡처하며 드라이 보컬을 함께 녹음합니다.",
+    "fr": "Capture l'audio système d'une application tierce via iOS 27 ScreenCaptureKit en parallèle de l'enregistrement de la voix sèche.",
+    "de": "Erfasst Systemaudio von Drittanbieter-Apps über iOS 27 ScreenCaptureKit parallel zur Aufnahme der trockenen Stimme."
+  },
+  "shared.accompaniment.external_mix_vocal_only.title": {
+    "zh-Hans": "外部伴奏（仅录干声）",
+    "en": "External Mix (Vocal Only)",
+    "ja": "外部ミックス（ボーカルのみ）",
+    "ko": "외부 믹스(보컬만 녹음)",
+    "fr": "Mixage externe (voix seule)",
+    "de": "Externer Mix (Nur Stimme)"
+  },
+  "shared.accompaniment.external_mix_vocal_only.subtitle": {
+    "zh-Hans": "与其他音频应用混音跟唱，仅录制干声音轨。",
+    "en": "Mixes alongside another audio app while recording dry vocal audio only.",
+    "ja": "他のオーディオアプリと同時に再生しながら、ドライボーカルのみを録音します。",
+    "ko": "다른 오디오 앱과 함께 재생하면서 드라이 보컬 오디오만 녹음합니다.",
+    "fr": "Se superpose à une autre application audio tout en enregistrant uniquement la voix sèche.",
+    "de": "Läuft parallel zu einer anderen Audio-App und nimmt ausschließlich die trockene Stimme auf."
+  },
+  "root.section.platform_core": {
+    "zh-Hans": "平台与核心",
+    "en": "Platform & Core",
+    "ja": "プラットフォームとコア",
+    "ko": "플랫폼 및 코어",
+    "fr": "Plateforme et cœur",
+    "de": "Plattform & Kern"
+  },
+  "root.label.platform": {
+    "zh-Hans": "平台",
+    "en": "Platform",
+    "ja": "プラットフォーム",
+    "ko": "플랫폼",
+    "fr": "Plateforme",
+    "de": "Plattform"
+  },
+  "root.label.core_version": {
+    "zh-Hans": "核心版本",
+    "en": "Core Version",
+    "ja": "コアバージョン",
+    "ko": "코어 버전",
+    "fr": "Version du cœur",
+    "de": "Kernversion"
+  },
+  "root.label.core_bridge": {
+    "zh-Hans": "核心桥接",
+    "en": "Core Bridge",
+    "ja": "コアブリッジ",
+    "ko": "코어 브리지",
+    "fr": "Pont natif",
+    "de": "Kern-Bridge"
+  },
+  "root.badge.uniffi_linked": {
+    "zh-Hans": "UniFFI 已链接",
+    "en": "UniFFI Linked",
+    "ja": "UniFFI リンク済み",
+    "ko": "UniFFI 연결됨",
+    "fr": "UniFFI lié",
+    "de": "UniFFI verknüpft"
+  },
+  "root.badge.phase0_stub": {
+    "zh-Hans": "Phase 0 占位",
+    "en": "Phase 0 Stub",
+    "ja": "Phase 0 スタブ",
+    "ko": "Phase 0 스텁",
+    "fr": "Stub Phase 0",
+    "de": "Phase-0-Stub"
+  },
+  "root.label.adapter_package": {
+    "zh-Hans": "适配层包版本",
+    "en": "Adapter Package",
+    "ja": "アダプターパッケージ",
+    "ko": "어댑터 패키지",
+    "fr": "Paquet adaptateur",
+    "de": "Adapter-Paket"
+  },
+  "root.label.internal_format": {
+    "zh-Hans": "内部音频格式",
+    "en": "Internal Format",
+    "ja": "内部フォーマット",
+    "ko": "내부 오디오 형식",
+    "fr": "Format interne",
+    "de": "Internes Format"
+  },
+  "root.value.internal_format": {
+    "zh-Hans": "{0} kHz / 32 位浮点",
+    "en": "{0} kHz / 32-bit float",
+    "ja": "{0} kHz / 32 ビット浮動小数点",
+    "ko": "{0} kHz / 32비트 부동소수점",
+    "fr": "{0} kHz / 32 bits flottants",
+    "de": "{0} kHz / 32-Bit-Gleitkomma"
+  },
+  "root.label.core_recording": {
+    "zh-Hans": "核心录音能力",
+    "en": "Core Recording",
+    "ja": "コア録音機能",
+    "ko": "핵심 녹음 기능",
+    "fr": "Enregistrement de base",
+    "de": "Kernaufnahme"
+  },
+  "root.badge.zero_model_packs_required": {
+    "zh-Hans": "无需模型包即可使用",
+    "en": "Zero Model Packs Required",
+    "ja": "モデルパック不要",
+    "ko": "모델 팩 불필요",
+    "fr": "Aucun pack de modèles requis",
+    "de": "Keine Modellpakete erforderlich"
+  },
+  "root.badge.requires_model_packs": {
+    "zh-Hans": "需要模型包",
+    "en": "Requires Model Packs",
+    "ja": "モデルパックが必要",
+    "ko": "모델 팩 필요",
+    "fr": "Packs de modèles requis",
+    "de": "Modellpakete erforderlich"
+  },
+  "root.label.remote_io_target_buffer": {
+    "zh-Hans": "RemoteIO 目标缓冲",
+    "en": "RemoteIO Target Buffer",
+    "ja": "RemoteIO 目標バッファ",
+    "ko": "RemoteIO 목표 버퍼",
+    "fr": "Tampon cible RemoteIO",
+    "de": "RemoteIO-Zielpuffer"
+  },
+  "root.value.ms": {
+    "zh-Hans": "{0} ms",
+    "en": "{0} ms",
+    "ja": "{0} ms",
+    "ko": "{0} ms",
+    "fr": "{0} ms",
+    "de": "{0} ms"
+  },
+  "root.section.accompaniment_modes": {
+    "zh-Hans": "伴奏采集模式",
+    "en": "Accompaniment Modes",
+    "ja": "伴奏モード",
+    "ko": "반주 모드",
+    "fr": "Modes d'accompagnement",
+    "de": "Begleitmodi"
+  },
+  "root.footer.accompaniment_modes": {
+    "zh-Hans": "无损录制会在录音结束后保留原始 vocal_raw.wav（及已捕获的 bgm_raw.wav）。",
+    "en": "Non-destructive capture preserves vocal_raw.wav (and bgm_raw.wav when captured) after recording.",
+    "ja": "非破壊録音により、録音後も元の vocal_raw.wav（および取得時は bgm_raw.wav）が保持されます。",
+    "ko": "비파괴 녹음은 녹음 후에도 원본 vocal_raw.wav(및 캡처된 경우 bgm_raw.wav)를 그대로 보존합니다.",
+    "fr": "La capture non destructive conserve vocal_raw.wav (et bgm_raw.wav s'il a été capturé) après l'enregistrement.",
+    "de": "Die verlustfreie Aufnahme bewahrt vocal_raw.wav (und ggf. bgm_raw.wav) nach der Aufnahme unverändert auf."
+  },
+  "root.section.apple_ml": {
+    "zh-Hans": "Apple 27 原生机器学习",
+    "en": "Apple 27 Native ML",
+    "ja": "Apple 27 ネイティブ ML",
+    "ko": "Apple 27 네이티브 ML",
+    "fr": "ML natif Apple 27",
+    "de": "Apple 27 Native ML"
+  },
+  "root.footer.apple_ml": {
+    "zh-Hans": "Phase 0 仅验证 SDK 框架链接，真实硬件 ML 验收独立运行。",
+    "en": "Phase 0 verifies SDK framework linkage only. Hardware ML acceptance runs separately.",
+    "ja": "Phase 0 では SDK フレームワークのリンクのみを検証します。実機 ML 検証は別途実行されます。",
+    "ko": "Phase 0에서는 SDK 프레임워크 링크만 검증하며, 하드웨어 ML 검증은 별도로 실행됩니다.",
+    "fr": "La phase 0 vérifie uniquement la liaison des frameworks SDK. La validation ML matérielle s'exécute séparément.",
+    "de": "Phase 0 prüft nur die SDK-Framework-Verknüpfung. Die Hardware-ML-Abnahme erfolgt separat."
+  },
+  "root.badge.rt_safe": {
+    "zh-Hans": "实时线程安全",
+    "en": "RT-Safe",
+    "ja": "RT セーフ",
+    "ko": "RT 안전",
+    "fr": "Sûr temps réel",
+    "de": "RT-sicher"
+  },
+  "root.ml.role.music_understanding": {
+    "zh-Hans": "调性、响度、结构、节奏与人声活动分析",
+    "en": "Key, loudness, structure, rhythm, and vocal activity analysis",
+    "ja": "キー、ラウドネス、構成、リズム、ボーカル区間の解析",
+    "ko": "조성, 라우드니스, 곡 구조, 리듬 및 보컬 구간 분석",
+    "fr": "Analyse de tonalité, intensité sonore, structure, rythme et activité vocale",
+    "de": "Analyse von Tonart, Lautheit, Struktur, Rhythmus und Stimmaktivität"
+  },
+  "root.ml.role.core_ai_offline": {
+    "zh-Hans": "离线神经网络推理与 MDX-Net 伴奏分离（.aimodel / .aimodelc）",
+    "en": "Offline neural inference and MDX-Net vocal removal (.aimodel / .aimodelc)",
+    "ja": "オフラインニューラル推論および MDX-Net ボーカル除去（.aimodel / .aimodelc）",
+    "ko": "오프라인 신경망 추론 및 MDX-Net 보컬 제거 (.aimodel / .aimodelc)",
+    "fr": "Inférence neuronale hors ligne et séparation vocale MDX-Net (.aimodel / .aimodelc)",
+    "de": "Offline-Neural-Inferenz und MDX-Net-Gesangsentfernung (.aimodel / .aimodelc)"
+  },
+  "root.ml.role.bnns_graph_rt": {
+    "zh-Hans": "确定性 CPU 音频线程机器学习图",
+    "en": "Deterministic CPU audio-thread ML graphs",
+    "ja": "決定論的 CPU オーディオスレッド ML グラフ",
+    "ko": "결정론적 CPU 오디오 스레드 ML 그래프",
+    "fr": "Graphes ML déterministes sur thread audio CPU",
+    "de": "Deterministische CPU-Audiothread-ML-Graphen"
+  },
+  "root.ml.role.speech_lyrics": {
+    "zh-Hans": "可选端侧歌词识别与叠层",
+    "en": "Optional on-device lyric overlay",
+    "ja": "オプションのオンデバイス歌詞オーバーレイ",
+    "ko": "선택적 온디바이스 가사 오버레이",
+    "fr": "Incrustation facultative des paroles sur l'appareil",
+    "de": "Optionale geräteinterne Liedtext-Einblendung"
+  },
+  "root.ml.role.foundation_models_presets": {
+    "zh-Hans": "可选自然语言预设助手",
+    "en": "Optional natural-language preset assistant",
+    "ja": "オプションの自然言語プリセットアシスタント",
+    "ko": "선택적 자연어 프리셋 어시스턴트",
+    "fr": "Assistant facultatif de préréglages en langage naturel",
+    "de": "Optionaler Assistent für Voreinstellungen in natürlicher Sprache"
+  },
+  "root.ml.pack_optional": {
+    "zh-Hans": "可选模型包",
+    "en": "Optional model pack",
+    "ja": "オプションモデルパック",
+    "ko": "선택 모델 팩",
+    "fr": "Pack de modèles facultatif",
+    "de": "Optionales Modellpaket"
+  },
+  "root.ml.built_into_os": {
+    "zh-Hans": "系统内置",
+    "en": "Built into OS",
+    "ja": "OS 内蔵",
+    "ko": "OS 내장",
+    "fr": "Intégré à l'OS",
+    "de": "Im System integriert"
+  },
+  "root.ml.target_phase_footnote": {
+    "zh-Hans": "目标阶段：Phase {0} · {1}",
+    "en": "Target: Phase {0} · {1}",
+    "ja": "対象：Phase {0} · {1}",
+    "ko": "대상: Phase {0} · {1}",
+    "fr": "Cible : Phase {0} · {1}",
+    "de": "Ziel: Phase {0} · {1}"
+  },
+  "root.ml.readiness.sdk_linked": {
+    "zh-Hans": "SDK 已链接",
+    "en": "SDK Linked",
+    "ja": "SDK リンク済み",
+    "ko": "SDK 연결됨",
+    "fr": "SDK lié",
+    "de": "SDK verknüpft"
+  },
+  "root.ml.readiness.planned": {
+    "zh-Hans": "规划中",
+    "en": "Planned",
+    "ja": "予定",
+    "ko": "예정",
+    "fr": "Prévu",
+    "de": "Geplant"
+  },
+  "root.ml.readiness.device_only": {
+    "zh-Hans": "仅限真机",
+    "en": "Device Only",
+    "ja": "実機のみ",
+    "ko": "실제 기기 전용",
+    "fr": "Appareil uniquement",
+    "de": "Nur auf Gerät"
+  }
+}

@@ -40,7 +40,7 @@ struct RecordView: View {
             transportBar
         }
         .background(SingeePalette.canvasBackground(colorScheme))
-        .navigationTitle("录音")
+        .navigationTitle(L10n.tr("mac.tab.record"))
     }
 
     // MARK: - 1. Minimal Top Context Pill Bar
@@ -52,7 +52,7 @@ struct RecordView: View {
             latencyBadge
 
             if isLiveStageActive && store.telemetry.vocalClipped {
-                Text("音量偏大")
+                Text(L10n.tr("mac.record.clipping_badge"))
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(SingeePalette.dangerRed)
                     .padding(.horizontal, 9)
@@ -62,7 +62,7 @@ struct RecordView: View {
 
             Spacer(minLength: 8)
 
-            Picker("伴奏模式", selection: modeBinding) {
+            Picker(L10n.tr("mac.record.mode_picker"), selection: modeBinding) {
                 ForEach(store.availableModes, id: \.self) { mode in
                     Text(mode.compactSegmentTitle).tag(mode)
                 }
@@ -73,7 +73,7 @@ struct RecordView: View {
             .fixedSize()
             .disabled(store.isRecording)
             .accessibilityIdentifier("picker-mode")
-            .help("直通：零额外延迟，在原播放器调音量\n调音：接管伴奏并在右下角实时调监听音量（原声落盘）\n本地：直接播放本地音频文件")
+            .help(L10n.tr("mac.record.mode_picker_help"))
         }
     }
 
@@ -89,7 +89,7 @@ struct RecordView: View {
 
             Menu {
                 if store.inputDevices.isEmpty {
-                    Text("未检测到可用麦克风")
+                    Text(L10n.tr("mac.record.no_mic_available"))
                 } else {
                     ForEach(store.inputDevices, id: \.self) { device in
                         Button {
@@ -108,7 +108,7 @@ struct RecordView: View {
                     store.refreshDevices()
                     store.refreshRunningApps()
                 } label: {
-                    Label("刷新音频设备", systemImage: "arrow.clockwise")
+                    Label(L10n.tr("mac.record.refresh_audio_devices"), systemImage: "arrow.clockwise")
                 }
             } label: {
                 Text(store.selectedInputDeviceName)
@@ -133,7 +133,7 @@ struct RecordView: View {
             Capsule()
                 .strokeBorder(SingeePalette.cardBorder(colorScheme), lineWidth: 1)
         )
-        .help("切换输入麦克风")
+        .help(L10n.tr("mac.record.switch_input_help"))
     }
 
     private var outputDevicePillMenu: some View {
@@ -157,7 +157,7 @@ struct RecordView: View {
 
             Menu {
                 if store.outputDevices.isEmpty {
-                    Text("未检测到可用输出设备")
+                    Text(L10n.tr("mac.record.no_output_available"))
                 } else {
                     ForEach(store.outputDevices, id: \.self) { device in
                         Button {
@@ -176,7 +176,7 @@ struct RecordView: View {
                     store.refreshDevices()
                     store.refreshRunningApps()
                 } label: {
-                    Label("刷新音频设备", systemImage: "arrow.clockwise")
+                    Label(L10n.tr("mac.record.refresh_audio_devices"), systemImage: "arrow.clockwise")
                 }
             } label: {
                 Text(store.selectedOutputDeviceName)
@@ -201,22 +201,23 @@ struct RecordView: View {
             Capsule()
                 .strokeBorder(SingeePalette.cardBorder(colorScheme), lineWidth: 1)
         )
-        .help("切换监听输出设备")
+        .help(L10n.tr("mac.record.switch_output_help"))
     }
 
     private var latencyBadge: some View {
         let ms = store.health.estimatedRoundTripMs
         let isBluetooth = store.health.isBluetoothOutput || store.health.isBluetoothInput
+        let msText = String(format: "%.1f", ms)
         let (text, tint): (String, Color) = if ms <= 0 {
-            ("延迟待检测", .secondary)
+            (L10n.tr("mac.latency.pending"), .secondary)
         } else if isBluetooth {
-            (String(format: "%.1f ms · 蓝牙高延迟", ms), SingeePalette.warnAmber)
+            (L10n.fmt("mac.record.latency.bluetooth", msText), SingeePalette.warnAmber)
         } else if ms <= 12 {
-            (String(format: "%.1f ms · 极低延迟", ms), SingeePalette.okGreen)
+            (L10n.fmt("mac.record.latency.ultra_low", msText), SingeePalette.okGreen)
         } else if ms <= 25 {
-            (String(format: "%.1f ms · 低延迟", ms), SingeePalette.bgmAccent)
+            (L10n.fmt("mac.record.latency.low", msText), SingeePalette.bgmAccent)
         } else {
-            (String(format: "%.1f ms · 延迟偏高", ms), SingeePalette.warnAmber)
+            (L10n.fmt("mac.record.latency.high", msText), SingeePalette.warnAmber)
         }
 
         return HStack(spacing: 5) {
@@ -234,8 +235,12 @@ struct RecordView: View {
         .accessibilityIdentifier("latency-badge")
         .help(
             store.selectedMode == .systemManagedMix && store.health.tapToMixMs > 0
-                ? String(format: "往返监听约 %.1f ms，伴奏采集混音额外延迟约 %.1f ms", ms, store.health.tapToMixMs)
-                : String(format: "估算往返音频延迟约 %.1f ms", max(ms, 0))
+                ? L10n.fmt(
+                    "mac.record.latency.help_managed",
+                    msText,
+                    String(format: "%.1f", store.health.tapToMixMs)
+                )
+                : L10n.fmt("mac.record.latency.help_default", String(format: "%.1f", max(ms, 0)))
         )
     }
 
@@ -257,7 +262,7 @@ struct RecordView: View {
         {
             return app.name
         }
-        return "全部电脑声音"
+        return L10n.tr("mac.record.tap.all_system")
     }
 
     private var systemTapContextStrip: some View {
@@ -266,7 +271,7 @@ struct RecordView: View {
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(SingeePalette.bgmAccent)
 
-            Text("伴奏来源")
+            Text(L10n.tr("mac.record.tap.source_label"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
@@ -276,9 +281,9 @@ struct RecordView: View {
                         store.switchTapTargetByAppID(nil)
                     } label: {
                         if store.tapTargetAppID == nil {
-                            Label("全部电脑声音（自动排除 Singee）", systemImage: "checkmark")
+                            Label(L10n.tr("mac.record.tap.all_system_excluding_self"), systemImage: "checkmark")
                         } else {
-                            Text("全部电脑声音（自动排除 Singee）")
+                            Text(L10n.tr("mac.record.tap.all_system_excluding_self"))
                         }
                     }
 
@@ -301,7 +306,7 @@ struct RecordView: View {
                     Button {
                         store.refreshRunningApps()
                     } label: {
-                        Label("刷新正在运行的应用", systemImage: "arrow.clockwise")
+                        Label(L10n.tr("mac.record.tap.refresh_apps"), systemImage: "arrow.clockwise")
                     }
                 } label: {
                     Text(currentTapTargetName)
@@ -324,14 +329,14 @@ struct RecordView: View {
             .background(SingeePalette.insetBackground(colorScheme), in: Capsule())
 
             if store.isRecording {
-                Label("已锁定", systemImage: "lock.fill")
+                Label(L10n.tr("mac.record.tap.locked"), systemImage: "lock.fill")
                     .font(.caption2.weight(.medium))
                     .foregroundStyle(SingeePalette.warnAmber)
             } else {
                 Text(
                     store.selectedMode == .systemManagedMix
-                        ? "右下角可调伴奏监听，原声独立落盘"
-                        : "在原播放器调音量，原声独立落盘"
+                        ? L10n.tr("mac.record.tap.hint_managed")
+                        : L10n.tr("mac.record.tap.hint_passthrough")
                 )
                 .font(.caption)
                 .foregroundStyle(.tertiary)
@@ -369,7 +374,7 @@ struct RecordView: View {
                                     .foregroundStyle(.secondary)
                             }
                             if store.loadedFileUsingInstrumental {
-                                Text("纯伴奏")
+                                Text(L10n.tr("mac.bgm.instrumental_badge"))
                                     .font(.caption2.weight(.semibold))
                                     .foregroundStyle(SingeePalette.okGreen)
                             }
@@ -380,7 +385,7 @@ struct RecordView: View {
 
                     if store.supportsCoreAI && !store.isSeparatingLoadedFile {
                         if store.loadedFileUsingInstrumental {
-                            Button("恢复原曲") {
+                            Button(L10n.tr("mac.record.file.restore_original")) {
                                 store.restoreOriginalLoadedFile()
                             }
                             .buttonStyle(.bordered)
@@ -390,17 +395,17 @@ struct RecordView: View {
                             Button {
                                 store.requestSeparateLoadedFile()
                             } label: {
-                                Label("AI 去原唱", systemImage: "sparkles")
+                                Label(L10n.tr("mac.record.file.ai_remove_vocals"), systemImage: "sparkles")
                             }
                             .buttonStyle(.borderedProminent)
                             .tint(SingeePalette.bgmAccent)
                             .controlSize(.small)
                             .disabled(store.isRecording || store.isSeparatingStem)
-                            .help("离线生成纯伴奏，不改动原文件")
+                            .help(L10n.tr("mac.record.file.ai_remove_vocals_help"))
                         }
                     }
 
-                    Button("更换") {
+                    Button(L10n.tr("mac.record.file.replace")) {
                         store.importAccompanimentFile()
                     }
                     .buttonStyle(.bordered)
@@ -423,11 +428,11 @@ struct RecordView: View {
                     HStack(spacing: 8) {
                         ProgressView(value: min(max(store.stemProgress, 0), 1), total: 1.0)
                             .tint(SingeePalette.bgmAccent)
-                        Text(store.stemStatusText.isEmpty ? "正在离线分离…" : store.stemStatusText)
+                        Text(store.stemStatusText.isEmpty ? L10n.tr("mac.record.file.separating_default") : store.stemStatusText)
                             .font(.caption2.monospacedDigit())
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
-                        Button("取消") {
+                        Button(L10n.tr("mac.common.cancel")) {
                             store.cancelStemSeparation()
                         }
                         .buttonStyle(.bordered)
@@ -439,7 +444,7 @@ struct RecordView: View {
                 Button {
                     store.importAccompanimentFile()
                 } label: {
-                    Label("选择本地伴奏文件（WAV / MP3 / M4A / FLAC）", systemImage: "plus.circle.fill")
+                    Label(L10n.tr("mac.record.file.choose"), systemImage: "plus.circle.fill")
                         .font(.callout.weight(.medium))
                 }
                 .buttonStyle(.borderedProminent)
@@ -458,9 +463,9 @@ struct RecordView: View {
             noticeStrip(
                 icon: "speaker.slash.fill",
                 tint: SingeePalette.dangerRed,
-                message: "检测到疑似啸叫，已自动静音耳返。"
+                message: L10n.tr("mac.record.notice.feedback")
             ) {
-                Button("解除静音") {
+                Button(L10n.tr("mac.record.notice.unmute_emergency")) {
                     store.clearEmergencyMute()
                 }
                 .buttonStyle(.borderedProminent)
@@ -469,8 +474,8 @@ struct RecordView: View {
             }
         } else if store.health.inputDevice == nil || store.health.outputDevice == nil {
             let missingMsg = store.health.inputDevice == nil
-                ? "未检测到可用麦克风，请在顶部切换输入设备。"
-                : "未检测到可用输出设备，请在顶部切换监听输出。"
+                ? L10n.tr("mac.record.notice.no_mic")
+                : L10n.tr("mac.record.notice.no_output")
             noticeStrip(
                 icon: store.health.inputDevice == nil ? "mic.slash.fill" : "speaker.slash.fill",
                 tint: SingeePalette.warnAmber,
@@ -482,9 +487,9 @@ struct RecordView: View {
             noticeStrip(
                 icon: "exclamationmark.triangle.fill",
                 tint: SingeePalette.warnAmber,
-                message: "暂未收到系统伴奏声音，若已播放请检查系统音频录制权限。"
+                message: L10n.tr("mac.record.notice.tap_silent")
             ) {
-                Button("打开系统设置") {
+                Button(L10n.tr("mac.record.notice.open_system_settings")) {
                     store.openSystemAudioPrivacySettings()
                 }
                 .buttonStyle(.bordered)
@@ -494,9 +499,13 @@ struct RecordView: View {
             noticeStrip(
                 icon: "lock.shield.fill",
                 tint: SingeePalette.warnAmber,
-                message: "当前为内置扬声器，已锁定关闭耳返防啸叫；录完可在「作品」中提取干净人声。"
+                message: L10n.tr("mac.record.notice.speaker_locked")
             ) {
-                Button(store.activeAcousticProfile != nil ? "已标定本机模型" : "声学标定…") {
+                Button(
+                    store.activeAcousticProfile != nil
+                        ? L10n.tr("mac.record.notice.calibrated")
+                        : L10n.tr("mac.record.notice.calibrate_action")
+                ) {
                     store.showSpeakerCalibrationSheet = true
                 }
                 .buttonStyle(.bordered)
@@ -506,11 +515,11 @@ struct RecordView: View {
             }
         } else if store.health.isBluetoothOutput || store.health.isBluetoothInput {
             let btMessage: String = if store.health.isBluetoothOutput && store.health.isBluetoothInput {
-                "蓝牙高延迟已自动关闭耳返，且蓝牙麦会降为通话音质。"
+                L10n.tr("mac.record.notice.bt_both")
             } else if store.health.isBluetoothOutput {
-                "蓝牙高延迟已自动关闭耳返，建议开启耳机通透模式。"
+                L10n.tr("mac.record.notice.bt_output")
             } else {
-                "蓝牙麦克风会降质为通话音质，建议改用内置或有线麦克风。"
+                L10n.tr("mac.record.notice.bt_input")
             }
             noticeStrip(
                 icon: "wave.3.right",
@@ -518,7 +527,7 @@ struct RecordView: View {
                 message: btMessage
             ) {
                 if store.health.isBluetoothInput, store.preferredNonBluetoothMic != nil {
-                    Button("改用内置/有线麦") {
+                    Button(L10n.tr("mac.record.notice.switch_non_bt_mic")) {
                         store.switchToPreferredNonBluetoothMic()
                     }
                     .buttonStyle(.bordered)
@@ -564,7 +573,10 @@ struct RecordView: View {
         VStack(spacing: 14) {
             VStack(spacing: 4) {
                 if store.totalDroppedSamples > 0 {
-                    Label("丢帧 \(store.totalDroppedSamples)", systemImage: "exclamationmark.triangle.fill")
+                    Label(
+                        L10n.fmt("mac.record.hero.dropped_samples", String(store.totalDroppedSamples)),
+                        systemImage: "exclamationmark.triangle.fill"
+                    )
                         .font(.caption.weight(.medium).monospacedDigit())
                         .foregroundStyle(SingeePalette.warnAmber)
                 } else if store.isRecording || store.isMonitoring {
@@ -572,12 +584,16 @@ struct RecordView: View {
                         Circle()
                             .fill(store.isRecording ? SingeePalette.dangerRed : SingeePalette.okGreen)
                             .frame(width: 7, height: 7)
-                        Text(store.isRecording ? "正在录制 · 双轨 48 kHz" : "试麦监听中 · 48 kHz")
+                        Text(
+                            store.isRecording
+                                ? L10n.tr("mac.record.hero.recording_status")
+                                : L10n.tr("mac.record.hero.monitoring_status")
+                        )
                             .font(.caption.weight(.medium))
                             .foregroundStyle(store.isRecording ? SingeePalette.dangerRed : SingeePalette.okGreen)
                     }
                 } else {
-                    Text("双轨 48 kHz 无损就绪")
+                    Text(L10n.tr("mac.record.hero.ready_status"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -601,12 +617,14 @@ struct RecordView: View {
                 bgmSamples: store.bgmWaveHistory,
                 isActive: isLiveStageActive,
                 isRecording: store.isRecording,
-                vocalLabel: "人声",
-                bgmLabel: store.selectedMode == .filePlayback ? "本地伴奏" : "伴奏"
+                vocalLabel: L10n.tr("mac.audio.vocal"),
+                bgmLabel: store.selectedMode == .filePlayback
+                    ? L10n.tr("mac.mode.file_playback")
+                    : L10n.tr("mac.audio.bgm")
             )
             .frame(maxWidth: .infinity, minHeight: 136, maxHeight: .infinity)
             .accessibilityElement(children: .contain)
-            .accessibilityLabel("双轨实时波形")
+            .accessibilityLabel(L10n.tr("mac.record.waveform_accessibility"))
             .accessibilityIdentifier("waveform-dual")
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -618,16 +636,17 @@ struct RecordView: View {
         HStack(spacing: 16) {
             // Left: Ear-return toggle + compact popover tuning
             HStack(spacing: 10) {
-                Toggle("耳返监听", isOn: monitorEnabledBinding)
+                Toggle(L10n.tr("mac.record.transport.monitor_toggle"), isOn: monitorEnabledBinding)
                     .toggleStyle(.switch)
                     .controlSize(.small)
+                    .fixedSize(horizontal: true, vertical: false)
                     .disabled(store.health.monitoringLockedOff)
                     .accessibilityIdentifier("toggle-monitor")
 
                 Button {
                     showVocalMonitorOptions.toggle()
                 } label: {
-                    Label("耳返调音", systemImage: "slider.horizontal.3")
+                    Label(L10n.tr("mac.record.transport.monitor_tuning"), systemImage: "slider.horizontal.3")
                         .font(.caption.weight(.medium))
                 }
                 .buttonStyle(.bordered)
@@ -636,7 +655,7 @@ struct RecordView: View {
                 .popover(isPresented: $showVocalMonitorOptions, arrowEdge: .top) {
                     vocalMonitorPopover
                 }
-                .help("调节耳返监听音量与轻混响（不影响录制干声）")
+                .help(L10n.tr("mac.record.transport.monitor_tuning_help"))
             }
             .frame(minWidth: 218, alignment: .leading)
 
@@ -650,7 +669,11 @@ struct RecordView: View {
                     HStack(spacing: 6) {
                         Image(systemName: store.isMonitoring ? "speaker.slash" : "headphones")
                             .font(.subheadline.weight(.semibold))
-                        Text(store.isMonitoring ? "停止试麦" : "试麦")
+                        Text(
+                            store.isMonitoring
+                                ? L10n.tr("mac.record.transport.stop_mic_test")
+                                : L10n.tr("mac.record.transport.mic_test")
+                        )
                             .font(.subheadline.weight(.medium))
                     }
                     .foregroundStyle(store.isMonitoring ? SingeePalette.okGreen : Color.primary)
@@ -705,8 +728,12 @@ struct RecordView: View {
 
                         Text(
                             store.isFinishingRecording
-                                ? "正在保存…"
-                                : (store.isRecording ? "停止录制" : "开始录制")
+                                ? L10n.tr("mac.record.transport.saving")
+                                : (
+                                    store.isRecording
+                                        ? L10n.tr("mac.record.transport.stop_recording")
+                                        : L10n.tr("mac.record.transport.start_recording")
+                                )
                         )
                         .font(.headline.weight(.semibold))
                         .foregroundStyle(store.isRecording ? SingeePalette.dangerRed : Color.primary)
@@ -736,7 +763,11 @@ struct RecordView: View {
                 .buttonStyle(.plain)
                 .disabled(!store.canToggleAudio)
                 .accessibilityIdentifier("btn-record-toggle")
-                .accessibilityLabel(store.isRecording ? "停止录制" : "开始录制")
+                .accessibilityLabel(
+                    store.isRecording
+                        ? L10n.tr("mac.record.transport.stop_recording")
+                        : L10n.tr("mac.record.transport.start_recording")
+                )
             }
 
             Spacer(minLength: 8)
@@ -757,7 +788,7 @@ struct RecordView: View {
                             tint: SingeePalette.bgmAccent,
                             isEnabled: true,
                             accessibilityId: nil,
-                            accessibilityTitle: "伴奏监听音量"
+                            accessibilityTitle: L10n.tr("mac.record.transport.bgm_monitor_volume")
                         )
                         .frame(width: 112)
 
@@ -766,9 +797,9 @@ struct RecordView: View {
                             .foregroundStyle(.secondary)
                             .frame(width: 38, alignment: .trailing)
                     }
-                    .help("仅调节耳机中的伴奏监听音量，录制伴奏保持原声电平")
+                    .help(L10n.tr("mac.record.transport.bgm_monitor_help"))
                 } else {
-                    Text("原播放器控音 · 原声落盘")
+                    Text(L10n.tr("mac.record.transport.passthrough_note"))
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
                 }
@@ -787,12 +818,12 @@ struct RecordView: View {
 
     private var vocalMonitorPopover: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("耳返监听调音")
+            Text(L10n.tr("mac.record.monitor_popover.title"))
                 .font(.subheadline.weight(.semibold))
 
             VStack(alignment: .leading, spacing: 5) {
                 HStack {
-                    Text("耳返音量")
+                    Text(L10n.tr("mac.record.monitor_popover.volume"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Spacer()
@@ -809,7 +840,7 @@ struct RecordView: View {
                     tint: SingeePalette.vocalAccent,
                     isEnabled: !(store.health.monitoringLockedOff || !store.monitorEnabled),
                     accessibilityId: nil,
-                    accessibilityTitle: "耳返音量"
+                    accessibilityTitle: L10n.tr("mac.record.monitor_popover.volume")
                 )
             }
 
@@ -817,7 +848,7 @@ struct RecordView: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Toggle("监听轻混响", isOn: reverbEnabledBinding)
+                    Toggle(L10n.tr("mac.record.monitor_popover.reverb"), isOn: reverbEnabledBinding)
                         .toggleStyle(.switch)
                         .controlSize(.small)
                     Spacer()
@@ -837,12 +868,12 @@ struct RecordView: View {
                         tint: SingeePalette.vocalAccent,
                         isEnabled: true,
                         accessibilityId: nil,
-                        accessibilityTitle: "轻混响比例"
+                        accessibilityTitle: L10n.tr("mac.record.monitor_popover.reverb_wet")
                     )
                 }
             }
 
-            Text("仅作用于实时耳返，录制的人声干轨始终纯净。")
+            Text(L10n.tr("mac.record.monitor_popover.dry_note"))
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
         }
@@ -854,10 +885,10 @@ struct RecordView: View {
 
     private func deviceLabel(_ device: AudioDeviceInfo) -> String {
         if device.isBluetooth {
-            return "\(device.name)（蓝牙）"
+            return L10n.fmt("mac.device.bluetooth_suffix", device.name)
         }
         if device.isBuiltInSpeaker {
-            return "\(device.name)（外放）"
+            return L10n.fmt("mac.device.speaker_suffix", device.name)
         }
         return device.name
     }

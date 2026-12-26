@@ -5,8 +5,10 @@ package dev.singee.android.ml
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
+import dev.singee.android.R
 import dev.singee.android.audio.SINGEE_SAMPLE_RATE_HZ
 import dev.singee.android.audio.WavFloatIo
+import dev.singee.android.i18n.SingeeI18n
 import kotlinx.coroutines.ensureActive
 import org.json.JSONObject
 import java.io.File
@@ -113,6 +115,7 @@ object OnnxDeepFilterNet3Enhancer {
         outputMono48kWav: File,
         modelFile: File,
         configFile: File?,
+        i18n: SingeeI18n,
         attenuationLimitDb: Float? = null,
         onProgress: (Float, String) -> Unit = { _, _ -> },
     ): AndroidDenoiseResult {
@@ -120,11 +123,11 @@ object OnnxDeepFilterNet3Enhancer {
         val config = DfNet3ModelConfig.loadOrDefault(configFile)
         DfNet3DspProcessor.validate(config)
 
-        onProgress(0.02f, "正在读取人声…")
+        onProgress(0.02f, i18n.str(R.string.ml_dfnet_reading))
         val decoded = WavFloatIo.readWav(inputMonoWav)
-            ?: throw IllegalStateException("无法读取人声音频。")
+            ?: throw IllegalStateException(i18n.str(R.string.ml_dfnet_err_read))
         if (decoded.frameCount <= 0) {
-            throw IllegalStateException("输入人声音频为空。")
+            throw IllegalStateException(i18n.str(R.string.ml_dfnet_err_empty))
         }
 
         val targetFrames = max(
@@ -156,7 +159,7 @@ object OnnxDeepFilterNet3Enhancer {
             inputAtModelRate
         }
 
-        onProgress(0.08f, "正在分析 48 kHz 频谱…")
+        onProgress(0.08f, i18n.str(R.string.ml_dfnet_analyzing))
         val dsp = DfNet3DspProcessor(config)
         val spectrum = dsp.analyzeWithLatencyPad(analysisInput)
         val features = dsp.extractShiftedFeatures(spectrum.specRe, spectrum.specIm, spectrum.numFrames)
@@ -184,7 +187,7 @@ object OnnxDeepFilterNet3Enhancer {
         val specShape = longArrayOf(1L, 2L, specChunkFrames.toLong(), nbDf.toLong())
         val hShape = longArrayOf(5L, 1L, 256L)
 
-        onProgress(0.12f, "正在加载 DeepFilterNet3 模型…")
+        onProgress(0.12f, i18n.str(R.string.ml_dfnet_loading))
         val env = OrtEnvironment.getEnvironment()
         OrtSession.SessionOptions().use { opts ->
             opts.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
@@ -197,7 +200,7 @@ object OnnxDeepFilterNet3Enhancer {
                     coroutineContext.ensureActive()
                     onProgress(
                         0.15f + 0.75f * (chunkIdx.toFloat() / chunkCount.toFloat()),
-                        "深度净噪 ${chunkIdx + 1}/$chunkCount…",
+                        i18n.str(R.string.ml_dfnet_processing_fmt, chunkIdx + 1, chunkCount),
                     )
                     val t0 = chunkIdx * chunkFrames
 
@@ -268,7 +271,7 @@ object OnnxDeepFilterNet3Enhancer {
         }
 
         coroutineContext.ensureActive()
-        onProgress(0.92f, "正在合成 48 kHz 净声…")
+        onProgress(0.92f, i18n.str(R.string.ml_dfnet_synthesizing))
         val enhanced = dsp.applyEnhancement(
             specRe = spectrum.specRe,
             specIm = spectrum.specIm,
@@ -291,7 +294,7 @@ object OnnxDeepFilterNet3Enhancer {
         )
         val finalMono = if (outMono.size == targetFrames) outMono else outMono.copyOf(targetFrames)
 
-        onProgress(0.97f, "正在保存净声干声…")
+        onProgress(0.97f, i18n.str(R.string.ml_dfnet_saving))
         WavFloatIo.writeWavFloat32Atomic(
             targetFile = outputMono48kWav,
             channels = 1,
@@ -299,7 +302,7 @@ object OnnxDeepFilterNet3Enhancer {
             interleavedSamples = finalMono,
         )
         val elapsedMs = (System.nanoTime() - started) / 1_000_000L
-        onProgress(1f, "人声深度净噪完成")
+        onProgress(1f, i18n.str(R.string.ml_dfnet_done))
         return AndroidDenoiseResult(outputMono48kWav, SINGEE_SAMPLE_RATE_HZ, targetFrames, chunkCount, elapsedMs)
     }
 }

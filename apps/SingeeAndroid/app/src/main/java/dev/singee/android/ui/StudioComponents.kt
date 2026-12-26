@@ -2,6 +2,7 @@
 
 package dev.singee.android.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -47,14 +48,31 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.singee.android.R
 import kotlin.math.max
 import kotlin.math.roundToInt
+
+/**
+ * Resolves a localized string resource from the current Compose `LocalContext` (provided by
+ * `SingeeI18n`), safely stringifying all format arguments to match `%1$s`, `%2$s`, ...
+ */
+@Composable
+fun singeeString(@StringRes id: Int, vararg args: Any): String {
+    val ctx = LocalContext.current
+    return if (args.isEmpty()) {
+        ctx.getString(id)
+    } else {
+        val stringArgs = Array<Any>(args.size) { idx -> args[idx].toString() }
+        ctx.getString(id, *stringArgs)
+    }
+}
 
 @Composable
 fun StudioSurfaceCard(
@@ -404,7 +422,7 @@ fun DualTrackWaveformTimeline(
 
         // Tiny unobtrusive lane tags positioned clear of playhead at t=0
         Text(
-            text = if (isComparingDry) "原声" else "人声",
+            text = singeeString(if (isComparingDry) R.string.track_dry_short else R.string.track_vocal),
             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
             color = if (vocalMuted) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f) else vocalActiveColor,
             fontWeight = FontWeight.SemiBold,
@@ -414,7 +432,7 @@ fun DualTrackWaveformTimeline(
         )
         if (hasBgm) {
             Text(
-                text = "伴奏",
+                text = singeeString(R.string.track_bgm_short),
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                 color = if (bgmMuted) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f) else SingeeColors.BgmAccent,
                 fontWeight = FontWeight.SemiBold,
@@ -483,7 +501,7 @@ fun FloatingToastBanner(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Close,
-                    contentDescription = "关闭提示",
+                    contentDescription = singeeString(R.string.common_dismiss_notice),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(16.dp),
                 )

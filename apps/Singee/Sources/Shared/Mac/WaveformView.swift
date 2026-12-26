@@ -3,6 +3,7 @@
 #if os(macOS)
 import AppKit
 import Foundation
+import SingeeApple
 import SwiftUI
 
 /// Dual-track scrolling waveform displaying dry vocal (top) and accompaniment (bottom) peaks.
@@ -16,7 +17,7 @@ struct DualWaveformView: View {
     var body: some View {
         VStack(spacing: 0) {
             lane(
-                title: "人声干声",
+                title: L10n.tr("mac.audio.dry_vocal"),
                 samples: vocalSamples,
                 tint: isRecording ? Color.red : (isActive ? Color.accentColor : Color.secondary)
             )

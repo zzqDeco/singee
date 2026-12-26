@@ -17,6 +17,8 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import androidx.core.app.NotificationCompat
+import dev.singee.android.R
+import dev.singee.android.i18n.SingeeI18n
 import kotlinx.coroutines.flow.StateFlow
 import uniffi.singee_bridge.AccompanimentMode
 import uniffi.singee_bridge.ProjectSummary
@@ -33,6 +35,7 @@ class SingeeCaptureService : Service() {
 
     private val binder = LocalBinder()
     private lateinit var engine: AndroidSplitTrackEngine
+    private var i18n: SingeeI18n? = null
     private var mediaProjection: MediaProjection? = null
     private var projectionCallback: MediaProjection.Callback? = null
     private var onProjectionRevoked: (() -> Unit)? = null
@@ -42,8 +45,29 @@ class SingeeCaptureService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        i18n = SingeeI18n(applicationContext)
         engine = AndroidSplitTrackEngine(applicationContext)
         ensureNotificationChannel()
+    }
+
+    private fun activeI18n(): SingeeI18n =
+        i18n ?: SingeeI18n(applicationContext).also { i18n = it }
+
+    fun setI18n(provider: SingeeI18n) {
+        i18n = provider
+        refreshNotificationLocalization()
+    }
+
+    fun refreshNotificationLocalization() {
+        ensureNotificationChannel()
+        val active = mediaProjection != null ||
+            (::engine.isInitialized && (engine.telemetry.value.isRecording || engine.telemetry.value.isMonitoring))
+        if (active) {
+            runCatching {
+                val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                manager.notify(NOTIFICATION_ID, buildNotification(withMediaProjection = mediaProjection != null))
+            }
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder = binder
@@ -161,25 +185,27 @@ class SingeeCaptureService : Service() {
     }
 
     private fun ensureNotificationChannel() {
+        val strings = activeI18n()
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "Singee 分轨录音服务",
+            strings.str(R.string.notification_channel_name),
             NotificationManager.IMPORTANCE_LOW,
         ).apply {
-            description = "保持后台分轨录制人声与系统内录伴奏"
+            description = strings.str(R.string.notification_channel_desc)
         }
         manager.createNotificationChannel(channel)
     }
 
     private fun buildNotification(withMediaProjection: Boolean): Notification {
+        val strings = activeI18n()
         val text = if (withMediaProjection) {
-            "系统内录与人声分轨服务运行中"
+            strings.str(R.string.notification_capture_running_system)
         } else {
-            "Singee 录音服务运行中"
+            strings.str(R.string.notification_capture_running_mic)
         }
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Singee")
+            .setContentTitle(strings.str(R.string.app_name))
             .setContentText(text)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setOngoing(true)

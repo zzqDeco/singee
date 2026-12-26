@@ -2,6 +2,7 @@
 
 #if os(macOS)
 import Foundation
+import SingeeApple
 import SwiftUI
 
 /// Horizontal audio level meter with perceptual dB scaling, peak-hold marker, and clip indicator.
@@ -81,11 +82,11 @@ struct LevelMeterView: View {
             Circle()
                 .fill(clipped ? Color.red : Color.primary.opacity(0.12))
                 .frame(width: 8, height: 8)
-                .help(clipped ? "信号削波（爆音）" : "电平正常")
+                .help(clipped ? L10n.tr("mac.meter.clipping") : L10n.tr("mac.meter.normal"))
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("电平表")
-        .accessibilityValue(clipped ? "爆音" : Self.accessibilityDbText(level))
+        .accessibilityLabel(L10n.tr("mac.meter.accessibility_label"))
+        .accessibilityValue(clipped ? L10n.tr("mac.meter.clipped_short") : Self.accessibilityDbText(level))
     }
 
     private static func normalized(_ linear: Float) -> CGFloat {
@@ -97,9 +98,9 @@ struct LevelMeterView: View {
     }
 
     private static func accessibilityDbText(_ linear: Float) -> String {
-        guard linear > 0.0001 else { return "静音" }
+        guard linear > 0.0001 else { return L10n.tr("mac.common.mute") }
         let db = 20.0 * log10(min(Double(linear), 1.0))
-        return String(format: "%.0f 分贝", db)
+        return L10n.fmt("mac.meter.db_value", String(format: "%.0f", db))
     }
 }
 #endif

@@ -7,8 +7,10 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import dev.singee.android.R
 import dev.singee.android.audio.AndroidAudioTelemetry
 import dev.singee.android.audio.AndroidMixPlayer
 import dev.singee.android.audio.MediaDecoder48k
@@ -16,6 +18,8 @@ import dev.singee.android.audio.MixPlaybackState
 import dev.singee.android.audio.SINGEE_SAMPLE_RATE_HZ
 import dev.singee.android.audio.SingeeCaptureService
 import dev.singee.android.audio.WavFloatIo
+import dev.singee.android.i18n.AppLanguage
+import dev.singee.android.i18n.SingeeI18n
 import dev.singee.android.ml.AndroidModelPackCatalog
 import dev.singee.android.ml.AndroidModelPackEntry
 import dev.singee.android.ml.AndroidModelPackManager
@@ -71,10 +75,10 @@ import java.util.TimeZone
 import kotlin.math.abs
 import kotlin.math.round
 
-enum class AndroidWorkspaceTab(val label: String) {
-    RECORD("录音"),
-    PROJECTS("作品"),
-    SETTINGS("设置"),
+enum class AndroidWorkspaceTab(@StringRes val labelRes: Int) {
+    RECORD(R.string.nav_record),
+    PROJECTS(R.string.nav_projects),
+    SETTINGS(R.string.nav_settings),
 }
 
 enum class AndroidSoloTrack {
@@ -91,6 +95,7 @@ data class AndroidModelPackUiItem(
 
 data class SingeeUiState(
     val activeTab: AndroidWorkspaceTab = AndroidWorkspaceTab.RECORD,
+    val appLanguage: AppLanguage = AppLanguage.SYSTEM,
     val appearanceMode: AppearanceMode = AppearanceMode.SYSTEM,
     val defaultPolishPreset: VocalPolishPreset = VocalPolishPreset.POP_KTV,
     val coreVersion: String = "0.3.0",
@@ -136,6 +141,7 @@ data class SingeeUiState(
     val polishResult: VocalPolishResult? = null,
     val isExporting: Boolean = false,
     val lastExportPath: String? = null,
+    val lastExportDurationMs: Long? = null,
     val lastExportSummary: String? = null,
     val bannerMessage: String? = null,
     val bannerIsError: Boolean = false,
@@ -162,11 +168,12 @@ internal fun supportedAndroidModes(caps: PlatformCapabilities): List<Accompanime
 }
 
 class SingeeViewModel(application: Application) : AndroidViewModel(application) {
+    val i18n = SingeeI18n(application)
     private val prefs = application.getSharedPreferences("singee_prefs", Context.MODE_PRIVATE)
     private val projectsDir = File(application.filesDir, "projects").apply { mkdirs() }
     private val exportsDir = File(application.filesDir, "exports").apply { mkdirs() }
     private val mixPlayer = AndroidMixPlayer()
-    private val modelPackManager = AndroidModelPackManager(application)
+    private val modelPackManager = AndroidModelPackManager(application, i18n)
     private val inferenceMutex = Mutex()
     private val downloadJobs = mutableMapOf<String, Job>()
 
@@ -195,6 +202,7 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
         val defaultPolish = presetDefaultVocalPolishConfig(savedPreset).copy(enabled = false)
         _uiState.update {
             it.copy(
+                appLanguage = i18n.currentLanguage(),
                 appearanceMode = savedAppearance,
                 defaultPolishPreset = savedPreset,
                 echoUseAiResidualCleanup = savedEchoAi,
@@ -216,7 +224,7 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
             val imported = modelPackManager.scanExternalStaging()
             if (imported > 0) {
                 refreshModelPackStates()
-                setInfo("已自动导入 $imported 个预置离线 AI 模型包。")
+                setInfo(i18n.str(R.string.msg_staging_auto_imported_fmt, imported))
             }
         }
         reloadProjects()
@@ -238,14 +246,15 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
 
     fun attachService(service: SingeeCaptureService) {
         captureService = service
+        service.setI18n(i18n)
         service.setProjectionRevokedListener {
             viewModelScope.launch {
                 val state = _uiState.value
                 if (state.telemetry.isRecording && state.selectedMode == AccompanimentMode.SYSTEM_PASSTHROUGH) {
                     stopRecording()
-                    setInfo("系统内录授权已结束，已自动保存本次录音。")
+                    setInfo(i18n.str(R.string.msg_projection_revoked_saved))
                 } else {
-                    setInfo("系统内录授权已断开。")
+                    setInfo(i18n.str(R.string.msg_projection_revoked))
                 }
             }
         }
@@ -266,6 +275,27 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
         captureService = null
         telemetryJob?.cancel()
         telemetryJob = null
+    }
+
+    fun localizedContext(base: Context = getApplication()): Context = i18n.localizedContext(base)
+
+    fun setAppLanguage(language: AppLanguage) {
+        if (language == _uiState.value.appLanguage) return
+        i18n.setLanguage(language)
+        captureService?.refreshNotificationLocalization()
+        bannerDismissJob?.cancel()
+        bannerDismissJob = null
+        _uiState.update { cur ->
+            cur.copy(
+                appLanguage = language,
+                lastExportSummary = cur.lastExportDurationMs?.let { durMs ->
+                    i18n.str(R.string.export_summary_wav_fmt, formatDurationMs(durMs))
+                },
+                bannerMessage = null,
+                bannerIsError = false,
+            )
+        }
+        refreshModelPackStates()
     }
 
     fun setAppearanceMode(mode: AppearanceMode) {
@@ -309,9 +339,9 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
             val imported = modelPackManager.scanExternalStaging()
             refreshModelPackStates()
             if (imported > 0) {
-                setInfo("已导入 $imported 个预置离线 AI 模型包。")
+                setInfo(i18n.str(R.string.msg_staging_imported_fmt, imported))
             } else {
-                setInfo("未在预置目录发现新的 .onnx 模型包。")
+                setInfo(i18n.str(R.string.msg_staging_none_found))
             }
         }
     }
@@ -327,13 +357,15 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
                 }
                 updateModelPackItemState(packId, nextState)
                 refreshModelPackStates()
-                setInfo("模型包「${entry.displayName}」下载并校验完成，请确认许可协议后启用。")
+                setInfo(i18n.str(R.string.msg_model_downloaded_fmt, entry.displayName(i18n)))
             } catch (_: CancellationException) {
                 refreshModelPackStates()
-                setInfo("已取消下载「${entry.displayName}」。")
+                setInfo(i18n.str(R.string.msg_model_download_cancelled_fmt, entry.displayName(i18n)))
             } catch (e: Throwable) {
-                updateModelPackItemState(packId, AndroidModelPackState.Failed(e.message ?: "下载失败"))
-                setError("下载失败：${e.message ?: "请检查网络后重试"}")
+                val failMsg = e.message ?: i18n.str(R.string.msg_model_download_failed_fallback)
+                updateModelPackItemState(packId, AndroidModelPackState.Failed(failMsg))
+                val detail = e.message ?: i18n.str(R.string.msg_model_download_failed_retry)
+                setError(i18n.str(R.string.msg_model_download_failed_fmt, detail))
             } finally {
                 downloadJobs.remove(packId)
             }
@@ -348,17 +380,18 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
     fun importModelPackFromUri(packId: String, uri: Uri) {
         val entry = AndroidModelPackCatalog.entry(packId) ?: return
         if (_uiState.value.isSeparatingStem || _uiState.value.isExtractingCleanVocal) {
-            setError("正在进行 AI 音频处理，请稍后再导入模型。")
+            setError(i18n.str(R.string.msg_model_busy_import))
             return
         }
         viewModelScope.launch {
             runCatching { modelPackManager.importLocalOnnx(uri, entry) }
                 .onSuccess {
                     refreshModelPackStates()
-                    setInfo("已导入「${entry.displayName}」，请阅读并同意许可协议后启用。")
+                    setInfo(i18n.str(R.string.msg_model_imported_fmt, entry.displayName(i18n)))
                 }
                 .onFailure { err ->
-                    setError("导入模型失败：${err.message ?: "文件无效"}")
+                    val detail = err.message ?: i18n.str(R.string.msg_model_invalid_file)
+                    setError(i18n.str(R.string.msg_model_import_failed_fmt, detail))
                 }
         }
     }
@@ -367,22 +400,23 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
         runCatching { modelPackManager.acceptLicense(packId) }
             .onSuccess {
                 refreshModelPackStates()
-                val title = AndroidModelPackCatalog.entry(packId)?.displayName ?: packId
-                setInfo("已启用离线模型「$title」。")
+                val title = AndroidModelPackCatalog.entry(packId)?.displayName(i18n) ?: packId
+                setInfo(i18n.str(R.string.msg_model_enabled_fmt, title))
             }
             .onFailure { err ->
-                setError("启用模型失败：${err.message ?: "请重试"}")
+                val detail = err.message ?: i18n.str(R.string.msg_retry)
+                setError(i18n.str(R.string.msg_model_enable_failed_fmt, detail))
             }
     }
 
     fun removeModelPack(packId: String) {
         if (_uiState.value.isSeparatingStem || _uiState.value.isExtractingCleanVocal) {
-            setError("正在进行 AI 音频处理，请先取消后再移除模型。")
+            setError(i18n.str(R.string.msg_model_busy_remove))
             return
         }
         modelPackManager.removePack(packId)
         refreshModelPackStates()
-        setInfo("已移除离线模型包（不会影响已保存作品）。")
+        setInfo(i18n.str(R.string.msg_model_removed))
     }
 
     private fun updateModelPackItemState(packId: String, nextState: AndroidModelPackState) {
@@ -409,7 +443,7 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
                 val imported = modelPackManager.scanExternalStaging()
                 if (imported > 0) {
                     refreshModelPackStates()
-                    setInfo("已自动导入 $imported 个预置离线 AI 模型包。")
+                    setInfo(i18n.str(R.string.msg_staging_auto_imported_fmt, imported))
                 }
             }
         }
@@ -461,36 +495,36 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
         } catch (e: BridgeException) {
             setError(describeBridgeException(e))
         } catch (_: Throwable) {
-            setError("切换伴奏模式失败，请先停止录制后再试。")
+            setError(i18n.str(R.string.msg_mode_switch_failed))
         }
     }
 
     fun onMediaProjectionResult(resultCode: Int, data: Intent?) {
         val service = captureService
         if (service == null || data == null) {
-            setError("未获得系统内录授权。")
+            setError(i18n.str(R.string.msg_projection_denied))
             return
         }
         val ok = runCatching { service.attachMediaProjection(resultCode, data) }.getOrDefault(false)
         if (ok) {
-            setInfo("系统内录已就绪，切到音乐或视频 App 播放伴奏即可后台分轨录制。")
+            setInfo(i18n.str(R.string.msg_projection_ready))
         } else {
-            setError("无法启动系统内录捕获，请重新授权。")
+            setError(i18n.str(R.string.msg_projection_start_failed))
         }
     }
 
     fun revokeMediaProjection() {
         if (_uiState.value.telemetry.isRecording) {
-            setError("录音中无法关闭系统内录，请先停止录制。")
+            setError(i18n.str(R.string.msg_projection_locked_recording))
             return
         }
         captureService?.clearMediaProjection()
-        setInfo("已停止系统内录授权。")
+        setInfo(i18n.str(R.string.msg_projection_stopped))
     }
 
     fun importAccompaniment(uri: Uri) {
         if (_uiState.value.telemetry.isRecording) {
-            setError("录音中无法更换伴奏文件。")
+            setError(i18n.str(R.string.msg_import_bgm_locked_recording))
             return
         }
         val appContext = getApplication<Application>()
@@ -499,7 +533,8 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val decoded = MediaDecoder48k.decodeToStereo48k(appContext, uri)
-                    val displayName = resolveDisplayName(appContext, uri) ?: "已导入伴奏"
+                    val displayName = resolveDisplayName(appContext, uri)
+                        ?: i18n.str(R.string.msg_imported_bgm_default_name)
                     decoded to displayName
                 }
             }
@@ -515,10 +550,10 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
                 if (_uiState.value.selectedMode != AccompanimentMode.FILE_PLAYBACK) {
                     switchMode(AccompanimentMode.FILE_PLAYBACK)
                 }
-                setInfo("已载入伴奏（${formatDurationSec(decoded.durationSeconds)}）。")
+                setInfo(i18n.str(R.string.msg_bgm_loaded_fmt, formatDurationSec(decoded.durationSeconds)))
             }.onFailure {
                 _uiState.update { it.copy(isLoadingFile = false) }
-                setError("无法解析所选音视频文件，请确认文件包含有效音轨。")
+                setError(i18n.str(R.string.msg_bgm_decode_failed))
             }
         }
     }
@@ -538,7 +573,7 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
         } else {
             mixPlayer.pause()
             runCatching { service.startLevelPreview() }
-                .onFailure { setError("无法启动麦克风电平预览，请确认麦克风权限。") }
+                .onFailure { setError(i18n.str(R.string.msg_mic_preview_failed)) }
         }
     }
 
@@ -550,7 +585,7 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
         }
         val service = captureService
         if (service == null) {
-            setError("录音服务尚未就绪，请稍后再试。")
+            setError(i18n.str(R.string.msg_service_not_ready))
             return
         }
         val mode = _uiState.value.selectedMode
@@ -559,7 +594,7 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         if (mode == AccompanimentMode.FILE_PLAYBACK && !service.hasLoadedAccompaniment()) {
-            setError("请先导入一首伴奏音频或视频，再开始录制。")
+            setError(i18n.str(R.string.msg_need_bgm_before_record))
             return
         }
 
@@ -579,7 +614,7 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
             res.onSuccess {
                 dismissBanner()
             }.onFailure {
-                setError("无法开始录音，请检查麦克风与系统内录权限。")
+                setError(i18n.str(R.string.msg_start_recording_failed))
             }
         }
     }
@@ -603,14 +638,14 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
                         )
                     }
                     val msg = if (summary.hasBgm) {
-                        "分轨录制完成，初始对齐偏移 ${formatSignedMs(summary.alignmentOffsetMs)}。"
+                        i18n.str(R.string.msg_recording_saved_split_fmt, formatSignedMs(summary.alignmentOffsetMs))
                     } else {
-                        "干声录制完成，已自动保存作品。"
+                        i18n.str(R.string.msg_recording_saved_vocal)
                     }
                     setInfo(msg)
                 }
             }.onFailure {
-                setError("保存录音失败，请检查设备剩余空间。")
+                setError(i18n.str(R.string.msg_recording_save_failed))
             }
         }
     }
@@ -632,7 +667,7 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
                 _uiState.update { it.copy(projects = list) }
                 selectProject(nextSelected)
             }.onFailure {
-                setError("读取作品列表失败。")
+                setError(i18n.str(R.string.msg_load_projects_failed))
             }
         }
     }
@@ -659,6 +694,7 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
                     isComparingDryVocal = false,
                     polishResult = null,
                     lastExportPath = null,
+                    lastExportDurationMs = null,
                     lastExportSummary = null,
                 )
             }
@@ -680,6 +716,7 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
                 isComparingDryVocal = false,
                 polishResult = null,
                 lastExportPath = null,
+                lastExportDurationMs = null,
                 lastExportSummary = null,
             )
         }
@@ -773,7 +810,7 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
             mixPlayer.pause()
         } else {
             if (_uiState.value.telemetry.isRecording) {
-                setError("录音中无法试听作品。")
+                setError(i18n.str(R.string.msg_playback_blocked_recording))
                 return
             }
             captureService?.stopLevelPreview()
@@ -858,7 +895,7 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
                 aiJobStatusText = "",
             )
         }
-        setInfo("已取消 AI 音频处理。")
+        setInfo(i18n.str(R.string.msg_ai_job_cancelled))
     }
 
     fun separateSelectedProjectBgm() {
@@ -866,26 +903,33 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
         if (!project.hasBgm || _uiState.value.isSeparatingStem || _uiState.value.isExtractingCleanVocal) return
         val stemState = modelPackManager.status(AndroidModelPackCatalog.STEM_VOCAL_REMOVAL_ID)
         if (stemState !is AndroidModelPackState.Ready) {
-            setError("请先在「设置 → 离线 AI 模型」中下载或导入并启用 UVR MDX-Net 模型。")
+            setError(i18n.str(R.string.msg_stem_model_required))
             return
         }
         mixPlayer.stop()
         aiJob?.cancel()
         aiJob = viewModelScope.launch {
-            _uiState.update { it.copy(isSeparatingStem = true, aiJobProgress = 0.02f, aiJobStatusText = "准备分离伴奏原唱…") }
+            _uiState.update {
+                it.copy(
+                    isSeparatingStem = true,
+                    aiJobProgress = 0.02f,
+                    aiJobStatusText = i18n.str(R.string.msg_ai_preparing_stem),
+                )
+            }
             try {
                 val updated = runStemSeparationInternal(project, stemState)
                 replaceProjectInState(updated)
                 _uiState.update { it.copy(mixOriginalVocalMix = 0.0) }
                 reloadActiveTracks(updated)
-                setInfo("伴奏原唱分离完成，已自动切至纯伴奏。")
+                setInfo(i18n.str(R.string.msg_stem_separation_done))
                 if (_uiState.value.polishConfig?.enabled == true) {
                     renderVocalPolish(debounced = false)
                 }
             } catch (_: CancellationException) {
                 // handled cleanly
             } catch (err: Throwable) {
-                setError("伴奏分离失败：${err.message ?: "请重试"}")
+                val detail = err.message ?: i18n.str(R.string.msg_retry)
+                setError(i18n.str(R.string.msg_stem_separation_failed_fmt, detail))
             } finally {
                 _uiState.update { it.copy(isSeparatingStem = false, aiJobProgress = 0f, aiJobStatusText = "") }
                 aiJob = null
@@ -898,13 +942,19 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
         if (_uiState.value.isSeparatingStem || _uiState.value.isExtractingCleanVocal) return
         val denoiseState = modelPackManager.status(AndroidModelPackCatalog.VOCAL_DENOISE_ID) as? AndroidModelPackState.Ready
         if (!project.hasBgm && denoiseState == null) {
-            setError("纯干声深度净噪需先在「设置 → 离线 AI 模型」中启用 DeepFilterNet3。")
+            setError(i18n.str(R.string.msg_denoise_model_required))
             return
         }
         mixPlayer.stop()
         aiJob?.cancel()
         aiJob = viewModelScope.launch {
-            _uiState.update { it.copy(isExtractingCleanVocal = true, aiJobProgress = 0.02f, aiJobStatusText = "准备提取人声净声…") }
+            _uiState.update {
+                it.copy(
+                    isExtractingCleanVocal = true,
+                    aiJobProgress = 0.02f,
+                    aiJobStatusText = i18n.str(R.string.msg_ai_preparing_clean_vocal),
+                )
+            }
             try {
                 val outcome = runCleanVocalInternal(project)
                 if (outcome.project != null) {
@@ -921,7 +971,8 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
             } catch (_: CancellationException) {
                 // handled cleanly
             } catch (err: Throwable) {
-                setError("人声净声失败：${err.message ?: "请重试"}")
+                val detail = err.message ?: i18n.str(R.string.msg_retry)
+                setError(i18n.str(R.string.msg_clean_vocal_failed_fmt, detail))
             } finally {
                 _uiState.update { it.copy(isExtractingCleanVocal = false, aiJobProgress = 0f, aiJobStatusText = "") }
                 aiJob = null
@@ -941,14 +992,26 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
                 val denoiseState = modelPackManager.status(AndroidModelPackCatalog.VOCAL_DENOISE_ID) as? AndroidModelPackState.Ready
 
                 if (current.hasBgm && !current.hasBgmInstrumental && stemState != null) {
-                    _uiState.update { it.copy(isSeparatingStem = true, aiJobProgress = 0.02f, aiJobStatusText = "步骤 1/3：分离伴奏原唱…") }
+                    _uiState.update {
+                        it.copy(
+                            isSeparatingStem = true,
+                            aiJobProgress = 0.02f,
+                            aiJobStatusText = i18n.str(R.string.msg_ai_step1_stem),
+                        )
+                    }
                     current = runStemSeparationInternal(current, stemState)
                     replaceProjectInState(current)
                     _uiState.update { it.copy(isSeparatingStem = false, mixOriginalVocalMix = 0.0) }
                 }
 
                 if (!current.hasCleanVocal && (denoiseState != null || current.hasBgm)) {
-                    _uiState.update { it.copy(isExtractingCleanVocal = true, aiJobProgress = 0.02f, aiJobStatusText = "步骤 2/3：人声净声与去底噪…") }
+                    _uiState.update {
+                        it.copy(
+                            isExtractingCleanVocal = true,
+                            aiJobProgress = 0.02f,
+                            aiJobStatusText = i18n.str(R.string.msg_ai_step2_clean),
+                        )
+                    }
                     val cleanOut = runCleanVocalInternal(current)
                     if (cleanOut.project != null) {
                         current = cleanOut.project
@@ -958,7 +1021,12 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
                     _uiState.update { it.copy(isExtractingCleanVocal = false) }
                 }
 
-                _uiState.update { it.copy(aiJobProgress = 0.9f, aiJobStatusText = "步骤 3/3：自动修音与伴奏融合…") }
+                _uiState.update {
+                    it.copy(
+                        aiJobProgress = 0.9f,
+                        aiJobStatusText = i18n.str(R.string.msg_ai_step3_polish),
+                    )
+                }
                 val basePreset = _uiState.value.defaultPolishPreset
                 val existingCfg = _uiState.value.polishConfig ?: current.polishConfig
                 val polishCfg = if (existingCfg.enabled) existingCfg else presetDefaultVocalPolishConfig(basePreset).copy(enabled = true)
@@ -994,11 +1062,12 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
                     )
                 }
                 reloadActiveTracks(saved)
-                setInfo("一键优化完成（净声 + 修音 + 音量平衡已应用）。")
+                setInfo(i18n.str(R.string.msg_one_click_optimize_done))
             } catch (_: CancellationException) {
                 // handled cleanly
             } catch (err: Throwable) {
-                setError("一键优化失败：${err.message ?: "请重试"}")
+                val detail = err.message ?: i18n.str(R.string.msg_retry)
+                setError(i18n.str(R.string.msg_one_click_optimize_failed_fmt, detail))
             } finally {
                 _uiState.update {
                     it.copy(
@@ -1028,6 +1097,7 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
                 outputStereo48kWav = outputFile,
                 modelFile = stemState.modelFile,
                 configFile = stemState.configFile,
+                i18n = i18n,
             ) { p, msg ->
                 _uiState.update { it.copy(aiJobProgress = p, aiJobStatusText = msg) }
             }
@@ -1066,12 +1136,16 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
             try {
                 // Case A: vocal-only recording -> direct DeepFilterNet3
                 if (!project.hasBgm) {
-                    val df = denoiseState ?: return@withContext CleanVocalOutcome(null, "请先启用 DeepFilterNet3 模型。")
+                    val df = denoiseState ?: return@withContext CleanVocalOutcome(
+                        null,
+                        i18n.str(R.string.msg_enable_dfnet3_first),
+                    )
                     OnnxDeepFilterNet3Enhancer.enhanceVocal(
                         inputMonoWav = vocalRaw,
                         outputMono48kWav = outputFile,
                         modelFile = df.modelFile,
                         configFile = df.configFile,
+                        i18n = i18n,
                     ) { p, msg ->
                         _uiState.update { it.copy(aiJobProgress = p, aiJobStatusText = msg) }
                     }
@@ -1083,7 +1157,7 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
                         originalVocalMix = _uiState.value.mixOriginalVocalMix,
                         useCleanVocal = true,
                     )
-                    return@withContext CleanVocalOutcome(saved, "已完成 DeepFilterNet3 48 kHz 人声净噪。")
+                    return@withContext CleanVocalOutcome(saved, i18n.str(R.string.msg_clean_vocal_dfnet_done))
                 }
 
                 // Case B: accompaniment recording -> Stage 1 AEC
@@ -1093,6 +1167,7 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
                     vocalWav = vocalRaw,
                     bgmWav = bgmRaw,
                     outputMono48kWav = stage1Out,
+                    i18n = i18n,
                     hintDelayMs = -project.alignmentOffsetMs,
                     preserveNaturalResidualForNeuralStage = hasNeural,
                 ) { p, msg ->
@@ -1107,6 +1182,7 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
                             outputMono48kWav = outputFile,
                             modelFile = denoiseState.modelFile,
                             configFile = denoiseState.configFile,
+                            i18n = i18n,
                         ) { p, msg ->
                             val scaled = 0.25f + p * 0.75f
                             _uiState.update { it.copy(aiJobProgress = scaled, aiJobStatusText = msg) }
@@ -1119,16 +1195,17 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
                             originalVocalMix = _uiState.value.mixOriginalVocalMix,
                             useCleanVocal = true,
                         )
-                        return@withContext CleanVocalOutcome(saved, "未检测到外放串音，已完成 DeepFilterNet3 人声净噪。")
+                        return@withContext CleanVocalOutcome(saved, i18n.str(R.string.msg_clean_vocal_no_bleed_dfnet_done))
                     }
+                    val zText = String.format(Locale.US, "%.1f", aecRes.peakZScore)
                     return@withContext CleanVocalOutcome(
                         null,
-                        String.format(Locale.US, "未检测到明显外放串音（z=%.1f），保持原干声。", aecRes.peakZScore),
+                        i18n.str(R.string.msg_clean_vocal_no_bleed_kept_fmt, zText),
                     )
                 }
 
                 var currentFile = tmpAec
-                val stagesUsed = mutableListOf("声学回声消除")
+                val stagesUsed = mutableListOf(i18n.str(R.string.stage_aec))
 
                 // Stage 2: ONNX MDX-Net removes residual accompaniment bleed
                 if (stemState != null) {
@@ -1138,13 +1215,14 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
                         outputMono48kWav = dest,
                         modelFile = stemState.modelFile,
                         configFile = stemState.configFile,
+                        i18n = i18n,
                     ) { p, msg ->
                         val base = 0.30f
                         val span = if (denoiseState != null) 0.42f else 0.70f
                         _uiState.update { it.copy(aiJobProgress = base + p * span, aiJobStatusText = msg) }
                     }
                     currentFile = dest
-                    stagesUsed.add("MDX 去残留伴奏")
+                    stagesUsed.add(i18n.str(R.string.stage_mdx_residual))
                 }
 
                 // Stage 3: ONNX DeepFilterNet3 48 kHz denoise
@@ -1154,12 +1232,13 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
                         outputMono48kWav = outputFile,
                         modelFile = denoiseState.modelFile,
                         configFile = denoiseState.configFile,
+                        i18n = i18n,
                     ) { p, msg ->
                         val base = if (stemState != null) 0.72f else 0.30f
                         _uiState.update { it.copy(aiJobProgress = base + p * (1f - base), aiJobStatusText = msg) }
                     }
                     currentFile = outputFile
-                    stagesUsed.add("DeepFilterNet3 净噪")
+                    stagesUsed.add(i18n.str(R.string.stage_dfnet3))
                 }
 
                 if (currentFile != outputFile && currentFile.isFile) {
@@ -1174,7 +1253,10 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
                     originalVocalMix = _uiState.value.mixOriginalVocalMix,
                     useCleanVocal = true,
                 )
-                CleanVocalOutcome(saved, "已完成三级净声：${stagesUsed.joinToString(" → ")}。")
+                CleanVocalOutcome(
+                    saved,
+                    i18n.str(R.string.msg_clean_vocal_stages_done_fmt, stagesUsed.joinToString(" → ")),
+                )
             } finally {
                 tmpAec.delete()
                 tmpMdx.delete()
@@ -1274,9 +1356,11 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
             }
             res.onSuccess { updated ->
                 replaceProjectInState(updated)
-                setInfo("混音参数已保存（原始干声与伴奏保持不变）。")
+                setInfo(i18n.str(R.string.msg_mix_saved))
             }.onFailure { err ->
-                setError(if (err is BridgeException) describeBridgeException(err) else "保存混音参数失败。")
+                setError(
+                    if (err is BridgeException) describeBridgeException(err) else i18n.str(R.string.msg_mix_save_failed),
+                )
             }
         }
     }
@@ -1285,7 +1369,7 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
         val project = _uiState.value.selectedProject ?: return
         val trimmed = newName.trim()
         if (trimmed.isEmpty()) {
-            setError("作品名称不能为空。")
+            setError(i18n.str(R.string.msg_rename_empty))
             return
         }
         viewModelScope.launch {
@@ -1294,9 +1378,11 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
             }
             res.onSuccess { updated ->
                 replaceProjectInState(updated)
-                setInfo("作品已重命名。")
+                setInfo(i18n.str(R.string.msg_rename_done))
             }.onFailure { err ->
-                setError(if (err is BridgeException) describeBridgeException(err) else "重命名失败。")
+                setError(
+                    if (err is BridgeException) describeBridgeException(err) else i18n.str(R.string.msg_rename_failed),
+                )
             }
         }
     }
@@ -1311,9 +1397,9 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
             if (deleted) {
                 _uiState.update { it.copy(editingProjectId = null) }
                 reloadProjects()
-                setInfo("作品已删除。")
+                setInfo(i18n.str(R.string.msg_delete_done))
             } else {
-                setError("删除作品失败。")
+                setError(i18n.str(R.string.msg_delete_failed))
             }
         }
     }
@@ -1398,7 +1484,7 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
         if (_uiState.value.selectedProject?.hasBgm == true) {
             updateMixBgmGainDb(res.recommendedBgmGainDb)
         }
-        setInfo("已应用一键平衡（人声 ${formatSignedDb(res.recommendedVocalGainDb)}）。")
+        setInfo(i18n.str(R.string.msg_auto_balance_applied_fmt, formatSignedDb(res.recommendedVocalGainDb)))
     }
 
     fun ensureNotesAnalyzedForEditor() {
@@ -1549,7 +1635,9 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
                     val (bgmFile, bgmInstFile, mixGlue) = activeBgmFiles(bundleDir, polishRes.summary, comparingDry)
                     withContext(Dispatchers.IO) { mixPlayer.replaceTracks(file, bgmFile, bgmInstFile, mixGlue) }
                 }.onFailure { err ->
-                    setError(if (err is BridgeException) describeBridgeException(err) else "修音渲染失败。")
+                    setError(
+                        if (err is BridgeException) describeBridgeException(err) else i18n.str(R.string.msg_polish_render_failed),
+                    )
                 }
             }
         }
@@ -1569,10 +1657,17 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
         val project = _uiState.value.selectedProject ?: return
         if (_uiState.value.isExporting) return
         val s = _uiState.value
-        val fileStem = safeExportStem(displayProjectTitle(project), project.projectId)
+        val fileStem = safeExportStem(displayProjectTitle(project, i18n), project.projectId)
         val outFile = File(exportsDir, "$fileStem.wav")
 
-        _uiState.update { it.copy(isExporting = true, lastExportSummary = null, lastExportPath = null) }
+        _uiState.update {
+            it.copy(
+                isExporting = true,
+                lastExportDurationMs = null,
+                lastExportSummary = null,
+                lastExportPath = null,
+            )
+        }
         viewModelScope.launch {
             val res = withContext(Dispatchers.IO) {
                 runCatching {
@@ -1593,20 +1688,24 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
             }
             _uiState.update { it.copy(isExporting = false) }
             res.onSuccess { exported ->
-                val durText = formatDurationMs(exported.durationMs.toLong())
+                val durMs = exported.durationMs.toLong()
+                val durText = formatDurationMs(durMs)
                 _uiState.update {
                     it.copy(
                         lastExportPath = outFile.absolutePath,
-                        lastExportSummary = "已导出无损 WAV · $durText",
+                        lastExportDurationMs = durMs,
+                        lastExportSummary = i18n.str(R.string.export_summary_wav_fmt, durText),
                     )
                 }
                 if (onShareReady != null) {
                     onShareReady(outFile.absolutePath)
                 } else {
-                    setInfo("已导出 48 kHz 无损 WAV，可点击右上角分享。")
+                    setInfo(i18n.str(R.string.msg_export_wav_done))
                 }
             }.onFailure { err ->
-                setError(if (err is BridgeException) describeBridgeException(err) else "导出失败。")
+                setError(
+                    if (err is BridgeException) describeBridgeException(err) else i18n.str(R.string.msg_export_failed),
+                )
             }
         }
     }
@@ -1688,11 +1787,18 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
         return fmt.format(Date())
     }
 
+    private fun describeBridgeException(err: BridgeException): String =
+        i18n.str(bridgeExceptionMessageRes(err))
+
     companion object {
         val PITCH_CLASS_NAMES = listOf("C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B")
         private val TAKE_ID_REGEX = Regex("""^take-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})(?:-\d+)?$""")
 
-        fun formatProjectTitle(displayName: String?, projectId: String): String {
+        fun formatProjectTitle(
+            displayName: String?,
+            projectId: String,
+            formatTakeTitle: (month: Int, day: Int, hour: String, min: String) -> String,
+        ): String {
             val trimmed = displayName?.trim()
             if (!trimmed.isNullOrEmpty()) return trimmed
             val m = TAKE_ID_REGEX.matchEntire(projectId)
@@ -1701,13 +1807,31 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
                 val day = m.groupValues[3].toIntOrNull() ?: return projectId
                 val hour = m.groupValues[4]
                 val min = m.groupValues[5]
-                return "${month}月${day}日 $hour:$min 录音"
+                return formatTakeTitle(month, day, hour, min)
             }
             return projectId
         }
 
-        fun displayProjectTitle(project: ProjectSummary): String =
-            formatProjectTitle(project.displayName, project.projectId)
+        fun formatProjectTitle(displayName: String?, projectId: String): String =
+            formatProjectTitle(displayName, projectId) { month, day, hour, min ->
+                String.format(Locale.US, "%02d-%02d %s:%s", month, day, hour, min)
+            }
+
+        fun displayProjectTitle(project: ProjectSummary, i18n: SingeeI18n): String =
+            formatProjectTitle(project.displayName, project.projectId) { month, day, hour, min ->
+                i18n.str(R.string.project_default_title_fmt, month, day, hour, min)
+            }
+
+        fun displayProjectTitle(project: ProjectSummary, context: Context): String =
+            formatProjectTitle(project.displayName, project.projectId) { month, day, hour, min ->
+                context.getString(
+                    R.string.project_default_title_fmt,
+                    month.toString(),
+                    day.toString(),
+                    hour,
+                    min,
+                )
+            }
 
         fun formatCreatedAtShort(createdAt: String, projectId: String): String {
             runCatching {
@@ -1759,21 +1883,23 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
 
-        fun modeShortLabel(mode: AccompanimentMode): String = when (mode) {
-            AccompanimentMode.SYSTEM_PASSTHROUGH -> "系统内录"
-            AccompanimentMode.FILE_PLAYBACK -> "导入伴奏"
-            AccompanimentMode.REPLAYKIT_BROADCAST -> "系统内录"
-            AccompanimentMode.EXTERNAL_MIX_VOCAL_ONLY -> "仅录干声"
-            AccompanimentMode.SYSTEM_MANAGED_MIX -> "接管调音"
+        @StringRes
+        fun modeShortLabelRes(mode: AccompanimentMode): Int = when (mode) {
+            AccompanimentMode.SYSTEM_PASSTHROUGH -> R.string.mode_system_passthrough
+            AccompanimentMode.FILE_PLAYBACK -> R.string.mode_file_playback
+            AccompanimentMode.REPLAYKIT_BROADCAST -> R.string.mode_system_passthrough
+            AccompanimentMode.EXTERNAL_MIX_VOCAL_ONLY -> R.string.mode_vocal_only
+            AccompanimentMode.SYSTEM_MANAGED_MIX -> R.string.mode_system_managed_mix
         }
 
-        fun presetLabel(preset: VocalPolishPreset): String = when (preset) {
-            VocalPolishPreset.NATURAL -> "自然"
-            VocalPolishPreset.POP_KTV -> "流行KTV"
-            VocalPolishPreset.STUDIO -> "录音棚"
-            VocalPolishPreset.WARM_FOLK -> "温暖民谣"
-            VocalPolishPreset.LIGHT_ELECTRO -> "轻电音"
-            VocalPolishPreset.CUSTOM -> "自定义"
+        @StringRes
+        fun presetLabelRes(preset: VocalPolishPreset): Int = when (preset) {
+            VocalPolishPreset.NATURAL -> R.string.preset_natural
+            VocalPolishPreset.POP_KTV -> R.string.preset_pop_ktv
+            VocalPolishPreset.STUDIO -> R.string.preset_studio
+            VocalPolishPreset.WARM_FOLK -> R.string.preset_warm_folk
+            VocalPolishPreset.LIGHT_ELECTRO -> R.string.preset_light_electro
+            VocalPolishPreset.CUSTOM -> R.string.preset_custom
         }
 
         fun safeExportStem(title: String, fallback: String): String {
@@ -1783,15 +1909,16 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
             return cleaned.ifEmpty { fallback }
         }
 
-        fun describeBridgeException(err: BridgeException): String = when (err) {
-            is BridgeException.InvalidArgument -> "参数无效，请检查调整范围后重试。"
-            is BridgeException.InvalidState -> "当前音频状态不允许此操作。"
-            is BridgeException.UnsupportedCapability -> "当前设备不支持该伴奏模式。"
-            is BridgeException.SelfExclusionRequired -> "需要排除应用自身音频流。"
-            is BridgeException.PermissionDenied -> "缺少必要的系统权限。"
-            is BridgeException.IoFailure -> "文件读写失败，请检查设备剩余空间。"
-            is BridgeException.SchemaMismatch -> "该作品文件格式不受当前版本支持。"
-            is BridgeException.LockedWhileRecording -> "录音中已锁定模式切换，请先停止录制。"
+        @StringRes
+        fun bridgeExceptionMessageRes(err: BridgeException): Int = when (err) {
+            is BridgeException.InvalidArgument -> R.string.bridge_err_invalid_argument
+            is BridgeException.InvalidState -> R.string.bridge_err_invalid_state
+            is BridgeException.UnsupportedCapability -> R.string.bridge_err_unsupported_capability
+            is BridgeException.SelfExclusionRequired -> R.string.bridge_err_self_exclusion_required
+            is BridgeException.PermissionDenied -> R.string.bridge_err_permission_denied
+            is BridgeException.IoFailure -> R.string.bridge_err_io_failure
+            is BridgeException.SchemaMismatch -> R.string.bridge_err_schema_mismatch
+            is BridgeException.LockedWhileRecording -> R.string.bridge_err_locked_while_recording
         }
     }
 }

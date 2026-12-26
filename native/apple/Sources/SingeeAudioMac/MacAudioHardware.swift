@@ -5,6 +5,7 @@ import AppKit
 import AudioToolbox
 import CoreAudio
 import Foundation
+import SingeeAssets
 import SingeeRT
 
 enum MacAudioHardware {
@@ -94,7 +95,7 @@ enum MacAudioHardware {
             objectID: deviceID,
             selector: kAudioObjectPropertyName,
             scope: kAudioObjectPropertyScopeGlobal
-        ) ?? "Audio Device"
+        ) ?? L10n.tr("audio.mac.device.fallback_name")
         let transport = scalarProperty(
             objectID: deviceID,
             selector: kAudioDevicePropertyTransportType,
@@ -116,9 +117,8 @@ enum MacAudioHardware {
                     dataSource != dataSourceLineOut &&
                     dataSource != dataSourceSPDIF
             } else {
-                isBuiltInSpeaker =
-                    !name.localizedCaseInsensitiveContains("headphone") &&
-                    !name.localizedCaseInsensitiveContains("耳机")
+                let headphoneKeywords = ["headphone", "耳机", "ヘッドフォン", "ヘッドホン", "헤드폰", "casque", "kopfhörer"] // i18n-ignore
+                isBuiltInSpeaker = !headphoneKeywords.contains { name.localizedCaseInsensitiveContains($0) }
             }
         } else {
             isBuiltInSpeaker = false
@@ -361,7 +361,7 @@ enum MacAudioHardware {
             if let localized = runningApp?.localizedName, !localized.isEmpty {
                 displayName = localized
             } else if isRunning {
-                displayName = (bundleID?.isEmpty == false ? bundleID! : "Process \(pid)")
+                displayName = (bundleID?.isEmpty == false ? bundleID! : L10n.fmt("audio.mac.process.fallback_name", pid))
             } else {
                 continue
             }

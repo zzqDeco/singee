@@ -3,6 +3,7 @@
 package dev.singee.android.ui
 
 import android.app.Activity
+import androidx.annotation.StringRes
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -12,11 +13,12 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
+import dev.singee.android.R
 
-enum class AppearanceMode(val label: String) {
-    SYSTEM("跟随系统"),
-    LIGHT("浅色"),
-    DARK("录音棚暗色"),
+enum class AppearanceMode(@StringRes val labelRes: Int) {
+    SYSTEM(R.string.settings_appearance_system),
+    LIGHT(R.string.settings_appearance_light),
+    DARK(R.string.settings_appearance_dark),
 }
 
 object SingeeColors {

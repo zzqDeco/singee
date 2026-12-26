@@ -4,6 +4,7 @@ import PackageDescription
 
 let package = Package(
     name: "SingeeApple",
+    defaultLocalization: "en",
     platforms: [
         .macOS(.v27),
         .iOS(.v27),
@@ -25,7 +26,7 @@ let package = Package(
         ),
         .target(
             name: "SingeeAudioMac",
-            dependencies: ["SingeeRT"],
+            dependencies: ["SingeeRT", "SingeeAssets"],
             linkerSettings: [
                 .linkedFramework("AppKit", .when(platforms: [.macOS])),
                 .linkedFramework("AudioToolbox", .when(platforms: [.macOS])),
@@ -36,7 +37,7 @@ let package = Package(
         ),
         .target(
             name: "SingeeAudioIOS",
-            dependencies: ["SingeeRT"],
+            dependencies: ["SingeeRT", "SingeeAssets"],
             linkerSettings: [
                 .linkedFramework("AudioToolbox", .when(platforms: [.iOS])),
                 .linkedFramework("AVFAudio", .when(platforms: [.iOS])),
@@ -48,7 +49,10 @@ let package = Package(
             name: "SingeeAppleML"
         ),
         .target(
-            name: "SingeeAssets"
+            name: "SingeeAssets",
+            resources: [
+                .process("Resources"),
+            ]
         ),
         .target(
             name: "SingeeApple",

@@ -5,8 +5,10 @@ package dev.singee.android.ml
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
+import dev.singee.android.R
 import dev.singee.android.audio.SINGEE_SAMPLE_RATE_HZ
 import dev.singee.android.audio.WavFloatIo
+import dev.singee.android.i18n.SingeeI18n
 import kotlinx.coroutines.ensureActive
 import org.json.JSONObject
 import java.io.File
@@ -83,6 +85,7 @@ object OnnxStemSeparator {
         outputStereo48kWav: File,
         modelFile: File,
         configFile: File?,
+        i18n: SingeeI18n,
         onProgress: (Float, String) -> Unit = { _, _ -> },
     ): AndroidStemResult {
         val started = System.nanoTime()
@@ -91,10 +94,11 @@ object OnnxStemSeparator {
             inputWav = inputWav,
             modelFile = modelFile,
             config = config,
+            i18n = i18n,
             onProgress = onProgress,
         )
         coroutineContext.ensureActive()
-        onProgress(0.95f, "正在保存纯伴奏…")
+        onProgress(0.95f, i18n.str(R.string.ml_stem_saving_inst))
         val stereo = FloatArray(targetFrames * 2)
         for (i in 0 until targetFrames) {
             stereo[i * 2] = instL[i]
@@ -107,7 +111,7 @@ object OnnxStemSeparator {
             interleavedSamples = stereo,
         )
         val elapsedMs = (System.nanoTime() - started) / 1_000_000L
-        onProgress(1f, "伴奏分离完成")
+        onProgress(1f, i18n.str(R.string.ml_stem_done))
         return AndroidStemResult(outputStereo48kWav, SINGEE_SAMPLE_RATE_HZ, targetFrames, chunkCount, elapsedMs)
     }
 
@@ -116,6 +120,7 @@ object OnnxStemSeparator {
         outputMono48kWav: File,
         modelFile: File,
         configFile: File?,
+        i18n: SingeeI18n,
         onProgress: (Float, String) -> Unit = { _, _ -> },
     ): AndroidStemResult {
         val started = System.nanoTime()
@@ -124,10 +129,12 @@ object OnnxStemSeparator {
             inputWav = inputWav,
             modelFile = modelFile,
             config = config,
+            i18n = i18n,
             onProgress = onProgress,
         )
         coroutineContext.ensureActive()
-        val decoded = WavFloatIo.readWav(inputWav) ?: throw IllegalStateException("无法读取输入音频。")
+        val decoded = WavFloatIo.readWav(inputWav)
+            ?: throw IllegalStateException(i18n.str(R.string.ml_stem_err_read_input))
         val monoNative = WavFloatIo.toMono(decoded.samples, decoded.channels)
         val mono48k = WavFloatIo.resampleInterleaved(monoNative, 1, decoded.sampleRateHz, SINGEE_SAMPLE_RATE_HZ)
         val vocal = FloatArray(targetFrames)
@@ -143,7 +150,7 @@ object OnnxStemSeparator {
             interleavedSamples = vocal,
         )
         val elapsedMs = (System.nanoTime() - started) / 1_000_000L
-        onProgress(1f, "残留伴奏剥离完成")
+        onProgress(1f, i18n.str(R.string.ml_stem_residual_done))
         return AndroidStemResult(outputMono48kWav, SINGEE_SAMPLE_RATE_HZ, targetFrames, chunkCount, elapsedMs)
     }
 
@@ -158,13 +165,14 @@ object OnnxStemSeparator {
         inputWav: File,
         modelFile: File,
         config: StemModelConfig,
+        i18n: SingeeI18n,
         onProgress: (Float, String) -> Unit,
     ): SeparationOutput {
-        onProgress(0.02f, "正在读取音频…")
+        onProgress(0.02f, i18n.str(R.string.ml_stem_reading))
         val decoded = WavFloatIo.readWav(inputWav)
-            ?: throw IllegalStateException("无法读取音频文件。")
+            ?: throw IllegalStateException(i18n.str(R.string.ml_stem_err_read_file))
         if (decoded.frameCount <= 0) {
-            throw IllegalStateException("输入音频为空。")
+            throw IllegalStateException(i18n.str(R.string.ml_stem_err_empty))
         }
 
         val targetFrames = max(
@@ -253,7 +261,7 @@ object OnnxStemSeparator {
         val predR = FloatArray(chunkSize)
         val inputShape = longArrayOf(1L, 4L, config.dimF.toLong(), config.dimT.toLong())
 
-        onProgress(0.06f, "正在加载 MDX-Net 模型…")
+        onProgress(0.06f, i18n.str(R.string.ml_stem_loading))
         val env = OrtEnvironment.getEnvironment()
         OrtSession.SessionOptions().use { opts ->
             opts.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
@@ -280,7 +288,7 @@ object OnnxStemSeparator {
                     coroutineContext.ensureActive()
                     onProgress(
                         0.12f + 0.78f * (idx.toFloat() / chunkCount.toFloat()),
-                        "分离片段 ${idx + 1}/$chunkCount…",
+                        i18n.str(R.string.ml_stem_processing_fmt, idx + 1, chunkCount),
                     )
 
                     stft.forward(paddedL, paddedR, start, chunkSize, config.dimT, inputSpec)
@@ -327,7 +335,7 @@ object OnnxStemSeparator {
             }
         }
 
-        onProgress(0.92f, "正在重采样至 48 kHz…")
+        onProgress(0.92f, i18n.str(R.string.ml_stem_resampling))
         val interModel = FloatArray(modelFrames * 2)
         for (i in 0 until modelFrames) {
             interModel[i * 2] = accumL[i]

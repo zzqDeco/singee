@@ -196,7 +196,13 @@ for existing in NSRunningApplication.runningApplications(withBundleIdentifier: b
 }
 Thread.sleep(forTimeInterval: 0.5)
 
-runShell("/usr/bin/open", [appPath])
+let launchLocaleArgs = [
+    "--args",
+    "-AppleLanguages", "(zh-Hans)",
+    "-singee.ui.appLanguage", "zh-Hans",
+]
+
+runShell("/usr/bin/open", [appPath] + launchLocaleArgs)
 
 var runningApp: NSRunningApplication?
 let launchDeadline = Date().addingTimeInterval(6.0)
@@ -231,13 +237,13 @@ record("default-window-size", wf.width >= 960 && wf.height >= 720, "\(Int(wf.wid
 
 // 1. Record tab checks
 let title0 = stringAttr(win, kAXTitleAttribute)
-record("initial-tab-record", title0 == "录音" || title0 == "Singee", "title=\(title0)")
+record("initial-tab-record", title0 == "录音" || title0 == "Record" || title0 == "Singee", "title=\(title0)")
 
 let allTexts = allStaticTexts(win)
 let hasRawEnglishWarning = allTexts.contains {
     $0.contains("Bluetooth output adds") || $0.contains("Live monitoring is disabled") || $0.contains("triggers low-quality")
 }
-record("no-duplicate-english-warnings", !hasRawEnglishWarning, hasRawEnglishWarning ? "found raw English warning" : "clean Chinese only")
+record("no-duplicate-english-warnings", !hasRawEnglishWarning, hasRawEnglishWarning ? "found raw English warning" : "clean localized warnings")
 
 let recordBtn = findByIdentifier(win, "btn-record-toggle")
 let waveformEl = findByIdentifier(win, "waveform-dual")
@@ -255,7 +261,7 @@ if let rb = recordBtn, let we = waveformEl {
 }
 
 // Check Bluetooth auto-disable monitoring if Bluetooth badge is shown.
-let btActive = allTexts.contains { $0.contains("蓝牙高延迟") }
+let btActive = allTexts.contains { $0.contains("蓝牙高延迟") || $0.contains("Bluetooth") }
 if let monToggle = findByIdentifier(win, "toggle-monitor") {
     let val = (attr(monToggle, kAXValueAttribute) as? NSNumber)?.intValue ?? -1
     if btActive {
@@ -280,7 +286,14 @@ if let projTab = findByIdentifier(win, "sidebar-tab-projects") {
     let projRows = findAllMatching(win) { stringAttr($0, kAXIdentifierAttribute).hasPrefix("project-row-") }
     record(
         "switch-to-projects-tab",
-        pressed && (newTitle == "作品与导出" || playBtn != nil || !projRows.isEmpty),
+        pressed && (
+            newTitle == "作品与导出" ||
+            newTitle == "作品" ||
+            newTitle == "Projects & Export" ||
+            newTitle == "Projects" ||
+            playBtn != nil ||
+            !projRows.isEmpty
+        ),
         "pressed=\(pressed) title=\(newTitle) rows=\(projRows.count)"
     )
 
@@ -375,12 +388,20 @@ if let projTab = findByIdentifier(win, "sidebar-tab-projects") {
         let soloBgm = findByIdentifier(win, "btn-solo-bgm")
         let muteBgm = findByIdentifier(win, "btn-mute-bgm")
         if let sv = soloVocal, muteVocal != nil, soloBgm != nil, muteBgm != nil {
+            let isSoloPill: (String) -> Bool = { text in
+                text.contains("独奏中") || (
+                    text.localizedCaseInsensitiveContains("solo") &&
+                    (text.localizedCaseInsensitiveContains("preview") ||
+                     text.localizedCaseInsensitiveContains("active") ||
+                     text.localizedCaseInsensitiveContains("soloing"))
+                )
+            }
             let pOn = press(sv)
             Thread.sleep(forTimeInterval: 0.25)
-            let pillOn = allStaticTexts(win).contains { $0.contains("独奏中") }
+            let pillOn = allStaticTexts(win).contains(where: isSoloPill)
             let pOff = press(findByIdentifier(win, "btn-solo-vocal") ?? sv)
             Thread.sleep(forTimeInterval: 0.25)
-            let pillOff = !allStaticTexts(win).contains { $0.contains("独奏中") }
+            let pillOff = !allStaticTexts(win).contains(where: isSoloPill)
             record(
                 "solo-and-mute-buttons-present",
                 pOn && pOff && pillOn && pillOff,
@@ -448,8 +469,10 @@ if let projTab = findByIdentifier(win, "sidebar-tab-projects") {
             let textField = findInSheetsOrModals(win, axApp) { stringAttr($0, kAXRoleAttribute) == "AXTextField" }
                 ?? findAllMatching(win) { stringAttr($0, kAXRoleAttribute) == "AXTextField" }.first
             let cancelBtn = findInSheetsOrModals(win, axApp) {
-                stringAttr($0, kAXRoleAttribute) == "AXButton"
-                    && (stringAttr($0, kAXTitleAttribute) == "取消" || stringAttr($0, kAXDescriptionAttribute) == "取消")
+                let title = stringAttr($0, kAXTitleAttribute)
+                let desc = stringAttr($0, kAXDescriptionAttribute)
+                return stringAttr($0, kAXRoleAttribute) == "AXButton"
+                    && (title == "取消" || desc == "取消" || title == "Cancel" || desc == "Cancel")
             }
             var closed = false
             if let cb = cancelBtn {
@@ -472,12 +495,17 @@ if let projTab = findByIdentifier(win, "sidebar-tab-projects") {
                 let opened = press(deleteBtn)
                 Thread.sleep(forTimeInterval: 0.45)
                 let trashBtn = findInSheetsOrModals(win, axApp) {
-                    stringAttr($0, kAXRoleAttribute) == "AXButton"
-                        && (stringAttr($0, kAXTitleAttribute) == "移至废纸篓" || stringAttr($0, kAXDescriptionAttribute) == "移至废纸篓")
+                    let title = stringAttr($0, kAXTitleAttribute)
+                    let desc = stringAttr($0, kAXDescriptionAttribute)
+                    let acceptedTitles: Set<String> = ["移至废纸篓", "Move to Trash", "Move to Bin"]
+                    return stringAttr($0, kAXRoleAttribute) == "AXButton"
+                        && (acceptedTitles.contains(title) || acceptedTitles.contains(desc))
                 }
                 let cancelBtn = findInSheetsOrModals(win, axApp) {
-                    stringAttr($0, kAXRoleAttribute) == "AXButton"
-                        && (stringAttr($0, kAXTitleAttribute) == "取消" || stringAttr($0, kAXDescriptionAttribute) == "取消")
+                    let title = stringAttr($0, kAXTitleAttribute)
+                    let desc = stringAttr($0, kAXDescriptionAttribute)
+                    return stringAttr($0, kAXRoleAttribute) == "AXButton"
+                        && (title == "取消" || desc == "取消" || title == "Cancel" || desc == "Cancel")
                 }
                 var closed = false
                 if let cb = cancelBtn {
@@ -579,7 +607,7 @@ if let settingsTab = findByIdentifier(win, "sidebar-tab-settings") {
     _ = captureWindow(pid: app.processIdentifier, to: settingsShot)
     record(
         "switch-to-settings-tab",
-        pressed && settingsTitle == "设置" && appearancePicker != nil,
+        pressed && (settingsTitle == "设置" || settingsTitle == "Settings") && appearancePicker != nil,
         "pressed=\(pressed) title=\(settingsTitle) appearance=\(appearancePicker != nil)"
     )
 
@@ -651,7 +679,7 @@ if let recTab = findByIdentifier(win, "sidebar-tab-record") {
     let pressed = press(recTab)
     Thread.sleep(forTimeInterval: 0.5)
     let backTitle = stringAttr(win, kAXTitleAttribute)
-    record("switch-back-to-record-tab", pressed && backTitle == "录音", "pressed=\(pressed) title=\(backTitle)")
+    record("switch-back-to-record-tab", pressed && (backTitle == "录音" || backTitle == "Record"), "pressed=\(pressed) title=\(backTitle)")
 } else {
     record("switch-back-to-record-tab", false, "sidebar-tab-record not found")
 }
@@ -676,7 +704,7 @@ Thread.sleep(forTimeInterval: 0.3)
 if let closeBtn = attr(win, kAXCloseButtonAttribute) {
     _ = press(closeBtn as! AXUIElement)
     Thread.sleep(forTimeInterval: 0.6)
-    runShell("/usr/bin/open", ["-a", appPath])
+    runShell("/usr/bin/open", ["-a", appPath] + launchLocaleArgs)
     var reopened = false
     var appCount = 0
     var winCount = 0

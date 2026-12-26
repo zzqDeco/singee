@@ -137,11 +137,11 @@ enum MacWorkspaceTab: String, Hashable, CaseIterable, Identifiable, Sendable {
     var title: String {
         switch self {
         case .record:
-            "录音"
+            L10n.tr("mac.tab.record")
         case .projects:
-            "作品"
+            L10n.tr("mac.tab.projects")
         case .settings:
-            "设置"
+            L10n.tr("mac.tab.settings")
         }
     }
 
@@ -167,9 +167,9 @@ enum MacExportFormat: String, Hashable, CaseIterable, Identifiable, Sendable {
     var title: String {
         switch self {
         case .m4a:
-            "M4A (AAC · 推荐分享)"
+            L10n.tr("mac.export.format.m4a")
         case .wav:
-            "WAV (48 kHz 无损)"
+            L10n.tr("mac.export.format.wav")
         }
     }
 
@@ -363,12 +363,30 @@ final class SingeeSessionStore {
 
     // MARK: - Navigation & Status
 
+    private struct LastExportRecord: Sendable {
+        let format: MacExportFormat
+        let durationMs: UInt64
+        let sampleRateHz: UInt32
+        let peakLinear: Float
+    }
+
     var activeTab: MacWorkspaceTab = .record
     var bannerMessage: String?
     var bannerIsError = false
     var isFinishingRecording = false
-    var lastExportNotice: String?
+    private var lastExportRecord: LastExportRecord?
     var lastExportedURL: URL?
+
+    var lastExportNotice: String? {
+        guard let record = lastExportRecord else { return nil }
+        return L10n.fmt(
+            "mac.export.notice_summary",
+            record.format.shortLabel,
+            Self.formatDuration(ms: record.durationMs),
+            String(record.sampleRateHz / 1_000),
+            Self.formatPeakDbfs(record.peakLinear)
+        )
+    }
 
     // MARK: - Capabilities & Devices
 
@@ -618,14 +636,14 @@ final class SingeeSessionStore {
         if let id = selectedOutputID, let dev = outputDevices.first(where: { $0.id == id }) {
             return dev.name
         }
-        return health.outputDevice?.name ?? "默认扬声器"
+        return health.outputDevice?.name ?? L10n.tr("mac.device.default_speaker")
     }
 
     var selectedInputDeviceName: String {
         if let id = selectedInputID, let dev = inputDevices.first(where: { $0.id == id }) {
             return dev.name
         }
-        return health.inputDevice?.name ?? "默认麦克风"
+        return health.inputDevice?.name ?? L10n.tr("mac.device.default_mic")
     }
 
     func isSeparating(projectID: String) -> Bool {
@@ -853,6 +871,21 @@ final class SingeeSessionStore {
         bannerIsError = false
     }
 
+    func refreshLocalizedIdleStrings() {
+        if !isSeparatingStem {
+            stemStatusText = ""
+        }
+        if !isCancellingEcho {
+            echoStatusText = ""
+        }
+        if !isCalibratingSpeaker {
+            speakerCalibrationStatusText = ""
+        }
+        if bannerMessage != nil {
+            dismissBanner()
+        }
+    }
+
     // MARK: - Devices & Running Apps
 
     func refreshDevices() {
@@ -897,14 +930,14 @@ final class SingeeSessionStore {
 
     func switchToPreferredNonBluetoothMic() {
         guard !isRecording else {
-            setError("录音中无法切换音频设备，请先停止录制。")
+            setError(L10n.tr("mac.err.device_locked_while_recording"))
             return
         }
         if inputDevices.isEmpty {
             refreshDevices()
         }
         guard let target = preferredNonBluetoothMic else {
-            setError("未检测到可用的内置或有线麦克风。")
+            setError(L10n.tr("mac.err.no_non_bt_mic"))
             return
         }
         selectInputDevice(target.id)
@@ -912,7 +945,7 @@ final class SingeeSessionStore {
 
     func selectInputDevice(_ inputID: AudioObjectID?) {
         guard !isRecording else {
-            setError("录音中无法切换音频设备，请先停止录制。")
+            setError(L10n.tr("mac.err.device_locked_while_recording"))
             return
         }
         guard inputID != selectedInputID else { return }
@@ -930,7 +963,7 @@ final class SingeeSessionStore {
 
     func selectOutputDevice(_ outputID: AudioObjectID?) {
         guard !isRecording else {
-            setError("录音中无法切换音频设备，请先停止录制。")
+            setError(L10n.tr("mac.err.device_locked_while_recording"))
             return
         }
         guard outputID != selectedOutputID else { return }
@@ -951,11 +984,11 @@ final class SingeeSessionStore {
     func switchMode(_ mode: MacAccompanimentMode) {
         guard mode != selectedMode else { return }
         guard !isRecording else {
-            setError("录音中已锁定模式切换，请先停止录制。")
+            setError(L10n.tr("mac.err.mode_locked_while_recording"))
             return
         }
         guard availableModes.contains(mode) else {
-            setError("当前设备不支持该伴奏模式。")
+            setError(L10n.tr("mac.err.mode_unsupported"))
             return
         }
         applyModeAndTarget(mode: mode, target: tapTarget)
@@ -963,7 +996,7 @@ final class SingeeSessionStore {
 
     func switchTapTarget(_ target: TapTargetSelection) {
         guard !isRecording else {
-            setError("录音中无法更换伴奏来源，请先停止录制。")
+            setError(L10n.tr("mac.err.tap_target_locked_while_recording"))
             return
         }
         applyModeAndTarget(mode: selectedMode, target: target)
@@ -992,7 +1025,7 @@ final class SingeeSessionStore {
             setError(Self.describeBridgeError(error))
             return
         } catch {
-            setError("切换模式失败，请稍后重试。")
+            setError(L10n.tr("mac.err.mode_switch_failed"))
             return
         }
 
@@ -1008,7 +1041,7 @@ final class SingeeSessionStore {
         {
             selectedMode = mode
             tapTarget = target
-            setInfo("已选择接管调音；开启监听或录制时将自动启动输出流并校验本进程排除。")
+            setInfo(L10n.tr("mac.info.managed_mix_deferred"))
         } catch {
             setError(Self.describeEngineError(error))
         }
@@ -1025,15 +1058,15 @@ final class SingeeSessionStore {
 
     func importAccompanimentFile() {
         guard !isRecording else {
-            setError("录音中无法更换本地伴奏文件，请先停止录制。")
+            setError(L10n.tr("mac.err.file_locked_while_recording"))
             return
         }
         guard !isSeparatingLoadedFile else {
-            setError("正在进行本地伴奏 AI 去原唱，请等待完成或取消后再更换伴奏文件。")
+            setError(L10n.tr("mac.err.file_locked_while_separating"))
             return
         }
         let panel = NSOpenPanel()
-        panel.title = "选择本地伴奏文件"
+        panel.title = L10n.tr("mac.panel.choose_accompaniment")
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
@@ -1049,7 +1082,7 @@ final class SingeeSessionStore {
             loadedFileDurationSec = durationSec
             applyModeAndTarget(mode: .filePlayback, target: tapTarget)
             if !bannerIsError {
-                setInfo("已载入伴奏文件，时长 \(Self.formatDuration(seconds: durationSec))。")
+                setInfo(L10n.fmt("mac.info.file_loaded", Self.formatDuration(seconds: durationSec)))
             }
         } catch {
             setError(Self.describeEngineError(error))
@@ -1062,7 +1095,7 @@ final class SingeeSessionStore {
         if enabled && health.monitoringLockedOff {
             monitorEnabled = false
             engine.setMonitorEnabled(false)
-            setInfo("当前正在使用内置扬声器，为防止啸叫已锁定关闭耳返。请佩戴耳机后再开启。")
+            setInfo(L10n.tr("mac.info.monitor_locked_speaker"))
             return
         }
         monitorEnabled = enabled
@@ -1098,7 +1131,7 @@ final class SingeeSessionStore {
     func clearEmergencyMute() {
         engine.clearEmergencyMute()
         telemetry = engine.telemetry()
-        setInfo("已解除啸叫应急静音，建议适当降低耳返音量或改用有线耳机。")
+        setInfo(L10n.tr("mac.info.emergency_mute_cleared"))
     }
 
     func openSystemAudioPrivacySettings() {
@@ -1143,7 +1176,7 @@ final class SingeeSessionStore {
         guard canToggleAudio else { return }
         if isMonitoring {
             guard !isRecording else {
-                setError("请先停止录制，再关闭监听。")
+                setError(L10n.tr("mac.err.stop_recording_before_monitor_off"))
                 return
             }
             engine.stopMonitoring()
@@ -1162,7 +1195,7 @@ final class SingeeSessionStore {
 
         let granted = await engine.requestMicrophoneAccess()
         guard granted else {
-            setError("未获得麦克风权限，请在“系统设置 → 隐私与安全性 → 麦克风”中允许 Singee 访问。")
+            setError(L10n.tr("mac.err.mic_permission_denied"))
             return
         }
 
@@ -1193,11 +1226,11 @@ final class SingeeSessionStore {
 
     private func startRecording() async {
         if selectedMode == .filePlayback && isSeparatingLoadedFile {
-            setError("正在进行本地伴奏 AI 去原唱，请等待完成或取消后再开始录制。")
+            setError(L10n.tr("mac.err.record_blocked_while_separating"))
             return
         }
         if selectedMode == .filePlayback && loadedFileName == nil {
-            setError("请先选择一个本地伴奏文件，再开始录制。")
+            setError(L10n.tr("mac.err.record_needs_file"))
             return
         }
 
@@ -1210,12 +1243,12 @@ final class SingeeSessionStore {
 
         let granted = await engine.requestMicrophoneAccess()
         guard granted else {
-            setError("未获得麦克风权限，请在“系统设置 → 隐私与安全性 → 麦克风”中允许 Singee 访问。")
+            setError(L10n.tr("mac.err.mic_permission_denied"))
             return
         }
 
         guard ensureProjectsDirectoryExists() else {
-            setError("无法创建作品存储目录，请检查磁盘空间与访问权限。")
+            setError(L10n.tr("mac.err.projects_dir_create_failed"))
             return
         }
 
@@ -1252,7 +1285,7 @@ final class SingeeSessionStore {
             return
         } catch {
             if startedMonitoringNow { engine.stopMonitoring() }
-            setError("初始化录音文件失败，请检查磁盘空间或重试。")
+            setError(L10n.tr("mac.err.recorder_init_failed"))
             return
         }
 
@@ -1303,16 +1336,16 @@ final class SingeeSessionStore {
             reloadProjects(selecting: summary.projectId)
             activeTab = .projects
             if sink.hadWriteError {
-                setError("录音已保存，但写入过程中出现局部错误，请试听确认完整度。")
+                setError(L10n.tr("mac.err.recording_saved_with_write_error"))
             } else if !timing.hasBgm {
-                setInfo("录制完成，但本次未捕获到伴奏声音（仅保存了人声干声）。")
+                setInfo(L10n.tr("mac.info.recording_saved_vocal_only"))
             } else {
-                setInfo("录制完成，已自动保存并估算人声对齐偏移 \(Self.formatSignedMs(summary.alignmentOffsetMs))。")
+                setInfo(L10n.fmt("mac.info.recording_saved_aligned", Self.formatSignedMs(summary.alignmentOffsetMs)))
             }
         } catch let error as SingeeCore.BridgeError {
-            setError("保存录音失败：\(Self.describeBridgeError(error))")
+            setError(L10n.fmt("mac.err.recording_save_failed_reason", Self.describeBridgeError(error)))
         } catch {
-            setError("保存录音失败，请检查磁盘空间或权限。")
+            setError(L10n.tr("mac.err.recording_save_failed"))
         }
     }
 
@@ -1418,9 +1451,9 @@ final class SingeeSessionStore {
                 playbackDuration = 0
             }
         } catch let error as SingeeCore.BridgeError {
-            setError("读取作品列表失败：\(Self.describeBridgeError(error))")
+            setError(L10n.fmt("mac.err.projects_load_failed_reason", Self.describeBridgeError(error)))
         } catch {
-            setError("读取作品列表失败，请检查存储目录权限。")
+            setError(L10n.tr("mac.err.projects_load_failed"))
         }
     }
 
@@ -1442,7 +1475,7 @@ final class SingeeSessionStore {
         noteEditUndoStack.removeAll()
         noteEditRedoStack.removeAll()
         selectedProjectID = id
-        lastExportNotice = nil
+        lastExportRecord = nil
         lastExportedURL = nil
         mixVocalMuted = false
         mixBgmMuted = false
@@ -1520,7 +1553,7 @@ final class SingeeSessionStore {
         } catch {
             isPlaying = false
             playbackTime = 0
-            setError("无法载入该作品的试听音轨，请确认原始音频文件未被移动。")
+            setError(L10n.tr("mac.err.player_load_failed"))
             return false
         }
     }
@@ -1723,12 +1756,12 @@ final class SingeeSessionStore {
             mixPlayer.setOriginalVocalMix(Float(mixOriginalVocalMix))
             mixPlayer.setAlignmentOffsetMs(updated.alignmentOffsetMs)
             if !silent {
-                setInfo("混音参数已保存（原始干声与伴奏保持不变）。")
+                setInfo(L10n.tr("mac.info.mix_saved"))
             }
         } catch let error as SingeeCore.BridgeError {
-            setError("保存混音参数失败：\(Self.describeBridgeError(error))")
+            setError(L10n.fmt("mac.err.mix_save_failed_reason", Self.describeBridgeError(error)))
         } catch {
-            setError("保存混音参数失败，请稍后重试。")
+            setError(L10n.tr("mac.err.mix_save_failed"))
         }
     }
 
@@ -1742,7 +1775,7 @@ final class SingeeSessionStore {
             return
         }
         guard !isRecording else {
-            setError("录音中无法试听其他作品，请先停止录制。")
+            setError(L10n.tr("mac.err.playback_blocked_while_recording"))
             return
         }
         if isMonitoring {
@@ -1821,7 +1854,7 @@ final class SingeeSessionStore {
         flushPendingMixSaveIfNeeded()
 
         let panel = NSSavePanel()
-        panel.title = "导出作品"
+        panel.title = L10n.tr("mac.projects.export.action")
         panel.canCreateDirectories = true
         panel.isExtensionHidden = false
         let fileStem = Self.safeExportFileStem(Self.projectTitle(project), fallback: project.projectId)
@@ -1831,7 +1864,7 @@ final class SingeeSessionStore {
         guard panel.runModal() == .OK, let destinationURL = panel.url else { return }
 
         exportingProjectID = project.projectId
-        lastExportNotice = nil
+        lastExportRecord = nil
         lastExportedURL = nil
         defer {
             if exportingProjectID == project.projectId {
@@ -1894,21 +1927,24 @@ final class SingeeSessionStore {
                 }
             }.value
 
-            let peakText = Self.formatPeakDbfs(result.peakLinear)
-            let durationText = Self.formatDuration(ms: result.durationMs)
-            lastExportNotice = "导出完成 · \(format.shortLabel) · \(durationText) · \(result.sampleRateHz / 1_000) kHz · 峰值 \(peakText)"
+            lastExportRecord = LastExportRecord(
+                format: format,
+                durationMs: result.durationMs,
+                sampleRateHz: result.sampleRateHz,
+                peakLinear: result.peakLinear
+            )
             lastExportedURL = destinationURL
-            setInfo("作品导出成功。")
+            setInfo(L10n.tr("mac.info.export_success"))
         } catch let error as SingeeCore.BridgeError {
-            setError("导出失败：\(Self.describeBridgeError(error))")
+            setError(L10n.fmt("mac.err.export_failed_reason", Self.describeBridgeError(error)))
         } catch {
-            setError("导出失败，请检查目标目录权限与磁盘空间。")
+            setError(L10n.tr("mac.err.export_failed"))
         }
     }
 
     func deleteProject(id: String) {
         guard !isProcessing(projectID: id) else {
-            setError("该作品正在处理中，请先取消后再删除。")
+            setError(L10n.tr("mac.projects.header.delete_busy_help"))
             return
         }
         guard let project = projects.first(where: { $0.projectId == id }) else { return }
@@ -1933,7 +1969,7 @@ final class SingeeSessionStore {
                 nextPreferredID = nil
             }
             selectedProjectID = nil
-            lastExportNotice = nil
+            lastExportRecord = nil
             lastExportedURL = nil
         } else {
             nextPreferredID = selectedProjectID
@@ -1954,12 +1990,12 @@ final class SingeeSessionStore {
             } else {
                 projects.removeAll { $0.projectId == id }
             }
-            setInfo("已将作品移至废纸篓。")
+            setInfo(L10n.tr("mac.info.project_trashed"))
         } catch {
             if wasSelected {
                 reloadProjects(selecting: id)
             }
-            setError("无法将作品移至废纸篓，请检查权限（也可在访达中手动删除）。")
+            setError(L10n.tr("mac.err.project_trash_failed"))
         }
     }
 
@@ -1967,12 +2003,12 @@ final class SingeeSessionStore {
     func renameProject(id: String, newName: String) -> Bool {
         guard let project = projects.first(where: { $0.projectId == id }) else { return false }
         guard exportingProjectID != id else {
-            setError("该作品正在导出，请等待完成后再重命名。")
+            setError(L10n.tr("mac.err.rename_blocked_while_exporting"))
             return false
         }
         let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
-            setError("作品名称不能为空。")
+            setError(L10n.tr("mac.err.rename_empty"))
             return false
         }
         do {
@@ -1983,13 +2019,13 @@ final class SingeeSessionStore {
             if let index = projects.firstIndex(where: { $0.projectId == id }) {
                 projects[index] = updated
             }
-            setInfo("作品已重命名。")
+            setInfo(L10n.tr("mac.info.project_renamed"))
             return true
         } catch let error as SingeeCore.BridgeError {
-            setError("重命名失败：\(Self.describeBridgeError(error))")
+            setError(L10n.fmt("mac.err.rename_failed_reason", Self.describeBridgeError(error)))
             return false
         } catch {
-            setError("重命名失败，请稍后重试。")
+            setError(L10n.tr("mac.err.rename_failed"))
             return false
         }
     }
@@ -2067,7 +2103,7 @@ final class SingeeSessionStore {
             case .processAllSelectedProject:
                 requestProcessAllAIForSelectedProject()
             case nil:
-                setInfo("已同意模型许可并启用「\(targetEntry.displayName)」。")
+                setInfo(L10n.fmt("mac.info.model_license_accepted", targetEntry.displayName))
             }
         } catch {
             modelPackErrorMessage = Self.describeModelPackError(error)
@@ -2081,7 +2117,7 @@ final class SingeeSessionStore {
     func importLocalActiveModelPack() async {
         guard !isImportingModelPack else { return }
         let panel = NSOpenPanel()
-        panel.title = "导入本地 .aimodel 模型包"
+        panel.title = L10n.tr("mac.panel.import_model_pack")
         panel.canChooseFiles = true
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
@@ -2126,7 +2162,7 @@ final class SingeeSessionStore {
 
     func removeActiveModelPack() {
         guard !isBusyProcessingAudio && !isImportingModelPack else {
-            modelPackErrorMessage = "当前正在处理音频或导入模型，请稍后再移除。"
+            modelPackErrorMessage = L10n.tr("mac.err.model_remove_busy")
             return
         }
         modelPackErrorMessage = nil
@@ -2148,7 +2184,7 @@ final class SingeeSessionStore {
         do {
             try modelPackManager.removePack(id: targetEntry.id)
             refreshModelPackState()
-            setInfo("已移除「\(targetEntry.displayName)」，已保存的作品与原始录音不受影响。")
+            setInfo(L10n.fmt("mac.info.model_removed", targetEntry.displayName))
         } catch {
             modelPackErrorMessage = Self.describeModelPackError(error)
         }
@@ -2276,7 +2312,7 @@ final class SingeeSessionStore {
             let onWaitForGate: @Sendable () -> Void = { [weak self] in
                 Task { @MainActor [weak self] in
                     guard let self, self.activeStemJobID == jobID else { return }
-                    self.stemStatusText = "等待模型就绪…"
+                    self.stemStatusText = L10n.tr("mac.progress.waiting_model")
                 }
             }
 
@@ -2345,17 +2381,14 @@ final class SingeeSessionStore {
                 self.musicAnalysisCache.removeValue(forKey: projectID)
                 self.musicAnalysisSourceTag.removeValue(forKey: projectID)
                 self.setInfo(
-                    String(
-                        format: "AI 去原唱完成（耗时 %.1f 秒），已切换为纯伴奏，原始伴奏始终完整保留。",
-                        result.elapsedSeconds
-                    )
+                    L10n.fmt("mac.info.stem_done_project", String(format: "%.1f", result.elapsedSeconds))
                 )
             } catch is CancellationError {
                 self?.pendingAutoEchoProjectIDs.remove(projectID)
                 self?.pendingAutoPolishProjectIDs.remove(projectID)
-                self?.setInfo("已取消 AI 去原唱。")
+                self?.setInfo(L10n.tr("mac.info.stem_cancelled"))
             } catch {
-                self?.setError("AI 去原唱失败：\(Self.describeStemError(error))")
+                self?.setError(L10n.fmt("mac.err.stem_failed_reason", Self.describeStemError(error)))
             }
         }
     }
@@ -2392,9 +2425,9 @@ final class SingeeSessionStore {
                 projects[index] = updated
             }
             loadSelectedProjectIntoPlayer()
-            setInfo("已清除纯伴奏缓存并恢复原曲伴奏。")
+            setInfo(L10n.tr("mac.info.stem_cache_cleared"))
         } catch {
-            setError("清除纯伴奏缓存失败，请检查文件权限后重试。")
+            setError(L10n.tr("mac.err.stem_cache_clear_failed"))
         }
     }
 
@@ -2413,7 +2446,7 @@ final class SingeeSessionStore {
                 let durationSec = try engine.loadAccompanimentFile(url: cacheURL)
                 loadedFileDurationSec = durationSec
                 loadedFileUsingInstrumental = true
-                setInfo("已切换为缓存的 AI 纯伴奏。")
+                setInfo(L10n.tr("mac.info.loaded_file_cached_inst"))
                 return
             } catch {
                 try? FileManager.default.removeItem(at: cacheURL)
@@ -2456,7 +2489,7 @@ final class SingeeSessionStore {
             let onWaitForGate: @Sendable () -> Void = { [weak self] in
                 Task { @MainActor [weak self] in
                     guard let self, self.activeStemJobID == jobID else { return }
-                    self.stemStatusText = "等待模型就绪…"
+                    self.stemStatusText = L10n.tr("mac.progress.waiting_model")
                 }
             }
 
@@ -2497,17 +2530,14 @@ final class SingeeSessionStore {
                 self.loadedFileDurationSec = durationSec
                 self.loadedFileUsingInstrumental = true
                 self.setInfo(
-                    String(
-                        format: "本地伴奏 AI 去原唱完成（耗时 %.1f 秒），可直接开唱。",
-                        result.elapsedSeconds
-                    )
+                    L10n.fmt("mac.info.stem_done_file", String(format: "%.1f", result.elapsedSeconds))
                 )
             } catch is CancellationError {
-                self?.setInfo("已取消本地伴奏 AI 去原唱。")
+                self?.setInfo(L10n.tr("mac.info.stem_file_cancelled"))
             } catch let error as MacAudioEngineError {
-                self?.setError("AI 去原唱完成，但载入纯伴奏失败：\(Self.describeEngineError(error))")
+                self?.setError(L10n.fmt("mac.err.stem_file_load_failed_reason", Self.describeEngineError(error)))
             } catch {
-                self?.setError("本地伴奏 AI 去原唱失败：\(Self.describeStemError(error))")
+                self?.setError(L10n.fmt("mac.err.stem_file_failed_reason", Self.describeStemError(error)))
             }
         }
     }
@@ -2518,7 +2548,7 @@ final class SingeeSessionStore {
             let durationSec = try engine.loadAccompanimentFile(url: url)
             loadedFileDurationSec = durationSec
             loadedFileUsingInstrumental = false
-            setInfo("已恢复原始伴奏文件。")
+            setInfo(L10n.tr("mac.info.loaded_file_restored"))
         } catch {
             setError(Self.describeEngineError(error))
         }
@@ -2583,7 +2613,7 @@ final class SingeeSessionStore {
         echoProjectID = projectID
         activeEchoJobID = jobID
         echoProgress = 0
-        echoStatusText = "正在读取人声与伴奏轨…"
+        echoStatusText = L10n.tr("mac.progress.echo.reading_tracks")
 
         echoTask = Task { @MainActor [weak self] in
             defer {
@@ -2640,7 +2670,7 @@ final class SingeeSessionStore {
             let onWaitNeural: @Sendable () -> Void = { [weak self] in
                 Task { @MainActor [weak self] in
                     guard let self, self.activeEchoJobID == jobID else { return }
-                    self.echoStatusText = "等待 CoreAI 模型就绪…"
+                    self.echoStatusText = L10n.tr("mac.progress.waiting_coreai")
                 }
             }
 
@@ -2817,10 +2847,7 @@ final class SingeeSessionStore {
                     self.lastEchoUsedAI[projectID] = false
                     self.lastEchoUsedDFNet3[projectID] = false
                     self.setInfo(
-                        String(
-                            format: "未检测到明显外放串音（峰值 z=%.1f），可能已佩戴耳机，未修改人声。",
-                            result.peakZScore
-                        )
+                        L10n.fmt("mac.info.echo_no_bleed", String(format: "%.1f", result.peakZScore))
                     )
                     return
                 }
@@ -2874,34 +2901,28 @@ final class SingeeSessionStore {
                 }
 
                 if outcome.denoisedWithoutBleed {
-                    self.setInfo("未检测到外放串音，已直接完成 DeepFilterNet3 48 kHz 人声净噪。")
+                    self.setInfo(L10n.tr("mac.info.echo_denoised_no_bleed"))
                 } else {
-                    let suffix: String = if outcome.didUseMDX && outcome.didUseDFNet3 {
-                        "（三级净声：声学消除 + MDX 去乐器 + DFNet3 48 kHz 净噪）"
+                    let erleText = String(format: "%.1f", result.erleDb)
+                    let delayText = String(format: "%+.1f", result.estimatedDelayMs)
+                    if outcome.didUseMDX && outcome.didUseDFNet3 {
+                        self.setInfo(L10n.fmt("mac.info.echo_done_triple_ai", erleText, delayText))
                     } else if outcome.didUseDFNet3 {
-                        "（含 DeepFilterNet3 48 kHz 净噪）"
+                        self.setInfo(L10n.fmt("mac.info.echo_done_dfnet3", erleText, delayText))
                     } else if outcome.didUseMDX {
-                        "（含 AI 残留乐器清理）"
+                        self.setInfo(L10n.fmt("mac.info.echo_done_mdx", erleText, delayText))
                     } else if outcome.aiFallbackSkipped {
-                        "（AI 残留清理失败已跳过，已保留基础消除结果）"
+                        self.setInfo(L10n.fmt("mac.info.echo_done_ai_skipped", erleText, delayText))
                     } else {
-                        ""
+                        self.setInfo(L10n.fmt("mac.info.echo_done_dsp", erleText, delayText))
                     }
-                    self.setInfo(
-                        String(
-                            format: "人声提取完成：串音降低约 %.1f dB，实测外放延迟 %+.1f ms%@",
-                            result.erleDb,
-                            result.estimatedDelayMs,
-                            suffix
-                        )
-                    )
                 }
             } catch is CancellationError {
                 Self.cleanupStaleAecTempFiles(in: renderCacheURL)
                 self?.pendingAutoPolishProjectIDs.remove(projectID)
-                self?.setInfo("已取消外放人声提取。")
+                self?.setInfo(L10n.tr("mac.info.echo_cancelled"))
             } catch {
-                self?.setError("外放人声提取失败：\(Self.describeEchoError(error))")
+                self?.setError(L10n.fmt("mac.err.echo_failed_reason", Self.describeEchoError(error)))
             }
         }
     }
@@ -2943,16 +2964,16 @@ final class SingeeSessionStore {
                 projects[index] = updated
             }
             loadSelectedProjectIntoPlayer()
-            setInfo("已清除提取人声缓存并恢复原始干声。")
+            setInfo(L10n.tr("mac.info.clean_vocal_cache_cleared"))
         } catch {
-            setError("清除提取人声缓存失败，请检查文件权限后重试。")
+            setError(L10n.tr("mac.err.clean_vocal_cache_clear_failed"))
         }
     }
 
     func applyEstimatedEchoDelayAsAlignment() {
         guard let result = selectedProjectEchoResult, result.detectedBleed else { return }
         updateMixAlignmentOffsetMs(-result.estimatedDelayMs, immediate: true)
-        setInfo(String(format: "已按实测外放延迟应用人声对齐偏移（%+.0f ms）。", -result.estimatedDelayMs))
+        setInfo(L10n.fmt("mac.info.echo_delay_applied", String(format: "%+.0f", -result.estimatedDelayMs)))
     }
 
     // MARK: - Speaker Acoustic Calibration (Phase 2.5)
@@ -2982,7 +3003,7 @@ final class SingeeSessionStore {
         try? SpeakerAcousticProfileStore.delete(fingerprint: fp, directoryURL: acousticProfilesDirectoryURL)
         activeAcousticProfile = nil
         speakerCalibrationErrorMessage = nil
-        setInfo("已清除当前设备组合的本机声学模型。")
+        setInfo(L10n.tr("mac.info.calibration_cleared"))
     }
 
     func cancelSpeakerAcousticCalibration() {
@@ -2995,7 +3016,7 @@ final class SingeeSessionStore {
             refreshDevices()
         }
         guard let fingerprint = currentDevicePairFingerprint() else {
-            speakerCalibrationErrorMessage = "未检测到有效的输出扬声器或麦克风设备。"
+            speakerCalibrationErrorMessage = L10n.tr("mac.err.calibration_no_devices")
             return
         }
         if isPlaying {
@@ -3004,7 +3025,7 @@ final class SingeeSessionStore {
         speakerCalibrationErrorMessage = nil
         isCalibratingSpeaker = true
         speakerCalibrationProgress = 0
-        speakerCalibrationStatusText = "正在准备 18 秒标定信号…"
+        speakerCalibrationStatusText = L10n.tr("mac.progress.calibration.preparing")
 
         let prevMode = selectedMode
         let prevMonitor = monitorEnabled
@@ -3046,7 +3067,7 @@ final class SingeeSessionStore {
             do {
                 let granted = await eng.requestMicrophoneAccess()
                 guard granted else {
-                    self?.speakerCalibrationErrorMessage = "未获得麦克风权限，请在系统设置中允许 Singee 访问麦克风。"
+                    self?.speakerCalibrationErrorMessage = L10n.tr("mac.err.calibration_mic_denied")
                     return
                 }
                 try Task.checkCancellation()
@@ -3076,11 +3097,11 @@ final class SingeeSessionStore {
                     if let self {
                         self.speakerCalibrationProgress = frac * 0.85
                         if elapsed < 2.5 {
-                            self.speakerCalibrationStatusText = "正在采集本机麦克风环境底噪（请保持安静）…"
+                            self.speakerCalibrationStatusText = L10n.tr("mac.progress.calibration.noise_floor")
                         } else if elapsed < 10.0 {
-                            self.speakerCalibrationStatusText = "正在扫描扬声器频响与桌面房间混响…"
+                            self.speakerCalibrationStatusText = L10n.tr("mac.progress.calibration.sweep")
                         } else {
-                            self.speakerCalibrationStatusText = "正在采样扬声器大动态非线性特征…"
+                            self.speakerCalibrationStatusText = L10n.tr("mac.progress.calibration.nonlinear")
                         }
                     }
                     try await Task.sleep(for: .milliseconds(80))
@@ -3091,7 +3112,7 @@ final class SingeeSessionStore {
                 startedRecording = false
 
                 self?.speakerCalibrationProgress = 0.88
-                self?.speakerCalibrationStatusText = "正在本地训练双分支去背景声学模型…"
+                self?.speakerCalibrationStatusText = L10n.tr("mac.progress.calibration.training")
 
                 let captured = sink.snapshot()
                 let profile = try await Task.detached(priority: .userInitiated) {
@@ -3111,22 +3132,25 @@ final class SingeeSessionStore {
                 self.activeAcousticProfile = profile
                 self.speakerCalibrationErrorMessage = nil
                 self.setInfo(
-                    String(
-                        format: "本机外放声学模型训练完成：背景消除 %.1f dB，延迟 %.1f ms，底噪 %.1f dBFS。",
-                        profile.summary.erleTotalDb,
-                        profile.summary.nominalDelayMs,
-                        profile.summary.micNoiseFloorDbfs
+                    L10n.fmt(
+                        "mac.info.calibration_done",
+                        String(format: "%.1f", profile.summary.erleTotalDb),
+                        String(format: "%.1f", profile.summary.nominalDelayMs),
+                        String(format: "%.1f", profile.summary.micNoiseFloorDbfs)
                     )
                 )
             } catch is CancellationError {
                 self?.speakerCalibrationErrorMessage = nil
-                self?.setInfo("已取消本机声学采样。")
+                self?.setInfo(L10n.tr("mac.info.calibration_cancelled"))
             } catch let error as EchoCancellationError {
-                self?.speakerCalibrationErrorMessage = "采样训练失败：\(Self.describeEchoError(error))（请确认外放音量未静音并保持安静）"
+                self?.speakerCalibrationErrorMessage = L10n.fmt(
+                    "mac.err.calibration_failed_reason",
+                    Self.describeEchoError(error)
+                )
             } catch let error as MacAudioEngineError {
                 self?.speakerCalibrationErrorMessage = Self.describeEngineError(error)
             } catch {
-                self?.speakerCalibrationErrorMessage = "采样训练失败，请确认扬声器未静音后重试。"
+                self?.speakerCalibrationErrorMessage = L10n.tr("mac.err.calibration_failed")
             }
         }
     }
@@ -3195,7 +3219,7 @@ final class SingeeSessionStore {
             if loadSelectedProjectIntoPlayer(preservePosition: true) {
                 return true
             }
-            setError("切换人声音轨失败，请确认音轨文件完整后重试。")
+            setError(L10n.tr("mac.err.hot_swap_vocal_failed"))
             return false
         }
     }
@@ -3222,9 +3246,9 @@ final class SingeeSessionStore {
             polishConfig = updated.polishConfig
             hotSwapVocalTrack(for: updated)
         } catch let error as SingeeCore.BridgeError {
-            setError("关闭修音失败：\(Self.describeBridgeError(error))")
+            setError(L10n.fmt("mac.err.polish_disable_failed_reason", Self.describeBridgeError(error)))
         } catch {
-            setError("关闭修音失败，请稍后重试。")
+            setError(L10n.tr("mac.err.polish_disable_failed"))
         }
     }
 
@@ -3312,8 +3336,8 @@ final class SingeeSessionStore {
         saveSelectedProjectMix()
         if notify {
             setInfo(
-                String(
-                    format: "已智能配平音量：人声 %@，伴奏 %@。",
+                L10n.fmt(
+                    "mac.info.auto_balance_done",
                     Self.formatSignedDb(mixVocalGainDb),
                     Self.formatSignedDb(mixBgmGainDb)
                 )
@@ -3612,21 +3636,18 @@ final class SingeeSessionStore {
                         scale: result.detectedScale
                     )
                     if result.summary.usePolishedVocal {
-                        let engineTag = usedVoxGlue ? "VoxGlue v4 · " : ""
-                        self.setInfo(
-                            String(
-                                format: "修音与润色完成（%@%@，音准 %.0f¢ → %.0f¢，耗时 %.2f 秒）。",
-                                engineTag,
-                                keyText,
-                                result.medianAbsCentsBefore,
-                                result.medianAbsCentsAfter,
-                                Double(result.renderDurationMs) / 1_000.0
-                            )
-                        )
+                        let beforeText = String(format: "%.0f", result.medianAbsCentsBefore)
+                        let afterText = String(format: "%.0f", result.medianAbsCentsAfter)
+                        let secText = String(format: "%.2f", Double(result.renderDurationMs) / 1_000.0)
+                        if usedVoxGlue {
+                            self.setInfo(L10n.fmt("mac.info.polish_done_voxglue", keyText, beforeText, afterText, secText))
+                        } else {
+                            self.setInfo(L10n.fmt("mac.info.polish_done", keyText, beforeText, afterText, secText))
+                        }
                     } else if forceAutoBalance {
                         self.setInfo(
-                            String(
-                                format: "已智能配平音量：人声 %@，伴奏 %@。",
+                            L10n.fmt(
+                                "mac.info.auto_balance_done",
                                 Self.formatSignedDb(self.mixVocalGainDb),
                                 Self.formatSignedDb(self.mixBgmGainDb)
                             )
@@ -3651,10 +3672,10 @@ final class SingeeSessionStore {
                 return
             } catch let error as SingeeCore.BridgeError {
                 guard let self, self.activePolishJobID == jobID else { return }
-                self.setError("修音渲染失败：\(Self.describeBridgeError(error))")
+                self.setError(L10n.fmt("mac.err.polish_render_failed_reason", Self.describeBridgeError(error)))
             } catch {
                 guard let self, self.activePolishJobID == jobID else { return }
-                self.setError("修音渲染失败，请稍后重试。")
+                self.setError(L10n.tr("mac.err.polish_render_failed"))
             }
         }
     }
@@ -3663,11 +3684,13 @@ final class SingeeSessionStore {
 
     static func formatKeyLabel(root: UInt8?, scale: SingeeCore.MusicalScale) -> String {
         if scale == .chromatic {
-            return "半音阶"
+            return L10n.tr("mac.polish.key.chromatic")
         }
-        guard let root else { return "自动识别" }
+        guard let root else { return L10n.tr("mac.polish.key.auto") }
         let name = pitchClassNames[Int(root) % 12]
-        return scale == .minor ? "\(name) 小调" : "\(name) 大调"
+        return scale == .minor
+            ? L10n.fmt("mac.polish.key.minor_name", name)
+            : L10n.fmt("mac.polish.key.major_name", name)
     }
 
     static func formatMidiNoteName(_ midi: Int32) -> String {
@@ -3800,7 +3823,7 @@ final class SingeeSessionStore {
         return combined.contains("builtin")
             || combined.contains("built-in")
             || combined.contains("macbook")
-            || combined.contains("内置")
+            || combined.contains("\u{5185}\u{7F6E}")
     }
 
     private static func isVirtualDevice(_ device: AudioDeviceInfo) -> Bool {
@@ -3905,7 +3928,7 @@ final class SingeeSessionStore {
             return isoString
         }
         let display = DateFormatter()
-        display.locale = Locale(identifier: "zh_CN")
+        display.locale = Locale(identifier: "en_US_POSIX")
         display.dateFormat = "MM-dd HH:mm:ss"
         return display.string(from: date)
     }
@@ -3913,112 +3936,112 @@ final class SingeeSessionStore {
     static func describeEngineError(_ error: MacAudioEngineError) -> String {
         switch error {
         case .noInputDevice:
-            return "未检测到可用的麦克风设备，请连接后刷新。"
+            return L10n.tr("mac.err.engine.no_input")
         case .noOutputDevice:
-            return "未检测到可用的耳机或扬声器设备，请连接后刷新。"
+            return L10n.tr("mac.err.engine.no_output")
         case .modeLockedWhileRecording:
-            return "录音中已锁定模式切换，请先停止录制。"
+            return L10n.tr("mac.err.mode_locked_while_recording")
         case .microphonePermissionDenied:
-            return "未获得麦克风权限，请在“系统设置 → 隐私与安全性 → 麦克风”中允许 Singee 访问。"
+            return L10n.tr("mac.err.mic_permission_denied")
         case let .tapSafety(safety):
             switch safety {
             case .selfProcessObjectUnavailable:
-                return "未能安全排除本软件自身音频流，为防止啸叫已拒绝开启接管调音，请保持系统直通模式。"
+                return L10n.tr("mac.err.engine.tap_self_unavailable")
             case .selfProcessInTargetList:
-                return "不能选择 Singee 自身作为伴奏来源，请选择其他播放器或“全部电脑声音”。"
+                return L10n.tr("mac.err.engine.tap_self_in_target")
             case .permissionDeniedOrSilent:
-                return "未能采集系统音频，请检查系统音频录制权限后重试。"
+                return L10n.tr("mac.err.engine.tap_permission")
             }
         case let .coreAudioFailure(status):
-            return "系统音频引擎返回错误（代码 \(status)），请尝试刷新或重新选择音频设备。"
+            return L10n.fmt("mac.err.engine.coreaudio_failure", String(status))
         case .invalidState:
-            return "当前音频状态不允许此操作，请先停止监听或录制后再试。"
+            return L10n.tr("mac.err.engine.invalid_state")
         case .fileLoadFailed:
-            return "无法读取该伴奏文件，请确认文件格式受支持且未被损坏。"
+            return L10n.tr("mac.err.engine.file_load_failed")
         }
     }
 
     static func describeBridgeError(_ error: SingeeCore.BridgeError) -> String {
         switch error {
         case .InvalidArgument:
-            return "参数无效，请检查调整范围后重试。"
+            return L10n.tr("mac.err.bridge.invalid_argument")
         case .InvalidState:
-            return "当前录音状态不允许此操作。"
+            return L10n.tr("mac.err.bridge.invalid_state")
         case .UnsupportedCapability:
-            return "当前平台不支持该能力。"
+            return L10n.tr("mac.err.bridge.unsupported_capability")
         case .SelfExclusionRequired:
-            return "开启接管调音前必须排除本软件自身音频流。"
+            return L10n.tr("mac.err.bridge.self_exclusion_required")
         case .PermissionDenied:
-            return "缺少必要的系统访问权限。"
+            return L10n.tr("mac.err.bridge.permission_denied")
         case .IoFailure:
-            return "文件读写失败，请检查磁盘空间或目录权限。"
+            return L10n.tr("mac.err.bridge.io_failure")
         case .SchemaMismatch:
-            return "该作品文件格式版本不受当前版本支持。"
+            return L10n.tr("mac.err.bridge.schema_mismatch")
         case .LockedWhileRecording:
-            return "录音中已锁定模式切换，请先停止录制。"
+            return L10n.tr("mac.err.mode_locked_while_recording")
         }
     }
 
     private static func describeStemProgress(_ progress: Double) -> String {
         if progress < 0.12 {
-            return "正在加载 CoreAI 模型…"
+            return L10n.tr("mac.progress.stem.loading")
         }
         if progress < 0.92 {
-            return "正在离线分离伴奏（\(Int((progress * 100.0).rounded()))%）…"
+            return L10n.fmt("mac.progress.stem.running", String(Int((progress * 100.0).rounded())))
         }
-        return "正在写入纯伴奏缓存…"
+        return L10n.tr("mac.progress.stem.writing")
     }
 
     private static func describeEchoStage1Progress(stage: Double, overall: Double) -> String {
         if stage < 0.06 {
-            return "正在读取人声与伴奏轨…"
+            return L10n.tr("mac.progress.echo.reading_tracks")
         }
         if stage < 0.16 {
-            return "正在检测外放串音延迟…"
+            return L10n.tr("mac.progress.echo.detecting_delay")
         }
         if stage < 0.94 {
-            return "正在消除外放伴奏串音（\(Int((overall * 100.0).rounded()))%）…"
+            return L10n.fmt("mac.progress.echo.cancelling", String(Int((overall * 100.0).rounded())))
         }
-        return "正在保存人声提取结果…"
+        return L10n.tr("mac.progress.echo.saving_stage1")
     }
 
     private static func describeEchoStage2Progress(stage: Double, overall: Double) -> String {
         if stage < 0.12 {
-            return "正在加载 CoreAI 伴奏分离模型…"
+            return L10n.tr("mac.progress.echo.loading_stem")
         }
         if stage < 0.92 {
-            return "正在分离残留伴奏乐器（\(Int((overall * 100.0).rounded()))%）…"
+            return L10n.fmt("mac.progress.echo.removing_residual", String(Int((overall * 100.0).rounded())))
         }
-        return "正在交接下一净声阶段…"
+        return L10n.tr("mac.progress.echo.handoff")
     }
 
     private static func describeEchoStage3Progress(stage: Double, overall: Double) -> String {
         if stage < 0.12 {
-            return "正在加载 DeepFilterNet3 48 kHz 净噪模型…"
+            return L10n.tr("mac.progress.echo.loading_dfnet3")
         }
         if stage < 0.92 {
-            return "正在进行 48 kHz 神经网络深度净噪（\(Int((overall * 100.0).rounded()))%）…"
+            return L10n.fmt("mac.progress.echo.running_dfnet3", String(Int((overall * 100.0).rounded())))
         }
-        return "正在写入提取人声缓存…"
+        return L10n.tr("mac.progress.echo.writing_cache")
     }
 
     private static func describeModelPackError(_ error: Error) -> String {
         guard let packError = error as? ModelPackError else {
-            return "模型包操作失败，请确认文件完整且目录可写后重试。"
+            return L10n.tr("mac.err.pack.generic")
         }
         switch packError {
         case .unknownPack:
-            return "未找到对应的模型包条目。"
+            return L10n.tr("mac.err.pack.unknown")
         case .invalidArchiveOrBundle:
-            return "所选项目不是有效的 .aimodel 模型包，请选择 .aimodel 文件或包含 model.aimodel 的文件夹。"
+            return L10n.tr("mac.err.pack.invalid_bundle")
         case .checksumMismatch:
-            return "模型包校验和不匹配，文件可能已损坏或不完整。"
+            return L10n.tr("mac.err.pack.checksum_mismatch")
         case .downloadUnavailable:
-            return "当前版本暂不支持在线下载模型包，请导入本地 .aimodel。"
+            return L10n.tr("mac.err.pack.download_unavailable")
         case .downloadFailed:
-            return "模型包下载失败，请稍后重试。"
+            return L10n.tr("mac.err.pack.download_failed")
         case .ioFailure:
-            return "读写模型包文件失败，请检查磁盘空间与目录权限。"
+            return L10n.tr("mac.err.pack.io_failure")
         }
     }
 
@@ -4026,38 +4049,38 @@ final class SingeeSessionStore {
         if let stemError = error as? StemSeparationError {
             switch stemError {
             case .unsupportedOnSimulator:
-                return "当前运行环境不支持 CoreAI 离线推理。"
+                return L10n.tr("mac.err.stem.unsupported_simulator")
             case .modelLoadFailed:
-                return "无法加载 CoreAI 模型，请确认模型包完整或尝试重新导入。"
+                return L10n.tr("mac.err.stem.model_load_failed")
             case .invalidAudio:
-                return "无法读取伴奏音频，请确认音频文件完整且格式受支持。"
+                return L10n.tr("mac.err.stem.invalid_audio")
             case .invalidConfig:
-                return "模型配置文件无效，请重新导入模型包。"
+                return L10n.tr("mac.err.stem.invalid_config")
             case .inferenceFailed:
-                return "CoreAI 推理过程出现异常，请稍后重试。"
+                return L10n.tr("mac.err.stem.inference_failed")
             case .ioFailure:
-                return "读写纯伴奏缓存失败，请检查磁盘空间与目录权限。"
+                return L10n.tr("mac.err.stem.io_failure")
             }
         }
         if let bridgeError = error as? SingeeCore.BridgeError {
             return describeBridgeError(bridgeError)
         }
-        return "离线分离未能完成，请检查磁盘空间或稍后重试。"
+        return L10n.tr("mac.err.stem.generic")
     }
 
     private static func describeEchoError(_ error: Error) -> String {
         if let echoError = error as? EchoCancellationError {
             switch echoError {
             case .invalidAudio:
-                return "无法读取人声或伴奏轨，请确认原始音频有效且长度足够。"
+                return L10n.tr("mac.err.echo.invalid_audio")
             case .ioFailure:
-                return "读写人声缓存失败，请检查磁盘空间与目录权限。"
+                return L10n.tr("mac.err.echo.io_failure")
             }
         }
         if let bridgeError = error as? SingeeCore.BridgeError {
             return describeBridgeError(bridgeError)
         }
-        return "外放人声提取未能完成，请检查磁盘空间或稍后重试。"
+        return L10n.tr("mac.err.echo.generic")
     }
 }
 
@@ -4065,33 +4088,33 @@ extension MacAccompanimentMode {
     var compactSegmentTitle: String {
         switch self {
         case .systemPassthrough:
-            "直通"
+            L10n.tr("mac.mode.passthrough_short")
         case .systemManagedMix:
-            "调音"
+            L10n.tr("mac.mode.managed_mix_short")
         case .filePlayback:
-            "本地"
+            L10n.tr("mac.mode.file_playback_short")
         }
     }
 
     var localizedTitle: String {
         switch self {
         case .systemPassthrough:
-            "系统直通"
+            L10n.tr("mac.mode.passthrough")
         case .systemManagedMix:
-            "接管调音"
+            L10n.tr("mac.mode.managed_mix")
         case .filePlayback:
-            "本地伴奏"
+            L10n.tr("mac.mode.file_playback")
         }
     }
 
     var localizedSummary: String {
         switch self {
         case .systemPassthrough:
-            "零额外延迟，伴奏监听请在原播放器调节；录音时仍以推子前原声独立保存。"
+            L10n.tr("mac.mode.passthrough_summary")
         case .systemManagedMix:
-            "Singee 接管所选伴奏并自动排除自身，下方伴奏推子实时控制耳机音量，且仍以推子前原声落盘。"
+            L10n.tr("mac.mode.managed_mix_summary")
         case .filePlayback:
-            "由 Singee 直接播放本地音频文件，支持独立监听音量与精准对齐。"
+            L10n.tr("mac.mode.file_playback_summary")
         }
     }
 
@@ -4111,15 +4134,15 @@ extension SingeeCore.AccompanimentMode {
     var localizedShortLabel: String {
         switch self {
         case .systemPassthrough:
-            "系统直通"
+            L10n.tr("mac.mode.passthrough")
         case .systemManagedMix:
-            "接管调音"
+            L10n.tr("mac.mode.managed_mix")
         case .filePlayback:
-            "本地伴奏"
+            L10n.tr("mac.mode.file_playback")
         case .replaykitBroadcast:
-            "系统内录"
+            L10n.tr("mac.mode.replaykit_broadcast")
         case .externalMixVocalOnly:
-            "仅人声"
+            L10n.tr("mac.mode.vocal_only")
         }
     }
 }

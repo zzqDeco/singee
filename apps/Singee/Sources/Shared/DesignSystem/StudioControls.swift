@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
+import SingeeApple
 import SwiftUI
 
 #if os(iOS)
@@ -611,7 +612,7 @@ struct SegmentedPeakMeter: View {
                                 lineWidth: 0.75
                             )
                     )
-                    .help(clipped ? "信号削波（爆音）" : "电平正常")
+                    .help(clipped ? L10n.tr("shared.meter.clip_help") : L10n.tr("shared.meter.normal_help"))
             }
 
             if showScaleLabels {
@@ -650,8 +651,8 @@ struct SegmentedPeakMeter: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("电平表")
-        .accessibilityValue(clipped ? "爆音" : Self.accessibilityDbText(level))
+        .accessibilityLabel(L10n.tr("shared.meter.accessibility_label"))
+        .accessibilityValue(clipped ? L10n.tr("shared.meter.clipped") : Self.accessibilityDbText(level))
     }
 
     private static func bandColor(forDb db: Double) -> Color {
@@ -673,9 +674,9 @@ struct SegmentedPeakMeter: View {
     }
 
     private static func accessibilityDbText(_ linear: Float) -> String {
-        guard linear.isFinite, linear > 0.0001 else { return "静音" }
+        guard linear.isFinite, linear > 0.0001 else { return L10n.tr("shared.meter.silent") }
         let db = 20.0 * log10(min(Double(linear), 1.0))
-        return String(format: "%.0f 分贝", db)
+        return L10n.fmt("shared.meter.db_value", String(format: "%.0f", db))
     }
 }
 
@@ -765,7 +766,7 @@ struct SlidingCapsuleSwitch<Option: Hashable & Sendable>: View {
     }
 }
 
-/// 3-stage AI processing progress bar (`1 去原唱` -> `2 人声净声` -> `3 修音配平`) with cancel button.
+/// 3-stage AI processing progress bar (remove vocals -> vocal denoise -> tune & balance) with cancel button.
 struct AIStageStepperBar: View {
     let activeStageIndex: Int
     let progress: Double?
@@ -777,11 +778,13 @@ struct AIStageStepperBar: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isPulsing = false
 
-    private static let steps: [(number: Int, title: String)] = [
-        (1, "去原唱"),
-        (2, "人声净声"),
-        (3, "修音配平"),
-    ]
+    private static var steps: [(number: Int, title: String)] {
+        [
+            (1, L10n.tr("shared.ai_stage.remove_vocals")),
+            (2, L10n.tr("shared.ai_stage.denoise_vocal")),
+            (3, L10n.tr("shared.ai_stage.tune_and_balance")),
+        ]
+    }
 
     init(
         activeStageIndex: Int,
@@ -803,11 +806,13 @@ struct AIStageStepperBar: View {
             return min(max(p, 0), 1)
         }()
 
+        let currentSteps = Self.steps
+
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
-                ForEach(Array(Self.steps.enumerated()), id: \.offset) { idx, step in
+                ForEach(Array(currentSteps.enumerated()), id: \.offset) { idx, step in
                     stepPill(index: idx, number: step.number, title: step.title)
-                    if idx < Self.steps.count - 1 {
+                    if idx < currentSteps.count - 1 {
                         Image(systemName: "chevron.right")
                             .font(.system(size: 9, weight: .semibold))
                             .foregroundStyle(
@@ -860,7 +865,7 @@ struct AIStageStepperBar: View {
                         HStack(spacing: 6) {
                             ProgressView()
                                 .controlSize(.small)
-                            Text("正在准备计算...")
+                            Text(L10n.tr("shared.ai_stage.preparing"))
                                 .font(.caption2)
                                 .foregroundStyle(.tertiary)
                         }
@@ -868,7 +873,7 @@ struct AIStageStepperBar: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-                Button("取消") {
+                Button(L10n.tr("common.cancel")) {
                     onCancel()
                 }
                 .buttonStyle(.bordered)

@@ -2,6 +2,7 @@
 
 import AVFoundation
 import Foundation
+import SingeeApple
 import SwiftUI
 
 private extension View {
@@ -550,8 +551,8 @@ struct MultiTrackWaveformTimeline: View {
                     HStack(alignment: .top) {
                         laneBadge(
                             title: isComparingDry
-                                ? "干声对照"
-                                : (vocalMuted ? "人声（静音）" : "人声"),
+                                ? L10n.tr("shared.waveform.dry_compare")
+                                : (vocalMuted ? L10n.tr("shared.waveform.vocal_muted") : L10n.tr("shared.waveform.vocal")),
                             tint: vocalTint,
                             muted: vocalMuted
                         )
@@ -578,7 +579,7 @@ struct MultiTrackWaveformTimeline: View {
                     if hasBgm {
                         HStack(alignment: .top) {
                             laneBadge(
-                                title: bgmMuted ? "伴奏（静音）" : "伴奏",
+                                title: bgmMuted ? L10n.tr("shared.waveform.bgm_muted") : L10n.tr("shared.waveform.bgm"),
                                 tint: SingeePalette.bgmAccent,
                                 muted: bgmMuted
                             )
@@ -672,7 +673,7 @@ struct MultiTrackWaveformTimeline: View {
             )
             .disabled(!active)
             .optionalTimelineAccessibilityIdentifier(seekAccessibilityId)
-            .accessibilityLabel("播放进度")
+            .accessibilityLabel(L10n.tr("shared.waveform.playback_progress"))
         }
         .task(id: vocalTaskKey) {
             guard let url = vocalURL else {
@@ -805,9 +806,7 @@ struct MultiTrackWaveformTimeline: View {
 
     private static func formatOffsetMs(_ offsetMs: Double) -> String {
         let rounded = Int(offsetMs.rounded())
-        if rounded > 0 {
-            return "偏移 +\(rounded) ms"
-        }
-        return "偏移 \(rounded) ms"
+        let signed = rounded > 0 ? "+\(rounded)" : "\(rounded)"
+        return L10n.fmt("shared.waveform.offset_ms", signed)
     }
 }

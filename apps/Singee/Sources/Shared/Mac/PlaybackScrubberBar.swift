@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #if os(macOS)
+import SingeeApple
 import SwiftUI
 
 /// Native click-and-drag playback scrubber backed by `DragGesture(minimumDistance: 0)`
@@ -96,7 +97,7 @@ struct PlaybackScrubberBar: View {
             )
             .disabled(!active)
             .accessibilityIdentifier("slider-seek")
-            .accessibilityLabel("播放进度")
+            .accessibilityLabel(L10n.tr("mac.playback.scrubber_label"))
         }
     }
 

@@ -3,6 +3,14 @@ options:
   bundleIdPrefix: dev.singee
   createIntermediateGroups: true
   defaultConfig: Debug
+  developmentLanguage: en
+  knownRegions:
+    - en
+    - zh-Hans
+    - ja
+    - ko
+    - fr
+    - de
 
 settings:
   base:
@@ -59,6 +67,7 @@ targets:
     sources:
       - path: Sources/Shared
       - path: Resources/Assets.xcassets
+      - path: Resources/Localization
     settings:
       base:
         PRODUCT_NAME: Singee
@@ -80,18 +89,35 @@ targets:
     sources:
       - path: Sources/Shared
       - path: Resources/Assets.xcassets
+      - path: Resources/Localization
     settings:
       base:
         PRODUCT_NAME: Singee
         PRODUCT_BUNDLE_IDENTIFIER: dev.singee.ios
         INFOPLIST_FILE: Resources/iOS/Info.plist
         TARGETED_DEVICE_FAMILY: "1,2"
+        ENABLE_TESTABILITY: YES
     dependencies:
       - target: SingeeCoreIOS
       - framework: ../../.runtime/build/SingeeCoreFFI.xcframework
         embed: false
       - package: SingeeApple
         product: SingeeApple
+
+  SingeeIOSTests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: "27.0"
+    sources:
+      - path: Tests/SingeeIOSTests
+    dependencies:
+      - target: SingeeIOS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.singee.ios.tests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Singee.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Singee"
+        BUNDLE_LOADER: "$(TEST_HOST)"
 
 schemes:
   SingeeMac:
@@ -107,6 +133,10 @@ schemes:
     build:
       targets:
         SingeeIOS: all
+        SingeeIOSTests: [test]
+    test:
+      targets:
+        - SingeeIOSTests
     run:
       config: Debug
     archive:

@@ -58,6 +58,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.singee.android.R
 import uniffi.singee_bridge.AccompanimentMode
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -107,11 +108,11 @@ fun RecordScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 val (badgeText, badgeTint) = when {
-                    state.telemetry.isRecording -> "正在录制" to SingeeColors.DangerRed
+                    state.telemetry.isRecording -> singeeString(R.string.record_badge_recording) to SingeeColors.DangerRed
                     state.selectedMode == AccompanimentMode.SYSTEM_PASSTHROUGH &&
-                        state.telemetry.isSystemCaptureAuthorized -> "内录已就绪" to SingeeColors.OkGreen
-                    state.telemetry.isMonitoring -> "试麦中" to SingeeColors.OkGreen
-                    else -> "48 kHz 无损双轨" to MaterialTheme.colorScheme.onSurfaceVariant
+                        state.telemetry.isSystemCaptureAuthorized -> singeeString(R.string.record_badge_system_ready) to SingeeColors.OkGreen
+                    state.telemetry.isMonitoring -> singeeString(R.string.record_badge_monitoring) to SingeeColors.OkGreen
+                    else -> singeeString(R.string.record_badge_idle) to MaterialTheme.colorScheme.onSurfaceVariant
                 }
                 Row(
                     modifier = Modifier
@@ -137,7 +138,7 @@ fun RecordScreen(
                 }
 
                 if (state.telemetry.vocalClipped && (state.telemetry.isRecording || state.telemetry.isMonitoring)) {
-                    StudioStatusPill(text = "音量偏大", tint = SingeeColors.DangerRed)
+                    StudioStatusPill(text = singeeString(R.string.record_badge_clipping), tint = SingeeColors.DangerRed)
                 }
             }
 
@@ -172,14 +173,14 @@ fun RecordScreen(
                         horizontalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
                         Text(
-                            text = if (isDefaultMode) "系统内录" else SingeeViewModel.modeShortLabel(state.selectedMode),
+                            text = singeeString(SingeeViewModel.modeShortLabelRes(state.selectedMode)),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = if (canSwitchMode) chipFg else chipFg.copy(alpha = 0.45f),
                         )
                         Icon(
                             imageVector = Icons.Rounded.KeyboardArrowDown,
-                            contentDescription = "切换伴奏模式",
+                            contentDescription = singeeString(R.string.record_switch_mode_cd),
                             tint = if (canSwitchMode) chipFg else chipFg.copy(alpha = 0.45f),
                             modifier = Modifier.size(15.dp),
                         )
@@ -192,9 +193,9 @@ fun RecordScreen(
                     ) {
                         state.availableModes.forEach { mode ->
                             val itemLabel = if (mode == AccompanimentMode.SYSTEM_PASSTHROUGH) {
-                                "系统内录（默认）"
+                                singeeString(R.string.mode_system_passthrough_default)
                             } else {
-                                SingeeViewModel.modeShortLabel(mode)
+                                singeeString(SingeeViewModel.modeShortLabelRes(mode))
                             }
                             DropdownMenuItem(
                                 text = { Text(itemLabel) },
@@ -244,11 +245,13 @@ fun RecordScreen(
                                 ),
                         )
                         Text(
-                            text = if (ready) {
-                                "切到音乐或视频 App 播放伴奏即可后台分轨录制"
-                            } else {
-                                "点右下角开启内录，切到音乐 App 播放伴奏即可跟唱"
-                            },
+                            text = singeeString(
+                                if (ready) {
+                                    R.string.record_hint_system_ready
+                                } else {
+                                    R.string.record_hint_system_setup
+                                },
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = if (ready) SingeeColors.OkGreen else MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -269,7 +272,7 @@ fun RecordScreen(
 
                 else -> {
                     Text(
-                        text = "后台播放任意音乐 App，仅录制纯净 48 kHz 人声干轨",
+                        text = singeeString(R.string.record_hint_vocal_only),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -307,11 +310,13 @@ fun RecordScreen(
                     },
                 )
                 Text(
-                    text = when {
-                        state.telemetry.isRecording -> "正在同步保存原始干声与伴奏"
-                        state.telemetry.isMonitoring -> "实时监测麦克风输入电平"
-                        else -> "准备就绪 · 点击下方圆钮开始"
-                    },
+                    text = singeeString(
+                        when {
+                            state.telemetry.isRecording -> R.string.record_status_recording
+                            state.telemetry.isMonitoring -> R.string.record_status_monitoring
+                            else -> R.string.record_status_idle
+                        },
+                    ),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -322,7 +327,7 @@ fun RecordScreen(
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
             ) {
                 LiveLaneSection(
-                    label = "人声",
+                    label = singeeString(R.string.track_vocal),
                     accent = SingeeColors.VocalAccent,
                     peak = state.telemetry.vocalPeak,
                     history = state.vocalWaveHistory,
@@ -332,7 +337,13 @@ fun RecordScreen(
                 if (showBgmLane) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
                     LiveLaneSection(
-                        label = if (state.selectedMode == AccompanimentMode.SYSTEM_PASSTHROUGH) "内录伴奏" else "导入伴奏",
+                        label = singeeString(
+                            if (state.selectedMode == AccompanimentMode.SYSTEM_PASSTHROUGH) {
+                                R.string.record_lane_system_bgm
+                            } else {
+                                R.string.mode_file_playback
+                            },
+                        ),
                         accent = SingeeColors.BgmAccent,
                         peak = state.telemetry.bgmPeak,
                         history = state.bgmWaveHistory,
@@ -354,7 +365,13 @@ fun RecordScreen(
         ) {
             DockActionButton(
                 icon = Icons.Rounded.GraphicEq,
-                label = if (state.telemetry.isMonitoring) "测电平中" else "试麦电平",
+                label = singeeString(
+                    if (state.telemetry.isMonitoring) {
+                        R.string.record_action_monitoring
+                    } else {
+                        R.string.record_action_level_check
+                    },
+                ),
                 active = state.telemetry.isMonitoring,
                 accent = SingeeColors.VocalAccent,
                 enabled = !state.telemetry.isRecording && !state.isFinishingRecording,
@@ -400,7 +417,7 @@ fun RecordScreen(
                 AccompanimentMode.FILE_PLAYBACK -> {
                     DockActionButton(
                         icon = Icons.AutoMirrored.Rounded.VolumeUp,
-                        label = "伴奏音量",
+                        label = singeeString(R.string.record_action_bgm_volume),
                         active = false,
                         accent = SingeeColors.BgmAccent,
                         enabled = true,
@@ -412,7 +429,13 @@ fun RecordScreen(
                     val active = state.telemetry.isSystemCaptureAuthorized
                     DockActionButton(
                         icon = Icons.Rounded.Cast,
-                        label = if (active) "关闭内录" else "开启内录",
+                        label = singeeString(
+                            if (active) {
+                                R.string.record_action_stop_capture
+                            } else {
+                                R.string.record_action_start_capture
+                            },
+                        ),
                         active = active,
                         accent = if (active) SingeeColors.OkGreen else SingeeColors.BgmAccent,
                         enabled = !state.telemetry.isRecording,
@@ -425,7 +448,7 @@ fun RecordScreen(
                 else -> {
                     DockActionButton(
                         icon = Icons.Rounded.LibraryMusic,
-                        label = "作品库",
+                        label = singeeString(R.string.record_action_library),
                         active = false,
                         accent = MaterialTheme.colorScheme.onSurface,
                         enabled = !state.telemetry.isRecording,
@@ -452,10 +475,14 @@ fun RecordScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column {
-                        Text("伴奏播放音量", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                         Text(
-                            "仅调节跟唱听感，落盘伴奏保持推子前原电平",
+                            singeeString(R.string.record_bgm_volume_sheet_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            singeeString(R.string.record_bgm_volume_sheet_subtitle),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -514,7 +541,7 @@ private fun LiveLaneSection(
                 )
             }
             Text(
-                text = if (active) formatPeakLabel(peak) else "待机",
+                text = if (active) formatPeakLabel(peak) else singeeString(R.string.record_lane_standby),
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontFamily = FontFamily.Monospace,
                     fontSize = 11.sp,
@@ -592,9 +619,9 @@ private fun FileStripCard(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = when {
-                    isLoading -> "正在解析伴奏音轨…"
+                    isLoading -> singeeString(R.string.record_file_loading)
                     fileName != null -> fileName
-                    else -> "选择伴奏音频或视频"
+                    else -> singeeString(R.string.record_file_pick_prompt)
                 },
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.SemiBold,
@@ -611,7 +638,7 @@ private fun FileStripCard(
             }
         }
         Text(
-            text = if (fileName == null) "导入" else "更换",
+            text = singeeString(if (fileName == null) R.string.record_file_import else R.string.record_file_replace),
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold,
             color = SingeeColors.BgmAccent,
@@ -636,7 +663,7 @@ private fun DockActionButton(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier
-            .width(72.dp)
+            .width(84.dp)
             .clickable(enabled = enabled, onClick = onClick),
     ) {
         Box(
@@ -674,6 +701,7 @@ private fun DockActionButton(
                 else -> MaterialTheme.colorScheme.onSurfaceVariant
             },
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

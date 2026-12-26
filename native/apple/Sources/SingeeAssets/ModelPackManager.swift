@@ -43,12 +43,29 @@ public enum ModelPackInstallState: Sendable, Equatable {
 /// Catalog entry combining a contract descriptor with user-facing presentation metadata.
 public struct ModelPackCatalogEntry: Sendable, Equatable, Codable, Identifiable {
     public let descriptor: ModelAssetDescriptor
-    public let displayName: String
-    public let summary: String
+    private let customDisplayName: String?
+    private let customSummary: String?
     public let downloadURL: URL?
     public let convertHintCommand: String
 
     public var id: String { descriptor.id }
+
+    /// Dynamically resolves built-in catalog pack names via `L10n` so in-app language switches
+    /// take effect immediately without restarting.
+    public var displayName: String {
+        if let customDisplayName {
+            return customDisplayName
+        }
+        return Self.localizedDisplayName(for: descriptor.id) ?? descriptor.id
+    }
+
+    /// Dynamically resolves built-in catalog pack summaries via `L10n` on read.
+    public var summary: String {
+        if let customSummary {
+            return customSummary
+        }
+        return Self.localizedSummary(for: descriptor.id) ?? ""
+    }
 
     public init(
         descriptor: ModelAssetDescriptor,
@@ -58,10 +75,52 @@ public struct ModelPackCatalogEntry: Sendable, Equatable, Codable, Identifiable 
         convertHintCommand: String
     ) {
         self.descriptor = descriptor
-        self.displayName = displayName
-        self.summary = summary
+        self.customDisplayName = displayName
+        self.customSummary = summary
         self.downloadURL = downloadURL
         self.convertHintCommand = convertHintCommand
+    }
+
+    internal init(
+        descriptor: ModelAssetDescriptor,
+        downloadURL: URL?,
+        convertHintCommand: String
+    ) {
+        self.descriptor = descriptor
+        self.customDisplayName = nil
+        self.customSummary = nil
+        self.downloadURL = downloadURL
+        self.convertHintCommand = convertHintCommand
+    }
+
+    private static func localizedDisplayName(for id: String) -> String? {
+        switch id {
+        case ModelPackCatalog.stemVocalRemovalID:
+            return L10n.tr("models.pack.stem_mdx_inst_hq_3.name")
+        case ModelPackCatalog.vocalDenoiseID:
+            return L10n.tr("models.pack.denoise_dfnet3.name")
+        case ModelPackCatalog.voxglueGeneralID:
+            return L10n.tr("models.pack.mix_voxglue_v4.name")
+        case ModelPackCatalog.voxglueDfnet3ID:
+            return L10n.tr("models.pack.mix_voxglue_dfnet3_v4.name")
+        default:
+            return nil
+        }
+    }
+
+    private static func localizedSummary(for id: String) -> String? {
+        switch id {
+        case ModelPackCatalog.stemVocalRemovalID:
+            return L10n.tr("models.pack.stem_mdx_inst_hq_3.summary")
+        case ModelPackCatalog.vocalDenoiseID:
+            return L10n.tr("models.pack.denoise_dfnet3.summary")
+        case ModelPackCatalog.voxglueGeneralID:
+            return L10n.tr("models.pack.mix_voxglue_v4.summary")
+        case ModelPackCatalog.voxglueDfnet3ID:
+            return L10n.tr("models.pack.mix_voxglue_dfnet3_v4.summary")
+        default:
+            return nil
+        }
     }
 }
 
@@ -118,8 +177,6 @@ public enum ModelPackCatalog: Sendable {
                 nonCommercialOnly: true,
                 deliveryChannel: .httpsMirror
             ),
-            displayName: "UVR MDX-Net 伴奏分离（Inst HQ 3）",
-            summary: "约 32 MB（FP16），离线从原曲中分离高质量纯伴奏（Apple CoreAI 神经网络引擎加速）。",
             downloadURL: nil,
             convertHintCommand: ".runtime/ml-venv/bin/python tools/model-convert/convert_mdx_to_coreai.py --install"
         ),
@@ -136,8 +193,6 @@ public enum ModelPackCatalog: Sendable {
                 nonCommercialOnly: false,
                 deliveryChannel: .httpsMirror
             ),
-            displayName: "DeepFilterNet3 全频带人声净噪（48 kHz）",
-            summary: "约 9.4 MB，48 kHz 全频带神经网络深度滤波（210 万参数），消除唱歌时的麦克风底噪、房间混响与非人声残余。",
             downloadURL: nil,
             convertHintCommand: ".runtime/ml-venv/bin/python tools/model-convert/convert_dfnet3_to_coreai.py --install"
         ),
@@ -154,8 +209,6 @@ public enum ModelPackCatalog: Sendable {
                 nonCommercialOnly: true,
                 deliveryChannel: .httpsMirror
             ),
-            displayName: "VoxGlue v4 智能混音融合（通用干声）",
-            summary: "约 17.4 MB（FP16），结合伴奏频谱与空间实时生成 12 段动态 EQ、人声电平骑乘、齿音控制、Abbey Road 混响与伴奏中频避让。",
             downloadURL: nil,
             convertHintCommand: ".runtime/ml-venv/bin/python tools/model-convert/convert_voxglue_to_coreai.py --preset mix-voxglue-v4 --checkpoint <best.pt> --install"
         ),
@@ -172,8 +225,6 @@ public enum ModelPackCatalog: Sendable {
                 nonCommercialOnly: true,
                 deliveryChannel: .httpsMirror
             ),
-            displayName: "VoxGlue v4 智能混音融合（DFNet3 净声专版）",
-            summary: "约 17.4 MB（FP16），专为 DeepFilterNet3 净声后的干声微调频响补偿与齿音护栏，开启人声净声时自动优先启用。",
             downloadURL: nil,
             convertHintCommand: ".runtime/ml-venv/bin/python tools/model-convert/convert_voxglue_to_coreai.py --preset mix-voxglue-dfnet3-v4 --checkpoint <best.pt> --install"
         ),
@@ -338,7 +389,7 @@ public final class ModelPackManager: Sendable {
         do {
             try fm.removeItem(at: dir)
         } catch {
-            throw ModelPackError.ioFailure("Failed to remove model pack directory.")
+            throw ModelPackError.ioFailure(L10n.tr("models.error.remove_failed"))
         }
     }
 
@@ -353,7 +404,7 @@ public final class ModelPackManager: Sendable {
         let fm = FileManager.default
         var isDir: ObjCBool = false
         guard fm.fileExists(atPath: root.path, isDirectory: &isDir) else {
-            throw ModelPackError.ioFailure("Model artifact does not exist.")
+            throw ModelPackError.ioFailure(L10n.tr("models.error.artifact_not_found"))
         }
 
         var hasher = SHA256()
@@ -367,7 +418,7 @@ public final class ModelPackManager: Sendable {
             includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey],
             options: []
         ) else {
-            throw ModelPackError.ioFailure("Failed to enumerate model directory.")
+            throw ModelPackError.ioFailure(L10n.tr("models.error.enumerate_failed"))
         }
 
         let rootPrefix = root.path.hasSuffix("/") ? root.path : root.path + "/"
@@ -381,14 +432,14 @@ public final class ModelPackManager: Sendable {
             do {
                 values = try itemURL.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
             } catch {
-                throw ModelPackError.ioFailure("Failed to inspect model file attributes.")
+                throw ModelPackError.ioFailure(L10n.tr("models.error.inspect_attributes_failed"))
             }
             if values.isSymbolicLink == true || values.isRegularFile != true {
                 continue
             }
             let resolvedPath = itemURL.standardizedFileURL.resolvingSymlinksInPath().path
             guard resolvedPath.hasPrefix(rootPrefix) else {
-                throw ModelPackError.ioFailure("Model entry resolved outside root directory.")
+                throw ModelPackError.ioFailure(L10n.tr("models.error.entry_outside_root"))
             }
             let relPath = String(resolvedPath.dropFirst(rootPrefix.count))
             let size = Int64(values.fileSize ?? 0)
@@ -456,7 +507,7 @@ public final class ModelPackManager: Sendable {
 
         if let explicitConfig = configURL?.standardizedFileURL,
            !fm.fileExists(atPath: explicitConfig.path) {
-            throw ModelPackError.ioFailure("Provided model config file does not exist.")
+            throw ModelPackError.ioFailure(L10n.tr("models.error.config_not_found"))
         }
 
         try Task.checkCancellation()
@@ -473,7 +524,7 @@ public final class ModelPackManager: Sendable {
         do {
             try fm.createDirectory(at: baseDirectory, withIntermediateDirectories: true)
         } catch {
-            throw ModelPackError.ioFailure("Failed to create model storage directory.")
+            throw ModelPackError.ioFailure(L10n.tr("models.error.create_storage_dir_failed"))
         }
 
         let stagingDir = baseDirectory.appendingPathComponent(
@@ -496,7 +547,7 @@ public final class ModelPackManager: Sendable {
                 try fm.copyItem(at: cfg, to: stagedConfig)
             }
         } catch {
-            throw ModelPackError.ioFailure("Failed to stage model pack files.")
+            throw ModelPackError.ioFailure(L10n.tr("models.error.stage_files_failed"))
         }
 
         let meta = InstalledModelPackMeta(
@@ -528,7 +579,7 @@ public final class ModelPackManager: Sendable {
             }
             committed = true
         } catch {
-            throw ModelPackError.ioFailure("Failed to commit staged model pack.")
+            throw ModelPackError.ioFailure(L10n.tr("models.error.commit_pack_failed"))
         }
 
         return status(for: entry.id)
@@ -545,7 +596,7 @@ public final class ModelPackManager: Sendable {
         do {
             data = try encoder.encode(meta)
         } catch {
-            throw ModelPackError.ioFailure("Failed to encode model pack metadata.")
+            throw ModelPackError.ioFailure(L10n.tr("models.error.encode_metadata_failed"))
         }
 
         let dir = url.deletingLastPathComponent()
@@ -559,7 +610,7 @@ public final class ModelPackManager: Sendable {
 
         let fd = Darwin.open(tmpURL.path, O_WRONLY | O_CREAT | O_TRUNC, 0o644)
         guard fd >= 0 else {
-            throw ModelPackError.ioFailure("Failed to open temporary metadata file.")
+            throw ModelPackError.ioFailure(L10n.tr("models.error.open_temp_metadata_failed"))
         }
         var writeFailed = false
         data.withUnsafeBytes { raw in
@@ -578,7 +629,7 @@ public final class ModelPackManager: Sendable {
         let syncResult = writeFailed ? -1 : Darwin.fsync(fd)
         let closeResult = Darwin.close(fd)
         if writeFailed || syncResult != 0 || closeResult != 0 {
-            throw ModelPackError.ioFailure("Failed to flush model pack metadata.")
+            throw ModelPackError.ioFailure(L10n.tr("models.error.flush_metadata_failed"))
         }
 
         let fm = FileManager.default
@@ -590,7 +641,7 @@ public final class ModelPackManager: Sendable {
             }
             committed = true
         } catch {
-            throw ModelPackError.ioFailure("Failed to replace model pack metadata.")
+            throw ModelPackError.ioFailure(L10n.tr("models.error.replace_metadata_failed"))
         }
     }
 
@@ -601,7 +652,7 @@ public final class ModelPackManager: Sendable {
     ) throws -> Int64 {
         let fd = Darwin.open(url.path, O_RDONLY)
         guard fd >= 0 else {
-            throw ModelPackError.ioFailure("Failed to open model file for hashing.")
+            throw ModelPackError.ioFailure(L10n.tr("models.error.open_hash_file_failed"))
         }
         defer { _ = Darwin.close(fd) }
 
@@ -617,7 +668,7 @@ public final class ModelPackManager: Sendable {
                 }
             }
             if bytesRead < 0 {
-                throw ModelPackError.ioFailure("Failed to read model file during hashing.")
+                throw ModelPackError.ioFailure(L10n.tr("models.error.read_hash_file_failed"))
             }
             if bytesRead == 0 {
                 break
@@ -628,7 +679,7 @@ public final class ModelPackManager: Sendable {
             total += Int64(bytesRead)
         }
         if let expectedSize, total != expectedSize {
-            throw ModelPackError.ioFailure("Model file size changed while hashing.")
+            throw ModelPackError.ioFailure(L10n.tr("models.error.file_size_changed_hashing"))
         }
         return total
     }

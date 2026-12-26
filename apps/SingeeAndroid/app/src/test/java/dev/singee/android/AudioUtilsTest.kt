@@ -95,8 +95,14 @@ class AudioUtilsTest {
 
     @Test
     fun formatProjectTitleHumanizesTakeIdsAndPreservesCustomNames() {
-        assertEquals("12月24日 10:57 录音", SingeeViewModel.formatProjectTitle(null, "take-20261224-105713"))
-        assertEquals("12月24日 10:57 录音", SingeeViewModel.formatProjectTitle("   ", "take-20261224-105713-2"))
+        assertEquals("12-24 10:57", SingeeViewModel.formatProjectTitle(null, "take-20261224-105713"))
+        assertEquals("12-24 10:57", SingeeViewModel.formatProjectTitle("   ", "take-20261224-105713-2"))
+        assertEquals(
+            "12月24日 10:57 录音",
+            SingeeViewModel.formatProjectTitle(null, "take-20261224-105713") { month, day, hour, min ->
+                "${month}月${day}日 $hour:$min 录音"
+            },
+        )
         assertEquals("晴天试唱", SingeeViewModel.formatProjectTitle(" 晴天试唱 ", "take-20261224-105713"))
         assertEquals("custom-id", SingeeViewModel.formatProjectTitle(null, "custom-id"))
     }

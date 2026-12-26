@@ -33,24 +33,42 @@ private struct SingeeMacWindowRoot: View {
 }
 #endif
 
+private struct SingeeLocaleRoot<Content: View>: View {
+    private let localeController = SingeeLocaleController.shared
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        content()
+            .environment(\.locale, localeController.activeLocale)
+    }
+}
+
 @main
 struct SingeeApp: App {
     #if os(macOS)
     @NSApplicationDelegateAdaptor(SingeeMacAppDelegate.self) private var appDelegate
     #endif
 
+    init() {
+        _ = SingeeLocaleController.shared
+    }
+
     var body: some Scene {
         #if os(macOS)
         Window("Singee", id: "main") {
-            SingeeMacWindowRoot { handler in
-                appDelegate.openMainWindow = handler
+            SingeeLocaleRoot {
+                SingeeMacWindowRoot { handler in
+                    appDelegate.openMainWindow = handler
+                }
             }
         }
         .defaultSize(width: 1080, height: 780)
         .windowResizability(.contentMinSize)
         #else
         WindowGroup {
-            IOSMainView()
+            SingeeLocaleRoot {
+                IOSMainView()
+            }
         }
         #endif
     }

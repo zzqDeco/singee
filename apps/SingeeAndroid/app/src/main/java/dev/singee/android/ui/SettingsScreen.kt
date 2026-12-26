@@ -39,6 +39,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.singee.android.R
+import dev.singee.android.i18n.AppLanguage
 import dev.singee.android.ml.AndroidModelPackState
 import uniffi.singee_bridge.VocalPolishPreset
 
@@ -47,6 +49,7 @@ import uniffi.singee_bridge.VocalPolishPreset
 fun SettingsScreen(
     state: SingeeUiState,
     onSelectAppearanceMode: (AppearanceMode) -> Unit,
+    onSelectLanguage: (AppLanguage) -> Unit,
     onSelectDefaultPolishPreset: (VocalPolishPreset) -> Unit,
     onDownloadModelPack: (String) -> Unit,
     onCancelModelDownload: (String) -> Unit,
@@ -58,11 +61,11 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
 ) {
     val presetChoices = listOf(
-        VocalPolishPreset.NATURAL to "自然微修",
-        VocalPolishPreset.POP_KTV to "流行 KTV",
-        VocalPolishPreset.STUDIO to "录音棚",
-        VocalPolishPreset.WARM_FOLK to "温暖民谣",
-        VocalPolishPreset.LIGHT_ELECTRO to "轻电音",
+        VocalPolishPreset.NATURAL,
+        VocalPolishPreset.POP_KTV,
+        VocalPolishPreset.STUDIO,
+        VocalPolishPreset.WARM_FOLK,
+        VocalPolishPreset.LIGHT_ELECTRO,
     )
     val readyCount = state.modelPacks.count { it.state.isReady }
     var licenseDialogItem by remember { mutableStateOf<AndroidModelPackUiItem?>(null) }
@@ -77,18 +80,18 @@ fun SettingsScreen(
     ) {
         StudioSurfaceCard {
             Text(
-                text = "外观与默认偏好",
+                text = singeeString(R.string.settings_section_appearance_prefs),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
             )
 
             Text(
-                text = "外观模式",
+                text = singeeString(R.string.settings_appearance_title),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             StudioSegmentedControl(
-                options = AppearanceMode.entries.map { it to it.label },
+                options = AppearanceMode.entries.map { it to singeeString(it.labelRes) },
                 selected = state.appearanceMode,
                 onSelect = onSelectAppearanceMode,
             )
@@ -96,7 +99,7 @@ fun SettingsScreen(
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
 
             Text(
-                text = "一键优化默认修音风格",
+                text = singeeString(R.string.settings_language_title),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -104,9 +107,34 @@ fun SettingsScreen(
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
                 verticalArrangement = Arrangement.spacedBy(7.dp),
             ) {
-                presetChoices.forEach { (preset, title) ->
+                AppLanguage.entries.forEach { language ->
+                    val label = if (language == AppLanguage.SYSTEM) {
+                        singeeString(R.string.common_language_system)
+                    } else {
+                        language.autonym
+                    }
                     StudioPresetChip(
-                        label = title,
+                        label = label,
+                        selected = state.appLanguage == language,
+                        onClick = { onSelectLanguage(language) },
+                    )
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
+
+            Text(
+                text = singeeString(R.string.settings_default_preset_title),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                presetChoices.forEach { preset ->
+                    StudioPresetChip(
+                        label = singeeString(SingeeViewModel.presetLabelRes(preset)),
                         selected = state.defaultPolishPreset == preset,
                         onClick = { onSelectDefaultPolishPreset(preset) },
                     )
@@ -121,12 +149,12 @@ fun SettingsScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = "离线 AI 模型",
+                    text = singeeString(R.string.settings_section_offline_ai),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                 )
                 StudioStatusPill(
-                    text = "已就绪 $readyCount/${state.modelPacks.size}",
+                    text = singeeString(R.string.settings_models_ready_fmt, readyCount, state.modelPacks.size),
                     tint = if (readyCount == state.modelPacks.size && readyCount > 0) {
                         SingeeColors.OkGreen
                     } else {
@@ -159,12 +187,12 @@ fun SettingsScreen(
             ) {
                 Column(modifier = Modifier.weight(1f).padding(end = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = "外放提取启用三级 AI 净声",
+                        text = singeeString(R.string.settings_echo_ai_title),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                     )
                     Text(
-                        text = "串联声学回声消除 → MDX 去残留伴奏 → DeepFilterNet3 净噪。",
+                        text = singeeString(R.string.settings_echo_ai_subtitle),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -180,27 +208,30 @@ fun SettingsScreen(
                 shape = CircleShape,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text("扫描预置模型目录", style = MaterialTheme.typography.labelMedium)
+                Text(singeeString(R.string.settings_rescan_staging), style = MaterialTheme.typography.labelMedium)
             }
         }
 
         StudioSurfaceCard(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)) {
             Text(
-                text = "音频与引擎",
+                text = singeeString(R.string.settings_section_audio_engine),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
             )
-            SettingsInfoRow("内部采集规格", "48 kHz / 32-bit Float")
+            SettingsInfoRow(singeeString(R.string.settings_info_capture_format), "48 kHz / 32-bit Float")
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-            SettingsInfoRow("系统伴奏内录", "AudioPlaybackCapture")
+            SettingsInfoRow(singeeString(R.string.settings_info_system_capture), "AudioPlaybackCapture")
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-            SettingsInfoRow("端侧推理引擎", "ONNX Runtime 1.20")
+            SettingsInfoRow(singeeString(R.string.settings_info_inference_engine), "ONNX Runtime 1.20")
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-            SettingsInfoRow("核心版本", "Singee Core v${state.coreVersion}")
+            SettingsInfoRow(singeeString(R.string.settings_info_core_version), "Singee Core v${state.coreVersion}")
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-            SettingsInfoRow("已保存作品", "${state.projects.size} 首")
+            SettingsInfoRow(
+                singeeString(R.string.settings_info_saved_projects),
+                singeeString(R.string.project_count_fmt, state.projects.size),
+            )
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-            SettingsInfoRow("开源许可", "Apache-2.0")
+            SettingsInfoRow(singeeString(R.string.settings_info_license), "Apache-2.0")
         }
 
         Spacer(modifier = Modifier.height(10.dp))
@@ -211,21 +242,21 @@ fun SettingsScreen(
         AlertDialog(
             onDismissRequest = { licenseDialogItem = null },
             containerColor = MaterialTheme.colorScheme.surface,
-            title = { Text("确认模型权重许可") },
+            title = { Text(singeeString(R.string.settings_license_dialog_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(pendingDialog.entry.displayName, fontWeight = FontWeight.SemiBold)
+                    Text(singeeString(pendingDialog.entry.displayNameRes), fontWeight = FontWeight.SemiBold)
                     Text(
-                        text = "许可证：${pendingDialog.entry.weightsLicense}",
+                        text = singeeString(R.string.settings_license_label_fmt, pendingDialog.entry.weightsLicense),
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Text(
-                        text = "署名：${pendingDialog.entry.attribution}",
+                        text = singeeString(R.string.settings_attribution_label_fmt, pendingDialog.entry.attribution),
                         style = MaterialTheme.typography.bodySmall,
                     )
                     if (pendingDialog.entry.nonCommercialOnly) {
                         Text(
-                            text = "提示：该模型权重仅限非商业个人使用。",
+                            text = singeeString(R.string.settings_non_commercial_notice),
                             style = MaterialTheme.typography.bodySmall,
                             color = SingeeColors.DangerRed,
                             fontWeight = FontWeight.Medium,
@@ -241,12 +272,12 @@ fun SettingsScreen(
                         onAcceptModelLicense(id)
                     },
                 ) {
-                    Text("同意并启用")
+                    Text(singeeString(R.string.settings_license_accept_enable))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { licenseDialogItem = null }) {
-                    Text("取消")
+                    Text(singeeString(R.string.common_cancel))
                 }
             },
         )
@@ -265,11 +296,13 @@ private fun ModelPackRow(
     onRemove: () -> Unit,
 ) {
     val (statusLabel, statusTint) = when (item.state) {
-        is AndroidModelPackState.Ready -> "已就绪" to SingeeColors.OkGreen
-        is AndroidModelPackState.InstalledPendingLicense -> "待同意许可" to SingeeColors.BgmAccent
-        is AndroidModelPackState.Downloading -> "下载中 ${(item.state.progress * 100f).toInt()}%" to SingeeColors.BgmAccent
-        is AndroidModelPackState.Failed -> "失败" to SingeeColors.DangerRed
-        AndroidModelPackState.NotInstalled -> "未安装" to Color.Gray
+        is AndroidModelPackState.Ready -> singeeString(R.string.model_status_ready) to SingeeColors.OkGreen
+        is AndroidModelPackState.InstalledPendingLicense ->
+            singeeString(R.string.model_status_pending_license) to SingeeColors.BgmAccent
+        is AndroidModelPackState.Downloading ->
+            singeeString(R.string.model_status_downloading_fmt, (item.state.progress * 100f).toInt()) to SingeeColors.BgmAccent
+        is AndroidModelPackState.Failed -> singeeString(R.string.model_status_failed) to SingeeColors.DangerRed
+        AndroidModelPackState.NotInstalled -> singeeString(R.string.model_status_not_installed) to Color.Gray
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -279,7 +312,7 @@ private fun ModelPackRow(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                text = item.entry.displayName,
+                text = singeeString(item.entry.displayNameRes),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f).padding(end = 8.dp),
@@ -288,7 +321,7 @@ private fun ModelPackRow(
         }
 
         Text(
-            text = item.entry.summary,
+            text = singeeString(item.entry.summaryRes),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -319,7 +352,11 @@ private fun ModelPackRow(
         ) {
             when (item.state) {
                 is AndroidModelPackState.Downloading -> {
-                    SmallActionPill("取消下载", SingeeColors.DangerRed, onClick = onCancelDownload)
+                    SmallActionPill(
+                        singeeString(R.string.model_action_cancel_download),
+                        SingeeColors.DangerRed,
+                        onClick = onCancelDownload,
+                    )
                 }
 
                 is AndroidModelPackState.InstalledPendingLicense -> {
@@ -328,14 +365,29 @@ private fun ModelPackRow(
                         shape = CircleShape,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp),
                     ) {
-                        Text("同意许可", style = MaterialTheme.typography.labelSmall)
+                        Text(singeeString(R.string.model_action_accept_license), style = MaterialTheme.typography.labelSmall)
                     }
-                    SmallActionPill("移除", MaterialTheme.colorScheme.onSurfaceVariant, enabled = !busy, onClick = onRemove)
+                    SmallActionPill(
+                        singeeString(R.string.model_action_remove),
+                        MaterialTheme.colorScheme.onSurfaceVariant,
+                        enabled = !busy,
+                        onClick = onRemove,
+                    )
                 }
 
                 is AndroidModelPackState.Ready -> {
-                    SmallActionPill("重新导入", MaterialTheme.colorScheme.onSurface, enabled = !busy, onClick = onImport)
-                    SmallActionPill("移除", SingeeColors.DangerRed, enabled = !busy, onClick = onRemove)
+                    SmallActionPill(
+                        singeeString(R.string.model_action_reimport),
+                        MaterialTheme.colorScheme.onSurface,
+                        enabled = !busy,
+                        onClick = onImport,
+                    )
+                    SmallActionPill(
+                        singeeString(R.string.model_action_remove),
+                        SingeeColors.DangerRed,
+                        enabled = !busy,
+                        onClick = onRemove,
+                    )
                 }
 
                 is AndroidModelPackState.NotInstalled, is AndroidModelPackState.Failed -> {
@@ -346,10 +398,15 @@ private fun ModelPackRow(
                             shape = CircleShape,
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp),
                         ) {
-                            Text("下载", style = MaterialTheme.typography.labelSmall)
+                            Text(singeeString(R.string.model_action_download), style = MaterialTheme.typography.labelSmall)
                         }
                     }
-                    SmallActionPill("导入 .onnx", MaterialTheme.colorScheme.onSurface, enabled = !busy, onClick = onImport)
+                    SmallActionPill(
+                        singeeString(R.string.model_action_import_onnx),
+                        MaterialTheme.colorScheme.onSurface,
+                        enabled = !busy,
+                        onClick = onImport,
+                    )
                 }
             }
         }

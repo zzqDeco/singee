@@ -56,7 +56,7 @@ struct MixExportView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(SingeePalette.canvasBackground(colorScheme))
-        .navigationTitle("作品与导出")
+        .navigationTitle(L10n.tr("mac.projects.nav_title"))
         .onAppear {
             syncProjectViewState(for: store.selectedProject)
         }
@@ -64,42 +64,47 @@ struct MixExportView: View {
             syncProjectViewState(for: store.selectedProject)
         }
         .alert(
-            "将作品移至废纸篓？",
+            L10n.tr("mac.projects.delete_alert.title"),
             isPresented: Binding(
                 get: { pendingDeleteProject != nil },
                 set: { if !$0 { pendingDeleteProject = nil } }
             ),
             presenting: pendingDeleteProject
         ) { project in
-            Button("移至废纸篓", role: .destructive) {
+            Button(L10n.tr("mac.projects.action.move_to_trash"), role: .destructive) {
                 store.deleteProject(id: project.projectId)
                 pendingDeleteProject = nil
             }
-            Button("取消", role: .cancel) {
+            Button(L10n.tr("mac.common.cancel"), role: .cancel) {
                 pendingDeleteProject = nil
             }
         } message: { project in
-            Text("「\(SingeeProjectTitleFormatter.displayTitle(SingeeSessionStore.projectTitle(project)))」的原始干声与伴奏将被移至废纸篓，可随时从废纸篓恢复。")
+            Text(
+                L10n.fmt(
+                    "mac.projects.delete_alert.message",
+                    SingeeProjectTitleFormatter.displayTitle(SingeeSessionStore.projectTitle(project))
+                )
+            )
         }
         .alert(
-            "重命名作品",
+            L10n.tr("mac.projects.rename_alert.title"),
             isPresented: Binding(
                 get: { pendingRenameProject != nil },
                 set: { if !$0 { pendingRenameProject = nil } }
             ),
             presenting: pendingRenameProject
         ) { project in
-            TextField("输入新名称", text: $renameDraft)
-            Button("保存") {
+            TextField(L10n.tr("mac.projects.rename_alert.placeholder"), text: $renameDraft)
+            Button(L10n.tr("mac.common.save")) {
                 if store.renameProject(id: project.projectId, newName: renameDraft) {
                     pendingRenameProject = nil
                 }
             }
-            Button("取消", role: .cancel) {
+            Button(L10n.tr("mac.common.cancel"), role: .cancel) {
                 pendingRenameProject = nil
             }
         } message: { _ in
-            Text("仅修改显示名称，不会改动原始录音文件。")
+            Text(L10n.tr("mac.projects.rename_alert.message"))
         }
         .sheet(
             isPresented: Binding(
@@ -109,6 +114,7 @@ struct MixExportView: View {
         ) {
             NoteTuningSheet(store: store)
                 .preferredColorScheme(appearanceMode.preferredColorScheme)
+                .environment(\.locale, SingeeLocaleController.shared.activeLocale)
         }
     }
 
@@ -118,7 +124,7 @@ struct MixExportView: View {
         VStack(spacing: 0) {
             VStack(spacing: 8) {
                 HStack(spacing: 6) {
-                    Text("作品")
+                    Text(L10n.tr("mac.tab.projects"))
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
 
@@ -140,7 +146,7 @@ struct MixExportView: View {
                             .font(.caption.weight(.medium))
                     }
                     .buttonStyle(.borderless)
-                    .help("刷新作品列表")
+                    .help(L10n.tr("mac.projects.list.refresh_help"))
                 }
 
                 HStack(spacing: 6) {
@@ -148,7 +154,7 @@ struct MixExportView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
 
-                    TextField("搜索作品…", text: $searchQuery)
+                    TextField(L10n.tr("mac.projects.list.search_placeholder"), text: $searchQuery)
                         .textFieldStyle(.plain)
                         .font(.caption)
 
@@ -161,7 +167,7 @@ struct MixExportView: View {
                                 .foregroundStyle(.secondary)
                         }
                         .buttonStyle(.plain)
-                        .help("清空搜索")
+                        .help(L10n.tr("mac.projects.list.clear_search"))
                     }
                 }
                 .padding(.horizontal, 8)
@@ -183,11 +189,11 @@ struct MixExportView: View {
 
             if store.projects.isEmpty {
                 ContentUnavailableView {
-                    Label("暂无作品", systemImage: "waveform")
+                    Label(L10n.tr("mac.projects.empty.title"), systemImage: "waveform")
                 } description: {
-                    Text("完成一次录制后，作品会自动保存在这里。")
+                    Text(L10n.tr("mac.projects.empty.description"))
                 } actions: {
-                    Button("前往录音") {
+                    Button(L10n.tr("mac.projects.empty.go_record")) {
                         store.selectTab(.record)
                     }
                     .buttonStyle(.borderedProminent)
@@ -199,10 +205,10 @@ struct MixExportView: View {
                     Image(systemName: "magnifyingglass")
                         .font(.title3)
                         .foregroundStyle(.secondary)
-                    Text("没有找到匹配的作品")
+                    Text(L10n.tr("mac.projects.search_empty.title"))
                         .font(.caption.weight(.medium))
                         .foregroundStyle(.secondary)
-                    Button("清空搜索") {
+                    Button(L10n.tr("mac.projects.list.clear_search")) {
                         searchQuery = ""
                     }
                     .buttonStyle(.bordered)
@@ -262,7 +268,7 @@ struct MixExportView: View {
             .fixedSize()
             .opacity(isHovered || isSelected ? 1 : 0)
             .allowsHitTesting(isHovered || isSelected)
-            .accessibilityLabel("更多操作")
+            .accessibilityLabel(L10n.tr("mac.projects.row.more_actions"))
         }
         .padding(.leading, 5)
         .padding(.trailing, 5)
@@ -297,18 +303,18 @@ struct MixExportView: View {
 
     @ViewBuilder
     private func projectRowMenuItems(_ project: SingeeCore.ProjectSummary) -> some View {
-        Button("重命名…") {
+        Button(L10n.tr("mac.projects.action.rename")) {
             beginRename(project)
         }
         .disabled(store.exportingProjectID == project.projectId)
 
-        Button("在访达中显示") {
+        Button(L10n.tr("mac.projects.action.reveal_in_finder")) {
             store.revealProjectInFinder(id: project.projectId)
         }
 
         Divider()
 
-        Button("移至废纸篓", role: .destructive) {
+        Button(L10n.tr("mac.projects.action.move_to_trash"), role: .destructive) {
             pendingDeleteProject = project
         }
         .disabled(store.isProcessing(projectID: project.projectId))
@@ -322,11 +328,11 @@ struct MixExportView: View {
         let totalMs = max(project.vocalDurationMs, project.bgmDurationMs)
         let processing = store.isProcessing(projectID: project.projectId)
         let statusTag: (String, Color)? = if project.hasPolishedVocal && project.usePolishedVocal {
-            ("已修音", SingeePalette.vocalAccent)
+            (L10n.tr("mac.projects.badge.polished"), SingeePalette.vocalAccent)
         } else if project.hasCleanVocal {
-            ("已净声", SingeePalette.bgmAccent)
+            (L10n.tr("mac.projects.badge.cleaned"), SingeePalette.bgmAccent)
         } else if project.hasBgmInstrumental {
-            ("纯伴奏", SingeePalette.okGreen)
+            (L10n.tr("mac.bgm.instrumental_badge"), SingeePalette.okGreen)
         } else {
             nil
         }
@@ -380,9 +386,9 @@ struct MixExportView: View {
                     tracksCard(project)
                 } else {
                     ContentUnavailableView(
-                        "选择一个作品",
+                        L10n.tr("mac.projects.select_empty.title"),
                         systemImage: "music.note",
-                        description: Text("从左侧列表选择已录制的作品，即可试听、修音、调混音并导出。")
+                        description: Text(L10n.tr("mac.projects.select_empty.description"))
                     )
                     .frame(maxWidth: .infinity, minHeight: 420)
                 }
@@ -434,7 +440,7 @@ struct MixExportView: View {
                             .onTapGesture(count: 2) {
                                 beginRename(project)
                             }
-                            .help("双击重命名")
+                            .help(L10n.tr("mac.projects.header.double_click_rename"))
 
                         Button {
                             beginRename(project)
@@ -446,8 +452,8 @@ struct MixExportView: View {
                         .buttonStyle(.borderless)
                         .disabled(isExportingThis)
                         .accessibilityIdentifier("btn-rename-project")
-                        .accessibilityLabel("重命名作品")
-                        .help("重命名作品")
+                        .accessibilityLabel(L10n.tr("mac.projects.rename_alert.title"))
+                        .help(L10n.tr("mac.projects.rename_alert.title"))
                     }
 
                     Text(metadataParts.joined(separator: " · "))
@@ -468,8 +474,8 @@ struct MixExportView: View {
                         .frame(width: 26, height: 26)
                 }
                 .buttonStyle(.borderless)
-                .accessibilityLabel("在访达中显示")
-                .help("在访达中显示原始作品包")
+                .accessibilityLabel(L10n.tr("mac.projects.action.reveal_in_finder"))
+                .help(L10n.tr("mac.projects.header.reveal_bundle_help"))
 
                 Button(role: .destructive) {
                     pendingDeleteProject = project
@@ -482,20 +488,24 @@ struct MixExportView: View {
                 .buttonStyle(.borderless)
                 .disabled(isProcessing)
                 .accessibilityIdentifier("btn-delete-project")
-                .accessibilityLabel("移至废纸篓")
-                .help(isProcessing ? "该作品正在处理中，请先取消后再删除" : "将此作品移至废纸篓")
+                .accessibilityLabel(L10n.tr("mac.projects.action.move_to_trash"))
+                .help(
+                    isProcessing
+                        ? L10n.tr("mac.projects.header.delete_busy_help")
+                        : L10n.tr("mac.projects.header.delete_help")
+                )
 
                 Divider()
                     .frame(height: 18)
 
-                Picker("导出格式", selection: exportFormatBinding) {
+                Picker(L10n.tr("mac.projects.export.format_picker"), selection: exportFormatBinding) {
                     ForEach(MacExportFormat.allCases, id: \.self) { format in
                         Text(format.title).tag(format)
                     }
                 }
                 .labelsHidden()
                 .controlSize(.small)
-                .frame(width: 156)
+                .frame(width: 176)
                 .disabled(isProcessing || store.isExporting)
 
                 Button {
@@ -508,7 +518,11 @@ struct MixExportView: View {
                         } else {
                             Image(systemName: "square.and.arrow.up")
                         }
-                        Text(isExportingThis ? "导出中…" : "导出作品")
+                        Text(
+                            isExportingThis
+                                ? L10n.tr("mac.projects.export.exporting")
+                                : L10n.tr("mac.projects.export.action")
+                        )
                     }
                 }
                 .buttonStyle(.borderedProminent)
@@ -529,7 +543,7 @@ struct MixExportView: View {
                         .lineLimit(1)
                         .truncationMode(.middle)
                     if store.lastExportedURL != nil {
-                        Button("在访达中显示") {
+                        Button(L10n.tr("mac.projects.action.reveal_in_finder")) {
                             store.revealLastExportInFinder()
                         }
                         .buttonStyle(.link)
@@ -590,8 +604,8 @@ struct MixExportView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("btn-play-toggle")
-                .accessibilityLabel(store.isPlaying ? "暂停" : "播放")
-                .help(store.isPlaying ? "暂停" : "播放")
+                .accessibilityLabel(store.isPlaying ? L10n.tr("mac.common.pause") : L10n.tr("mac.common.play"))
+                .help(store.isPlaying ? L10n.tr("mac.common.pause") : L10n.tr("mac.common.play"))
 
                 Button {
                     isScrubbing = false
@@ -608,8 +622,8 @@ struct MixExportView: View {
                 .disabled(!store.isPlaying && displayedTime <= 0.01)
                 .opacity((!store.isPlaying && displayedTime <= 0.01) ? 0.42 : 1.0)
                 .accessibilityIdentifier("btn-stop-playback")
-                .accessibilityLabel("停止")
-                .help("停止并回到开头")
+                .accessibilityLabel(L10n.tr("mac.common.stop"))
+                .help(L10n.tr("mac.playback.stop_help"))
 
                 Text(
                     "\(SingeeSessionStore.formatDuration(seconds: displayedTime)) / \(SingeeSessionStore.formatDuration(seconds: total))"
@@ -629,7 +643,11 @@ struct MixExportView: View {
                                 .fill(Color.white)
                                 .frame(width: 5.5, height: 5.5)
                         }
-                        Text(store.isComparingDryVocal ? "原声中" : "对比原声")
+                        Text(
+                            store.isComparingDryVocal
+                                ? L10n.tr("mac.projects.ab.comparing")
+                                : L10n.tr("mac.projects.ab.compare")
+                        )
                             .font(.caption2.weight(.semibold))
                     }
                     .foregroundStyle(
@@ -652,7 +670,7 @@ struct MixExportView: View {
                 .disabled(!abEnabled)
                 .opacity(abEnabled ? 1.0 : 0.45)
                 .accessibilityIdentifier("btn-ab-dry-compare")
-                .help("即时切换试听未修音原声，零延迟不中断播放")
+                .help(L10n.tr("mac.projects.ab.help"))
             }
         }
         .studioCard(cornerRadius: 16, padding: 14)
@@ -679,13 +697,26 @@ struct MixExportView: View {
                     if isSep && isEcho {
                         let sepPct = Int((store.stemProgress * 100).rounded())
                         let echoPct = Int((store.echoProgress * 100).rounded())
-                        return ("去原唱 \(sepPct)% · 提取人声 \(echoPct)%", (store.stemProgress + store.echoProgress) / 2.0)
+                        return (
+                            L10n.fmt("mac.projects.ai.both_progress", String(sepPct), String(echoPct)),
+                            (store.stemProgress + store.echoProgress) / 2.0
+                        )
                     } else if isSep {
-                        return (store.stemStatusText.isEmpty ? "正在去除原唱…" : store.stemStatusText, store.stemProgress)
+                        return (
+                            store.stemStatusText.isEmpty
+                                ? L10n.tr("mac.projects.ai.separating_default")
+                                : store.stemStatusText,
+                            store.stemProgress
+                        )
                     } else if isEcho {
-                        return (store.echoStatusText.isEmpty ? "正在提取干净人声…" : store.echoStatusText, store.echoProgress)
+                        return (
+                            store.echoStatusText.isEmpty
+                                ? L10n.tr("mac.projects.ai.extracting_default")
+                                : store.echoStatusText,
+                            store.echoProgress
+                        )
                     } else {
-                        return ("正在自动修音与人声润色…", nil)
+                        return (L10n.tr("mac.projects.ai.polishing_default"), nil)
                     }
                 }()
 
@@ -710,12 +741,12 @@ struct MixExportView: View {
                         .background(SingeePalette.vocalAccent.opacity(0.12), in: Circle())
 
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("智能优化")
+                        Text(L10n.tr("mac.projects.ai.title"))
                             .font(.subheadline.weight(.semibold))
                         Text(
                             store.supportsCoreAI
-                                ? "一键去原唱 · 净噪 · 自动修音配平"
-                                : "一键提取净声 · 自动修音配平"
+                                ? L10n.tr("mac.projects.ai.subtitle_coreai")
+                                : L10n.tr("mac.projects.ai.subtitle_dsp")
                         )
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -724,7 +755,11 @@ struct MixExportView: View {
 
                     Spacer(minLength: 8)
 
-                    Button(alreadyProcessed ? "重新优化" : "一键优化") {
+                    Button(
+                        alreadyProcessed
+                            ? L10n.tr("mac.projects.ai.reoptimize")
+                            : L10n.tr("mac.projects.ai.optimize")
+                    ) {
                         store.requestProcessAllAIForSelectedProject()
                     }
                     .buttonStyle(.borderedProminent)
@@ -732,7 +767,11 @@ struct MixExportView: View {
                     .controlSize(.small)
                     .disabled(store.exportingProjectID == project.projectId || otherAIBusy)
                     .accessibilityIdentifier("btn-ai-process-all")
-                    .help(otherAIBusy ? "其他作品正在处理中，请稍候" : "一键去原唱、提取干净人声并自动修音配平")
+                    .help(
+                        otherAIBusy
+                            ? L10n.tr("mac.projects.ai.other_busy_help")
+                            : L10n.tr("mac.projects.ai.optimize_help")
+                    )
                 }
             }
         }
@@ -747,26 +786,31 @@ struct MixExportView: View {
         let isDisabled = isEcho || isExportingThis
         let cfg = store.polishConfig
         let isPolishing = store.isPolishing(projectID: project.projectId)
+        let detectedRoot = cfg.keyRoot ?? store.selectedProjectPolishResult?.detectedKeyRootPitchClass
+        let detectedScale = cfg.keyManual
+            ? cfg.scale
+            : (store.selectedProjectPolishResult?.detectedScale ?? cfg.scale)
         let keyLabel = SingeeSessionStore.formatKeyLabel(
-            root: cfg.keyRoot ?? store.selectedProjectPolishResult?.detectedKeyRootPitchClass,
-            scale: cfg.keyManual ? cfg.scale : (store.selectedProjectPolishResult?.detectedScale ?? cfg.scale)
+            root: detectedRoot,
+            scale: detectedScale
         )
+        let isAutoPending = (detectedScale != .chromatic && detectedRoot == nil)
         let presets: [(title: String, id: String, preset: SingeeCore.VocalPolishPreset?)] = [
-            ("原声", "btn-preset-off", nil),
-            ("自然微修", "btn-preset-natural", .natural),
-            ("流行 KTV", "btn-preset-pop-ktv", .popKtv),
-            ("录音棚", "btn-preset-studio", .studio),
-            ("温暖民谣", "btn-preset-warm-folk", .warmFolk),
-            ("轻电音", "btn-preset-light-electro", .lightElectro),
+            (L10n.tr("mac.polish.preset.off"), "btn-preset-off", nil),
+            (L10n.tr("mac.polish.preset.natural"), "btn-preset-natural", .natural),
+            (L10n.tr("mac.polish.preset.pop_ktv"), "btn-preset-pop-ktv", .popKtv),
+            (L10n.tr("mac.polish.preset.studio"), "btn-preset-studio", .studio),
+            (L10n.tr("mac.polish.preset.warm_folk"), "btn-preset-warm-folk", .warmFolk),
+            (L10n.tr("mac.polish.preset.light_electro"), "btn-preset-light-electro", .lightElectro),
         ]
 
         return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                Text("修音风格")
+                Text(L10n.tr("mac.polish.title"))
                     .font(.subheadline.weight(.semibold))
 
                 if cfg.enabled && cfg.preset == .custom {
-                    compactBadge("自定义", tint: SingeePalette.vocalAccent)
+                    compactBadge(L10n.tr("mac.polish.custom_badge"), tint: SingeePalette.vocalAccent)
                 }
 
                 if isPolishing {
@@ -776,7 +820,11 @@ struct MixExportView: View {
 
                 if let res = store.selectedProjectPolishResult, cfg.enabled {
                     compactBadge(
-                        String(format: "音准 %.0f¢ → %.0f¢", res.medianAbsCentsBefore, res.medianAbsCentsAfter),
+                        L10n.fmt(
+                            "mac.polish.pitch_stats",
+                            String(format: "%.0f", res.medianAbsCentsBefore),
+                            String(format: "%.0f", res.medianAbsCentsAfter)
+                        ),
                         tint: SingeePalette.okGreen
                     )
                 }
@@ -785,31 +833,31 @@ struct MixExportView: View {
 
                 let keyMenuTitle: String = if cfg.keyManual {
                     keyLabel
-                } else if keyLabel == "自动识别" {
-                    "自动识调"
+                } else if isAutoPending {
+                    L10n.tr("mac.polish.key.auto_detect_short")
                 } else {
-                    "自动 · \(keyLabel)"
+                    L10n.fmt("mac.polish.key.auto_prefix", keyLabel)
                 }
 
                 HStack(spacing: 4) {
                     Menu {
-                        Button("自动识别调性") {
+                        Button(L10n.tr("mac.polish.key.auto_detect")) {
                             store.updatePolishKey(root: nil, scale: .major, manual: false)
                         }
-                        Button("半音阶（不限调）") {
+                        Button(L10n.tr("mac.polish.key.chromatic_unlimited")) {
                             store.updatePolishKey(root: 0, scale: .chromatic, manual: true)
                         }
                         Divider()
-                        Menu("大调") {
+                        Menu(L10n.tr("mac.polish.key.major_menu")) {
                             ForEach(0..<12, id: \.self) { pc in
-                                Button("\(SingeeSessionStore.pitchClassNames[pc]) 大调") {
+                                Button(L10n.fmt("mac.polish.key.major_name", SingeeSessionStore.pitchClassNames[pc])) {
                                     store.updatePolishKey(root: UInt8(pc), scale: .major, manual: true)
                                 }
                             }
                         }
-                        Menu("小调") {
+                        Menu(L10n.tr("mac.polish.key.minor_menu")) {
                             ForEach(0..<12, id: \.self) { pc in
-                                Button("\(SingeeSessionStore.pitchClassNames[pc]) 小调") {
+                                Button(L10n.fmt("mac.polish.key.minor_name", SingeeSessionStore.pitchClassNames[pc])) {
                                     store.updatePolishKey(root: UInt8(pc), scale: .minor, manual: true)
                                 }
                             }
@@ -825,7 +873,7 @@ struct MixExportView: View {
                     .fixedSize()
                     .disabled(isDisabled)
                     .accessibilityIdentifier("menu-polish-key")
-                    .help("调性仅用于微调音准，不会强行拉回原唱旋律")
+                    .help(L10n.tr("mac.polish.key.help"))
 
                     Image(systemName: "chevron.down")
                         .font(.system(size: 8, weight: .bold))
@@ -842,7 +890,7 @@ struct MixExportView: View {
                     }
                 } label: {
                     HStack(spacing: 4) {
-                        Text("精调参数")
+                        Text(L10n.tr("mac.polish.fine_tune"))
                             .font(.caption.weight(.medium))
                         Image(systemName: showPolishDetails ? "chevron.up" : "chevron.down")
                             .font(.system(size: 8.5, weight: .bold))
@@ -873,6 +921,8 @@ struct MixExportView: View {
                         Text(item.title)
                             .font(.caption.weight(.semibold))
                             .lineLimit(1)
+                            .minimumScaleFactor(0.82)
+                            .padding(.horizontal, 4)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 9)
                             .foregroundStyle(active ? Color.white : Color.primary)
@@ -908,7 +958,11 @@ struct MixExportView: View {
                     HStack(spacing: 5) {
                         Image(systemName: "music.note.list")
                             .font(.caption2)
-                        Text(cfg.noteEdits.isEmpty ? "微调音符" : "微调音符 (\(cfg.noteEdits.count))")
+                        Text(
+                            cfg.noteEdits.isEmpty
+                                ? L10n.tr("mac.polish.edit_notes")
+                                : L10n.fmt("mac.polish.edit_notes_count", String(cfg.noteEdits.count))
+                        )
                             .font(.caption.weight(.medium))
                     }
                     .foregroundStyle(SingeePalette.vocalAccent)
@@ -925,7 +979,7 @@ struct MixExportView: View {
                     HStack(spacing: 4) {
                         Image(systemName: "slider.horizontal.3")
                             .font(.caption2)
-                        Text("智能配平音量")
+                        Text(L10n.tr("mac.polish.auto_balance"))
                             .font(.caption.weight(.medium))
                     }
                     .foregroundStyle(.secondary)
@@ -933,7 +987,7 @@ struct MixExportView: View {
                 .buttonStyle(.plain)
                 .disabled(isDisabled || isPolishing)
                 .accessibilityIdentifier("btn-auto-balance")
-                .help("按伴奏响度自动将人声配平到 +2.5 dB 领先位置")
+                .help(L10n.tr("mac.polish.auto_balance_help"))
             }
 
             if showPolishDetails {
@@ -943,14 +997,14 @@ struct MixExportView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 16) {
                         polishSliderCell(
-                            title: "修音强度",
+                            title: L10n.tr("mac.polish.slider.pitch_amount"),
                             value: Double(cfg.pitchAmount),
                             identifier: "slider-polish-amount",
                             disabled: isDisabled || !cfg.enabled
                         ) { store.updatePolishSliders(pitchAmount: Float($0)) }
 
                         polishSliderCell(
-                            title: "过渡速度",
+                            title: L10n.tr("mac.polish.slider.pitch_speed"),
                             value: Double(cfg.pitchSpeed),
                             identifier: "slider-polish-speed",
                             disabled: isDisabled || !cfg.enabled
@@ -959,33 +1013,33 @@ struct MixExportView: View {
 
                     HStack(spacing: 16) {
                         polishSliderCell(
-                            title: "高音支撑",
+                            title: L10n.tr("mac.polish.slider.high_note_support"),
                             value: Double(cfg.highNoteSupport),
                             identifier: "slider-polish-high-note",
-                            tooltip: "高音发虚或响度不够时自动托举音量并补充胸声厚度",
+                            tooltip: L10n.tr("mac.polish.slider.high_note_support_help"),
                             disabled: isDisabled || !cfg.enabled
                         ) { store.updatePolishSliders(highNoteSupport: Float($0)) }
 
                         polishSliderCell(
-                            title: "房间除闷",
+                            title: L10n.tr("mac.polish.slider.room_clarity"),
                             value: Double(cfg.roomClarity),
                             identifier: "slider-polish-room-clarity",
                             tint: SingeePalette.bgmAccent,
-                            tooltip: "剥离卧室/桌面反射并动态消除 200–700 Hz 闷罐驻波",
+                            tooltip: L10n.tr("mac.polish.slider.room_clarity_help"),
                             disabled: isDisabled || !cfg.enabled
                         ) { store.updatePolishSliders(roomClarity: Float($0)) }
                     }
 
                     HStack(spacing: 16) {
                         polishSliderCell(
-                            title: "清晰通透",
+                            title: L10n.tr("mac.polish.slider.clarity"),
                             value: Double(cfg.clarity),
                             identifier: "slider-polish-clarity",
                             disabled: isDisabled || !cfg.enabled
                         ) { store.updatePolishSliders(clarity: Float($0)) }
 
                         polishSliderCell(
-                            title: "空间混响",
+                            title: L10n.tr("mac.polish.slider.reverb"),
                             value: Double(cfg.reverb),
                             identifier: "slider-polish-reverb",
                             disabled: isDisabled || !cfg.enabled
@@ -993,11 +1047,11 @@ struct MixExportView: View {
                     }
 
                     polishSliderCell(
-                        title: "伴奏融合度",
+                        title: L10n.tr("mac.polish.slider.mix_glue"),
                         value: Double(cfg.mixGlue),
                         identifier: "slider-polish-mix-glue",
                         tint: SingeePalette.bgmAccent,
-                        tooltip: "伴奏中置频段动态让位、音色冷暖匹配、段落响度跟随与总线胶水融合强度。",
+                        tooltip: L10n.tr("mac.polish.slider.mix_glue_help"),
                         disabled: isDisabled || !cfg.enabled
                     ) { store.updatePolishSliders(mixGlue: Float($0)) }
                 }
@@ -1056,14 +1110,14 @@ struct MixExportView: View {
     private func tracksCard(_ project: SingeeCore.ProjectSummary) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                Text("音量与对齐")
+                Text(L10n.tr("mac.tracks.title"))
                     .font(.subheadline.weight(.semibold))
 
                 Spacer()
 
                 if store.soloTrack != .none {
                     HStack(spacing: 5) {
-                        Text("独奏中（仅影响试听）")
+                        Text(L10n.tr("mac.tracks.solo_active_badge"))
                             .font(.caption2.weight(.medium))
                             .foregroundStyle(SingeePalette.warnAmber)
                         Button {
@@ -1074,8 +1128,8 @@ struct MixExportView: View {
                                 .foregroundStyle(SingeePalette.warnAmber)
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel("取消独奏")
-                        .help("取消独奏")
+                        .accessibilityLabel(L10n.tr("mac.tracks.cancel_solo"))
+                        .help(L10n.tr("mac.tracks.cancel_solo"))
                     }
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
@@ -1112,20 +1166,20 @@ struct MixExportView: View {
                         .foregroundStyle(isMuted ? SingeePalette.dangerRed : SingeePalette.vocalAccent)
                         .frame(width: 14)
 
-                    Text("人声")
+                    Text(L10n.tr("mac.audio.vocal"))
                         .font(.subheadline.weight(.medium))
                         .lineLimit(1)
 
                     if project.hasCleanVocal && store.mixUseCleanVocal {
-                        compactBadge("净声", tint: SingeePalette.vocalAccent)
+                        compactBadge(L10n.tr("mac.tracks.clean_vocal_badge"), tint: SingeePalette.vocalAccent)
                     }
                 }
-                .frame(width: 90, alignment: .leading)
+                .frame(width: 196, alignment: .leading)
 
                 muteButton(
                     isMuted: isMuted,
                     identifier: "btn-mute-vocal",
-                    label: isMuted ? "取消静音人声" : "静音人声"
+                    label: isMuted ? L10n.tr("mac.tracks.unmute_vocal") : L10n.tr("mac.tracks.mute_vocal")
                 ) {
                     store.toggleVocalMute()
                 }
@@ -1134,7 +1188,7 @@ struct MixExportView: View {
                     soloButton(
                         isSolo: isSolo,
                         identifier: "btn-solo-vocal",
-                        label: isSolo ? "取消独奏人声" : "独奏人声"
+                        label: isSolo ? L10n.tr("mac.tracks.unsolo_vocal") : L10n.tr("mac.tracks.solo_vocal")
                     ) {
                         store.toggleSolo(.vocal)
                     }
@@ -1148,7 +1202,7 @@ struct MixExportView: View {
                     tint: SingeePalette.vocalAccent,
                     isEnabled: true,
                     accessibilityId: nil,
-                    accessibilityTitle: "人声音量"
+                    accessibilityTitle: L10n.tr("mac.tracks.vocal_volume")
                 )
                 .frame(minWidth: 120)
                 .opacity(isAudible ? 1.0 : 0.42)
@@ -1160,13 +1214,15 @@ struct MixExportView: View {
                     .onTapGesture(count: 2) {
                         store.updateMixVocalGainDb(0)
                     }
-                    .help("双击归零")
+                    .help(L10n.tr("mac.tracks.double_click_reset_db"))
 
                 if project.hasBgm {
                     expandDrawerButton(
                         isExpanded: isExpanded,
                         identifier: "btn-expand-vocal",
-                        label: isExpanded ? "收起人声与对齐设置" : "展开人声与对齐设置"
+                        label: isExpanded
+                            ? L10n.tr("mac.tracks.collapse_vocal_details")
+                            : L10n.tr("mac.tracks.expand_vocal_details")
                     ) {
                         withAnimation(.snappy(duration: 0.18)) {
                             showVocalDetails.toggle()
@@ -1180,8 +1236,11 @@ struct MixExportView: View {
                 inlineNoticeRow(
                     icon: "exclamationmark.triangle.fill",
                     tint: SingeePalette.warnAmber,
-                    text: String(format: "人声与伴奏时长差 %.1f 秒", Double(durationDeltaMs) / 1_000.0),
-                    buttonTitle: "一键估算对齐"
+                    text: L10n.fmt(
+                        "mac.tracks.duration_mismatch",
+                        String(format: "%.1f", Double(durationDeltaMs) / 1_000.0)
+                    ),
+                    buttonTitle: L10n.tr("mac.tracks.estimate_alignment")
                 ) {
                     setAlignmentImmediate(estimatedOffset)
                 }
@@ -1192,12 +1251,12 @@ struct MixExportView: View {
                 inlineNoticeRow(
                     icon: "checkmark.circle.fill",
                     tint: SingeePalette.vocalAccent,
-                    text: String(
-                        format: "实测外放延迟 %+.0f ms（串音 -%.1f dB）",
-                        echo.estimatedDelayMs,
-                        echo.erleDb
+                    text: L10n.fmt(
+                        "mac.tracks.echo_delay_notice",
+                        String(format: "%+.0f", echo.estimatedDelayMs),
+                        String(format: "%.1f", echo.erleDb)
                     ),
-                    buttonTitle: "应用对齐"
+                    buttonTitle: L10n.tr("mac.tracks.apply_alignment")
                 ) {
                     if abs(-echo.estimatedDelayMs) > 1_000 {
                         wideAlignmentRange = true
@@ -1226,25 +1285,28 @@ struct MixExportView: View {
         return VStack(alignment: .leading, spacing: 10) {
             if project.hasCleanVocal {
                 HStack(spacing: 8) {
-                    Text("人声音源")
+                    Text(L10n.tr("mac.tracks.vocal_source"))
                         .font(.caption.weight(.medium))
                         .foregroundStyle(.secondary)
                     Spacer(minLength: 4)
                     SlidingCapsuleSwitch(
-                        options: [(title: "原始干声", value: false), (title: "AI 净声", value: true)],
+                        options: [
+                            (title: L10n.tr("mac.tracks.source_raw"), value: false),
+                            (title: L10n.tr("mac.tracks.source_clean"), value: true),
+                        ],
                         selection: useCleanVocalBinding,
                         accent: SingeePalette.vocalAccent,
                         isEnabled: !(isEcho || isExportingThis),
                         accessibilityId: "picker-vocal-source"
                     )
-                    .frame(width: 154)
+                    .frame(width: 196)
                 }
 
                 Divider().opacity(0.55)
             }
 
             HStack(spacing: 4) {
-                Text("双轨对齐")
+                Text(L10n.tr("mac.tracks.alignment"))
                     .font(.caption.weight(.medium))
                     .foregroundStyle(.secondary)
                 Spacer(minLength: 4)
@@ -1276,7 +1338,7 @@ struct MixExportView: View {
                     .buttonStyle(.bordered)
                     .controlSize(.mini)
 
-                Button("重置") {
+                Button(L10n.tr("mac.common.reset")) {
                     setAlignmentImmediate(project.alignmentOffsetMs)
                 }
                 .buttonStyle(.borderless)
@@ -1294,14 +1356,14 @@ struct MixExportView: View {
                     tint: SingeePalette.vocalAccent,
                     isEnabled: true,
                     accessibilityId: "slider-alignment",
-                    accessibilityTitle: "人声对齐偏移",
+                    accessibilityTitle: L10n.tr("mac.tracks.alignment_offset"),
                     onEditingEnded: { finalValue in
                         store.updateMixAlignmentOffsetMs(finalValue, immediate: true)
                     }
                 )
                 .frame(minWidth: 120)
 
-                Toggle("大范围 ±10s", isOn: $wideAlignmentRange)
+                Toggle(L10n.tr("mac.tracks.wide_alignment_range"), isOn: $wideAlignmentRange)
                     .toggleStyle(.button)
                     .controlSize(.mini)
             }
@@ -1312,11 +1374,15 @@ struct MixExportView: View {
             if isEcho {
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: 8) {
-                        Text(store.echoStatusText.isEmpty ? "正在提取干净人声…" : store.echoStatusText)
+                        Text(
+                            store.echoStatusText.isEmpty
+                                ? L10n.tr("mac.projects.ai.extracting_default")
+                                : store.echoStatusText
+                        )
                             .font(.caption.monospacedDigit())
                             .foregroundStyle(.secondary)
                         Spacer()
-                        Button("取消") {
+                        Button(L10n.tr("mac.common.cancel")) {
                             store.cancelEchoCancellation()
                         }
                         .buttonStyle(.bordered)
@@ -1327,25 +1393,33 @@ struct MixExportView: View {
             } else {
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: 8) {
-                        Text("外放人声净声")
+                        Text(L10n.tr("mac.tracks.speaker_cleanup"))
                             .font(.caption.weight(.medium))
                             .foregroundStyle(.secondary)
                         if store.activeAcousticProfile != nil {
-                            compactBadge("已启用本机声学模型", tint: SingeePalette.okGreen)
+                            compactBadge(L10n.tr("mac.tracks.acoustic_profile_badge"), tint: SingeePalette.okGreen)
                         }
                         Spacer(minLength: 4)
 
-                        Button(project.hasCleanVocal ? "重新提取人声" : "仅提取干净人声") {
+                        Button(
+                            project.hasCleanVocal
+                                ? L10n.tr("mac.tracks.reextract_vocal")
+                                : L10n.tr("mac.tracks.extract_vocal_only")
+                        ) {
                             store.extractCleanVocalForSelectedProject()
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                         .disabled(store.isCancellingEcho || isExportingThis)
                         .accessibilityIdentifier("btn-extract-vocal")
-                        .help(store.isCancellingEcho ? "其他作品正在提取人声，请稍候" : "利用伴奏参考消除外放串音")
+                        .help(
+                            store.isCancellingEcho
+                                ? L10n.tr("mac.tracks.extract_busy_help")
+                                : L10n.tr("mac.tracks.extract_help")
+                        )
 
                         if project.hasCleanVocal {
-                            Button("清除") {
+                            Button(L10n.tr("mac.common.clear")) {
                                 store.clearSelectedProjectCleanVocalCache()
                             }
                             .buttonStyle(.borderless)
@@ -1357,31 +1431,26 @@ struct MixExportView: View {
 
                     if let echo = store.selectedProjectEchoResult {
                         if echo.detectedBleed {
-                            let aiTag: String = if store.selectedProjectEchoUsedAI && store.selectedProjectEchoUsedDFNet3 {
-                                " · 三级 AI 净声"
+                            let erleText = String(format: "%.1f", echo.erleDb)
+                            let delayText = String(format: "%+.1f", echo.estimatedDelayMs)
+                            let summaryText: String = if store.selectedProjectEchoUsedAI && store.selectedProjectEchoUsedDFNet3 {
+                                L10n.fmt("mac.tracks.echo_result_triple_ai", erleText, delayText)
                             } else if store.selectedProjectEchoUsedDFNet3 {
-                                " · 含 DFNet3 48 kHz 净噪"
+                                L10n.fmt("mac.tracks.echo_result_dfnet3", erleText, delayText)
                             } else if store.selectedProjectEchoUsedAI {
-                                " · 含 AI 清理"
+                                L10n.fmt("mac.tracks.echo_result_ai", erleText, delayText)
                             } else {
-                                ""
+                                L10n.fmt("mac.tracks.echo_result_dsp", erleText, delayText)
                             }
-                            Text(
-                                String(
-                                    format: "串音降低约 %.1f dB · 实测外放延迟 %+.1f ms%@",
-                                    echo.erleDb,
-                                    echo.estimatedDelayMs,
-                                    aiTag
-                                )
-                            )
-                            .font(.caption2.monospacedDigit())
-                            .foregroundStyle(.secondary)
+                            Text(summaryText)
+                                .font(.caption2.monospacedDigit())
+                                .foregroundStyle(.secondary)
                         } else if store.selectedProjectEchoUsedDFNet3 {
-                            Text("未检测到外放串音 · 已完成 DeepFilterNet3 48 kHz 人声净噪")
+                            Text(L10n.tr("mac.tracks.echo_no_bleed_dfnet3"))
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                         } else {
-                            Text("未检测到明显外放串音")
+                            Text(L10n.tr("mac.tracks.echo_no_bleed"))
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                         }
@@ -1407,20 +1476,20 @@ struct MixExportView: View {
                         .foregroundStyle(isMuted ? SingeePalette.dangerRed : SingeePalette.bgmAccent)
                         .frame(width: 14)
 
-                    Text("伴奏")
+                    Text(L10n.tr("mac.audio.bgm"))
                         .font(.subheadline.weight(.medium))
                         .lineLimit(1)
 
                     if project.hasBgmInstrumental && store.mixOriginalVocalMix <= 0.05 {
-                        compactBadge("纯伴奏", tint: SingeePalette.okGreen)
+                        compactBadge(L10n.tr("mac.bgm.instrumental_badge"), tint: SingeePalette.okGreen)
                     }
                 }
-                .frame(width: 90, alignment: .leading)
+                .frame(width: 196, alignment: .leading)
 
                 muteButton(
                     isMuted: isMuted,
                     identifier: "btn-mute-bgm",
-                    label: isMuted ? "取消静音伴奏" : "静音伴奏"
+                    label: isMuted ? L10n.tr("mac.tracks.unmute_bgm") : L10n.tr("mac.tracks.mute_bgm")
                 ) {
                     store.toggleBgmMute()
                 }
@@ -1428,7 +1497,7 @@ struct MixExportView: View {
                 soloButton(
                     isSolo: isSolo,
                     identifier: "btn-solo-bgm",
-                    label: isSolo ? "取消独奏伴奏" : "独奏伴奏"
+                    label: isSolo ? L10n.tr("mac.tracks.unsolo_bgm") : L10n.tr("mac.tracks.solo_bgm")
                 ) {
                     store.toggleSolo(.bgm)
                 }
@@ -1441,7 +1510,7 @@ struct MixExportView: View {
                     tint: SingeePalette.bgmAccent,
                     isEnabled: true,
                     accessibilityId: nil,
-                    accessibilityTitle: "伴奏音量"
+                    accessibilityTitle: L10n.tr("mac.tracks.bgm_volume")
                 )
                 .frame(minWidth: 120)
                 .opacity(isAudible ? 1.0 : 0.42)
@@ -1453,12 +1522,14 @@ struct MixExportView: View {
                     .onTapGesture(count: 2) {
                         store.updateMixBgmGainDb(0)
                     }
-                    .help("双击归零")
+                    .help(L10n.tr("mac.tracks.double_click_reset_db"))
 
                 expandDrawerButton(
                     isExpanded: isExpanded,
                     identifier: "btn-expand-bgm",
-                    label: isExpanded ? "收起伴奏与原唱设置" : "展开伴奏与原唱设置"
+                    label: isExpanded
+                        ? L10n.tr("mac.tracks.collapse_bgm_details")
+                        : L10n.tr("mac.tracks.expand_bgm_details")
                 ) {
                     withAnimation(.snappy(duration: 0.18)) {
                         showBgmDetails.toggle()
@@ -1480,11 +1551,15 @@ struct MixExportView: View {
             if isSep {
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: 8) {
-                        Text(store.stemStatusText.isEmpty ? "正在离线分离伴奏…" : store.stemStatusText)
+                        Text(
+                            store.stemStatusText.isEmpty
+                                ? L10n.tr("mac.tracks.bgm_separating_default")
+                                : store.stemStatusText
+                        )
                             .font(.caption.monospacedDigit())
                             .foregroundStyle(.secondary)
                         Spacer()
-                        Button("取消") {
+                        Button(L10n.tr("mac.common.cancel")) {
                             store.cancelStemSeparation()
                         }
                         .buttonStyle(.bordered)
@@ -1495,15 +1570,15 @@ struct MixExportView: View {
             } else if project.hasBgmInstrumental {
                 let pct = Int((store.mixOriginalVocalMix * 100.0).rounded())
                 let mixLabel: String = if pct <= 0 {
-                    "0%（纯伴奏）"
+                    L10n.tr("mac.tracks.orig_vocal_mix_zero")
                 } else if pct >= 100 {
-                    "100%（原曲）"
+                    L10n.tr("mac.tracks.orig_vocal_mix_full")
                 } else {
                     "\(pct)%"
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 8) {
-                        Text("原唱保留")
+                        Text(L10n.tr("mac.tracks.orig_vocal_retain"))
                             .font(.caption.weight(.medium))
                             .foregroundStyle(.secondary)
                         Text(mixLabel)
@@ -1512,16 +1587,19 @@ struct MixExportView: View {
                         Spacer(minLength: 4)
 
                         SlidingCapsuleSwitch(
-                            options: [(title: "纯伴奏", value: true), (title: "原曲", value: false)],
+                            options: [
+                                (title: L10n.tr("mac.bgm.instrumental_badge"), value: true),
+                                (title: L10n.tr("mac.bgm.original_track"), value: false),
+                            ],
                             selection: bgmInstrumentalModeBinding,
                             accent: SingeePalette.bgmAccent,
                             isEnabled: !isExportingThis,
                             accessibilityId: nil
                         )
-                        .frame(width: 112)
+                        .frame(width: 164)
 
                         if store.supportsCoreAI {
-                            Button("重新去原唱") {
+                            Button(L10n.tr("mac.tracks.reseparate_bgm")) {
                                 store.requestSeparateSelectedProjectBgm()
                             }
                             .buttonStyle(.bordered)
@@ -1529,7 +1607,7 @@ struct MixExportView: View {
                             .disabled(store.isSeparatingStem || isExportingThis)
                             .accessibilityIdentifier("btn-separate-bgm")
                         }
-                        Button("清除") {
+                        Button(L10n.tr("mac.common.clear")) {
                             store.clearSelectedProjectStemCache()
                         }
                         .buttonStyle(.borderless)
@@ -1546,34 +1624,38 @@ struct MixExportView: View {
                         tint: SingeePalette.bgmAccent,
                         isEnabled: true,
                         accessibilityId: "slider-orig-vocal-mix",
-                        accessibilityTitle: "原唱保留比例"
+                        accessibilityTitle: L10n.tr("mac.tracks.orig_vocal_slider")
                     )
                     .frame(minWidth: 120)
                 }
             } else if store.supportsCoreAI {
                 HStack(spacing: 8) {
-                    Text("离线 AI 去原唱")
+                    Text(L10n.tr("mac.tracks.offline_ai_separate"))
                         .font(.caption.weight(.medium))
                         .foregroundStyle(.secondary)
                     if case .installedPendingLicense = store.stemPackState {
-                        compactBadge("待确认许可", tint: SingeePalette.warnAmber)
+                        compactBadge(L10n.tr("mac.model.status.pending_license"), tint: SingeePalette.warnAmber)
                     } else if case .notInstalled = store.stemPackState {
-                        compactBadge("需安装模型", tint: .secondary)
+                        compactBadge(L10n.tr("mac.tracks.needs_model_badge"), tint: .secondary)
                     } else if case .failed = store.stemPackState {
-                        compactBadge("模型异常", tint: SingeePalette.dangerRed)
+                        compactBadge(L10n.tr("mac.tracks.model_error_badge"), tint: SingeePalette.dangerRed)
                     }
                     Spacer(minLength: 4)
-                    Button("仅去除原唱") {
+                    Button(L10n.tr("mac.tracks.separate_bgm_only")) {
                         store.requestSeparateSelectedProjectBgm()
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                     .disabled(store.isSeparatingStem || isExportingThis)
                     .accessibilityIdentifier("btn-separate-bgm")
-                    .help(store.isSeparatingStem ? "其他作品正在去原唱，请稍候" : "离线提取纯伴奏，原始伴奏始终保留")
+                    .help(
+                        store.isSeparatingStem
+                            ? L10n.tr("mac.tracks.separate_busy_help")
+                            : L10n.tr("mac.tracks.separate_help")
+                    )
                 }
             } else {
-                Text("当前设备不支持离线 AI 去原唱。")
+                Text(L10n.tr("mac.tracks.coreai_unsupported"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -1613,7 +1695,7 @@ struct MixExportView: View {
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            Text("独奏")
+            Text(L10n.tr("mac.common.solo"))
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(isSolo ? SingeePalette.warnAmber : Color.secondary)
                 .padding(.horizontal, 8)
@@ -1678,6 +1760,8 @@ struct MixExportView: View {
     private func compactBadge(_ text: String, tint: Color) -> some View {
         Text(text)
             .font(.caption2.weight(.medium))
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
             .foregroundStyle(tint == .secondary ? .secondary : tint)
             .padding(.horizontal, 6)
             .padding(.vertical, 1.5)
