@@ -364,6 +364,108 @@ pub trait AccompanimentPocketCarverPort {
     ) -> Result<Vec<f32>, MixError>;
 }
 
+/// Constants defining the VoxGlue v4 50 Hz feature and Console v4 tensor contract.
+pub const VOXGLUE_V4_SAMPLE_RATE_HZ: u32 = 48_000;
+pub const VOXGLUE_V4_WINDOW_FRAMES: usize = 500;
+pub const VOXGLUE_V4_OVERLAP_FRAMES: usize = 100;
+pub const VOXGLUE_V4_HOP_LENGTH: usize = 960;
+pub const VOXGLUE_V4_FEATURE_DIM: usize = 171;
+pub const VOXGLUE_V4_VOCAL_EQ_FRAMES: usize = 25;
+pub const VOXGLUE_V4_VOCAL_EQ_BANDS: usize = 12;
+pub const VOXGLUE_V4_BGM_CUT_BANDS: usize = 8;
+pub const VOXGLUE_V4_GLOBAL_PARAMS: usize = 10;
+
+/// Sliding-window 50 Hz acoustic feature batch prepared for external VoxGlue v4 neural inference.
+#[derive(Debug, Clone, PartialEq)]
+pub struct VoxGlueWindowBatch {
+    pub window_count: usize,
+    pub window_frames: usize,
+    pub feature_dim: usize,
+    /// Flattened `(window_count, window_frames, feature_dim)` float32 tensor in row-major order.
+    pub features_flat: Vec<f32>,
+    /// Per-window RMS vocal activity weights used to lock track-wide `global_params`.
+    pub window_weights: Vec<f32>,
+}
+
+/// Bounded automation curves predicted by a VoxGlue v4 neural runner (`CoreAI` / `ONNX Runtime`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct VoxGlueCurvePredictions {
+    pub window_count: usize,
+    /// Flattened `(window_count, 500, 1)` vocal rider curve in dB (`[-6, +6]`).
+    pub rider_db_flat: Vec<f32>,
+    /// Flattened `(window_count, 25, 12)` slow 2.5 Hz vocal EQ curve in dB (`[-8, +8]`).
+    pub vocal_eq_db_flat: Vec<f32>,
+    /// Flattened `(window_count, 500, 8)` BGM Mid-channel pocket cut curve in dB (`[0, 4.5]`).
+    pub bgm_mid_cut_db_flat: Vec<f32>,
+    /// Flattened `(window_count, 10)` normalized global console parameters in `[0, 1]`.
+    pub global_params_flat: Vec<f32>,
+}
+
+/// Normalized user sliders modulating DiffVoxConsole v4 output non-destructively.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct VoxGlueRenderControls {
+    pub mix_glue: f32,
+    pub clarity: f32,
+    pub reverb: f32,
+}
+
+impl VoxGlueRenderControls {
+    pub fn clamped(self) -> Self {
+        Self {
+            mix_glue: sanitize_unit(self.mix_glue),
+            clarity: sanitize_unit(self.clarity),
+            reverb: sanitize_unit(self.reverb),
+        }
+    }
+}
+
+/// Rendered DiffVoxConsole v4 vocal stem + continuous 50 Hz BGM Mid-cut curve & locked balance hints.
+#[derive(Debug, Clone, PartialEq)]
+pub struct VoxGlueConsoleOutput {
+    /// Interleaved stereo 48 kHz processed vocal (`2 * vocal_mono.len()` samples).
+    pub vocal_wet_stereo: Vec<f32>,
+    /// Track-locked neural vocal gain hint in dB (`[-12, +12]`).
+    pub locked_vocal_gain_db: f32,
+    /// Track-locked neural BGM gain hint in dB (`[-12, +12]`).
+    pub locked_bgm_gain_db: f32,
+    /// Cosine-crossfaded continuous 50 Hz BGM Mid-channel pocket cuts (`(T_v, 8)`) in vocal coords.
+    pub continuous_bgm_mid_cut_db: Vec<[f32; VOXGLUE_V4_BGM_CUT_BANDS]>,
+}
+
+/// Outbound port for pure-DSP VoxGlue v4 feature extraction and DiffVoxConsole v4 rendering.
+pub trait VoxGlueConsolePort {
+    /// Extracts song-anchored 171-dim 50 Hz feature windows from aligned 48 kHz mono vocal
+    /// and interleaved stereo accompaniment (`aligned_bgm_stereo.len() == vocal_mono.len() * 2`).
+    fn extract_v4_windows(
+        &self,
+        vocal_mono: &[f32],
+        aligned_bgm_stereo: &[f32],
+        sample_rate_hz: u32,
+    ) -> Result<VoxGlueWindowBatch, MixError>;
+
+    /// Renders `vocal_wet_stereo` and continuous `bgm_mid_cut_db` via DiffVoxConsole v4.
+    fn render_v4_vocal_and_curves(
+        &self,
+        vocal_mono: &[f32],
+        window_weights: &[f32],
+        predictions: &VoxGlueCurvePredictions,
+        controls: &VoxGlueRenderControls,
+        sample_rate_hz: u32,
+    ) -> Result<VoxGlueConsoleOutput, MixError>;
+
+    /// Applies 75%-overlap 8-band minimum-phase Mid-channel pocket carving onto full-length
+    /// interleaved stereo accompaniment shifted by `alignment_offset_frames`, leaving the
+    /// stereo Side channel and un-overlapped intro/outro samples intact.
+    fn carve_v4_bgm_pocket_stereo(
+        &self,
+        bgm_interleaved_stereo: &[f32],
+        continuous_bgm_mid_cut_db: &[[f32; VOXGLUE_V4_BGM_CUT_BANDS]],
+        vocal_sample_count: usize,
+        alignment_offset_frames: i64,
+        sample_rate_hz: u32,
+    ) -> Result<Vec<f32>, MixError>;
+}
+
 #[inline]
 fn sanitize_unit(value: f32) -> f32 {
     if !value.is_finite() || value <= 0.0 {

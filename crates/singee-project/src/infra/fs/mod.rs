@@ -970,22 +970,63 @@ pub fn export_mix_wav(
     debug_assert!(vocal_channels == 1 || vocal_channels == 2);
     let vocal_frames = vocal_meta.total_frames;
 
-    let mut bgm_reader = if config.include_bgm && record.has_bgm {
-        Some(WavFloatReader::open(bundle_path.join(BGM_RAW_FILE)).map_err(map_io_err)?)
+    let effective_mix_glue = if config.use_polished_vocal
+        && config.include_bgm
+        && record.has_bgm
+        && record.use_polished_vocal
+        && record.polish.mix_glue.is_finite()
+        && record.polish.mix_glue > 1e-4
+    {
+        record.polish.mix_glue.clamp(0.0, 1.0)
     } else {
-        None
+        0.0
+    };
+
+    let (mut bgm_reader, raw_pocket_precarved) = if config.include_bgm && record.has_bgm {
+        let raw_reader =
+            WavFloatReader::open(bundle_path.join(BGM_RAW_FILE)).map_err(map_io_err)?;
+        let raw_frames = raw_reader.metadata().total_frames;
+        if effective_mix_glue > 1e-4
+            && let Some(glued_reader) =
+                open_valid_cache_wav(&bundle_path.join(BGM_RAW_GLUED_CACHE_FILE), 2)
+            && glued_reader.metadata().total_frames == raw_frames
+        {
+            (Some(glued_reader), true)
+        } else {
+            (Some(raw_reader), false)
+        }
+    } else {
+        (None, false)
     };
     let bgm_frames = bgm_reader
         .as_ref()
         .map_or(0, |reader| reader.metadata().total_frames);
 
-    let mut bgm_inst_reader = if config.include_bgm
+    let (mut bgm_inst_reader, inst_pocket_precarved) = if config.include_bgm
         && record.has_bgm
         && original_vocal_mix < MAX_ORIGINAL_VOCAL_MIX
     {
-        open_valid_cache_wav(&bundle_path.join(BGM_INST_CACHE_FILE), 2)
+        if let Some(inst_reader) = open_valid_cache_wav(&bundle_path.join(BGM_INST_CACHE_FILE), 2) {
+            let inst_frames = inst_reader.metadata().total_frames;
+            if effective_mix_glue > 1e-4
+                && let Some(glued_inst_reader) =
+                    open_valid_cache_wav(&bundle_path.join(BGM_INST_GLUED_CACHE_FILE), 2)
+                && glued_inst_reader.metadata().total_frames == inst_frames
+            {
+                (Some(glued_inst_reader), true)
+            } else {
+                (Some(inst_reader), false)
+            }
+        } else {
+            (None, false)
+        }
     } else {
-        None
+        (None, false)
+    };
+    let pocket_already_carved = if bgm_inst_reader.is_some() {
+        raw_pocket_precarved && inst_pocket_precarved
+    } else {
+        raw_pocket_precarved
     };
 
     let offset_frames = ms_to_frames(offset_ms, INTERNAL_SAMPLE_RATE_HZ);
@@ -1018,19 +1059,13 @@ pub fn export_mix_wav(
     let mut bgm_inst_read = Vec::with_capacity(inst_cap * 2);
     let mut bgm_inst_raw = Vec::with_capacity(inst_cap * 8);
     let alpha = original_vocal_mix as f32;
-    let effective_mix_glue = if config.use_polished_vocal
-        && config.include_bgm
-        && record.has_bgm
-        && record.use_polished_vocal
-        && record.polish.mix_glue.is_finite()
-        && record.polish.mix_glue > 1e-4
-    {
-        record.polish.mix_glue.clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
-    let mut export_glue = (effective_mix_glue > 1e-4)
-        .then(|| StreamingExportGlue::new(f64::from(INTERNAL_SAMPLE_RATE_HZ), effective_mix_glue));
+    let mut export_glue = (effective_mix_glue > 1e-4).then(|| {
+        StreamingExportGlue::new(
+            f64::from(INTERNAL_SAMPLE_RATE_HZ),
+            effective_mix_glue,
+            pocket_already_carved,
+        )
+    });
     let mut mix_block = Vec::with_capacity(EXPORT_BLOCK_FRAMES * 2);
     let mut peak_linear = 0.0_f32;
 
@@ -1203,6 +1238,7 @@ impl ExportBandpassBiquad {
 #[derive(Debug, Clone, Copy)]
 struct StreamingExportGlue {
     glue: f64,
+    pocket_already_carved: bool,
     vocal_pres_bp: ExportBandpassBiquad,
     bgm_mid_bp: ExportBandpassBiquad,
     sc_att: f64,
@@ -1218,11 +1254,12 @@ struct StreamingExportGlue {
 }
 
 impl StreamingExportGlue {
-    fn new(sample_rate_hz: f64, glue: f64) -> Self {
+    fn new(sample_rate_hz: f64, glue: f64, pocket_already_carved: bool) -> Self {
         let g = glue.clamp(0.0, 1.0);
         let coeff = |ms: f64| (-1.0 / (ms * 0.001 * sample_rate_hz).max(1e-6)).exp();
         Self {
             glue: g,
+            pocket_already_carved,
             vocal_pres_bp: ExportBandpassBiquad::new(sample_rate_hz, 1_850.0, 0.70),
             bgm_mid_bp: ExportBandpassBiquad::new(sample_rate_hz, 1_950.0, 0.75),
             sc_att: coeff(4.0),
@@ -1245,27 +1282,32 @@ impl StreamingExportGlue {
         let bl = f64::from(if bgm_l.is_finite() { bgm_l } else { 0.0 });
         let br = f64::from(if bgm_r.is_finite() { bgm_r } else { 0.0 });
 
-        // 1. TrackSpacer-style Mid-channel dynamic presence carving (900 Hz - 3.6 kHz).
-        let v_mid = 0.5 * (vl + vr);
-        let v_pres = self.vocal_pres_bp.process(v_mid);
-        let v_sq = v_pres * v_pres;
-        let sc_c = if v_sq > self.sc_env_sq {
-            self.sc_att
+        // 1. TrackSpacer-style Mid-channel dynamic presence carving (skipped when accompaniment
+        //    was already pre-carved via VoxGlue / StudioVocalChain glued cache WAV).
+        let (carved_l, carved_r) = if self.pocket_already_carved {
+            (bl, br)
         } else {
-            self.sc_rel
-        };
-        self.sc_env_sq = sc_c * self.sc_env_sq + (1.0 - sc_c) * v_sq;
-        let v_env = self.sc_env_sq.sqrt();
-        let act = (v_env / (0.065 + v_env)).clamp(0.0, 1.0);
-        let cut_db = 2.8 * self.glue * act;
-        let target_weight = 1.0 - 10.0_f64.powf(-cut_db / 20.0);
-        self.cut_weight = self.cut_smooth * self.cut_weight + (1.0 - self.cut_smooth) * target_weight;
+            let v_mid = 0.5 * (vl + vr);
+            let v_pres = self.vocal_pres_bp.process(v_mid);
+            let v_sq = v_pres * v_pres;
+            let sc_c = if v_sq > self.sc_env_sq {
+                self.sc_att
+            } else {
+                self.sc_rel
+            };
+            self.sc_env_sq = sc_c * self.sc_env_sq + (1.0 - sc_c) * v_sq;
+            let v_env = self.sc_env_sq.sqrt();
+            let act = (v_env / (0.065 + v_env)).clamp(0.0, 1.0);
+            let cut_db = 2.8 * self.glue * act;
+            let target_weight = 1.0 - 10.0_f64.powf(-cut_db / 20.0);
+            self.cut_weight =
+                self.cut_smooth * self.cut_weight + (1.0 - self.cut_smooth) * target_weight;
 
-        let mid = 0.5 * (bl + br);
-        let side = 0.5 * (bl - br);
-        let mid_carved = mid - self.cut_weight * self.bgm_mid_bp.process(mid);
-        let carved_l = mid_carved + side;
-        let carved_r = mid_carved - side;
+            let mid = 0.5 * (bl + br);
+            let side = 0.5 * (bl - br);
+            let mid_carved = mid - self.cut_weight * self.bgm_mid_bp.process(mid);
+            (mid_carved + side, mid_carved - side)
+        };
 
         // 2. Linked stereo SSL-style slow-attack bus glue compressor + subtle soft warmth.
         let sum_l = vl + carved_l;
@@ -1290,13 +1332,24 @@ impl StreamingExportGlue {
             slope * over_db
         }
         .min(2.2 * self.glue);
-        let bus_gain = 10.0_f64.powf(-gr_db / 20.0) * self.makeup_lin;
-
-        let gl = sum_l * bus_gain;
-        let gr = sum_r * bus_gain;
-        let out_l = gl + self.sat_blend * ((1.15 * gl).tanh() - gl);
-        let out_r = gr + self.sat_blend * ((1.15 * gr).tanh() - gr);
-        (out_l as f32, out_r as f32)
+        if self.pocket_already_carved {
+            // Console v4 zero-idle-offset bus glue: proportional makeup only (0.00 dB when idle)
+            // and unity small-signal derivative saturation `gl + 0.04 * glue * (tanh(gl) - gl)`.
+            let bus_gain = 10.0_f64.powf((-0.65 * gr_db) / 20.0);
+            let gl = sum_l * bus_gain;
+            let gr = sum_r * bus_gain;
+            let sat = 0.04 * self.glue;
+            let out_l = gl + sat * (gl.tanh() - gl);
+            let out_r = gr + sat * (gr.tanh() - gr);
+            (out_l as f32, out_r as f32)
+        } else {
+            let bus_gain = 10.0_f64.powf(-gr_db / 20.0) * self.makeup_lin;
+            let gl = sum_l * bus_gain;
+            let gr = sum_r * bus_gain;
+            let out_l = gl + self.sat_blend * ((1.15 * gl).tanh() - gl);
+            let out_r = gr + self.sat_blend * ((1.15 * gr).tanh() - gr);
+            (out_l as f32, out_r as f32)
+        }
     }
 }
 
@@ -3008,6 +3061,49 @@ mod tests {
         assert!(
             mid_drop_db - side_delta_db >= 1.2,
             "expected Mid 1950 Hz pocket carving >= 1.2 dB relative to Side, mid_drop={mid_drop_db:.2} dB, side_delta={side_delta_db:.2} dB"
+        );
+
+        // When pre-carved `bgm_raw_glued.wav` exists with matching frame count, export uses it
+        // directly with zero-idle-offset bus glue and skips Stage-1 biquad double-carving.
+        let glued_raw_path = bundle.join(BGM_RAW_GLUED_CACHE_FILE);
+        let mut glued_bgm = vec![0.0_f32; frames * 2];
+        for i in 0..frames {
+            let t = i as f64 / sr as f64;
+            let b_mid = (0.04 * (std::f64::consts::TAU * 1_950.0 * t).sin()) as f32;
+            let b_side = (0.04 * (std::f64::consts::TAU * 2_050.0 * t).sin()) as f32;
+            glued_bgm[i * 2] = b_mid + b_side;
+            glued_bgm[i * 2 + 1] = b_mid - b_side;
+        }
+        let mut g_writer =
+            WavFloatWriter::create(&glued_raw_path, 2, INTERNAL_SAMPLE_RATE_HZ).unwrap();
+        g_writer.write_samples(&glued_bgm).unwrap();
+        g_writer.finish().unwrap();
+
+        let out_precarved = dir.path().join("mix_precarved.wav");
+        export_mix_wav(
+            bundle,
+            &out_precarved,
+            ExportConfig {
+                vocal_gain_db: -60.0,
+                bgm_gain_db: 0.0,
+                alignment_offset_ms: 0.0,
+                include_bgm: true,
+                original_vocal_mix: 1.0,
+                use_clean_vocal: false,
+                use_polished_vocal: true,
+            },
+        )
+        .unwrap();
+        let dec_pre = WavFloatReader::open(&out_precarved)
+            .unwrap()
+            .read_frame_chunk(0, frames)
+            .unwrap();
+        let mid_pre = tone_rms(&dec_pre, false, 1_950.0);
+        let mid_glued_src = tone_rms(&glued_bgm, false, 1_950.0);
+        let idle_gain_err_db = (20.0 * (mid_pre / mid_glued_src.max(1e-12)).log10()).abs();
+        assert!(
+            idle_gain_err_db < 0.05,
+            "expected pre-carved glued export idle gain within 0.05 dB of unity, got {idle_gain_err_db:.4} dB"
         );
     }
 }

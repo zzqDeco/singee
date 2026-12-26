@@ -32,6 +32,7 @@ if str(SCRIPT_DIR) not in sys.path:
 
 import convert_dfnet3_to_coreai as df3_conv  # noqa: E402
 import convert_mdx_to_coreai as mdx_conv  # noqa: E402
+import convert_voxglue_to_coreai as vg_conv  # noqa: E402
 
 ANDROID_STAGING_BASE = "/sdcard/Android/data/dev.singee.android/files/Models"
 
@@ -249,6 +250,96 @@ def prepare_dfnet3_pack(
     return out_dir
 
 
+def prepare_voxglue_pack(
+    pack_id: str,
+    output_root: Path,
+    *,
+    accept_license: bool,
+    onnx_arg: Path | None = None,
+    cache_dir: Path | None = None,
+) -> Path:
+    import onnx
+
+    preset = vg_conv.PRESETS[pack_id]
+    if onnx_arg is not None:
+        onnx_src = onnx_arg.expanduser().resolve()
+    elif cache_dir is not None and (cache_dir / pack_id / "model.onnx").is_file():
+        onnx_src = (cache_dir / pack_id / "model.onnx").resolve()
+    else:
+        raise SystemExit(
+            f"VoxGlue ONNX source not found for {pack_id}. "
+            f"Pass --voxglue-general-onnx / --voxglue-dfnet3-onnx or stage under {cache_dir}/{pack_id}/model.onnx."
+        )
+    if not onnx_src.is_file():
+        raise SystemExit(f"ONNX file not found: {onnx_src}")
+
+    out_dir = output_root / pack_id
+    out_dir.mkdir(parents=True, exist_ok=True)
+    onnx_dst = out_dir / "model.onnx"
+    if onnx_src.resolve() != onnx_dst.resolve():
+        shutil.copy2(onnx_src, onnx_dst)
+
+    model_proto = onnx.load(str(onnx_dst), load_external_data=False)
+    onnx.checker.check_model(str(onnx_dst))
+    input_name = model_proto.graph.input[0].name if model_proto.graph.input else vg_conv.INPUT_NAME
+
+    sibling_cfg_path = onnx_src.parent / "voxglue_config.json"
+    raw_cfg = (
+        json.loads(sibling_cfg_path.read_text(encoding="utf-8"))
+        if sibling_cfg_path.is_file()
+        else None
+    )
+    runtime_cfg = vg_conv.build_runtime_config(pack_id, preset, raw_cfg=raw_cfg)
+    runtime_cfg["inputTensorName"] = input_name
+    (out_dir / "voxglue_config.json").write_text(
+        json.dumps(runtime_cfg, indent=2) + "\n", encoding="utf-8"
+    )
+
+    digest, total_bytes = mdx_conv.canonical_sha256_and_size(onnx_dst)
+    now_iso = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    pack_meta: dict[str, Any] = {
+        "id": pack_id,
+        "version": runtime_cfg["version"],
+        "sha256": digest,
+        "sizeBytes": total_bytes,
+        "licenseAccepted": bool(accept_license),
+        "acceptedAt": now_iso if accept_license else None,
+        "weightsLicense": preset["weights_license"],
+        "attribution": preset["attribution"],
+    }
+    (out_dir / "pack_meta.json").write_text(
+        json.dumps(pack_meta, indent=2) + "\n", encoding="utf-8"
+    )
+
+    manifest: dict[str, Any] = {
+        "schemaVersion": 1,
+        "generatedAt": now_iso,
+        "packs": [
+            {
+                "id": pack_id,
+                "version": runtime_cfg["version"],
+                "format": "onnx",
+                "sha256": digest,
+                "sizeBytes": total_bytes,
+                "weightsLicense": preset["weights_license"],
+                "attribution": preset["attribution"],
+                "minOsVersion": "10.0",
+                "nonCommercialOnly": bool(preset["non_commercial_only"]),
+            }
+        ],
+    }
+    (out_dir / "model-manifest.json").write_text(
+        json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
+    )
+
+    print(f"Prepared Android ONNX pack: {out_dir}")
+    print(f"  input:     {input_name}")
+    print(f"  sha256:    {digest}")
+    print(f"  sizeBytes: {total_bytes} ({total_bytes / (1024 * 1024):.2f} MiB)")
+    return out_dir
+
+
 def push_packs_with_adb(pack_dirs: list[Path]) -> None:
     adb = shutil.which("adb")
     if not adb:
@@ -264,7 +355,14 @@ def push_packs_with_adb(pack_dirs: list[Path]) -> None:
                 [adb, "shell", "run-as", "dev.singee.android", "mkdir", "-p", private_dir],
                 check=True,
             )
-            for item in ("model.onnx", "stem_config.json", "dfnet3_config.json", "pack_meta.json", "model-manifest.json"):
+            for item in (
+                "model.onnx",
+                "stem_config.json",
+                "dfnet3_config.json",
+                "voxglue_config.json",
+                "pack_meta.json",
+                "model-manifest.json",
+            ):
                 src = pack_dir / item
                 if not src.is_file():
                     continue
@@ -284,14 +382,21 @@ def push_packs_with_adb(pack_dirs: list[Path]) -> None:
             )
         finally:
             subprocess.run([adb, "shell", "rm", "-rf", remote_tmp], check=False)
-    print("ADB model install complete. Re-open Singee -> 设置 to see both ONNX packs ready.")
+    print("ADB model install complete. Re-open Singee -> 设置 to see ONNX packs ready.")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--pack",
-        choices=["all", "stem-mdx-inst-hq-3", "denoise-dfnet3"],
+        choices=[
+            "all",
+            "stem-mdx-inst-hq-3",
+            "denoise-dfnet3",
+            "mix-voxglue-v4",
+            "mix-voxglue-dfnet3-v4",
+            "voxglue",
+        ],
         default="all",
         help="Which Android ONNX model pack(s) to prepare.",
     )
@@ -318,6 +423,18 @@ def main() -> int:
         type=Path,
         default=None,
         help="Optional pre-downloaded DeepFilterNet3.zip path.",
+    )
+    parser.add_argument(
+        "--voxglue-general-onnx",
+        type=Path,
+        default=None,
+        help="Optional path to exported mix-voxglue-v4 model.onnx.",
+    )
+    parser.add_argument(
+        "--voxglue-dfnet3-onnx",
+        type=Path,
+        default=None,
+        help="Optional path to exported mix-voxglue-dfnet3-v4 model.onnx.",
     )
     parser.add_argument(
         "--chunk-frames",
@@ -359,6 +476,30 @@ def main() -> int:
                 accept_license=args.accept_license,
                 chunk_frames=args.chunk_frames,
                 zip_arg=args.dfnet3_zip,
+            )
+        )
+    if args.pack in ("voxglue", "mix-voxglue-v4") or (
+        args.pack == "all" and args.voxglue_general_onnx is not None
+    ):
+        prepared.append(
+            prepare_voxglue_pack(
+                "mix-voxglue-v4",
+                output_root,
+                accept_license=args.accept_license,
+                onnx_arg=args.voxglue_general_onnx,
+                cache_dir=cache_dir,
+            )
+        )
+    if args.pack in ("voxglue", "mix-voxglue-dfnet3-v4") or (
+        args.pack == "all" and args.voxglue_dfnet3_onnx is not None
+    ):
+        prepared.append(
+            prepare_voxglue_pack(
+                "mix-voxglue-dfnet3-v4",
+                output_root,
+                accept_license=args.accept_license,
+                onnx_arg=args.voxglue_dfnet3_onnx,
+                cache_dir=cache_dir,
             )
         )
 

@@ -25,6 +25,19 @@ Downloads `DeepFilterNet3.zip` (`MIT OR Apache-2.0`, verified against its pinned
 python3 ops/manifest.py verify-model-manifest --manifest .runtime/models/denoise-dfnet3/model-manifest.json
 ```
 
+### `convert_voxglue_to_coreai.py` (`mix-voxglue-v4`, `mix-voxglue-dfnet3-v4`)
+Converts trained `VoxGlue v4` (`v4_moe`, 171-dim 50 Hz features, Console v4) PyTorch checkpoints into FP16 Apple 27 CoreAI `.aimodel` packs (`~17.3 MiB` each, FP32 I/O), verifies FP16-vs-FP32 numerical parity, emits `voxglue_config.json`, `pack_meta.json`, and `model-manifest.json`, and can atomically install into `~/Library/Application Support/Singee/Models/<pack_id>/`:
+
+```sh
+.runtime/ml-venv/bin/python tools/model-convert/convert_voxglue_to_coreai.py \
+  --preset all \
+  --general-checkpoint path/to/general_v4/best.pt \
+  --dfnet3-checkpoint path/to/dfnet3_v4/best.pt \
+  --install
+python3 ops/manifest.py verify-model-manifest --manifest .runtime/models/mix-voxglue-v4/model-manifest.json
+python3 ops/manifest.py verify-model-manifest --manifest .runtime/models/mix-voxglue-dfnet3-v4/model-manifest.json
+```
+
 ### `prepare_android_onnx_packs.py` (Android ONNX Runtime)
 Stages `stem-mdx-inst-hq-3` (`UVR-MDX-NET-Inst_HQ_3.onnx`) and exports the causal stateful `denoise-dfnet3` (`S = 50`, ONNX opset 17) module into `.runtime/android-models/<pack_id>/` with schema-compliant `model-manifest.json` (`"format": "onnx"`, `"minOsVersion": "10.0"`), matching `stem_config.json` / `dfnet3_config.json`, and `pack_meta.json`:
 

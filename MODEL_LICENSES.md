@@ -11,5 +11,7 @@ Singee does **not** commit AI model weights into Git or bundle non-commercial we
 | `pro-vocoder-pc-nsf-hifigan` | OpenVPI / SingingVocoders & vocoders | MIT | **CC BY-NC-SA 4.0** | **Non-commercial only**; retain attribution and link to OpenVPI |
 | `pro-midi-game` | OpenVPI / GAME | MIT | **CC BY-NC-SA 4.0** | **Non-commercial only**; retain attribution and link to OpenVPI |
 | `stem-mdx-inst-hq-3` | KUIELab MDX-Net / Ultimate Vocal Remover (`UVR-MDX-NET-Inst_HQ_3`) | MIT | Upstream UVR / KUIELab MDX-Net (verify weight terms before commercial redistribution) | **Marked non-commercial only** conservatively because the upstream release asset does not bundle a standalone weight SPDX file; optional offline accompaniment/vocal separation pack |
+| `mix-voxglue-v4` | VoxGlue v4 (General dry-vocal neural mixing controller) | Apache-2.0 | **CC BY-NC-SA 4.0** | **Non-commercial only**; trained on MUSDB18-HQ / MedleyDB / MoisesDB; optional accompaniment-aware neural mixing pack |
+| `mix-voxglue-dfnet3-v4` | VoxGlue v4 (DeepFilterNet3-cleaned vocal neural mixing controller) | Apache-2.0 | **CC BY-NC-SA 4.0** | **Non-commercial only**; trained on MUSDB18-HQ / MedleyDB / MoisesDB with DFNet3 vocal profile; optional accompaniment-aware neural mixing pack |
 
 > Apple system frameworks (`CoreAI`, `MusicUnderstanding`, `BNNSGraph`, `Speech`, `FoundationModels`) are provided by macOS 27 / iOS 27 and governed by Apple's OS software terms.

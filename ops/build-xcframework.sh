@@ -115,4 +115,10 @@ rm -rf "${out_path}"
 
 xcodebuild -create-xcframework "${xcf_args[@]}" -output "${out_path}"
 
+# Invalidate stale Xcode ProcessXCFramework header copies & precompiled modules under .runtime/DerivedData*.
+rm -rf \
+  "${ROOT_DIR}"/.runtime/DerivedData*/Build/Products/*/include \
+  "${ROOT_DIR}"/.runtime/DerivedData*/Build/Intermediates.noindex/*PrecompiledModules \
+  "${ROOT_DIR}"/.runtime/DerivedData*/Build/Intermediates.noindex/XCBuildData
+
 printf 'build-xcframework: OK (wrote %s for targets: %s)\n' "${out_path}" "${targets[*]}"

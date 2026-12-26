@@ -3,10 +3,12 @@
 pub mod biquad;
 pub mod room_purify;
 pub mod vocal_chain;
+pub mod voxglue;
 
 pub use biquad::Biquad;
 pub use room_purify::SpectralRoomPurifier;
 pub use vocal_chain::StudioVocalChainProcessor;
+pub use voxglue::VoxGlueV4ConsoleProcessor;
 
 use crate::domain::{DenoiserPort, MixError};
 

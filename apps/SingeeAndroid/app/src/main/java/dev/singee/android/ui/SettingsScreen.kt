@@ -141,7 +141,7 @@ fun SettingsScreen(
                 }
                 ModelPackRow(
                     item = item,
-                    busy = state.isSeparatingStem || state.isExtractingCleanVocal,
+                    busy = state.isSeparatingStem || state.isExtractingCleanVocal || state.isPolishing,
                     onDownload = { onDownloadModelPack(item.entry.id) },
                     onCancelDownload = { onCancelModelDownload(item.entry.id) },
                     onImport = { onPickModelOnnx(item.entry.id) },

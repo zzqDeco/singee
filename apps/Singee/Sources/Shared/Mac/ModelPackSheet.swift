@@ -41,8 +41,10 @@ struct ModelPackSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             SlidingCapsuleSwitch(
                 options: [
-                    (title: "伴奏分离 (MDX-Net)", value: store.stemPackEntry.id),
-                    (title: "人声净噪 (DFNet3)", value: store.denoisePackEntry.id),
+                    (title: "伴奏分离", value: store.stemPackEntry.id),
+                    (title: "人声净噪", value: store.denoisePackEntry.id),
+                    (title: "混音通用", value: store.voxglueGeneralPackEntry.id),
+                    (title: "混音净噪", value: store.voxglueDfnet3PackEntry.id),
                 ],
                 selection: activePackIDBinding,
                 accent: SingeePalette.vocalAccent,
@@ -89,7 +91,7 @@ struct ModelPackSheet: View {
             footerActions
         }
         .padding(18)
-        .frame(width: 500)
+        .frame(width: 540)
         .fixedSize(horizontal: false, vertical: true)
         .background(SingeePalette.canvasBackground(colorScheme))
         .interactiveDismissDisabled(store.isImportingModelPack)

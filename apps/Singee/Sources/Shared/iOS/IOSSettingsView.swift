@@ -22,7 +22,7 @@ struct IOSSettingsView: View {
     @State private var isScanningModels = false
 
     private var readyModelCount: Int {
-        (store.stemPackState.isReady ? 1 : 0) + (store.denoisePackState.isReady ? 1 : 0)
+        ModelPackCatalog.all.filter { store.state(for: $0.id).isReady }.count
     }
 
     var body: some View {
@@ -82,14 +82,12 @@ struct IOSSettingsView: View {
 
     private var offlineModelsSection: some View {
         Section {
-            modelStatusRow(
-                title: store.stemPackEntry.displayName,
-                state: store.stemPackState
-            )
-            modelStatusRow(
-                title: store.denoisePackEntry.displayName,
-                state: store.denoisePackState
-            )
+            ForEach(ModelPackCatalog.all) { entry in
+                modelStatusRow(
+                    title: entry.displayName,
+                    state: store.state(for: entry.id)
+                )
+            }
 
             Button {
                 store.openModelPackSheet()
@@ -105,7 +103,7 @@ struct IOSSettingsView: View {
                             .padding(.vertical, 3)
                             .background(SingeePalette.warnAmber.opacity(0.14), in: Capsule())
                     } else {
-                        Text("\(readyModelCount)/2 已就绪")
+                        Text("\(readyModelCount)/\(ModelPackCatalog.all.count) 已就绪")
                             .font(.caption.monospacedDigit())
                             .foregroundStyle(.secondary)
                     }

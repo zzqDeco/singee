@@ -23,7 +23,10 @@ struct MacSettingsView: View {
     private var defaultExportFormatRaw: String = MacExportFormat.wav.rawValue
 
     private var readyModelCount: Int {
-        (store.stemPackState.isReady ? 1 : 0) + (store.denoisePackState.isReady ? 1 : 0)
+        (store.stemPackState.isReady ? 1 : 0)
+            + (store.denoisePackState.isReady ? 1 : 0)
+            + (store.voxglueGeneralPackState.isReady ? 1 : 0)
+            + (store.voxglueDfnet3PackState.isReady ? 1 : 0)
     }
 
     var body: some View {
@@ -217,9 +220,9 @@ struct MacSettingsView: View {
 
                 Spacer()
 
-                Text("已就绪 \(readyModelCount)/2")
+                Text("已就绪 \(readyModelCount)/4")
                     .font(.caption.weight(.medium).monospacedDigit())
-                    .foregroundStyle(readyModelCount == 2 ? SingeePalette.okGreen : .secondary)
+                    .foregroundStyle(readyModelCount == 4 ? SingeePalette.okGreen : .secondary)
 
                 Button("管理模型包…") {
                     store.openModelPackSheet()
@@ -230,15 +233,27 @@ struct MacSettingsView: View {
                 .accessibilityIdentifier("btn-model-pack")
             }
 
-            HStack(spacing: 10) {
-                modelSummaryPill(
-                    title: store.stemPackEntry.displayName,
-                    state: store.stemPackState
-                )
-                modelSummaryPill(
-                    title: store.denoisePackEntry.displayName,
-                    state: store.denoisePackState
-                )
+            VStack(spacing: 8) {
+                HStack(spacing: 10) {
+                    modelSummaryPill(
+                        title: store.stemPackEntry.displayName,
+                        state: store.stemPackState
+                    )
+                    modelSummaryPill(
+                        title: store.denoisePackEntry.displayName,
+                        state: store.denoisePackState
+                    )
+                }
+                HStack(spacing: 10) {
+                    modelSummaryPill(
+                        title: store.voxglueGeneralPackEntry.displayName,
+                        state: store.voxglueGeneralPackState
+                    )
+                    modelSummaryPill(
+                        title: store.voxglueDfnet3PackEntry.displayName,
+                        state: store.voxglueDfnet3PackState
+                    )
+                }
             }
 
             Divider().opacity(0.55)
