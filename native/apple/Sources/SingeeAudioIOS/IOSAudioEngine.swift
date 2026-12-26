@@ -8,6 +8,7 @@ import CoreMedia
 import Darwin
 import Dispatch
 import Foundation
+import SingeeAssets
 import SingeeRT
 
 /// Anchors a captured stream to recording-start `mach_absolute_time` and computes
@@ -743,8 +744,8 @@ public final class IOSAudioEngine: @unchecked Sendable {
         let inputPort = route.inputs.first
         let outputPort = route.outputs.first
 
-        let inputName = inputPort?.portName ?? "内置麦克风"
-        let outputName = outputPort?.portName ?? "扬声器"
+        let inputName = inputPort?.portName ?? L10n.tr("audio.ios.device.built_in_mic")
+        let outputName = outputPort?.portName ?? L10n.tr("audio.ios.device.speaker")
         let routeKind = Self.classifyRoute(outputPortType: outputPort?.portType)
 
         let sampleRateHz = session.sampleRate > 0 ? session.sampleRate : IOSAudioSessionDefaults.sampleRateHz

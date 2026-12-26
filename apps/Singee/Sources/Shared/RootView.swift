@@ -35,32 +35,37 @@ struct RootView: View {
     }
 
     private var overviewSection: some View {
-        Section("Platform & Core") {
-            LabeledContent("Platform", value: capabilities.platform.displayName)
-            LabeledContent("Core Version", value: coreVersion)
-            LabeledContent("Core Bridge") {
+        Section(L10n.tr("root.section.platform_core")) {
+            LabeledContent(L10n.tr("root.label.platform"), value: capabilities.platform.displayName)
+            LabeledContent(L10n.tr("root.label.core_version"), value: coreVersion)
+            LabeledContent(L10n.tr("root.label.core_bridge")) {
                 statusBadge(
-                    capabilities.bridgeBacking == .uniffi ? "UniFFI Linked" : "Phase 0 Stub",
+                    capabilities.bridgeBacking == .uniffi
+                        ? L10n.tr("root.badge.uniffi_linked")
+                        : L10n.tr("root.badge.phase0_stub"),
                     tint: capabilities.bridgeBacking == .uniffi ? .green : .orange
                 )
             }
-            LabeledContent("Adapter Package", value: SingeeAppleAdapterInfo.version)
+            LabeledContent(L10n.tr("root.label.adapter_package"), value: SingeeAppleAdapterInfo.version)
             LabeledContent(
-                "Internal Format",
-                value: "\(capabilities.internalSampleRateHz / 1_000) kHz / 32-bit float"
+                L10n.tr("root.label.internal_format"),
+                value: L10n.fmt("root.value.internal_format", capabilities.internalSampleRateHz / 1_000)
             )
-            LabeledContent("Core Recording") {
+            LabeledContent(L10n.tr("root.label.core_recording")) {
                 statusBadge(
                     capabilities.supportsCoreRecordingWithoutModelPacks
-                        ? "Zero Model Packs Required"
-                        : "Requires Model Packs",
+                        ? L10n.tr("root.badge.zero_model_packs_required")
+                        : L10n.tr("root.badge.requires_model_packs"),
                     tint: .blue
                 )
             }
             #if os(iOS)
             LabeledContent(
-                "RemoteIO Target Buffer",
-                value: String(format: "%.1f ms", IOSAudioSessionDefaults.preferredBufferDuration * 1_000)
+                L10n.tr("root.label.remote_io_target_buffer"),
+                value: L10n.fmt(
+                    "root.value.ms",
+                    String(format: "%.1f", IOSAudioSessionDefaults.preferredBufferDuration * 1_000)
+                )
             )
             #endif
         }
@@ -87,9 +92,9 @@ struct RootView: View {
                 .padding(.vertical, 2)
             }
         } header: {
-            Text("Accompaniment Modes")
+            Text(L10n.tr("root.section.accompaniment_modes"))
         } footer: {
-            Text("Non-destructive capture preserves vocal_raw.wav (and bgm_raw.wav when captured) after recording.")
+            Text(L10n.tr("root.footer.accompaniment_modes"))
         }
     }
 
@@ -102,10 +107,10 @@ struct RootView: View {
                             Text(adapter.framework.rawValue)
                                 .font(.headline)
                             if adapter.isRealTimeSafe {
-                                statusBadge("RT-Safe", tint: .teal)
+                                statusBadge(L10n.tr("root.badge.rt_safe"), tint: .teal)
                             }
                         }
-                        Text(adapter.role)
+                        Text(localizedAdapterRole(adapter))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                         Text(adapterFootnote(adapter))
@@ -118,25 +123,44 @@ struct RootView: View {
                 .padding(.vertical, 2)
             }
         } header: {
-            Text("Apple 27 Native ML")
+            Text(L10n.tr("root.section.apple_ml"))
         } footer: {
-            Text("Phase 0 verifies SDK framework linkage only. Hardware ML acceptance runs separately.")
+            Text(L10n.tr("root.footer.apple_ml"))
+        }
+    }
+
+    private func localizedAdapterRole(_ adapter: AppleMLAdapterDescriptor) -> String {
+        switch adapter.id {
+        case "music-understanding":
+            L10n.tr("root.ml.role.music_understanding")
+        case "core-ai-offline":
+            L10n.tr("root.ml.role.core_ai_offline")
+        case "bnns-graph-rt":
+            L10n.tr("root.ml.role.bnns_graph_rt")
+        case "speech-lyrics":
+            L10n.tr("root.ml.role.speech_lyrics")
+        case "foundation-models-presets":
+            L10n.tr("root.ml.role.foundation_models_presets")
+        default:
+            adapter.role
         }
     }
 
     private func adapterFootnote(_ adapter: AppleMLAdapterDescriptor) -> String {
-        let packNote = adapter.requiresModelPack ? "Optional model pack" : "Built into OS"
-        return "Target: Phase \(adapter.targetPhase) · \(packNote)"
+        let packNote = adapter.requiresModelPack
+            ? L10n.tr("root.ml.pack_optional")
+            : L10n.tr("root.ml.built_into_os")
+        return L10n.fmt("root.ml.target_phase_footnote", adapter.targetPhase, packNote)
     }
 
     private func readinessBadge(for readiness: AppleMLReadiness) -> some View {
         switch readiness {
         case .frameworkLinked:
-            statusBadge("SDK Linked", tint: .green)
+            statusBadge(L10n.tr("root.ml.readiness.sdk_linked"), tint: .green)
         case .planned:
-            statusBadge("Planned", tint: .secondary)
+            statusBadge(L10n.tr("root.ml.readiness.planned"), tint: .secondary)
         case .unavailableInSimulator:
-            statusBadge("Device Only", tint: .orange)
+            statusBadge(L10n.tr("root.ml.readiness.device_only"), tint: .orange)
         }
     }
 

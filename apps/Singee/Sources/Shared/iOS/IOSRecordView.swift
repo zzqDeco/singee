@@ -53,7 +53,7 @@ struct IOSRecordView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(SingeePalette.canvasBackground(colorScheme))
-            .navigationTitle("录音")
+            .navigationTitle(L10n.tr("ios.tab.record"))
             .navigationBarTitleDisplayMode(.inline)
             .fileImporter(
                 isPresented: $showAccompanimentImporter,
@@ -122,7 +122,7 @@ struct IOSRecordView: View {
             .background(SingeePalette.cardBackground(colorScheme), in: Capsule())
 
             if store.telemetry.vocalClipped && (store.isRecording || store.isMonitoring) {
-                Text("音量偏大")
+                Text(L10n.tr("ios.record.volume_clipping"))
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(SingeePalette.dangerRed)
                     .padding(.horizontal, 8)
@@ -140,7 +140,7 @@ struct IOSRecordView: View {
 
     private var modeSelectorMenu: some View {
         let isDefaultMode = (store.selectedMode == .replaykitBroadcast)
-        let chipTitle = isDefaultMode ? "系统内录" : store.selectedMode.shortSegmentTitle
+        let chipTitle = store.selectedMode.shortSegmentTitle
         let chipForeground: Color = isDefaultMode ? .secondary : SingeePalette.vocalAccent
         let chipBackground: Color = isDefaultMode
             ? SingeePalette.cardBackground(colorScheme)
@@ -151,7 +151,9 @@ struct IOSRecordView: View {
                 Button {
                     store.switchMode(mode)
                 } label: {
-                    let itemTitle = mode == .replaykitBroadcast ? "系统内录（默认）" : mode.shortSegmentTitle
+                    let itemTitle = mode == .replaykitBroadcast
+                        ? L10n.tr("ios.record.mode.system_capture_default")
+                        : mode.shortSegmentTitle
                     if store.selectedMode == mode {
                         Label(itemTitle, systemImage: "checkmark")
                     } else {
@@ -175,7 +177,7 @@ struct IOSRecordView: View {
         .disabled(store.isRecording || store.isLoadingAccompaniment)
         .opacity((store.isRecording || store.isLoadingAccompaniment) ? 0.45 : 1.0)
         .accessibilityIdentifier("ios-mode-menu")
-        .accessibilityLabel("切换伴奏模式")
+        .accessibilityLabel(L10n.tr("ios.record.mode_menu_a11y"))
     }
 
     // MARK: - Lightweight Contextual Strip
@@ -190,13 +192,14 @@ struct IOSRecordView: View {
                     .frame(width: 6, height: 6)
                 Text(
                     store.isSystemBroadcastActive
-                        ? "系统内录已就绪，切到音乐或视频 App 播放伴奏"
-                        : "点右下角开启内录，切到音乐 App 播放伴奏即可跟唱"
+                        ? L10n.tr("ios.record.broadcast_ready_hint")
+                        : L10n.tr("ios.record.broadcast_idle_hint")
                 )
                 .font(.caption)
                 .foregroundStyle(store.isSystemBroadcastActive ? SingeePalette.okGreen : Color.secondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.85)
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
+                .minimumScaleFactor(0.88)
             }
             .frame(maxWidth: .infinity, alignment: .center)
             .padding(.vertical, 4)
@@ -205,7 +208,7 @@ struct IOSRecordView: View {
             filePlaybackStrip
 
         case .externalMixVocalOnly:
-            Text("后台播放任意音乐 App，仅录制纯净人声干轨")
+            Text(L10n.tr("ios.record.external_vocal_only_hint"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .center)
@@ -234,7 +237,7 @@ struct IOSRecordView: View {
                                     .foregroundStyle(.secondary)
                             }
                             if store.loadedFileUsingInstrumental {
-                                Text("纯伴奏")
+                                Text(L10n.tr("ios.record.instrumental_badge"))
                                     .font(.caption2.weight(.semibold))
                                     .foregroundStyle(SingeePalette.okGreen)
                             }
@@ -245,7 +248,7 @@ struct IOSRecordView: View {
 
                     if store.supportsCoreAI && !store.isSeparatingLoadedFile {
                         if store.loadedFileUsingInstrumental {
-                            Button("原曲") {
+                            Button(L10n.tr("ios.record.original_track_button")) {
                                 Task { await store.restoreOriginalLoadedFile() }
                             }
                             .font(.caption2.weight(.semibold))
@@ -253,7 +256,7 @@ struct IOSRecordView: View {
                             .controlSize(.small)
                             .disabled(store.isRecording)
                         } else {
-                            Button("去原唱") {
+                            Button(L10n.tr("ios.record.remove_vocals_button")) {
                                 store.requestSeparateLoadedFile()
                             }
                             .font(.caption2.weight(.semibold))
@@ -264,7 +267,7 @@ struct IOSRecordView: View {
                         }
                     }
 
-                    Button("更换") {
+                    Button(L10n.tr("ios.record.change_file_button")) {
                         showAccompanimentImporter = true
                     }
                     .font(.caption2.weight(.semibold))
@@ -280,7 +283,7 @@ struct IOSRecordView: View {
                     HStack(spacing: 8) {
                         ProgressView(value: min(max(store.stemProgress, 0), 1), total: 1.0)
                             .tint(SingeePalette.bgmAccent)
-                        Button("取消") {
+                        Button(L10n.tr("ios.common.cancel")) {
                             store.cancelStemSeparation()
                         }
                         .font(.caption2.weight(.semibold))
@@ -295,10 +298,10 @@ struct IOSRecordView: View {
                     HStack(spacing: 8) {
                         if store.isLoadingAccompaniment {
                             ProgressView().controlSize(.small)
-                            Text("正在解析音轨…")
+                            Text(L10n.tr("ios.record.parsing_audio"))
                         } else {
                             Image(systemName: "plus.circle.fill")
-                            Text("导入伴奏音频或视频")
+                            Text(L10n.tr("ios.record.import_bgm_button"))
                         }
                     }
                     .font(.subheadline.weight(.semibold))
@@ -322,7 +325,7 @@ struct IOSRecordView: View {
                         Circle()
                             .fill(store.isRecording ? SingeePalette.dangerRed : SingeePalette.okGreen)
                             .frame(width: 7, height: 7)
-                        Text(store.isRecording ? "正在录制" : "试麦中")
+                        Text(store.isRecording ? L10n.tr("ios.record.status_recording") : L10n.tr("ios.record.status_mic_check"))
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(store.isRecording ? SingeePalette.dangerRed : SingeePalette.okGreen)
                     }
@@ -371,7 +374,7 @@ struct IOSRecordView: View {
                                 .foregroundStyle(store.isMonitoring ? SingeePalette.vocalAccent : Color.primary)
                         }
 
-                    Text(store.isMonitoring ? "试麦中" : "试麦")
+                    Text(store.isMonitoring ? L10n.tr("ios.record.mic_check_active") : L10n.tr("ios.record.mic_check"))
                         .font(.caption2.weight(.medium))
                         .foregroundStyle(store.isMonitoring ? SingeePalette.vocalAccent : Color.secondary)
                 }
@@ -413,7 +416,7 @@ struct IOSRecordView: View {
             }
             .buttonStyle(.plain)
             .disabled(!store.canToggleAudio)
-            .accessibilityLabel(store.isRecording ? "停止录音" : "开始录音")
+            .accessibilityLabel(store.isRecording ? L10n.tr("ios.record.stop_recording_a11y") : L10n.tr("ios.record.start_recording_a11y"))
 
             Spacer(minLength: 16)
 
@@ -457,7 +460,7 @@ struct IOSRecordView: View {
                         }
                     }
 
-                    Text(active ? "停止内录" : "开启内录")
+                    Text(active ? L10n.tr("ios.record.stop_internal_capture") : L10n.tr("ios.record.start_internal_capture"))
                         .font(.caption2.weight(.medium))
                         .foregroundStyle(active ? SingeePalette.okGreen : Color.secondary)
                 }
@@ -466,7 +469,7 @@ struct IOSRecordView: View {
             .buttonStyle(.plain)
             .disabled(store.isRecording)
             .opacity(store.isRecording ? 0.42 : 1.0)
-            .accessibilityLabel(active ? "停止系统内录" : "开启系统内录")
+            .accessibilityLabel(active ? L10n.tr("ios.record.stop_internal_capture_a11y") : L10n.tr("ios.record.start_internal_capture_a11y"))
 
         case .filePlayback:
             Button {
@@ -482,14 +485,14 @@ struct IOSRecordView: View {
                                 .foregroundStyle(SingeePalette.bgmAccent)
                         }
 
-                    Text("伴奏音量")
+                    Text(L10n.tr("ios.record.bgm_volume"))
                         .font(.caption2.weight(.medium))
                         .foregroundStyle(.secondary)
                 }
                 .frame(width: 68)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("调节本地伴奏播放音量")
+            .accessibilityLabel(L10n.tr("ios.record.bgm_volume_a11y"))
 
         case .externalMixVocalOnly:
             Color.clear
@@ -528,9 +531,9 @@ struct IOSRecordView: View {
             return name
         }
         switch store.health.routeKind {
-        case .wiredHeadphones: return "有线耳机"
-        case .bluetooth: return "蓝牙耳机"
-        case .builtInSpeaker: return "扬声器"
+        case .wiredHeadphones: return L10n.tr("ios.route.wired_headphones")
+        case .bluetooth: return L10n.tr("ios.route.bluetooth_headphones")
+        case .builtInSpeaker: return L10n.tr("ios.route.speaker")
         }
     }
 }
@@ -550,7 +553,7 @@ private struct IOSCleanLiveWaveformView: View {
 
         VStack(spacing: 0) {
             waveformLane(
-                label: "人声",
+                label: L10n.tr("ios.track.vocal"),
                 samples: vocalSamples,
                 tint: SingeePalette.vocalAccent
             )
@@ -562,7 +565,7 @@ private struct IOSCleanLiveWaveformView: View {
                     .padding(.horizontal, 14)
 
                 waveformLane(
-                    label: "伴奏",
+                    label: L10n.tr("ios.track.bgm"),
                     samples: bgmSamples,
                     tint: SingeePalette.bgmAccent
                 )
@@ -662,10 +665,10 @@ private struct IOSBgmVolumeSheet: View {
                                 Circle()
                                     .fill(SingeePalette.bgmAccent)
                                     .frame(width: 7, height: 7)
-                                Text("伴奏播放音量")
+                                Text(L10n.tr("ios.record.bgm_playback_volume_title"))
                                     .font(.subheadline.weight(.semibold))
                             }
-                            Text("仅调节跟唱时的伴奏听感，落盘伴奏保持原电平")
+                            Text(L10n.tr("ios.record.bgm_playback_volume_subtitle"))
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                         }
@@ -682,7 +685,7 @@ private struct IOSBgmVolumeSheet: View {
                         tint: SingeePalette.bgmAccent,
                         isEnabled: true,
                         accessibilityId: "ios-slider-bgm-monitor-gain",
-                        accessibilityTitle: "伴奏播放音量"
+                        accessibilityTitle: L10n.tr("ios.record.bgm_playback_volume_title")
                     )
                 }
                 .padding(14)
@@ -692,11 +695,11 @@ private struct IOSBgmVolumeSheet: View {
             }
             .padding(16)
             .background(SingeePalette.canvasBackground(colorScheme))
-            .navigationTitle("伴奏音量")
+            .navigationTitle(L10n.tr("ios.record.bgm_volume"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("完成") {
+                    Button(L10n.tr("ios.common.done")) {
                         dismiss()
                     }
                     .fontWeight(.semibold)

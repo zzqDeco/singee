@@ -6,6 +6,7 @@ import CoreMedia
 import Darwin
 import Dispatch
 import Foundation
+import SingeeAssets
 import SingeeRT
 
 #if canImport(ScreenCaptureKit)
@@ -52,7 +53,7 @@ internal final class IOSSystemAudioCapturer: NSObject,
     func presentPicker() throws(IOSAudioEngineError) {
         let picker = SCContentSharingPicker.shared
         guard picker.isAvailable else {
-            throw .systemAudioCaptureFailed("当前设备或系统策略不支持系统内录捕获。")
+            throw .systemAudioCaptureFailed(L10n.tr("audio.ios.system_capture.unavailable"))
         }
 
         let shouldRegister = lock.withLock { () -> Bool in
@@ -251,7 +252,7 @@ internal final class IOSSystemAudioCapturer: @unchecked Sendable {
     }
 
     func presentPicker() throws(IOSAudioEngineError) {
-        throw .systemAudioCaptureFailed("iOS 模拟器不支持系统内录捕获，请在真机上使用。")
+        throw .systemAudioCaptureFailed(L10n.tr("audio.ios.system_capture.simulator_unsupported"))
     }
 
     func stopCapture(notify: Bool = true) {

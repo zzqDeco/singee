@@ -33,6 +33,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import dev.singee.android.R
 import uniffi.singee_bridge.DetectedVocalNote
 import uniffi.singee_bridge.NoteEdit
 import uniffi.singee_bridge.NoteEditMode
@@ -65,13 +66,17 @@ fun NoteTuningSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("手动音符微调", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(
+                    singeeString(R.string.note_tuning_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
                 Row {
                     TextButton(onClick = onResetAll, enabled = edits.isNotEmpty()) {
-                        Text("重置")
+                        Text(singeeString(R.string.common_reset))
                     }
                     TextButton(onClick = onDismiss) {
-                        Text("完成", fontWeight = FontWeight.SemiBold)
+                        Text(singeeString(R.string.common_done), fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -87,7 +92,7 @@ fun NoteTuningSheet(
                 }
             } else if (notes.isEmpty()) {
                 Text(
-                    text = "暂未检测到有效音符，请确认人声干轨包含清晰唱段。",
+                    text = singeeString(R.string.note_tuning_empty),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(vertical = 24.dp),
@@ -127,9 +132,14 @@ fun NoteTuningSheet(
                                     )
                                 }
 
-                                val refText = note.referenceMidi?.let { "原唱 ${midiNoteName(it.roundToInt())}" }
+                                val refText = note.referenceMidi?.let {
+                                    singeeString(R.string.note_tuning_ref_fmt, midiNoteName(it.roundToInt()))
+                                }
                                 Text(
-                                    text = refText ?: "实唱 ${midiNoteName(note.medianMidi.roundToInt())}",
+                                    text = refText ?: singeeString(
+                                        R.string.note_tuning_sung_fmt,
+                                        midiNoteName(note.medianMidi.roundToInt()),
+                                    ),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -177,9 +187,9 @@ fun NoteTuningSheet(
 
                                 StudioSegmentedControl(
                                     options = listOf(
-                                        NoteEditMode.AUTO to "自动",
-                                        NoteEditMode.FLATTEN to "抹平",
-                                        NoteEditMode.BYPASS to "原声",
+                                        NoteEditMode.AUTO to singeeString(R.string.note_mode_auto),
+                                        NoteEditMode.FLATTEN to singeeString(R.string.note_mode_flatten),
+                                        NoteEditMode.BYPASS to singeeString(R.string.note_mode_bypass),
                                     ),
                                     selected = mode,
                                     onSelect = { nextMode -> onUpdateEdit(note.noteId, offset, nextMode) },

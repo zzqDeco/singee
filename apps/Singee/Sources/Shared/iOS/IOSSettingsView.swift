@@ -12,6 +12,7 @@ struct IOSSettingsView: View {
     let store: IOSSessionStore
 
     @Environment(\.colorScheme) private var colorScheme
+    @State private var localeController = SingeeLocaleController.shared
     @AppStorage(SingeeAppearanceMode.storageKey)
     private var appearanceRaw: String = SingeeAppearanceMode.system.rawValue
     @AppStorage(SingeeDefaultPolishPreset.storageKey)
@@ -20,6 +21,13 @@ struct IOSSettingsView: View {
     private var defaultExportFormatRaw: String = IOSExportFormat.m4a.rawValue
 
     @State private var isScanningModels = false
+
+    private var appLanguageBinding: Binding<SingeeAppLanguage> {
+        Binding(
+            get: { localeController.language },
+            set: { localeController.setLanguage($0) }
+        )
+    }
 
     private var readyModelCount: Int {
         ModelPackCatalog.all.filter { store.state(for: $0.id).isReady }.count
@@ -40,7 +48,7 @@ struct IOSSettingsView: View {
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
             .background(SingeePalette.canvasBackground(colorScheme))
-            .navigationTitle("设置")
+            .navigationTitle(L10n.tr("ios.tab.settings"))
             .navigationBarTitleDisplayMode(.inline)
             .onChange(of: defaultExportFormatRaw) { _, newValue in
                 if let fmt = IOSExportFormat(rawValue: newValue) {
@@ -53,8 +61,15 @@ struct IOSSettingsView: View {
     // MARK: - Appearance & Studio Defaults
 
     private var preferencesSection: some View {
-        Section("外观与默认偏好") {
-            Picker("外观模式", selection: $appearanceRaw) {
+        Section(L10n.tr("ios.settings.section.preferences")) {
+            Picker(L10n.tr("ios.settings.language"), selection: appLanguageBinding) {
+                ForEach(SingeeAppLanguage.allCases) { lang in
+                    Text(lang.autonym).tag(lang)
+                }
+            }
+            .accessibilityIdentifier("ios-picker-app-language")
+
+            Picker(L10n.tr("ios.settings.appearance_mode"), selection: $appearanceRaw) {
                 ForEach(SingeeAppearanceMode.allCases) { mode in
                     Label(mode.title, systemImage: mode.iconName)
                         .tag(mode.rawValue)
@@ -62,14 +77,14 @@ struct IOSSettingsView: View {
             }
             .accessibilityIdentifier("ios-picker-appearance-mode")
 
-            Picker("一键优化默认修音风格", selection: $defaultPolishPresetRaw) {
+            Picker(L10n.tr("ios.settings.default_polish_preset"), selection: $defaultPolishPresetRaw) {
                 ForEach(SingeeDefaultPolishPreset.allCases) { preset in
                     Text(preset.title).tag(preset.rawValue)
                 }
             }
             .accessibilityIdentifier("ios-picker-default-polish-preset")
 
-            Picker("默认导出格式", selection: $defaultExportFormatRaw) {
+            Picker(L10n.tr("ios.settings.default_export_format"), selection: $defaultExportFormatRaw) {
                 ForEach(IOSExportFormat.allCases) { format in
                     Text(format.title).tag(format.rawValue)
                 }
@@ -93,17 +108,17 @@ struct IOSSettingsView: View {
                 store.openModelPackSheet()
             } label: {
                 HStack {
-                    Label("管理离线 AI 模型包", systemImage: "sparkles.rectangle.stack")
+                    Label(L10n.tr("ios.settings.manage_model_packs"), systemImage: "sparkles.rectangle.stack")
                     Spacer()
                     if store.pendingLicensePackCount > 0 {
-                        Text("\(store.pendingLicensePackCount) 待确认")
+                        Text(L10n.fmt("ios.settings.pending_license_count", store.pendingLicensePackCount))
                             .font(.caption2.weight(.semibold))
                             .foregroundStyle(SingeePalette.warnAmber)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 3)
                             .background(SingeePalette.warnAmber.opacity(0.14), in: Capsule())
                     } else {
-                        Text("\(readyModelCount)/\(ModelPackCatalog.all.count) 已就绪")
+                        Text(L10n.fmt("ios.settings.ready_model_count", readyModelCount, ModelPackCatalog.all.count))
                             .font(.caption.monospacedDigit())
                             .foregroundStyle(.secondary)
                     }
@@ -123,7 +138,7 @@ struct IOSSettingsView: View {
                 }
             } label: {
                 HStack {
-                    Label("扫描「文件」预置模型目录", systemImage: "folder.badge.gearshape")
+                    Label(L10n.tr("ios.settings.scan_prestaged_models"), systemImage: "folder.badge.gearshape")
                     Spacer()
                     if isScanningModels {
                         ProgressView()
@@ -133,24 +148,24 @@ struct IOSSettingsView: View {
             }
             .disabled(isScanningModels || store.isImportingModelPack)
         } header: {
-            Text("离线 AI 模型")
+            Text(L10n.tr("ios.settings.section.offline_models"))
         } footer: {
-            Text("零模型包也可完整使用录音、混音、自动修音与导出；移除模型不会影响已保存作品。")
+            Text(L10n.tr("ios.settings.offline_models_footer"))
         }
     }
 
     private func modelStatusRow(title: String, state: ModelPackInstallState) -> some View {
         let (label, tint): (String, Color) = switch state {
         case .ready:
-            ("已就绪", SingeePalette.okGreen)
+            (L10n.tr("ios.model_pack.status.ready"), SingeePalette.okGreen)
         case .installedPendingLicense:
-            ("待确认许可", SingeePalette.warnAmber)
+            (L10n.tr("ios.model_pack.status.pending_license"), SingeePalette.warnAmber)
         case .notInstalled:
-            ("未安装", .secondary)
+            (L10n.tr("ios.model_pack.status.not_installed"), .secondary)
         case .downloading:
-            ("导入中", SingeePalette.bgmAccent)
+            (L10n.tr("ios.settings.model_status.importing"), SingeePalette.bgmAccent)
         case .failed:
-            ("导入失败", SingeePalette.dangerRed)
+            (L10n.tr("ios.settings.model_status.import_failed"), SingeePalette.dangerRed)
         }
 
         return HStack {
@@ -167,13 +182,16 @@ struct IOSSettingsView: View {
 
     private var audioDiagnosticsSection: some View {
         Section {
-            LabeledContent("当前音频路由", value: currentRouteLabel)
-            LabeledContent("音频采集规格", value: "48 kHz / 32-bit Float 双轨无损")
-            LabeledContent("伴奏内录方案", value: "iOS 27 ScreenCaptureKit")
+            LabeledContent(L10n.tr("ios.settings.current_audio_route"), value: currentRouteLabel)
+            LabeledContent(
+                L10n.tr("ios.settings.capture_spec_label"),
+                value: L10n.tr("ios.settings.capture_spec_value")
+            )
+            LabeledContent(L10n.tr("ios.settings.internal_capture_label"), value: "iOS 27 ScreenCaptureKit")
         } header: {
-            Text("音频与路由状态")
+            Text(L10n.tr("ios.settings.section.audio_route"))
         } footer: {
-            Text("移动端耳返已关闭以避免回环与蓝牙延迟干扰；录音原轨始终保持无损。")
+            Text(L10n.tr("ios.settings.audio_route_footer"))
         }
     }
 
@@ -183,23 +201,26 @@ struct IOSSettingsView: View {
             return name
         }
         switch store.health.routeKind {
-        case .wiredHeadphones: return "有线耳机"
-        case .bluetooth: return "蓝牙耳机"
-        case .builtInSpeaker: return "内置扬声器"
+        case .wiredHeadphones: return L10n.tr("ios.route.wired_headphones")
+        case .bluetooth: return L10n.tr("ios.route.bluetooth_headphones")
+        case .builtInSpeaker: return L10n.tr("ios.route.builtin_speaker")
         }
     }
 
     // MARK: - Storage & About
 
     private var aboutSection: some View {
-        Section("关于与能力") {
-            LabeledContent("已保存作品", value: "\(store.projects.count) 首")
+        Section(L10n.tr("ios.settings.section.about")) {
+            LabeledContent(
+                L10n.tr("ios.settings.saved_projects"),
+                value: L10n.fmt("ios.settings.saved_projects_count", store.projects.count)
+            )
             NavigationLink {
                 RootView()
             } label: {
-                Label("平台与 Apple 27 ML 能力", systemImage: "cpu")
+                Label(L10n.tr("ios.settings.platform_capabilities"), systemImage: "cpu")
             }
-            LabeledContent("核心版本", value: "v\(store.coreVersionText) · Apache-2.0")
+            LabeledContent(L10n.tr("ios.settings.core_version"), value: "v\(store.coreVersionText) · Apache-2.0")
         }
     }
 }

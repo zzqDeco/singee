@@ -47,7 +47,7 @@ struct MacSettingsView: View {
             .frame(maxWidth: .infinity, alignment: .center)
         }
         .background(SingeePalette.canvasBackground(colorScheme))
-        .navigationTitle("设置")
+        .navigationTitle(L10n.tr("mac.tab.settings"))
         .onChange(of: defaultExportFormatRaw) { _, newValue in
             if let format = MacExportFormat(rawValue: newValue) {
                 store.setDefaultExportFormat(format)
@@ -59,53 +59,69 @@ struct MacSettingsView: View {
 
     private var preferencesCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("外观与默认偏好")
+            Text(L10n.tr("mac.settings.preferences.title"))
                 .font(.subheadline.weight(.semibold))
 
             HStack(spacing: 12) {
-                Text("外观模式")
+                Text(L10n.tr("mac.settings.preferences.appearance"))
                     .font(.subheadline)
                 Spacer(minLength: 12)
-                Picker("外观模式", selection: $appearanceRaw) {
+                Picker(L10n.tr("mac.settings.preferences.appearance"), selection: $appearanceRaw) {
                     ForEach(SingeeAppearanceMode.allCases) { mode in
                         Text(mode.title).tag(mode.rawValue)
                     }
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                .frame(width: 220)
+                .frame(minWidth: 220, maxWidth: 340)
                 .accessibilityIdentifier("menu-appearance-mode")
             }
 
             Divider().opacity(0.55)
 
             HStack(spacing: 12) {
-                Text("一键优化默认修音风格")
+                Text(L10n.tr("mac.settings.preferences.language"))
                     .font(.subheadline)
                 Spacer(minLength: 12)
-                Picker("默认修音风格", selection: $defaultPolishPresetRaw) {
+                Picker(L10n.tr("mac.settings.preferences.language"), selection: appLanguageBinding) {
+                    ForEach(SingeeAppLanguage.allCases) { lang in
+                        Text(lang.autonym).tag(lang)
+                    }
+                }
+                .labelsHidden()
+                .frame(width: 200)
+                .accessibilityIdentifier("picker-app-language")
+            }
+
+            Divider().opacity(0.55)
+
+            HStack(spacing: 12) {
+                Text(L10n.tr("mac.settings.preferences.default_polish_preset"))
+                    .font(.subheadline)
+                Spacer(minLength: 12)
+                Picker(L10n.tr("mac.settings.preferences.default_polish_preset"), selection: $defaultPolishPresetRaw) {
                     ForEach(SingeeDefaultPolishPreset.allCases) { preset in
                         Text(preset.title).tag(preset.rawValue)
                     }
                 }
                 .labelsHidden()
-                .frame(width: 170)
+                .frame(width: 200)
                 .accessibilityIdentifier("picker-default-polish-preset")
             }
 
             Divider().opacity(0.55)
 
             HStack(spacing: 12) {
-                Text("默认导出格式")
+                Text(L10n.tr("mac.settings.preferences.default_export_format"))
                     .font(.subheadline)
                 Spacer(minLength: 12)
-                Picker("默认导出格式", selection: $defaultExportFormatRaw) {
+                Picker(L10n.tr("mac.settings.preferences.default_export_format"), selection: $defaultExportFormatRaw) {
                     ForEach(MacExportFormat.allCases, id: \.self) { format in
                         Text(format.title).tag(format.rawValue)
                     }
                 }
                 .labelsHidden()
-                .frame(width: 200)
+                .frame(width: 220)
                 .accessibilityIdentifier("picker-default-export-format")
             }
         }
@@ -117,14 +133,14 @@ struct MacSettingsView: View {
     private var audioHardwareCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("音频设备与声学标定")
+                Text(L10n.tr("mac.settings.audio.title"))
                     .font(.subheadline.weight(.semibold))
                 Spacer()
                 Button {
                     store.refreshDevices()
                     store.refreshRunningApps()
                 } label: {
-                    Label("刷新设备", systemImage: "arrow.clockwise")
+                    Label(L10n.tr("mac.settings.audio.refresh_devices"), systemImage: "arrow.clockwise")
                         .font(.caption)
                 }
                 .buttonStyle(.bordered)
@@ -133,13 +149,13 @@ struct MacSettingsView: View {
             }
 
             HStack(spacing: 12) {
-                Text("输入麦克风")
+                Text(L10n.tr("mac.settings.audio.input_mic"))
                     .font(.subheadline)
-                    .frame(width: 88, alignment: .leading)
+                    .frame(width: 132, alignment: .leading)
 
-                Picker("输入麦克风", selection: inputDeviceBinding) {
+                Picker(L10n.tr("mac.settings.audio.input_mic"), selection: inputDeviceBinding) {
                     if store.inputDevices.isEmpty {
-                        Text("未检测到麦克风").tag(AudioObjectID?.none)
+                        Text(L10n.tr("mac.settings.audio.no_mic")).tag(AudioObjectID?.none)
                     } else {
                         ForEach(store.inputDevices, id: \.self) { device in
                             Text(deviceLabel(device)).tag(Optional(device.id))
@@ -151,13 +167,13 @@ struct MacSettingsView: View {
             }
 
             HStack(spacing: 12) {
-                Text("监听输出")
+                Text(L10n.tr("mac.settings.audio.monitor_output"))
                     .font(.subheadline)
-                    .frame(width: 88, alignment: .leading)
+                    .frame(width: 132, alignment: .leading)
 
-                Picker("监听输出", selection: outputDeviceBinding) {
+                Picker(L10n.tr("mac.settings.audio.monitor_output"), selection: outputDeviceBinding) {
                     if store.outputDevices.isEmpty {
-                        Text("未检测到输出设备").tag(AudioObjectID?.none)
+                        Text(L10n.tr("mac.settings.audio.no_output")).tag(AudioObjectID?.none)
                     } else {
                         ForEach(store.outputDevices, id: \.self) { device in
                             Text(deviceLabel(device)).tag(Optional(device.id))
@@ -173,15 +189,15 @@ struct MacSettingsView: View {
             HStack(alignment: .center, spacing: 10) {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 8) {
-                        Text("本机外放声学标定")
+                        Text(L10n.tr("mac.settings.calibration.title"))
                             .font(.subheadline)
                         if store.activeAcousticProfile != nil {
-                            statusBadge("已启用本机模型", tint: SingeePalette.okGreen)
+                            statusBadge(L10n.tr("mac.settings.calibration.badge_active"), tint: SingeePalette.okGreen)
                         } else {
-                            statusBadge("前奏自学习", tint: .secondary)
+                            statusBadge(L10n.tr("mac.settings.calibration.badge_auto_learn"), tint: .secondary)
                         }
                     }
-                    Text("18 秒扫频采样建立扬声器到麦克风声学模型，外放唱歌提取人声更干净。")
+                    Text(L10n.tr("mac.settings.calibration.description"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -189,7 +205,7 @@ struct MacSettingsView: View {
                 Spacer(minLength: 8)
 
                 if store.activeAcousticProfile != nil {
-                    Button("清除", role: .destructive) {
+                    Button(L10n.tr("mac.common.clear"), role: .destructive) {
                         store.clearActiveSpeakerAcousticProfile()
                     }
                     .buttonStyle(.bordered)
@@ -197,7 +213,7 @@ struct MacSettingsView: View {
                     .disabled(store.isRecording || store.isCalibratingSpeaker)
                 }
 
-                Button("采样标定…") {
+                Button(L10n.tr("mac.settings.calibration.action")) {
                     store.showSpeakerCalibrationSheet = true
                 }
                 .buttonStyle(.borderedProminent)
@@ -215,16 +231,16 @@ struct MacSettingsView: View {
     private var offlineModelsCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                Text("离线 AI 模型")
+                Text(L10n.tr("mac.settings.models.title"))
                     .font(.subheadline.weight(.semibold))
 
                 Spacer()
 
-                Text("已就绪 \(readyModelCount)/4")
+                Text(L10n.fmt("mac.settings.models.ready_count", String(readyModelCount), "4"))
                     .font(.caption.weight(.medium).monospacedDigit())
                     .foregroundStyle(readyModelCount == 4 ? SingeePalette.okGreen : .secondary)
 
-                Button("管理模型包…") {
+                Button(L10n.tr("mac.settings.models.manage")) {
                     store.openModelPackSheet()
                 }
                 .buttonStyle(.borderedProminent)
@@ -260,9 +276,9 @@ struct MacSettingsView: View {
 
             Toggle(isOn: echoUseAIBinding) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("外放人声提取启用三级 AI 深度净声")
+                    Text(L10n.tr("mac.settings.models.echo_ai_toggle_title"))
                         .font(.subheadline)
-                    Text("串联声学回声消除 + MDX 伴奏抑制 + DeepFilterNet3 净噪，无模型时自动回退纯 DSP。")
+                    Text(L10n.tr("mac.settings.models.echo_ai_toggle_subtitle"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -277,15 +293,15 @@ struct MacSettingsView: View {
     private func modelSummaryPill(title: String, state: ModelPackInstallState) -> some View {
         let (label, tint): (String, Color) = switch state {
         case .ready:
-            ("已就绪", SingeePalette.okGreen)
+            (L10n.tr("mac.model.status.ready"), SingeePalette.okGreen)
         case .installedPendingLicense:
-            ("待确认许可", SingeePalette.warnAmber)
+            (L10n.tr("mac.model.status.pending_license"), SingeePalette.warnAmber)
         case .notInstalled:
-            ("未安装", .secondary)
+            (L10n.tr("mac.model.status.not_installed"), .secondary)
         case .downloading:
-            ("导入中", SingeePalette.bgmAccent)
+            (L10n.tr("mac.model.status.importing"), SingeePalette.bgmAccent)
         case .failed:
-            ("异常", SingeePalette.dangerRed)
+            (L10n.tr("mac.model.status.error_short"), SingeePalette.dangerRed)
         }
 
         return HStack(spacing: 8) {
@@ -303,17 +319,17 @@ struct MacSettingsView: View {
 
     private var storageAndStatusCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("存储与关于")
+            Text(L10n.tr("mac.settings.storage.title"))
                 .font(.subheadline.weight(.semibold))
 
             HStack(spacing: 12) {
-                Text("本地作品目录")
+                Text(L10n.tr("mac.settings.storage.projects_dir"))
                     .font(.subheadline)
                 Spacer(minLength: 8)
-                Text("\(store.projects.count) 首 · 48 kHz 无损")
+                Text(L10n.fmt("mac.settings.storage.projects_summary", String(store.projects.count)))
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
-                Button("在访达中打开") {
+                Button(L10n.tr("mac.settings.storage.open_in_finder")) {
                     store.revealProjectsDirectoryInFinder()
                 }
                 .buttonStyle(.bordered)
@@ -329,7 +345,7 @@ struct MacSettingsView: View {
                 Text("Apache-2.0")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Button("平台与能力…") {
+                Button(L10n.tr("mac.settings.about.capabilities")) {
                     showStatusSheet = true
                 }
                 .buttonStyle(.bordered)
@@ -356,12 +372,19 @@ struct MacSettingsView: View {
 
     private func deviceLabel(_ device: AudioDeviceInfo) -> String {
         if device.isBluetooth {
-            return "\(device.name)（蓝牙）"
+            return L10n.fmt("mac.device.bluetooth_suffix", device.name)
         }
         if device.isBuiltInSpeaker {
-            return "\(device.name)（外放）"
+            return L10n.fmt("mac.device.speaker_suffix", device.name)
         }
         return device.name
+    }
+
+    private var appLanguageBinding: Binding<SingeeAppLanguage> {
+        Binding(
+            get: { SingeeLocaleController.shared.language },
+            set: { SingeeLocaleController.shared.setLanguage($0) }
+        )
     }
 
     private var inputDeviceBinding: Binding<AudioObjectID?> {

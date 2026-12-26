@@ -2,8 +2,10 @@
 
 package dev.singee.android.ml
 
+import dev.singee.android.R
 import dev.singee.android.audio.SINGEE_SAMPLE_RATE_HZ
 import dev.singee.android.audio.WavFloatIo
+import dev.singee.android.i18n.SingeeI18n
 import kotlinx.coroutines.ensureActive
 import kotlin.coroutines.coroutineContext
 import kotlin.math.PI
@@ -46,15 +48,18 @@ object AndroidOfflineEchoCanceller {
         vocalWav: File,
         bgmWav: File,
         outputMono48kWav: File,
+        i18n: SingeeI18n,
         hintDelayMs: Double? = null,
         preserveNaturalResidualForNeuralStage: Boolean = true,
         onProgress: (Float, String) -> Unit = { _, _ -> },
     ): AndroidEchoResult {
         coroutineContext.ensureActive()
-        onProgress(0.05f, "正在检测外放串音…")
+        onProgress(0.05f, i18n.str(R.string.ml_aec_detecting))
 
-        val decodedVocal = WavFloatIo.readWav(vocalWav) ?: throw IllegalStateException("无法读取人声轨。")
-        val decodedBgm = WavFloatIo.readWav(bgmWav) ?: throw IllegalStateException("无法读取伴奏轨。")
+        val decodedVocal = WavFloatIo.readWav(vocalWav)
+            ?: throw IllegalStateException(i18n.str(R.string.ml_aec_err_read_vocal))
+        val decodedBgm = WavFloatIo.readWav(bgmWav)
+            ?: throw IllegalStateException(i18n.str(R.string.ml_aec_err_read_bgm))
         val vocal = WavFloatIo.resampleInterleaved(
             WavFloatIo.toMono(decodedVocal.samples, decodedVocal.channels),
             1,
@@ -69,7 +74,7 @@ object AndroidOfflineEchoCanceller {
         )
         val bgmFrames = bgmStereo.size / 2
         if (vocal.size < MIN_FRAMES || bgmFrames < MIN_FRAMES) {
-            throw IllegalStateException("音频长度不足，无法进行回声分析。")
+            throw IllegalStateException(i18n.str(R.string.ml_aec_err_too_short))
         }
 
         val bgmL = FloatArray(bgmFrames)
@@ -85,7 +90,7 @@ object AndroidOfflineEchoCanceller {
 
         val delay = detectBleedDelay(vocal, bgmMid, hintDelayMs)
         if (!delay.detected) {
-            onProgress(1f, "未检测到明显外放串音")
+            onProgress(1f, i18n.str(R.string.ml_aec_no_bleed))
             return AndroidEchoResult(
                 detectedBleed = false,
                 estimatedDelayMs = delay.lagSamples48 * 1000.0 / SAMPLE_RATE_48K.toDouble(),
@@ -97,7 +102,7 @@ object AndroidOfflineEchoCanceller {
         }
 
         coroutineContext.ensureActive()
-        onProgress(0.25f, "正在消除声学回声…")
+        onProgress(0.25f, i18n.str(R.string.ml_aec_cancelling))
         val n = vocal.size
         val alignedL = FloatArray(n)
         val alignedR = FloatArray(n)
@@ -115,6 +120,7 @@ object AndroidOfflineEchoCanceller {
             refL = alignedL,
             refR = alignedR,
             preserveResidual = preserveNaturalResidualForNeuralStage,
+            i18n = i18n,
             onProgress = onProgress,
         )
 
@@ -126,7 +132,7 @@ object AndroidOfflineEchoCanceller {
             sampleRateHz = SAMPLE_RATE_48K,
             interleavedSamples = cleaned.samples,
         )
-        onProgress(1f, "声学回声消除完成")
+        onProgress(1f, i18n.str(R.string.ml_aec_done))
         return AndroidEchoResult(
             detectedBleed = true,
             estimatedDelayMs = lag * 1000.0 / SAMPLE_RATE_48K.toDouble(),
@@ -223,6 +229,7 @@ object AndroidOfflineEchoCanceller {
         refL: FloatArray,
         refR: FloatArray,
         preserveResidual: Boolean,
+        i18n: SingeeI18n,
         onProgress: (Float, String) -> Unit,
     ): CancelBuffer {
         val n = vocal.size
@@ -305,7 +312,7 @@ object AndroidOfflineEchoCanceller {
         }
 
         // Pass 2: subtract H_L * L + H_R * R and overlap-add back to time domain
-        onProgress(0.65f, "正在重建干净人声…")
+        onProgress(0.65f, i18n.str(R.string.ml_aec_reconstructing))
         val out = FloatArray(n)
         val winSum = FloatArray(n)
         val eRe = FloatArray(STFT_BINS)

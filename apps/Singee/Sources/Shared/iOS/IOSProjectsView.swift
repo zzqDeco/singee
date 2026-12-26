@@ -54,12 +54,12 @@ struct IOSProjectsView: View {
                     projectListContent
                 }
             }
-            .navigationTitle("作品")
+            .navigationTitle(L10n.tr("ios.tab.projects"))
             .navigationBarTitleDisplayMode(.inline)
             .searchable(
                 text: $librarySearchQuery,
                 placement: .navigationBarDrawer(displayMode: .automatic),
-                prompt: "搜索作品…"
+                prompt: L10n.tr("ios.projects.search_prompt")
             )
             .navigationDestination(for: String.self) { projectID in
                 projectEditorDestination(projectID: projectID)
@@ -82,42 +82,47 @@ struct IOSProjectsView: View {
                 IOSExportShareSheet(store: store)
             }
             .alert(
-                "重命名作品",
+                L10n.tr("ios.projects.rename.title"),
                 isPresented: Binding(
                     get: { pendingRenameProject != nil },
                     set: { if !$0 { pendingRenameProject = nil } }
                 ),
                 presenting: pendingRenameProject
             ) { project in
-                TextField("输入新名称", text: $renameDraft)
-                Button("保存") {
+                TextField(L10n.tr("ios.projects.rename.placeholder"), text: $renameDraft)
+                Button(L10n.tr("ios.common.save")) {
                     if store.renameProject(id: project.projectId, newName: renameDraft) {
                         pendingRenameProject = nil
                     }
                 }
-                Button("取消", role: .cancel) {
+                Button(L10n.tr("ios.common.cancel"), role: .cancel) {
                     pendingRenameProject = nil
                 }
             } message: { _ in
-                Text("仅修改作品显示名称，原始录音文件保持不变。")
+                Text(L10n.tr("ios.projects.rename.message"))
             }
             .alert(
-                "删除作品？",
+                L10n.tr("ios.projects.delete.title"),
                 isPresented: Binding(
                     get: { pendingDeleteProject != nil },
                     set: { if !$0 { pendingDeleteProject = nil } }
                 ),
                 presenting: pendingDeleteProject
             ) { project in
-                Button("删除", role: .destructive) {
+                Button(L10n.tr("ios.common.delete"), role: .destructive) {
                     store.deleteProject(id: project.projectId)
                     pendingDeleteProject = nil
                 }
-                Button("取消", role: .cancel) {
+                Button(L10n.tr("ios.common.cancel"), role: .cancel) {
                     pendingDeleteProject = nil
                 }
             } message: { project in
-                Text("将移除「\(SingeeProjectTitleFormatter.displayTitle(IOSSessionStore.projectTitle(project)))」及其录音文件，此操作不可撤销。")
+                Text(
+                    L10n.fmt(
+                        "ios.projects.delete.message",
+                        SingeeProjectTitleFormatter.displayTitle(IOSSessionStore.projectTitle(project))
+                    )
+                )
             }
         }
     }
@@ -135,7 +140,7 @@ struct IOSProjectsView: View {
                         Button(role: .destructive) {
                             pendingDeleteProject = project
                         } label: {
-                            Label("删除", systemImage: "trash")
+                            Label(L10n.tr("ios.common.delete"), systemImage: "trash")
                         }
                         .disabled(store.isProcessing(projectID: project.projectId))
 
@@ -143,7 +148,7 @@ struct IOSProjectsView: View {
                             renameDraft = IOSSessionStore.projectTitle(project)
                             pendingRenameProject = project
                         } label: {
-                            Label("重命名", systemImage: "pencil")
+                            Label(L10n.tr("ios.projects.action.rename"), systemImage: "pencil")
                         }
                         .tint(SingeePalette.bgmAccent)
                     }
@@ -151,20 +156,20 @@ struct IOSProjectsView: View {
                         Button {
                             store.openProjectEditor(id: project.projectId)
                         } label: {
-                            Label("打开编辑", systemImage: "slider.horizontal.3")
+                            Label(L10n.tr("ios.projects.action.open_editor"), systemImage: "slider.horizontal.3")
                         }
 
                         Button {
                             renameDraft = IOSSessionStore.projectTitle(project)
                             pendingRenameProject = project
                         } label: {
-                            Label("重命名作品", systemImage: "pencil")
+                            Label(L10n.tr("ios.projects.action.rename_project"), systemImage: "pencil")
                         }
 
                         Button(role: .destructive) {
                             pendingDeleteProject = project
                         } label: {
-                            Label("删除作品", systemImage: "trash")
+                            Label(L10n.tr("ios.projects.action.delete_project"), systemImage: "trash")
                         }
                         .disabled(store.isProcessing(projectID: project.projectId))
                     }
@@ -183,9 +188,9 @@ struct IOSProjectsView: View {
         let durationText = IOSSessionStore.formatDuration(ms: max(project.vocalDurationMs, project.bgmDurationMs))
         let isBusy = store.isProcessing(projectID: project.projectId)
         let statusTag: (String, Color)? = if project.hasPolishedVocal && project.usePolishedVocal {
-            ("已修音", SingeePalette.vocalAccent)
+            (L10n.tr("ios.projects.badge.polished"), SingeePalette.vocalAccent)
         } else if project.hasCleanVocal || project.hasBgmInstrumental {
-            ("已净声", SingeePalette.okGreen)
+            (L10n.tr("ios.projects.badge.cleaned"), SingeePalette.okGreen)
         } else {
             nil
         }
@@ -277,14 +282,14 @@ struct IOSProjectsView: View {
                         Image(systemName: "square.and.arrow.up")
                     }
                     .disabled(store.isProcessing(projectID: project.projectId))
-                    .accessibilityLabel("导出与分享")
+                    .accessibilityLabel(L10n.tr("ios.export.title"))
 
                     Menu {
                         Button {
                             renameDraft = IOSSessionStore.projectTitle(project)
                             pendingRenameProject = project
                         } label: {
-                            Label("重命名作品", systemImage: "pencil")
+                            Label(L10n.tr("ios.projects.action.rename_project"), systemImage: "pencil")
                         }
 
                         if project.hasCleanVocal {
@@ -292,7 +297,9 @@ struct IOSProjectsView: View {
                                 store.updateMixUseCleanVocal(!store.mixUseCleanVocal)
                             } label: {
                                 Label(
-                                    store.mixUseCleanVocal ? "切换为原始干声" : "使用 AI 净声干声",
+                                    store.mixUseCleanVocal
+                                        ? L10n.tr("ios.editor.menu.use_raw_vocal")
+                                        : L10n.tr("ios.editor.menu.use_clean_vocal"),
                                     systemImage: "waveform"
                                 )
                             }
@@ -302,7 +309,7 @@ struct IOSProjectsView: View {
                         Button {
                             store.autoBalanceSelectedProjectLoudness()
                         } label: {
-                            Label("智能配平人声与伴奏音量", systemImage: "slider.horizontal.3")
+                            Label(L10n.tr("ios.editor.menu.auto_balance"), systemImage: "slider.horizontal.3")
                         }
                         .disabled(store.isPolishingSelectedProject || store.isExporting)
 
@@ -312,7 +319,7 @@ struct IOSProjectsView: View {
                             Button {
                                 store.separateSelectedProjectBgm()
                             } label: {
-                                Label("单独去伴奏原唱", systemImage: "waveform.badge.minus")
+                                Label(L10n.tr("ios.editor.menu.separate_bgm"), systemImage: "waveform.badge.minus")
                             }
                             .disabled(store.isSeparatingStem || store.isExporting)
                         }
@@ -320,7 +327,7 @@ struct IOSProjectsView: View {
                         Button {
                             store.extractCleanVocalForSelectedProject()
                         } label: {
-                            Label("单独提取人声净声", systemImage: "sparkles")
+                            Label(L10n.tr("ios.editor.menu.extract_clean_vocal"), systemImage: "sparkles")
                         }
                         .disabled(store.isCancellingEcho || store.isExporting)
 
@@ -329,13 +336,13 @@ struct IOSProjectsView: View {
                         Button(role: .destructive) {
                             pendingDeleteProject = project
                         } label: {
-                            Label("删除作品", systemImage: "trash")
+                            Label(L10n.tr("ios.projects.action.delete_project"), systemImage: "trash")
                         }
                         .disabled(store.isProcessing(projectID: project.projectId))
                     } label: {
                         Image(systemName: "ellipsis.circle")
                     }
-                    .accessibilityLabel("作品选项")
+                    .accessibilityLabel(L10n.tr("ios.editor.menu_a11y"))
                 }
             }
             .onAppear {
@@ -345,7 +352,7 @@ struct IOSProjectsView: View {
             }
         } else {
             emptyStateView
-                .navigationTitle("作品")
+                .navigationTitle(L10n.tr("ios.tab.projects"))
                 .navigationBarTitleDisplayMode(.inline)
         }
     }
@@ -354,11 +361,11 @@ struct IOSProjectsView: View {
 
     private var emptyStateView: some View {
         ContentUnavailableView {
-            Label("暂无作品", systemImage: "waveform")
+            Label(L10n.tr("ios.projects.empty.title"), systemImage: "waveform")
         } description: {
-            Text("完成录制后，作品会自动保存在这里。")
+            Text(L10n.tr("ios.projects.empty.description"))
         } actions: {
-            Button("前往录音") {
+            Button(L10n.tr("ios.projects.empty.action")) {
                 store.selectTab(.record)
             }
             .buttonStyle(.borderedProminent)
@@ -412,7 +419,7 @@ struct IOSProjectsView: View {
                         .background(SingeePalette.vocalAccent, in: Circle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(store.isPlaying ? "暂停" : "播放试听")
+                .accessibilityLabel(store.isPlaying ? L10n.tr("ios.player.pause") : L10n.tr("ios.player.play_preview"))
 
                 Text(
                     "\(IOSSessionStore.formatDuration(seconds: displayedTime)) / \(IOSSessionStore.formatDuration(seconds: store.playbackDuration))"
@@ -426,7 +433,7 @@ struct IOSProjectsView: View {
                     Button {
                         store.setComparingDryVocal(!store.isComparingDryVocal)
                     } label: {
-                        Text(store.isComparingDryVocal ? "原声中" : "对比原声")
+                        Text(store.isComparingDryVocal ? L10n.tr("ios.player.comparing_dry") : L10n.tr("ios.player.compare_dry"))
                             .font(.caption2.weight(.semibold))
                             .foregroundStyle(store.isComparingDryVocal ? Color.white : SingeePalette.warnAmber)
                             .padding(.horizontal, 10)
@@ -479,16 +486,16 @@ struct IOSProjectsView: View {
                         .background(SingeePalette.vocalAccent.opacity(0.12), in: Circle())
 
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("智能优化")
+                        Text(L10n.tr("ios.editor.smart_optimize.title"))
                             .font(.subheadline.weight(.semibold))
-                        Text("一键去原唱 · 净噪 · 自动修音配平")
+                        Text(L10n.tr("ios.editor.smart_optimize.subtitle"))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
 
                     Spacer(minLength: 8)
 
-                    Button(alreadyProcessed ? "重新优化" : "一键优化") {
+                    Button(alreadyProcessed ? L10n.tr("ios.editor.smart_optimize.rerun") : L10n.tr("ios.editor.smart_optimize.run")) {
                         store.processAllAIForSelectedProject()
                     }
                     .font(.caption.weight(.semibold))
@@ -525,18 +532,18 @@ struct IOSProjectsView: View {
             root: cfg.keyRoot ?? store.selectedProjectPolishResult?.detectedKeyRootPitchClass,
             scale: cfg.keyManual ? cfg.scale : (store.selectedProjectPolishResult?.detectedScale ?? cfg.scale)
         )
-        let presets: [(title: String, preset: SingeeCore.VocalPolishPreset?)] = [
-            ("原声", nil),
-            ("自然微修", .natural),
-            ("流行 KTV", .popKtv),
-            ("录音棚", .studio),
-            ("温暖民谣", .warmFolk),
-            ("轻电音", .lightElectro),
+        let presets: [(id: String, title: String, preset: SingeeCore.VocalPolishPreset?)] = [
+            ("original", L10n.tr("ios.polish.preset.original"), nil),
+            ("natural", L10n.tr("ios.polish.preset.natural"), .natural),
+            ("pop_ktv", L10n.tr("ios.polish.preset.pop_ktv"), .popKtv),
+            ("studio", L10n.tr("ios.polish.preset.studio"), .studio),
+            ("warm_folk", L10n.tr("ios.polish.preset.warm_folk"), .warmFolk),
+            ("light_electro", L10n.tr("ios.polish.preset.light_electro"), .lightElectro),
         ]
 
         return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                Text("修音风格")
+                Text(L10n.tr("ios.polish.style_title"))
                     .font(.subheadline.weight(.semibold))
 
                 if store.isPolishingSelectedProject {
@@ -547,30 +554,30 @@ struct IOSProjectsView: View {
                 Spacer(minLength: 4)
 
                 Menu {
-                    Button("自动识别调性") {
+                    Button(L10n.tr("ios.polish.key.auto_detect")) {
                         store.updatePolishKey(root: nil, scale: .major, manual: false)
                     }
-                    Button("半音阶（不限调）") {
+                    Button(L10n.tr("ios.polish.key.chromatic_unlimited")) {
                         store.updatePolishKey(root: nil, scale: .chromatic, manual: true)
                     }
                     Divider()
-                    Menu("大调") {
+                    Menu(L10n.tr("ios.polish.scale.major")) {
                         ForEach(0..<12, id: \.self) { root in
-                            Button("\(IOSSessionStore.pitchClassNames[root]) 大调") {
+                            Button(L10n.fmt("ios.polish.key.major_item", IOSSessionStore.pitchClassNames[root])) {
                                 store.updatePolishKey(root: UInt8(root), scale: .major, manual: true)
                             }
                         }
                     }
-                    Menu("小调") {
+                    Menu(L10n.tr("ios.polish.scale.minor")) {
                         ForEach(0..<12, id: \.self) { root in
-                            Button("\(IOSSessionStore.pitchClassNames[root]) 小调") {
+                            Button(L10n.fmt("ios.polish.key.minor_item", IOSSessionStore.pitchClassNames[root])) {
                                 store.updatePolishKey(root: UInt8(root), scale: .minor, manual: true)
                             }
                         }
                     }
                 } label: {
                     HStack(spacing: 4) {
-                        Text(cfg.keyManual ? currentKeyLabel : "自动 · \(currentKeyLabel)")
+                        Text(cfg.keyManual ? currentKeyLabel : L10n.fmt("ios.polish.key.auto_chip", currentKeyLabel))
                             .font(.caption2.weight(.medium))
                         Image(systemName: "chevron.down")
                             .font(.system(size: 8, weight: .bold))
@@ -590,7 +597,7 @@ struct IOSProjectsView: View {
                 ],
                 spacing: 8
             ) {
-                ForEach(presets, id: \.title) { item in
+                ForEach(presets, id: \.id) { item in
                     let isSelected: Bool = if let preset = item.preset {
                         cfg.enabled && cfg.preset == preset
                     } else {
@@ -626,7 +633,11 @@ struct IOSProjectsView: View {
                     HStack(spacing: 4) {
                         Image(systemName: "music.note.list")
                             .font(.caption2)
-                        Text(cfg.noteEdits.isEmpty ? "微调音符" : "微调音符 (\(cfg.noteEdits.count))")
+                        Text(
+                            cfg.noteEdits.isEmpty
+                                ? L10n.tr("ios.polish.tune_notes")
+                                : L10n.fmt("ios.polish.tune_notes_count", cfg.noteEdits.count)
+                        )
                             .font(.caption.weight(.medium))
                     }
                     .foregroundStyle(SingeePalette.vocalAccent)
@@ -643,7 +654,7 @@ struct IOSProjectsView: View {
                         }
                     } label: {
                         HStack(spacing: 4) {
-                            Text("精调参数")
+                            Text(L10n.tr("ios.polish.fine_tune"))
                                 .font(.caption.weight(.medium))
                             Image(systemName: showFineTunePolish ? "chevron.up" : "chevron.down")
                                 .font(.system(size: 9, weight: .bold))
@@ -661,7 +672,7 @@ struct IOSProjectsView: View {
 
                 VStack(spacing: 12) {
                     compactPolishSlider(
-                        title: "修音强度",
+                        title: L10n.tr("ios.polish.slider.pitch_amount"),
                         accessibilityId: "ios-slider-pitch-amount",
                         value: Binding(
                             get: { Double(cfg.pitchAmount) },
@@ -669,7 +680,7 @@ struct IOSProjectsView: View {
                         )
                     )
                     compactPolishSlider(
-                        title: "修音速度",
+                        title: L10n.tr("ios.polish.slider.pitch_speed"),
                         accessibilityId: "ios-slider-pitch-speed",
                         value: Binding(
                             get: { Double(cfg.pitchSpeed) },
@@ -677,7 +688,7 @@ struct IOSProjectsView: View {
                         )
                     )
                     compactPolishSlider(
-                        title: "清晰通透",
+                        title: L10n.tr("ios.polish.slider.clarity"),
                         accessibilityId: "ios-slider-clarity",
                         value: Binding(
                             get: { Double(cfg.clarity) },
@@ -685,7 +696,7 @@ struct IOSProjectsView: View {
                         )
                     )
                     compactPolishSlider(
-                        title: "空间混响",
+                        title: L10n.tr("ios.polish.slider.reverb"),
                         accessibilityId: "ios-slider-polish-reverb",
                         value: Binding(
                             get: { Double(cfg.reverb) },
@@ -693,7 +704,7 @@ struct IOSProjectsView: View {
                         )
                     )
                     compactPolishSlider(
-                        title: "高音支撑",
+                        title: L10n.tr("ios.polish.slider.high_note_support"),
                         tint: SingeePalette.vocalAccent,
                         accessibilityId: "ios-slider-high-note-support",
                         value: Binding(
@@ -702,7 +713,7 @@ struct IOSProjectsView: View {
                         )
                     )
                     compactPolishSlider(
-                        title: "房间除闷",
+                        title: L10n.tr("ios.polish.slider.room_clarity"),
                         tint: SingeePalette.bgmAccent,
                         accessibilityId: "ios-slider-room-clarity",
                         value: Binding(
@@ -711,7 +722,7 @@ struct IOSProjectsView: View {
                         )
                     )
                     compactPolishSlider(
-                        title: "伴奏融合度",
+                        title: L10n.tr("ios.polish.slider.mix_glue"),
                         tint: SingeePalette.bgmAccent,
                         accessibilityId: "ios-slider-mix-glue",
                         value: Binding(
@@ -759,7 +770,7 @@ struct IOSProjectsView: View {
 
     private func mixAndAlignmentSection(_ project: SingeeCore.ProjectSummary) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("音量与对齐")
+            Text(L10n.tr("ios.mix.section_title"))
                 .font(.subheadline.weight(.semibold))
 
             // Vocal volume row (tap icon to mute/unmute)
@@ -774,15 +785,15 @@ struct IOSProjectsView: View {
                             .frame(width: 24, height: 24)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(store.mixVocalMuted ? "取消人声静音" : "人声静音")
+                    .accessibilityLabel(store.mixVocalMuted ? L10n.tr("ios.mix.unmute_vocal_a11y") : L10n.tr("ios.mix.mute_vocal_a11y"))
 
-                    Text("人声")
+                    Text(L10n.tr("ios.track.vocal"))
                         .font(.caption.weight(.medium))
                         .foregroundStyle(store.mixVocalMuted ? .secondary : .primary)
 
                     Spacer()
 
-                    Text(store.mixVocalMuted ? "已静音" : IOSSessionStore.formatSignedDb(store.mixVocalGainDb))
+                    Text(store.mixVocalMuted ? L10n.tr("ios.mix.muted") : IOSSessionStore.formatSignedDb(store.mixVocalGainDb))
                         .font(.caption2.monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
@@ -798,7 +809,7 @@ struct IOSProjectsView: View {
                     tint: SingeePalette.vocalAccent,
                     isEnabled: !store.mixVocalMuted,
                     accessibilityId: "ios-slider-vocal-gain",
-                    accessibilityTitle: "人声轨音量"
+                    accessibilityTitle: L10n.tr("ios.mix.vocal_gain_a11y")
                 )
             }
 
@@ -815,15 +826,15 @@ struct IOSProjectsView: View {
                                 .frame(width: 24, height: 24)
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel(store.mixBgmMuted ? "取消伴奏静音" : "伴奏静音")
+                        .accessibilityLabel(store.mixBgmMuted ? L10n.tr("ios.mix.unmute_bgm_a11y") : L10n.tr("ios.mix.mute_bgm_a11y"))
 
-                        Text("伴奏")
+                        Text(L10n.tr("ios.track.bgm"))
                             .font(.caption.weight(.medium))
                             .foregroundStyle(store.mixBgmMuted ? .secondary : .primary)
 
                         Spacer()
 
-                        Text(store.mixBgmMuted ? "已静音" : IOSSessionStore.formatSignedDb(store.mixBgmGainDb))
+                        Text(store.mixBgmMuted ? L10n.tr("ios.mix.muted") : IOSSessionStore.formatSignedDb(store.mixBgmGainDb))
                             .font(.caption2.monospacedDigit())
                             .foregroundStyle(.secondary)
                     }
@@ -839,14 +850,14 @@ struct IOSProjectsView: View {
                         tint: SingeePalette.bgmAccent,
                         isEnabled: !store.mixBgmMuted,
                         accessibilityId: "ios-slider-bgm-gain",
-                        accessibilityTitle: "伴奏轨音量"
+                        accessibilityTitle: L10n.tr("ios.mix.bgm_gain_a11y")
                     )
                 }
 
                 if project.hasBgmInstrumental {
                     VStack(spacing: 4) {
                         HStack {
-                            Text("保留原唱")
+                            Text(L10n.tr("ios.mix.keep_original_vocal"))
                                 .font(.caption.weight(.medium))
                                 .foregroundStyle(.secondary)
                             Spacer()
@@ -866,7 +877,7 @@ struct IOSProjectsView: View {
                             tint: SingeePalette.bgmAccent,
                             isEnabled: true,
                             accessibilityId: "ios-slider-original-vocal-mix",
-                            accessibilityTitle: "原唱比例"
+                            accessibilityTitle: L10n.tr("ios.mix.original_vocal_ratio_a11y")
                         )
                     }
                 }
@@ -874,13 +885,17 @@ struct IOSProjectsView: View {
                 Divider()
 
                 // Compact single-row alignment control with expandable fine-tune
-                HStack(spacing: 8) {
-                    Text("人声对齐")
+                HStack(spacing: 6) {
+                    Text(L10n.tr("ios.mix.vocal_alignment"))
                         .font(.caption.weight(.medium))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
 
                     Text(IOSSessionStore.formatSignedMs(store.mixAlignmentOffsetMs))
                         .font(.caption2.monospacedDigit().weight(.semibold))
                         .foregroundStyle(SingeePalette.bgmAccent)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
 
                     Spacer(minLength: 4)
 
@@ -897,8 +912,10 @@ struct IOSProjectsView: View {
                                 Image(systemName: "wand.and.stars")
                                     .font(.caption2)
                             }
-                            Text("智能对齐")
+                            Text(L10n.tr("ios.mix.smart_align"))
                                 .font(.caption2.weight(.semibold))
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
                         }
                     }
                     .buttonStyle(.bordered)
@@ -912,8 +929,10 @@ struct IOSProjectsView: View {
                         }
                     } label: {
                         HStack(spacing: 3) {
-                            Text("微调")
+                            Text(L10n.tr("ios.mix.fine_tune"))
                                 .font(.caption2.weight(.medium))
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
                             Image(systemName: showAlignmentFineTune ? "chevron.up" : "chevron.down")
                                 .font(.system(size: 8, weight: .bold))
                         }
@@ -942,7 +961,7 @@ struct IOSProjectsView: View {
                             tint: SingeePalette.bgmAccent,
                             isEnabled: true,
                             accessibilityId: "ios-slider-alignment",
-                            accessibilityTitle: "人声与伴奏对齐",
+                            accessibilityTitle: L10n.tr("ios.mix.alignment_slider_a11y"),
                             onEditingEnded: { finalMs in
                                 store.updateMixAlignmentOffsetMs(finalMs, immediate: true)
                             }
@@ -957,7 +976,7 @@ struct IOSProjectsView: View {
                             .buttonStyle(.bordered)
                             .controlSize(.small)
 
-                            Button("归零") {
+                            Button(L10n.tr("ios.mix.alignment_reset")) {
                                 store.updateMixAlignmentOffsetMs(0, immediate: true)
                             }
                             .font(.caption2.weight(.semibold))
@@ -999,8 +1018,8 @@ private struct IOSExportShareSheet: View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 10) {
-                    formatTile(format: .m4a, subtitle: "AAC · 推荐分享")
-                    formatTile(format: .wav, subtitle: "48 kHz 无损")
+                    formatTile(format: .m4a, subtitle: L10n.tr("ios.export.m4a_subtitle"))
+                    formatTile(format: .wav, subtitle: L10n.tr("ios.export.wav_subtitle"))
                 }
 
                 Button {
@@ -1012,10 +1031,10 @@ private struct IOSExportShareSheet: View {
                     HStack(spacing: 8) {
                         if store.isExporting {
                             ProgressView().controlSize(.small)
-                            Text("正在导出 \(store.selectedExportFormat.shortLabel)…")
+                            Text(L10n.fmt("ios.export.exporting", store.selectedExportFormat.shortLabel))
                         } else {
                             Image(systemName: "square.and.arrow.down")
-                            Text("导出 \(store.selectedExportFormat.shortLabel)")
+                            Text(L10n.fmt("ios.export.export_button", store.selectedExportFormat.shortLabel))
                         }
                     }
                     .font(.subheadline.weight(.semibold))
@@ -1034,7 +1053,7 @@ private struct IOSExportShareSheet: View {
 
                 if let exportedURL = store.lastExportedFileURL {
                     ShareLink(item: exportedURL) {
-                        Label("分享导出的音频", systemImage: "square.and.arrow.up")
+                        Label(L10n.tr("ios.export.share_audio"), systemImage: "square.and.arrow.up")
                             .font(.subheadline.weight(.semibold))
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 6)
@@ -1047,11 +1066,11 @@ private struct IOSExportShareSheet: View {
             }
             .padding(16)
             .background(SingeePalette.canvasBackground(colorScheme))
-            .navigationTitle("导出与分享")
+            .navigationTitle(L10n.tr("ios.export.title"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("完成") {
+                    Button(L10n.tr("ios.common.done")) {
                         dismiss()
                     }
                     .fontWeight(.semibold)
@@ -1137,7 +1156,7 @@ struct IOSNoteTuningSheet: View {
                 bottomControlBar
             }
             .background(SingeePalette.canvasBackground(colorScheme))
-            .navigationTitle("手动微调音符")
+            .navigationTitle(L10n.tr("ios.notes.sheet_title"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -1148,7 +1167,7 @@ struct IOSNoteTuningSheet: View {
                             Image(systemName: "arrow.uturn.backward")
                         }
                         .disabled(!store.canUndoNoteEdit)
-                        .accessibilityLabel("撤销")
+                        .accessibilityLabel(L10n.tr("ios.notes.undo"))
 
                         Button {
                             store.redoNoteEdit()
@@ -1156,11 +1175,11 @@ struct IOSNoteTuningSheet: View {
                             Image(systemName: "arrow.uturn.forward")
                         }
                         .disabled(!store.canRedoNoteEdit)
-                        .accessibilityLabel("重做")
+                        .accessibilityLabel(L10n.tr("ios.notes.redo"))
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("完成") {
+                    Button(L10n.tr("ios.common.done")) {
                         store.showNoteTuningSheet = false
                         dismiss()
                     }
@@ -1191,19 +1210,13 @@ struct IOSNoteTuningSheet: View {
                     root: res.detectedKeyRootPitchClass,
                     scale: res.detectedScale
                 )
-                Text(
-                    String(
-                        format: "%@ · 音准 %.0f¢ → %.0f¢ · %d 音符",
-                        keyText,
-                        res.medianAbsCentsBefore,
-                        res.medianAbsCentsAfter,
-                        notes.count
-                    )
-                )
+                let beforeCents = String(format: "%.0f", res.medianAbsCentsBefore)
+                let afterCents = String(format: "%.0f", res.medianAbsCentsAfter)
+                Text(L10n.fmt("ios.notes.summary_stats", keyText, beforeCents, afterCents, notes.count))
                 .font(.caption.monospacedDigit().weight(.medium))
                 .foregroundStyle(.secondary)
             } else {
-                Text("点击音符胶囊选中，下方可切换模式或微调半音")
+                Text(L10n.tr("ios.notes.summary_hint"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -1223,7 +1236,7 @@ struct IOSNoteTuningSheet: View {
         if notes.isEmpty && store.isPolishingSelectedProject {
             VStack(spacing: 10) {
                 ProgressView()
-                Text("正在分析音高与音符切片…")
+                Text(L10n.tr("ios.notes.analyzing"))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
@@ -1231,9 +1244,9 @@ struct IOSNoteTuningSheet: View {
             .background(SingeePalette.stageBackground(colorScheme))
         } else if notes.isEmpty {
             ContentUnavailableView(
-                "未检测到明显旋律音符",
+                L10n.tr("ios.notes.empty_title"),
                 systemImage: "waveform.path",
-                description: Text("请确认录音包含清晰人声后再试。")
+                description: Text(L10n.tr("ios.notes.empty_description"))
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(SingeePalette.stageBackground(colorScheme))
@@ -1337,7 +1350,7 @@ struct IOSNoteTuningSheet: View {
                     .font(.title3.weight(.bold).monospacedDigit())
 
                 if let refNoteName {
-                    Text("原唱 \(refNoteName)")
+                    Text(L10n.fmt("ios.notes.reference_note", refNoteName))
                         .font(.caption2.weight(.semibold).monospacedDigit())
                         .foregroundStyle(Color.cyan)
                         .lineLimit(1)
@@ -1389,7 +1402,7 @@ struct IOSNoteTuningSheet: View {
                 let diffCents = Int(((Double(effectiveTargetMidi) - Double(note.medianMidi)) * 100.0).rounded())
 
                 HStack(spacing: 8) {
-                    Text("目标音高")
+                    Text(L10n.tr("ios.notes.target_pitch"))
                         .font(.caption.weight(.medium))
                         .foregroundStyle(.secondary)
 
@@ -1398,7 +1411,7 @@ struct IOSNoteTuningSheet: View {
                         .foregroundStyle(.primary)
 
                     if let refNoteName = referenceNoteName(for: note) {
-                        Text("原唱 \(refNoteName)")
+                        Text(L10n.fmt("ios.notes.reference_note", refNoteName))
                             .font(.caption2.weight(.semibold).monospacedDigit())
                             .foregroundStyle(Color.cyan)
                             .padding(.horizontal, 8)
@@ -1428,7 +1441,7 @@ struct IOSNoteTuningSheet: View {
                         NotePreviewTonePlayer.shared.play(midi: newTargetMidi)
                         store.updateNoteEdit(noteId: note.noteId, semitoneOffset: nextOffset, mode: nextMode)
                     } label: {
-                        Label("-1 半音", systemImage: "minus")
+                        Label(L10n.tr("ios.notes.semitone_down"), systemImage: "minus")
                             .font(.subheadline.weight(.semibold))
                             .frame(maxWidth: .infinity)
                     }
@@ -1451,7 +1464,7 @@ struct IOSNoteTuningSheet: View {
                         NotePreviewTonePlayer.shared.play(midi: newTargetMidi)
                         store.updateNoteEdit(noteId: note.noteId, semitoneOffset: nextOffset, mode: nextMode)
                     } label: {
-                        Label("+1 半音", systemImage: "plus")
+                        Label(L10n.tr("ios.notes.semitone_up"), systemImage: "plus")
                             .font(.subheadline.weight(.semibold))
                             .frame(maxWidth: .infinity)
                     }
@@ -1464,7 +1477,7 @@ struct IOSNoteTuningSheet: View {
                         store.seekAndAudition(at: max(0, (note.startMs - 150) / 1_000.0))
                     } label: {
                         Label(
-                            store.isPlaying ? "暂停" : "从此处试听",
+                            store.isPlaying ? L10n.tr("ios.player.pause") : L10n.tr("ios.notes.audition_from_here"),
                             systemImage: store.isPlaying ? "pause.fill" : "play.fill"
                         )
                         .font(.footnote.weight(.semibold))
@@ -1473,7 +1486,7 @@ struct IOSNoteTuningSheet: View {
                     .buttonStyle(.bordered)
                     .tint(SingeePalette.vocalAccent)
 
-                    Button("重置全部", role: .destructive) {
+                    Button(L10n.tr("ios.notes.reset_all"), role: .destructive) {
                         store.resetAllNoteEdits()
                     }
                     .font(.footnote.weight(.semibold))
@@ -1481,7 +1494,7 @@ struct IOSNoteTuningSheet: View {
                     .disabled(store.polishConfig.noteEdits.isEmpty)
                 }
             } else {
-                Text("暂无可编辑音符")
+                Text(L10n.tr("ios.notes.none_editable"))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -1542,17 +1555,17 @@ struct IOSNoteTuningSheet: View {
 
     private func modeShortLabel(_ mode: SingeeCore.NoteEditMode) -> String {
         switch mode {
-        case .auto: "自动"
-        case .flatten: "拉平"
-        case .bypass: "保留原味"
+        case .auto: L10n.tr("ios.notes.mode.auto_short")
+        case .flatten: L10n.tr("ios.notes.mode.flatten_short")
+        case .bypass: L10n.tr("ios.notes.mode.bypass_short")
         }
     }
 
     private func modeLongLabel(_ mode: SingeeCore.NoteEditMode) -> String {
         switch mode {
-        case .auto: "自动修准"
-        case .flatten: "拉平稳音"
-        case .bypass: "保留原味"
+        case .auto: L10n.tr("ios.notes.mode.auto_long")
+        case .flatten: L10n.tr("ios.notes.mode.flatten_long")
+        case .bypass: L10n.tr("ios.notes.mode.bypass_long")
         }
     }
 }

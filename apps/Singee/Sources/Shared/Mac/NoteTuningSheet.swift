@@ -2,6 +2,7 @@
 
 #if os(macOS)
 import Foundation
+import SingeeApple
 import SingeeCore
 import SwiftUI
 
@@ -110,9 +111,9 @@ struct NoteTuningSheet: View {
             }
 
             VStack(alignment: .leading, spacing: 2) {
-                Text("手动微调音符")
+                Text(L10n.tr("mac.notes.title"))
                     .font(.headline)
-                Text("上下拖动胶囊改半音 · 双击切换「自动修准 / 拉平稳音 / 保留原音」· 点击标尺试听")
+                Text(L10n.tr("mac.notes.subtitle"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -125,12 +126,12 @@ struct NoteTuningSheet: View {
                     scale: res.detectedScale
                 )
                 Text(
-                    String(
-                        format: "%@ · 音准 %.0f¢ → %.0f¢ · %d 个音符",
+                    L10n.fmt(
+                        "mac.notes.stats_pill",
                         keyText,
-                        res.medianAbsCentsBefore,
-                        res.medianAbsCentsAfter,
-                        notes.count
+                        String(format: "%.0f", res.medianAbsCentsBefore),
+                        String(format: "%.0f", res.medianAbsCentsAfter),
+                        String(notes.count)
                     )
                 )
                 .font(.caption.weight(.medium).monospacedDigit())
@@ -148,7 +149,7 @@ struct NoteTuningSheet: View {
                 HStack(spacing: 5) {
                     ProgressView()
                         .controlSize(.small)
-                    Text("重渲染中…")
+                    Text(L10n.tr("mac.notes.rendering"))
                         .font(.caption)
                         .foregroundStyle(SingeePalette.vocalAccent)
                 }
@@ -157,7 +158,7 @@ struct NoteTuningSheet: View {
                 .background(SingeePalette.vocalAccent.opacity(0.12), in: Capsule())
             }
 
-            Button("完成") {
+            Button(L10n.tr("mac.common.done")) {
                 store.showNoteTuningSheet = false
                 dismiss()
             }
@@ -177,7 +178,10 @@ struct NoteTuningSheet: View {
             Button {
                 store.togglePlayback()
             } label: {
-                Label(store.isPlaying ? "暂停" : "试听", systemImage: store.isPlaying ? "pause.fill" : "play.fill")
+                Label(
+                    store.isPlaying ? L10n.tr("mac.common.pause") : L10n.tr("mac.notes.action.audition"),
+                    systemImage: store.isPlaying ? "pause.fill" : "play.fill"
+                )
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
@@ -187,23 +191,23 @@ struct NoteTuningSheet: View {
                 .frame(height: 16)
 
             Toggle(isOn: $isMarqueeMode) {
-                Label("框选整句", systemImage: "selection.pin.in.out")
+                Label(L10n.tr("mac.notes.action.marquee"), systemImage: "selection.pin.in.out")
             }
             .toggleStyle(.button)
             .controlSize(.small)
-            .help("开启后在画布上横向拖动，可一次选中一整句音符")
+            .help(L10n.tr("mac.notes.action.marquee_help"))
             .accessibilityIdentifier("toggle-note-marquee")
 
-            Button("设为保留原音（自由发挥）") {
+            Button(L10n.tr("mac.notes.action.set_bypass")) {
                 store.setNotesMode(noteIds: selectedNoteIDs, mode: .bypass)
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
             .disabled(selectedNoteIDs.isEmpty)
-            .help("选中的音符不改音高，仅保留 EQ、压缩与混响润色")
+            .help(L10n.tr("mac.notes.action.set_bypass_help"))
             .accessibilityIdentifier("btn-notes-bypass")
 
-            Button("恢复自动修准") {
+            Button(L10n.tr("mac.notes.action.set_auto")) {
                 store.setNotesMode(noteIds: selectedNoteIDs, mode: .auto)
             }
             .buttonStyle(.bordered)
@@ -212,10 +216,10 @@ struct NoteTuningSheet: View {
             .accessibilityIdentifier("btn-notes-auto")
 
             if !selectedNoteIDs.isEmpty {
-                Text("已选 \(selectedNoteIDs.count) 个")
+                Text(L10n.fmt("mac.notes.selected_count", String(selectedNoteIDs.count)))
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(SingeePalette.vocalAccent)
-                Button("清除选择") {
+                Button(L10n.tr("mac.notes.action.clear_selection")) {
                     selectedNoteIDs.removeAll()
                 }
                 .buttonStyle(.borderless)
@@ -247,7 +251,7 @@ struct NoteTuningSheet: View {
             .buttonStyle(.bordered)
             .controlSize(.small)
             .disabled(!store.canUndoNoteEdit)
-            .help("撤销")
+            .help(L10n.tr("mac.common.undo"))
             .accessibilityIdentifier("btn-notes-undo")
 
             Button {
@@ -258,10 +262,10 @@ struct NoteTuningSheet: View {
             .buttonStyle(.bordered)
             .controlSize(.small)
             .disabled(!store.canRedoNoteEdit)
-            .help("重做")
+            .help(L10n.tr("mac.common.redo"))
             .accessibilityIdentifier("btn-notes-redo")
 
-            Button("重置全部") {
+            Button(L10n.tr("mac.notes.action.reset_all")) {
                 store.resetAllNoteEdits()
                 selectedNoteIDs.removeAll()
             }
@@ -291,9 +295,9 @@ struct NoteTuningSheet: View {
                         .font(.title2)
                         .foregroundStyle(.secondary)
                 }
-                Text("当前未检测到明显人声旋律音符")
+                Text(L10n.tr("mac.notes.empty.title"))
                     .font(.subheadline.weight(.semibold))
-                Text("请确认该录音包含清晰人声，或先关闭静音后重试。")
+                Text(L10n.tr("mac.notes.empty.subtitle"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -408,9 +412,9 @@ struct NoteTuningSheet: View {
                 ProgressView()
                     .controlSize(.small)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("正在分析音高与音符切片…")
+                    Text(L10n.tr("mac.notes.loading.title"))
                         .font(.subheadline.weight(.semibold))
-                    Text("自动检测人声调性并保留自由发挥半音与自然颤音")
+                    Text(L10n.tr("mac.notes.loading.subtitle"))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
@@ -432,7 +436,7 @@ struct NoteTuningSheet: View {
 
     private func pitchAxisColumn(range: ClosedRange<Int32>) -> some View {
         VStack(spacing: 0) {
-            Text("简谱/音")
+            Text(L10n.tr("mac.notes.axis.header"))
                 .font(.system(size: 9, weight: .semibold))
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity)
@@ -764,7 +768,7 @@ struct NoteTuningSheet: View {
                 )
 
             if w >= 30 {
-                Text(note.mode == .bypass ? "原 \(label)" : label)
+                Text(note.mode == .bypass ? L10n.fmt("mac.notes.capsule.bypass_label", label) : label)
                     .font(.system(size: 9, weight: .semibold).monospacedDigit())
                     .foregroundStyle(.white)
                     .lineLimit(1)
@@ -818,13 +822,13 @@ struct NoteTuningSheet: View {
 
     private var footerLegend: some View {
         HStack(spacing: 12) {
-            legendItem(color: SingeePalette.vocalAccent, text: "自动修准")
-            legendItem(color: .purple, text: "拉平稳音")
-            legendItem(color: SingeePalette.bgmAccent, text: "半音即兴保护")
-            legendItem(color: .gray, text: "保留原音（仅混响润色）")
+            legendItem(color: SingeePalette.vocalAccent, text: L10n.tr("mac.notes.legend.auto"))
+            legendItem(color: .purple, text: L10n.tr("mac.notes.legend.flatten"))
+            legendItem(color: SingeePalette.bgmAccent, text: L10n.tr("mac.notes.legend.chromatic_preserved"))
+            legendItem(color: .gray, text: L10n.tr("mac.notes.legend.bypass"))
 
-            legendLineItem(color: SingeePalette.warnAmber, dash: [4, 2.5], text: "原始音高")
-            legendLineItem(color: SingeePalette.vocalAccent.opacity(0.92), dash: [], text: "修后曲线")
+            legendLineItem(color: SingeePalette.warnAmber, dash: [4, 2.5], text: L10n.tr("mac.notes.legend.raw_pitch"))
+            legendLineItem(color: SingeePalette.vocalAccent.opacity(0.92), dash: [], text: L10n.tr("mac.notes.legend.tuned_curve"))
 
             if hasReferenceMelody {
                 referenceLegendItem
@@ -888,7 +892,7 @@ struct NoteTuningSheet: View {
                 }
             }
             .frame(width: 18, height: 10)
-            Text("原唱参考")
+            Text(L10n.tr("mac.notes.legend.reference"))
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }
@@ -970,18 +974,23 @@ struct NoteTuningSheet: View {
 
     private func capsuleTooltip(_ note: SingeeCore.DetectedVocalNote) -> String {
         let modeText: String = switch note.mode {
-        case .auto: note.chromaticPreserved ? "自动修准（已保护故意半音）" : "自动修准"
-        case .flatten: "拉平稳音"
-        case .bypass: "保留原音（不改音高）"
+        case .auto:
+            note.chromaticPreserved
+                ? L10n.tr("mac.notes.mode.auto_chromatic")
+                : L10n.tr("mac.notes.legend.auto")
+        case .flatten:
+            L10n.tr("mac.notes.legend.flatten")
+        case .bypass:
+            L10n.tr("mac.notes.mode.bypass_tooltip")
         }
         let targetName = SingeeSessionStore.formatMidiNoteName(note.effectiveTargetMidi)
         let diffCents = Int(((Double(note.effectiveTargetMidi) - Double(note.medianMidi)) * 100.0).rounded())
-        var text = "\(targetName) · \(modeText) · 偏移 \(diffCents >= 0 ? "+" : "")\(diffCents)¢"
+        let signedCents = "\(diffCents >= 0 ? "+" : "")\(diffCents)"
         if let refMidi = note.referenceMidi, refMidi.isFinite, refMidi > 0, refMidi < 128 {
             let refName = SingeeSessionStore.formatMidiNoteName(Int32(refMidi.rounded()))
-            text += " · 原唱参考 \(refName)"
+            return L10n.fmt("mac.notes.tooltip.with_ref", targetName, modeText, signedCents, refName)
         }
-        return text
+        return L10n.fmt("mac.notes.tooltip.base", targetName, modeText, signedCents)
     }
 
     private func yPosition(forMidi midi: Double, in range: ClosedRange<Int32>) -> CGFloat {

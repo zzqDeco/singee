@@ -4,6 +4,9 @@ package dev.singee.android.ml
 
 import android.content.Context
 import android.net.Uri
+import androidx.annotation.StringRes
+import dev.singee.android.R
+import dev.singee.android.i18n.SingeeI18n
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -27,8 +30,8 @@ import kotlin.coroutines.coroutineContext
 data class AndroidModelPackEntry(
     val id: String,
     val version: String,
-    val displayName: String,
-    val summary: String,
+    @StringRes val displayNameRes: Int,
+    @StringRes val summaryRes: Int,
     val weightsLicense: String,
     val attribution: String,
     val nonCommercialOnly: Boolean,
@@ -36,7 +39,10 @@ data class AndroidModelPackEntry(
     val downloadUrl: String?,
     val expectedSha256: String?,
     val preferredConfigFilename: String,
-)
+) {
+    fun displayName(i18n: SingeeI18n): String = i18n.str(displayNameRes)
+    fun summary(i18n: SingeeI18n): String = i18n.str(summaryRes)
+}
 
 data class InstalledModelPackMeta(
     val id: String,
@@ -73,8 +79,8 @@ object AndroidModelPackCatalog {
         AndroidModelPackEntry(
             id = STEM_VOCAL_REMOVAL_ID,
             version = "1.1.0",
-            displayName = "UVR MDX-Net 伴奏分离（Inst HQ 3）",
-            summary = "约 64 MB（ONNX），离线从原曲中分离纯伴奏并辅助外放去背景。",
+            displayNameRes = R.string.model_pack_stem_name,
+            summaryRes = R.string.model_pack_stem_summary,
             weightsLicense = "Upstream UVR / KUIELab MDX-Net (MIT code; verify UVR weight terms before commercial redistribution)",
             attribution = "KUIELab & Woosung Choi (MDX-Net, MIT); Anjok07 / Ultimate Vocal Remover (UVR-MDX-NET-Inst_HQ_3)",
             nonCommercialOnly = true,
@@ -86,8 +92,8 @@ object AndroidModelPackCatalog {
         AndroidModelPackEntry(
             id = VOCAL_DENOISE_ID,
             version = "1.0.0",
-            displayName = "DeepFilterNet3 全频带人声净噪（48 kHz）",
-            summary = "约 8.5 MB（ONNX），48 kHz 深度滤波消除底噪、房间混响与非人声残余。",
+            displayNameRes = R.string.model_pack_denoise_name,
+            summaryRes = R.string.model_pack_denoise_summary,
             weightsLicense = "MIT OR Apache-2.0",
             attribution = "Hendrik Schröter et al. (DeepFilterNet3, FAU Erlangen-Nürnberg, MIT OR Apache-2.0)",
             nonCommercialOnly = false,
@@ -99,8 +105,8 @@ object AndroidModelPackCatalog {
         AndroidModelPackEntry(
             id = VOXGLUE_GENERAL_ID,
             version = "0.4.0",
-            displayName = "VoxGlue v4 智能混音融合（通用干声）",
-            summary = "约 34.4 MB（ONNX），结合伴奏频谱生成 12 段动态 EQ、电平骑乘、齿音控制、Abbey Road 混响与伴奏中频避让。",
+            displayNameRes = R.string.model_pack_voxglue_general_name,
+            summaryRes = R.string.model_pack_voxglue_general_summary,
             weightsLicense = "CC BY-NC-SA 4.0",
             attribution = "VoxGlue v4 (Apache-2.0 code); weights trained on MUSDB18-HQ / MedleyDB / MoisesDB (CC BY-NC-SA 4.0, non-commercial only)",
             nonCommercialOnly = true,
@@ -112,8 +118,8 @@ object AndroidModelPackCatalog {
         AndroidModelPackEntry(
             id = VOXGLUE_DFNET3_ID,
             version = "0.4.0",
-            displayName = "VoxGlue v4 智能混音融合（DFNet3 净声专版）",
-            summary = "约 34.4 MB（ONNX），专为 DeepFilterNet3 净声干声微调频响补偿与齿音护栏，启用人声净声时自动优先调用。",
+            displayNameRes = R.string.model_pack_voxglue_dfnet3_name,
+            summaryRes = R.string.model_pack_voxglue_dfnet3_summary,
             weightsLicense = "CC BY-NC-SA 4.0",
             attribution = "VoxGlue v4 (Apache-2.0 code); weights trained on MUSDB18-HQ / MedleyDB / MoisesDB (CC BY-NC-SA 4.0, non-commercial only)",
             nonCommercialOnly = true,
@@ -131,7 +137,10 @@ object AndroidModelPackCatalog {
  * Manages optional on-device `.onnx` model packs under `filesDir/models/<packId>/` with
  * SHA-256 integrity checks, atomic file replacement, and explicit license acceptance.
  */
-class AndroidModelPackManager(private val context: Context) {
+class AndroidModelPackManager(
+    private val context: Context,
+    private val i18n: SingeeI18n = SingeeI18n(context.applicationContext),
+) {
     private val baseDir: File = File(context.filesDir, "models").apply { mkdirs() }
 
     fun packDirectory(id: String): File = File(baseDir, id)
@@ -165,11 +174,11 @@ class AndroidModelPackManager(private val context: Context) {
     }
 
     fun acceptLicense(id: String): AndroidModelPackState {
-        require(isValidPackId(id)) { "Unknown pack id" }
+        require(isValidPackId(id)) { i18n.str(R.string.model_err_unknown_pack) }
         val dir = packDirectory(id)
         val modelFile = File(dir, MODEL_FILENAME)
         if (!modelFile.isFile || modelFile.length() <= 0L) {
-            throw IllegalStateException("模型文件不存在，请先下载或导入。")
+            throw IllegalStateException(i18n.str(R.string.model_err_file_missing))
         }
         val existing = metadata(id)
         val catalog = AndroidModelPackCatalog.entry(id)
@@ -204,9 +213,9 @@ class AndroidModelPackManager(private val context: Context) {
         entry: AndroidModelPackEntry,
         onProgress: (Float) -> Unit,
     ): AndroidModelPackState = withContext(Dispatchers.IO) {
-        val urlStr = entry.downloadUrl ?: throw IllegalStateException("该模型包暂未配置直链，请导入本地 .onnx 文件。")
+        val urlStr = entry.downloadUrl ?: throw IllegalStateException(i18n.str(R.string.model_err_no_direct_url))
         if (!urlStr.startsWith("https://", ignoreCase = true)) {
-            throw IllegalArgumentException("仅允许 HTTPS 模型下载链接。")
+            throw IllegalArgumentException(i18n.str(R.string.model_err_https_only))
         }
         val dir = packDirectory(entry.id).apply { mkdirs() }
         val tmpFile = File(dir, ".model.download.${System.nanoTime()}.tmp")
@@ -226,20 +235,20 @@ class AndroidModelPackManager(private val context: Context) {
                 val code = conn.responseCode
                 if (code in 301..308) {
                     val loc = conn.getHeaderField("Location")
-                        ?: throw IllegalStateException("模型下载重定向缺少目标地址。")
+                        ?: throw IllegalStateException(i18n.str(R.string.model_err_redirect_missing_location))
                     conn.disconnect()
                     conn = null
-                    if (++redirects > 6) throw IllegalStateException("模型下载重定向次数过多。")
+                    if (++redirects > 6) throw IllegalStateException(i18n.str(R.string.model_err_too_many_redirects))
                     currentUrl = if (loc.startsWith("https://", ignoreCase = true)) loc else {
                         URL(URL(currentUrl), loc).toString()
                     }
                     if (!currentUrl.startsWith("https://", ignoreCase = true)) {
-                        throw IllegalStateException("拒绝跳转到非 HTTPS 链接。")
+                        throw IllegalStateException(i18n.str(R.string.model_err_redirect_non_https))
                     }
                     continue
                 }
                 if (code != HttpURLConnection.HTTP_OK) {
-                    throw IllegalStateException("下载失败（HTTP $code）。")
+                    throw IllegalStateException(i18n.str(R.string.model_err_http_status_fmt, code))
                 }
                 break
             }
@@ -276,7 +285,7 @@ class AndroidModelPackManager(private val context: Context) {
             val actualSha = digest.digest().joinToString("") { "%02x".format(it) }
             val expected = entry.expectedSha256
             if (!expected.isNullOrBlank() && !actualSha.equals(expected, ignoreCase = true)) {
-                throw IllegalStateException("模型 SHA-256 校验失败，已丢弃损坏文件。")
+                throw IllegalStateException(i18n.str(R.string.model_err_sha256_mismatch))
             }
 
             val modelFile = File(dir, MODEL_FILENAME)
@@ -313,7 +322,7 @@ class AndroidModelPackManager(private val context: Context) {
             val digest = MessageDigest.getInstance("SHA-256")
             var totalBytes = 0L
             val input = context.contentResolver.openInputStream(uri)
-                ?: throw IllegalStateException("无法打开所选模型文件。")
+                ?: throw IllegalStateException(i18n.str(R.string.model_err_open_failed))
             input.use { src ->
                 FileOutputStream(tmpFile).use { fos ->
                     val buf = ByteArray(64 * 1024)
@@ -330,7 +339,7 @@ class AndroidModelPackManager(private val context: Context) {
                 }
             }
             if (totalBytes < 1024L) {
-                throw IllegalStateException("所选文件过小，不是有效的 ONNX 模型。")
+                throw IllegalStateException(i18n.str(R.string.model_err_file_too_small))
             }
             val actualSha = digest.digest().joinToString("") { "%02x".format(it) }
             val modelFile = File(dir, MODEL_FILENAME)

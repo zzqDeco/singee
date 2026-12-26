@@ -1,0 +1,2594 @@
+{
+  "ios.tab.record": {
+    "zh-Hans": "录音",
+    "en": "Record",
+    "ja": "録音",
+    "ko": "녹음",
+    "fr": "Enregistrer",
+    "de": "Aufnahme"
+  },
+  "ios.tab.projects": {
+    "zh-Hans": "作品",
+    "en": "Projects",
+    "ja": "プロジェクト",
+    "ko": "프로젝트",
+    "fr": "Projets",
+    "de": "Projekte"
+  },
+  "ios.tab.settings": {
+    "zh-Hans": "设置",
+    "en": "Settings",
+    "ja": "設定",
+    "ko": "설정",
+    "fr": "Réglages",
+    "de": "Einstellungen"
+  },
+
+  "ios.common.done": {
+    "zh-Hans": "完成",
+    "en": "Done",
+    "ja": "完了",
+    "ko": "완료",
+    "fr": "Terminé",
+    "de": "Fertig"
+  },
+  "ios.common.cancel": {
+    "zh-Hans": "取消",
+    "en": "Cancel",
+    "ja": "キャンセル",
+    "ko": "취소",
+    "fr": "Annuler",
+    "de": "Abbrechen"
+  },
+  "ios.common.save": {
+    "zh-Hans": "保存",
+    "en": "Save",
+    "ja": "保存",
+    "ko": "저장",
+    "fr": "Enregistrer",
+    "de": "Sichern"
+  },
+  "ios.common.delete": {
+    "zh-Hans": "删除",
+    "en": "Delete",
+    "ja": "削除",
+    "ko": "삭제",
+    "fr": "Supprimer",
+    "de": "Löschen"
+  },
+
+  "ios.toast.dismiss": {
+    "zh-Hans": "关闭提示",
+    "en": "Dismiss notice",
+    "ja": "通知を閉じる",
+    "ko": "알림 닫기",
+    "fr": "Fermer la notification",
+    "de": "Hinweis schließen"
+  },
+
+  "ios.track.vocal": {
+    "zh-Hans": "人声",
+    "en": "Vocal",
+    "ja": "ボーカル",
+    "ko": "보컬",
+    "fr": "Voix",
+    "de": "Gesang"
+  },
+  "ios.track.bgm": {
+    "zh-Hans": "伴奏",
+    "en": "Backing Track",
+    "ja": "伴奏",
+    "ko": "반주",
+    "fr": "Accompagnement",
+    "de": "Begleitung"
+  },
+
+  "ios.route.wired_headphones": {
+    "zh-Hans": "有线耳机",
+    "en": "Wired Headphones",
+    "ja": "有線ヘッドホン",
+    "ko": "유선 이어폰",
+    "fr": "Casque filaire",
+    "de": "Kabelkopfhörer"
+  },
+  "ios.route.bluetooth_headphones": {
+    "zh-Hans": "蓝牙耳机",
+    "en": "Bluetooth Headphones",
+    "ja": "Bluetooth ヘッドホン",
+    "ko": "블루투스 이어폰",
+    "fr": "Casque Bluetooth",
+    "de": "Bluetooth-Kopfhörer"
+  },
+  "ios.route.speaker": {
+    "zh-Hans": "扬声器",
+    "en": "Speaker",
+    "ja": "スピーカー",
+    "ko": "스피커",
+    "fr": "Haut-parleur",
+    "de": "Lautsprecher"
+  },
+  "ios.route.builtin_speaker": {
+    "zh-Hans": "内置扬声器",
+    "en": "Built-in Speaker",
+    "ja": "内蔵スピーカー",
+    "ko": "내장 스피커",
+    "fr": "Haut-parleur intégré",
+    "de": "Integrierter Lautsprecher"
+  },
+
+  "ios.mode.title.file_playback": {
+    "zh-Hans": "导入伴奏文件",
+    "en": "Import Backing Track File",
+    "ja": "伴奏ファイルを読み込む",
+    "ko": "반주 파일 가져오기",
+    "fr": "Importer un accompagnement",
+    "de": "Begleitdatei importieren"
+  },
+  "ios.mode.title.replaykit_broadcast": {
+    "zh-Hans": "系统内录伴奏（App 背景音）",
+    "en": "System Audio Capture (App Audio)",
+    "ja": "システム内部録音（アプリ音声）",
+    "ko": "시스템 내부 녹음 (앱 오디오)",
+    "fr": "Capture audio système (son d'app)",
+    "de": "System-Audioaufnahme (App-Ton)"
+  },
+  "ios.mode.title.external_mix_vocal_only": {
+    "zh-Hans": "后台音乐跟唱（仅录干声）",
+    "en": "Sing Along with Background Music (Dry Vocal Only)",
+    "ja": "バックグラウンド再生で歌う（ドライボーカルのみ）",
+    "ko": "백그라운드 음악 따라 부르기 (드라이 보컬만)",
+    "fr": "Chanter sur musique en arrière-plan (voix sèche seule)",
+    "de": "Zu Hintergrundmusik singen (nur trockene Stimme)"
+  },
+  "ios.mode.short.file_playback": {
+    "zh-Hans": "导入伴奏",
+    "en": "Import Track",
+    "ja": "伴奏読み込み",
+    "ko": "반주 가져오기",
+    "fr": "Fichier local",
+    "de": "Datei importieren"
+  },
+  "ios.mode.short.replaykit_broadcast": {
+    "zh-Hans": "系统内录",
+    "en": "System Capture",
+    "ja": "システム内録",
+    "ko": "시스템 내녹음",
+    "fr": "Capture système",
+    "de": "Systemaufnahme"
+  },
+  "ios.mode.short.external_mix_vocal_only": {
+    "zh-Hans": "仅录干声",
+    "en": "Dry Vocal Only",
+    "ja": "ドライボーカルのみ",
+    "ko": "드라이 보컬만",
+    "fr": "Voix sèche seule",
+    "de": "Nur trockene Stimme"
+  },
+  "ios.mode.badge.file_playback": {
+    "zh-Hans": "伴奏分轨",
+    "en": "Split Track",
+    "ja": "伴奏マルチトラック",
+    "ko": "반주 분리 트랙",
+    "fr": "Pistes séparées",
+    "de": "Getrennte Spuren"
+  },
+  "ios.mode.badge.replaykit_broadcast": {
+    "zh-Hans": "系统内录",
+    "en": "System Capture",
+    "ja": "システム内録",
+    "ko": "시스템 내녹음",
+    "fr": "Capture système",
+    "de": "Systemaufnahme"
+  },
+  "ios.mode.badge.external_mix_vocal_only": {
+    "zh-Hans": "纯干声",
+    "en": "Dry Vocal",
+    "ja": "ドライボーカル",
+    "ko": "드라이 보컬",
+    "fr": "Voix sèche",
+    "de": "Trockene Stimme"
+  },
+  "ios.mode.badge.system_passthrough": {
+    "zh-Hans": "系统直通",
+    "en": "System Passthrough",
+    "ja": "システムパススルー",
+    "ko": "시스템 패스스루",
+    "fr": "Relais système",
+    "de": "System-Passthrough"
+  },
+  "ios.mode.badge.system_managed_mix": {
+    "zh-Hans": "接管调音",
+    "en": "Managed Mix",
+    "ja": "マネージドミックス",
+    "ko": "관리형 믹스",
+    "fr": "Mixage géré",
+    "de": "Verwalteter Mix"
+  },
+
+  "ios.record.volume_clipping": {
+    "zh-Hans": "音量偏大",
+    "en": "Input Too Loud",
+    "ja": "入力音量が大きすぎます",
+    "ko": "입력 음량 과다",
+    "fr": "Niveau trop élevé",
+    "de": "Pegel zu hoch"
+  },
+  "ios.record.mode.system_capture_default": {
+    "zh-Hans": "系统内录（默认）",
+    "en": "System Capture (Default)",
+    "ja": "システム内録（デフォルト）",
+    "ko": "시스템 내녹음 (기본값)",
+    "fr": "Capture système (par défaut)",
+    "de": "Systemaufnahme (Standard)"
+  },
+  "ios.record.mode_menu_a11y": {
+    "zh-Hans": "切换伴奏模式",
+    "en": "Switch backing track mode",
+    "ja": "伴奏モードを切り替え",
+    "ko": "반주 모드 전환",
+    "fr": "Changer le mode d'accompagnement",
+    "de": "Begleitmodus wechseln"
+  },
+  "ios.record.broadcast_ready_hint": {
+    "zh-Hans": "系统内录已就绪，切到音乐或视频 App 播放伴奏",
+    "en": "System capture ready — switch to a music or video app to play backing track",
+    "ja": "システム内録の準備完了。音楽や動画アプリで伴奏を再生してください",
+    "ko": "시스템 내녹음 준비 완료 — 음악 또는 동영상 앱에서 반주를 재생하세요",
+    "fr": "Capture système prête — lancez l'accompagnement dans une app musique ou vidéo",
+    "de": "Systemaufnahme bereit — Begleitung in einer Musik- oder Video-App abspielen"
+  },
+  "ios.record.broadcast_idle_hint": {
+    "zh-Hans": "点右下角开启内录，切到音乐 App 播放伴奏即可跟唱",
+    "en": "Tap Start Capture below, then play a backing track in your music app",
+    "ja": "右下の「内録開始」をタップし、音楽アプリで伴奏を再生して歌えます",
+    "ko": "오른쪽 아래 내녹음 시작을 누른 뒤 음악 앱에서 반주를 재생하세요",
+    "fr": "Touchez Démarrer la capture en bas à droite, puis lancez votre app musique",
+    "de": "Unten rechts Aufnahme starten, dann Begleitung in einer Musik-App abspielen"
+  },
+  "ios.record.external_vocal_only_hint": {
+    "zh-Hans": "后台播放任意音乐 App，仅录制纯净人声干轨",
+    "en": "Play any music app in the background — records dry vocal track only",
+    "ja": "任意の音楽アプリをバックグラウンド再生し、ドライボーカルのみを録音します",
+    "ko": "백그라운드에서 음악 앱을 재생하고 깨끗한 드라이 보컬만 녹음합니다",
+    "fr": "Lancez n'importe quelle app musique en arrière-plan ; seule la voix sèche est enregistrée",
+    "de": "Beliebige Musik-App im Hintergrund abspielen — nur die trockene Stimme wird aufgenommen"
+  },
+  "ios.record.instrumental_badge": {
+    "zh-Hans": "纯伴奏",
+    "en": "Instrumental",
+    "ja": "インストゥルメンタル",
+    "ko": "순수 반주",
+    "fr": "Instrumental",
+    "de": "Instrumental"
+  },
+  "ios.record.original_track_button": {
+    "zh-Hans": "原曲",
+    "en": "Original",
+    "ja": "原曲",
+    "ko": "원곡",
+    "fr": "Original",
+    "de": "Original"
+  },
+  "ios.record.remove_vocals_button": {
+    "zh-Hans": "去原唱",
+    "en": "Remove Vocals",
+    "ja": "ボーカル除去",
+    "ko": "원곡 보컬 제거",
+    "fr": "Retirer la voix",
+    "de": "Gesang entfernen"
+  },
+  "ios.record.change_file_button": {
+    "zh-Hans": "更换",
+    "en": "Change",
+    "ja": "変更",
+    "ko": "변경",
+    "fr": "Changer",
+    "de": "Ändern"
+  },
+  "ios.record.parsing_audio": {
+    "zh-Hans": "正在解析音轨…",
+    "en": "Loading audio track…",
+    "ja": "オーディオトラックを読み込み中…",
+    "ko": "오디오 트랙 분석 중…",
+    "fr": "Chargement de la piste audio…",
+    "de": "Audiospur wird geladen…"
+  },
+  "ios.record.import_bgm_button": {
+    "zh-Hans": "导入伴奏音频或视频",
+    "en": "Import Backing Audio or Video",
+    "ja": "伴奏オーディオまたは動画を読み込む",
+    "ko": "반주 오디오 또는 동영상 가져오기",
+    "fr": "Importer audio ou vidéo d'accompagnement",
+    "de": "Begleit-Audio oder -Video importieren"
+  },
+  "ios.record.status_recording": {
+    "zh-Hans": "正在录制",
+    "en": "Recording",
+    "ja": "録音中",
+    "ko": "녹음 중",
+    "fr": "Enregistrement",
+    "de": "Aufnahme läuft"
+  },
+  "ios.record.status_mic_check": {
+    "zh-Hans": "试麦中",
+    "en": "Mic Check Active",
+    "ja": "マイクテスト中",
+    "ko": "마이크 테스트 중",
+    "fr": "Test micro actif",
+    "de": "Mikrofontest aktiv"
+  },
+  "ios.record.mic_check": {
+    "zh-Hans": "试麦",
+    "en": "Mic Check",
+    "ja": "マイクテスト",
+    "ko": "마이크 테스트",
+    "fr": "Test micro",
+    "de": "Mikrotest"
+  },
+  "ios.record.mic_check_active": {
+    "zh-Hans": "试麦中",
+    "en": "Checking",
+    "ja": "テスト中",
+    "ko": "테스트 중",
+    "fr": "Test actif",
+    "de": "Aktiv"
+  },
+  "ios.record.stop_recording_a11y": {
+    "zh-Hans": "停止录音",
+    "en": "Stop recording",
+    "ja": "録音を停止",
+    "ko": "녹음 중지",
+    "fr": "Arrêter l'enregistrement",
+    "de": "Aufnahme stoppen"
+  },
+  "ios.record.start_recording_a11y": {
+    "zh-Hans": "开始录音",
+    "en": "Start recording",
+    "ja": "録音を開始",
+    "ko": "녹음 시작",
+    "fr": "Démarrer l'enregistrement",
+    "de": "Aufnahme starten"
+  },
+  "ios.record.stop_internal_capture": {
+    "zh-Hans": "停止内录",
+    "en": "Stop Capture",
+    "ja": "内録停止",
+    "ko": "내녹음 중지",
+    "fr": "Arrêter",
+    "de": "Stoppen"
+  },
+  "ios.record.start_internal_capture": {
+    "zh-Hans": "开启内录",
+    "en": "Start Capture",
+    "ja": "内録開始",
+    "ko": "내녹음 시작",
+    "fr": "Capture",
+    "de": "Aufnehmen"
+  },
+  "ios.record.stop_internal_capture_a11y": {
+    "zh-Hans": "停止系统内录",
+    "en": "Stop system audio capture",
+    "ja": "システム内録を停止",
+    "ko": "시스템 내부 녹음 중지",
+    "fr": "Arrêter la capture audio système",
+    "de": "System-Audioaufnahme stoppen"
+  },
+  "ios.record.start_internal_capture_a11y": {
+    "zh-Hans": "开启系统内录",
+    "en": "Start system audio capture",
+    "ja": "システム内録を開始",
+    "ko": "시스템 내부 녹음 시작",
+    "fr": "Démarrer la capture audio système",
+    "de": "System-Audioaufnahme starten"
+  },
+  "ios.record.bgm_volume": {
+    "zh-Hans": "伴奏音量",
+    "en": "Track Volume",
+    "ja": "伴奏音量",
+    "ko": "반주 음량",
+    "fr": "Volume piste",
+    "de": "Begleitpegel"
+  },
+  "ios.record.bgm_volume_a11y": {
+    "zh-Hans": "调节本地伴奏播放音量",
+    "en": "Adjust local backing track playback volume",
+    "ja": "ローカル伴奏の再生音量を調整",
+    "ko": "로컬 반주 재생 음량 조절",
+    "fr": "Régler le volume de lecture de l'accompagnement local",
+    "de": "Wiedergabelautstärke der lokalen Begleitung anpassen"
+  },
+  "ios.record.bgm_playback_volume_title": {
+    "zh-Hans": "伴奏播放音量",
+    "en": "Backing Track Playback Volume",
+    "ja": "伴奏再生音量",
+    "ko": "반주 재생 음량",
+    "fr": "Volume de lecture de l'accompagnement",
+    "de": "Wiedergabelautstärke der Begleitung"
+  },
+  "ios.record.bgm_playback_volume_subtitle": {
+    "zh-Hans": "仅调节跟唱时的伴奏听感，落盘伴奏保持原电平",
+    "en": "Adjusts listening level while singing only; recorded backing track stays at original level",
+    "ja": "歌唱時の試聴音量のみを調整します。録音される伴奏のレベルは変わりません",
+    "ko": "노래할 때 들리는 반주 크기만 조절하며 녹음된 반주 레벨은 원본 그대로 유지됩니다",
+    "fr": "Règle uniquement le volume d'écoute ; l'accompagnement enregistré conserve son niveau d'origine",
+    "de": "Passt nur die Hörlautstärke beim Singen an; die aufgenommene Begleitung bleibt unverändert"
+  },
+  "ios.record.bgm_loaded": {
+    "zh-Hans": "已载入伴奏「{0}」（{1}）。",
+    "en": "Loaded backing track \"{0}\" ({1}).",
+    "ja": "伴奏「{0}」（{1}）を読み込みました。",
+    "ko": "반주 \"{0}\"({1})을(를) 불러왔습니다.",
+    "fr": "Accompagnement « {0} » chargé ({1}).",
+    "de": "Begleitung „{0}“ ({1}) geladen."
+  },
+  "ios.record.restored_original_bgm": {
+    "zh-Hans": "已恢复原始伴奏。",
+    "en": "Restored original backing track.",
+    "ja": "元の伴奏に戻しました。",
+    "ko": "원본 반주로 복원했습니다.",
+    "fr": "Accompagnement d'origine restauré.",
+    "de": "Originalbegleitung wiederhergestellt."
+  },
+  "ios.record.saved_with_write_warning": {
+    "zh-Hans": "录音已保存，但写入过程出现局部错误，请试听确认完整度。",
+    "en": "Recording saved, but a partial write error occurred. Please review playback.",
+    "ja": "録音は保存されましたが、書き込み中に一部エラーが発生しました。再生してご確認ください。",
+    "ko": "녹음이 저장되었으나 기록 중 일부 오류가 발생했습니다. 재생하여 상태를 확인하세요.",
+    "fr": "Enregistrement sauvegardé, mais une erreur partielle d'écriture s'est produite. Veuillez vérifier l'écoute.",
+    "de": "Aufnahme gesichert, aber ein teilweiser Schreibfehler ist aufgetreten. Bitte Wiedergabe prüfen."
+  },
+  "ios.record.saved_dry_vocal": {
+    "zh-Hans": "干声录制完成，已自动保存作品。",
+    "en": "Dry vocal recording finished and saved automatically.",
+    "ja": "ドライボーカルの録音が完了し、プロジェクトを自動保存しました。",
+    "ko": "드라이 보컬 녹음이 완료되어 프로젝트가 자동 저장되었습니다.",
+    "fr": "Enregistrement de la voix sèche terminé et projet sauvegardé automatiquement.",
+    "de": "Aufnahme der trockenen Stimme abgeschlossen und Projekt automatisch gesichert."
+  },
+  "ios.record.saved_split_track": {
+    "zh-Hans": "分轨录制完成，已自动估算对齐偏移 {0}。",
+    "en": "Split-track recording saved. Estimated alignment offset: {0}.",
+    "ja": "マルチトラック録音が完了しました。推定アライメント補正：{0}。",
+    "ko": "분리 트랙 녹음이 완료되었습니다. 자동 추정 정렬 오프셋: {0}.",
+    "fr": "Enregistrement multipiste sauvegardé. Décalage d'alignement estimé : {0}.",
+    "de": "Mehrspuraufnahme gesichert. Geschätzter Ausrichtungsversatz: {0}."
+  },
+  "ios.record.interrupted_saved": {
+    "zh-Hans": "音频会话被系统中断，已自动保存本次录音。",
+    "en": "Audio session was interrupted by the system. Your recording has been saved.",
+    "ja": "オーディオセッションがシステムにより中断されたため、今回の録音を自動保存しました。",
+    "ko": "오디오 세션이 시스템에 의해 중단되어 현재 녹음이 자동 저장되었습니다.",
+    "fr": "La session audio a été interrompue par le système. L'enregistrement a été sauvegardé.",
+    "de": "Die Audiositzung wurde vom System unterbrochen. Deine Aufnahme wurde automatisch gesichert."
+  },
+
+  "ios.broadcast.connected": {
+    "zh-Hans": "系统内录已连接，切到音乐或视频 App 播放伴奏即可后台分轨录制。",
+    "en": "System capture connected — switch to a music or video app for split-track recording.",
+    "ja": "システム内録に接続しました。音楽や動画アプリで伴奏を再生するとバックグラウンドで分トラック録音できます。",
+    "ko": "시스템 내부 녹음이 연결되었습니다. 음악 또는 동영상 앱에서 반주를 재생해 분리 트랙 녹음을 진행하세요.",
+    "fr": "Capture système connectée — passez à votre app musique ou vidéo pour enregistrer en pistes séparées.",
+    "de": "Systemaufnahme verbunden — wechsle zu einer Musik- oder Video-App für getrennte Spuren."
+  },
+  "ios.broadcast.stopped_saved": {
+    "zh-Hans": "系统内录已停止，已自动保存本次录音。",
+    "en": "System capture stopped. Your recording has been saved automatically.",
+    "ja": "システム内録が停止したため、今回の録音を自動保存しました。",
+    "ko": "시스템 내부 녹음이 중지되어 현재 녹음이 자동 저장되었습니다.",
+    "fr": "Capture système arrêtée. L'enregistrement a été sauvegardé automatiquement.",
+    "de": "Systemaufnahme beendet. Deine Aufnahme wurde automatisch gesichert."
+  },
+  "ios.broadcast.failed_or_disconnected": {
+    "zh-Hans": "系统内录未能启动或已断开，请重试开启系统内录。",
+    "en": "System capture failed to start or disconnected. Please try starting it again.",
+    "ja": "システム内録を開始できなかったか切断されました。もう一度お試しください。",
+    "ko": "시스템 내부 녹음을 시작하지 못했거나 연결이 끊어졌습니다. 다시 시도해 주세요.",
+    "fr": "La capture système n'a pas pu démarrer ou a été interrompue. Veuillez réessayer.",
+    "de": "Systemaufnahme konnte nicht gestartet werden oder wurde getrennt. Bitte erneut versuchen."
+  },
+  "ios.broadcast.stopped": {
+    "zh-Hans": "系统内录已停止。",
+    "en": "System audio capture stopped.",
+    "ja": "システム内録を停止しました。",
+    "ko": "시스템 내부 녹음이 중지되었습니다.",
+    "fr": "Capture audio système arrêtée.",
+    "de": "System-Audioaufnahme gestoppt."
+  },
+
+  "ios.projects.search_prompt": {
+    "zh-Hans": "搜索作品…",
+    "en": "Search projects…",
+    "ja": "プロジェクトを検索…",
+    "ko": "프로젝트 검색…",
+    "fr": "Rechercher des projets…",
+    "de": "Projekte durchsuchen…"
+  },
+  "ios.projects.rename.title": {
+    "zh-Hans": "重命名作品",
+    "en": "Rename Project",
+    "ja": "プロジェクト名を変更",
+    "ko": "프로젝트 이름 변경",
+    "fr": "Renommer le projet",
+    "de": "Projekt umbenennen"
+  },
+  "ios.projects.rename.placeholder": {
+    "zh-Hans": "输入新名称",
+    "en": "Enter new name",
+    "ja": "新しい名前を入力",
+    "ko": "새 이름 입력",
+    "fr": "Saisir un nouveau nom",
+    "de": "Neuen Namen eingeben"
+  },
+  "ios.projects.rename.message": {
+    "zh-Hans": "仅修改作品显示名称，原始录音文件保持不变。",
+    "en": "Only updates the display name; original recording files remain untouched.",
+    "ja": "表示名のみを変更します。元の録音ファイルはそのまま保持されます。",
+    "ko": "표시 이름만 변경되며 원본 녹음 파일은 그대로 유지됩니다.",
+    "fr": "Modifie uniquement le nom affiché ; les fichiers d'enregistrement d'origine restent intacts.",
+    "de": "Ändert nur den Anzeigenamen; die Original-Aufnahmedateien bleiben unverändert."
+  },
+  "ios.projects.delete.title": {
+    "zh-Hans": "删除作品？",
+    "en": "Delete Project?",
+    "ja": "プロジェクトを削除しますか？",
+    "ko": "프로젝트를 삭제할까요?",
+    "fr": "Supprimer le projet ?",
+    "de": "Projekt löschen?"
+  },
+  "ios.projects.delete.message": {
+    "zh-Hans": "将移除「{0}」及其录音文件，此操作不可撤销。",
+    "en": "This will permanently remove \"{0}\" and its recording files. This cannot be undone.",
+    "ja": "「{0}」と録音ファイルを削除します。この操作は取り消せません。",
+    "ko": "\"{0}\" 및 녹음 파일이 삭제됩니다. 이 작업은 되돌릴 수 없습니다.",
+    "fr": "Cela supprimera « {0} » et ses fichiers d'enregistrement. Cette action est irréversible.",
+    "de": "„{0}“ und alle zugehörigen Aufnahmedateien werden unwiderruflich entfernt."
+  },
+  "ios.projects.action.rename": {
+    "zh-Hans": "重命名",
+    "en": "Rename",
+    "ja": "名前を変更",
+    "ko": "이름 변경",
+    "fr": "Renommer",
+    "de": "Umbenennen"
+  },
+  "ios.projects.action.open_editor": {
+    "zh-Hans": "打开编辑",
+    "en": "Open Editor",
+    "ja": "エディタを開く",
+    "ko": "편집기 열기",
+    "fr": "Ouvrir l'éditeur",
+    "de": "Editor öffnen"
+  },
+  "ios.projects.action.rename_project": {
+    "zh-Hans": "重命名作品",
+    "en": "Rename Project",
+    "ja": "プロジェクト名を変更",
+    "ko": "프로젝트 이름 변경",
+    "fr": "Renommer le projet",
+    "de": "Projekt umbenennen"
+  },
+  "ios.projects.action.delete_project": {
+    "zh-Hans": "删除作品",
+    "en": "Delete Project",
+    "ja": "プロジェクトを削除",
+    "ko": "프로젝트 삭제",
+    "fr": "Supprimer le projet",
+    "de": "Projekt löschen"
+  },
+  "ios.projects.badge.polished": {
+    "zh-Hans": "已修音",
+    "en": "Tuned",
+    "ja": "補正済み",
+    "ko": "보정됨",
+    "fr": "Corrigé",
+    "de": "Korrigiert"
+  },
+  "ios.projects.badge.cleaned": {
+    "zh-Hans": "已净声",
+    "en": "Cleaned",
+    "ja": "クリーン済み",
+    "ko": "정제됨",
+    "fr": "Nettoyé",
+    "de": "Bereinigt"
+  },
+  "ios.projects.empty.title": {
+    "zh-Hans": "暂无作品",
+    "en": "No Projects Yet",
+    "ja": "プロジェクトがありません",
+    "ko": "저장된 프로젝트 없음",
+    "fr": "Aucun projet",
+    "de": "Noch keine Projekte"
+  },
+  "ios.projects.empty.description": {
+    "zh-Hans": "完成录制后，作品会自动保存在这里。",
+    "en": "Finished recordings will appear here automatically.",
+    "ja": "録音が完了すると、ここに自動で保存されます。",
+    "ko": "녹음을 마치면 프로젝트가 이곳에 자동으로 저장됩니다.",
+    "fr": "Vos enregistrements terminés apparaîtront automatiquement ici.",
+    "de": "Abgeschlossene Aufnahmen werden hier automatisch gespeichert."
+  },
+  "ios.projects.empty.action": {
+    "zh-Hans": "前往录音",
+    "en": "Go to Record",
+    "ja": "録音へ移動",
+    "ko": "녹음하러 가기",
+    "fr": "Aller à l'enregistrement",
+    "de": "Zur Aufnahme"
+  },
+  "ios.projects.deleted": {
+    "zh-Hans": "作品已删除。",
+    "en": "Project deleted.",
+    "ja": "プロジェクトを削除しました。",
+    "ko": "프로젝트가 삭제되었습니다.",
+    "fr": "Projet supprimé.",
+    "de": "Projekt gelöscht."
+  },
+  "ios.projects.renamed": {
+    "zh-Hans": "作品已重命名。",
+    "en": "Project renamed.",
+    "ja": "プロジェクト名を変更しました。",
+    "ko": "프로젝트 이름이 변경되었습니다.",
+    "fr": "Projet renommé.",
+    "de": "Projekt umbenannt."
+  },
+
+  "ios.player.pause": {
+    "zh-Hans": "暂停",
+    "en": "Pause",
+    "ja": "一時停止",
+    "ko": "일시 정지",
+    "fr": "Pause",
+    "de": "Pause"
+  },
+  "ios.player.play_preview": {
+    "zh-Hans": "播放试听",
+    "en": "Play preview",
+    "ja": "プレビュー再生",
+    "ko": "미리 듣기 재생",
+    "fr": "Lire l'aperçu",
+    "de": "Vorschau abspielen"
+  },
+  "ios.player.comparing_dry": {
+    "zh-Hans": "原声中",
+    "en": "Dry Vocal",
+    "ja": "原音比較中",
+    "ko": "원본 비교 중",
+    "fr": "Voix sèche",
+    "de": "Trockene Stimme"
+  },
+  "ios.player.compare_dry": {
+    "zh-Hans": "对比原声",
+    "en": "Compare Dry",
+    "ja": "原音と比較",
+    "ko": "원본 비교",
+    "fr": "Comparer brut",
+    "de": "Original vergleichen"
+  },
+
+  "ios.editor.menu.use_raw_vocal": {
+    "zh-Hans": "切换为原始干声",
+    "en": "Switch to Raw Dry Vocal",
+    "ja": "元のドライボーカルに切り替え",
+    "ko": "원본 드라이 보컬로 전환",
+    "fr": "Utiliser la voix sèche d'origine",
+    "de": "Zur rohen trockenen Stimme wechseln"
+  },
+  "ios.editor.menu.use_clean_vocal": {
+    "zh-Hans": "使用 AI 净声干声",
+    "en": "Use AI-Cleaned Dry Vocal",
+    "ja": "AI クリーン済みドライボーカルを使用",
+    "ko": "AI 정제 드라이 보컬 사용",
+    "fr": "Utiliser la voix sèche nettoyée par IA",
+    "de": "KI-bereinigte trockene Stimme verwenden"
+  },
+  "ios.editor.menu.auto_balance": {
+    "zh-Hans": "智能配平人声与伴奏音量",
+    "en": "Auto-Balance Vocal & Backing Track",
+    "ja": "ボーカルと伴奏の音量を自動バランス",
+    "ko": "보컬·반주 음량 자동 밸런스",
+    "fr": "Équilibrer automatiquement voix et accompagnement",
+    "de": "Gesang und Begleitung automatisch abgleichen"
+  },
+  "ios.editor.menu.separate_bgm": {
+    "zh-Hans": "单独去伴奏原唱",
+    "en": "Remove Backing Track Vocals Only",
+    "ja": "伴奏の原曲ボーカルのみ除去",
+    "ko": "반주 원곡 보컬만 제거",
+    "fr": "Retirer uniquement la voix de l'accompagnement",
+    "de": "Nur Originalgesang aus Begleitung entfernen"
+  },
+  "ios.editor.menu.extract_clean_vocal": {
+    "zh-Hans": "单独提取人声净声",
+    "en": "Extract Clean Vocal Only",
+    "ja": "クリーンボーカルのみ抽出",
+    "ko": "보컬 정제만 실행",
+    "fr": "Extraire uniquement la voix nettoyée",
+    "de": "Nur sauberen Gesang extrahieren"
+  },
+  "ios.editor.menu_a11y": {
+    "zh-Hans": "作品选项",
+    "en": "Project options",
+    "ja": "プロジェクトオプション",
+    "ko": "프로젝트 옵션",
+    "fr": "Options du projet",
+    "de": "Projektoptionen"
+  },
+  "ios.editor.smart_optimize.title": {
+    "zh-Hans": "智能优化",
+    "en": "Smart Optimize",
+    "ja": "スマート最適化",
+    "ko": "스마트 최적화",
+    "fr": "Optimisation intelligente",
+    "de": "Smart-Optimierung"
+  },
+  "ios.editor.smart_optimize.subtitle": {
+    "zh-Hans": "一键去原唱 · 净噪 · 自动修音配平",
+    "en": "One-tap vocal removal · denoise · auto-tune & balance",
+    "ja": "ワンタップで原曲除去・ノイズ除去・自動ピッチ補正と音量調整",
+    "ko": "원탭 원곡 제거 · 노이즈 제거 · 자동 음정 보정 및 밸런스",
+    "fr": "Un geste : séparation · débruitage · correction et équilibre",
+    "de": "Ein Tipp: Gesang entfernen · entrauschen · Tonhöhe & Balance"
+  },
+  "ios.editor.smart_optimize.run": {
+    "zh-Hans": "一键优化",
+    "en": "Optimize",
+    "ja": "一括最適化",
+    "ko": "원탭 최적화",
+    "fr": "Optimiser",
+    "de": "Optimieren"
+  },
+  "ios.editor.smart_optimize.rerun": {
+    "zh-Hans": "重新优化",
+    "en": "Re-Optimize",
+    "ja": "再最適化",
+    "ko": "다시 최적화",
+    "fr": "Réoptimiser",
+    "de": "Neu optimieren"
+  },
+
+  "ios.polish.style_title": {
+    "zh-Hans": "修音风格",
+    "en": "Pitch Correction Style",
+    "ja": "ピッチ補正スタイル",
+    "ko": "음정 보정 스타일",
+    "fr": "Style de correction de hauteur",
+    "de": "Tonhöhenkorrektur-Stil"
+  },
+  "ios.polish.preset.original": {
+    "zh-Hans": "原声",
+    "en": "Original",
+    "ja": "原音",
+    "ko": "원본",
+    "fr": "Original",
+    "de": "Original"
+  },
+  "ios.polish.preset.natural": {
+    "zh-Hans": "自然微修",
+    "en": "Natural",
+    "ja": "ナチュラル微補正",
+    "ko": "자연스러운 보정",
+    "fr": "Naturel subtil",
+    "de": "Natürlich dezent"
+  },
+  "ios.polish.preset.pop_ktv": {
+    "zh-Hans": "流行 KTV",
+    "en": "Pop KTV",
+    "ja": "ポップ KTV",
+    "ko": "팝 KTV",
+    "fr": "Pop KTV",
+    "de": "Pop-KTV"
+  },
+  "ios.polish.preset.studio": {
+    "zh-Hans": "录音棚",
+    "en": "Studio",
+    "ja": "スタジオ",
+    "ko": "스튜디오",
+    "fr": "Studio",
+    "de": "Studio"
+  },
+  "ios.polish.preset.warm_folk": {
+    "zh-Hans": "温暖民谣",
+    "en": "Warm Folk",
+    "ja": "ウォームフォーク",
+    "ko": "따뜻한 포크",
+    "fr": "Folk chaleureux",
+    "de": "Warmer Folk"
+  },
+  "ios.polish.preset.light_electro": {
+    "zh-Hans": "轻电音",
+    "en": "Light Electro",
+    "ja": "ライトエレクトロ",
+    "ko": "라이트 일렉트로",
+    "fr": "Électro léger",
+    "de": "Leichter Elektro"
+  },
+  "ios.polish.key.auto_detect": {
+    "zh-Hans": "自动识别调性",
+    "en": "Auto-Detect Key",
+    "ja": "キーを自動検出",
+    "ko": "키 자동 감지",
+    "fr": "Détection auto de tonalité",
+    "de": "Tonart automatisch erkennen"
+  },
+  "ios.polish.key.auto_label": {
+    "zh-Hans": "自动识别",
+    "en": "Auto",
+    "ja": "自動検出",
+    "ko": "자동 감지",
+    "fr": "Auto",
+    "de": "Automatisch"
+  },
+  "ios.polish.key.auto_chip": {
+    "zh-Hans": "自动 · {0}",
+    "en": "Auto · {0}",
+    "ja": "自動 · {0}",
+    "ko": "자동 · {0}",
+    "fr": "Auto · {0}",
+    "de": "Auto · {0}"
+  },
+  "ios.polish.key.chromatic_unlimited": {
+    "zh-Hans": "半音阶（不限调）",
+    "en": "Chromatic (Any Key)",
+    "ja": "クロマチック（キー制限なし）",
+    "ko": "반음계 (키 제한 없음)",
+    "fr": "Chromatique (toutes tonalités)",
+    "de": "Chromatisch (alle Tonarten)"
+  },
+  "ios.polish.scale.chromatic": {
+    "zh-Hans": "半音阶",
+    "en": "Chromatic",
+    "ja": "クロマチック",
+    "ko": "반음계",
+    "fr": "Chromatique",
+    "de": "Chromatisch"
+  },
+  "ios.polish.scale.major": {
+    "zh-Hans": "大调",
+    "en": "Major",
+    "ja": "メジャー",
+    "ko": "장조",
+    "fr": "Majeur",
+    "de": "Dur"
+  },
+  "ios.polish.scale.minor": {
+    "zh-Hans": "小调",
+    "en": "Minor",
+    "ja": "マイナー",
+    "ko": "단조",
+    "fr": "Mineur",
+    "de": "Moll"
+  },
+  "ios.polish.key.major_item": {
+    "zh-Hans": "{0} 大调",
+    "en": "{0} Major",
+    "ja": "{0} メジャー",
+    "ko": "{0} 장조",
+    "fr": "{0} majeur",
+    "de": "{0}-Dur"
+  },
+  "ios.polish.key.minor_item": {
+    "zh-Hans": "{0} 小调",
+    "en": "{0} Minor",
+    "ja": "{0} マイナー",
+    "ko": "{0} 단조",
+    "fr": "{0} mineur",
+    "de": "{0}-Moll"
+  },
+  "ios.polish.tune_notes": {
+    "zh-Hans": "微调音符",
+    "en": "Tune Notes",
+    "ja": "ノート微調整",
+    "ko": "음표 미세 조정",
+    "fr": "Ajuster les notes",
+    "de": "Noten feinabstimmen"
+  },
+  "ios.polish.tune_notes_count": {
+    "zh-Hans": "微调音符 ({0})",
+    "en": "Tune Notes ({0})",
+    "ja": "ノート微調整 ({0})",
+    "ko": "음표 미세 조정 ({0})",
+    "fr": "Ajuster les notes ({0})",
+    "de": "Noten feinabstimmen ({0})"
+  },
+  "ios.polish.fine_tune": {
+    "zh-Hans": "精调参数",
+    "en": "Fine-Tune",
+    "ja": "詳細パラメータ",
+    "ko": "세부 조정",
+    "fr": "Réglages fins",
+    "de": "Feinabstimmung"
+  },
+  "ios.polish.slider.pitch_amount": {
+    "zh-Hans": "修音强度",
+    "en": "Pitch Correction Amount",
+    "ja": "ピッチ補正量",
+    "ko": "음정 보정 강도",
+    "fr": "Intensité de correction",
+    "de": "Korrekturstärke"
+  },
+  "ios.polish.slider.pitch_speed": {
+    "zh-Hans": "修音速度",
+    "en": "Correction Speed",
+    "ja": "補正スピード",
+    "ko": "보정 속도",
+    "fr": "Vitesse de correction",
+    "de": "Korrekturgeschwindigkeit"
+  },
+  "ios.polish.slider.clarity": {
+    "zh-Hans": "清晰通透",
+    "en": "Vocal Clarity",
+    "ja": "クリアさ",
+    "ko": "선명도",
+    "fr": "Clarté vocale",
+    "de": "Stimmklarheit"
+  },
+  "ios.polish.slider.reverb": {
+    "zh-Hans": "空间混响",
+    "en": "Spatial Reverb",
+    "ja": "空間リバーブ",
+    "ko": "공간 리버브",
+    "fr": "Réverbération spatiale",
+    "de": "Raum-Hall"
+  },
+  "ios.polish.slider.high_note_support": {
+    "zh-Hans": "高音支撑",
+    "en": "High-Note Support",
+    "ja": "高音サポート",
+    "ko": "고음 서포트",
+    "fr": "Soutien des aigus",
+    "de": "Höhenunterstützung"
+  },
+  "ios.polish.slider.room_clarity": {
+    "zh-Hans": "房间除闷",
+    "en": "Room De-Mud",
+    "ja": "こもり軽減",
+    "ko": "공간 울림 정리",
+    "fr": "Clarté de pièce",
+    "de": "Raumklarheit"
+  },
+  "ios.polish.slider.mix_glue": {
+    "zh-Hans": "伴奏融合度",
+    "en": "Backing Mix Glue",
+    "ja": "伴奏とのなじみ",
+    "ko": "반주 융합도",
+    "fr": "Cohésion du mix",
+    "de": "Mix-Einbettung"
+  },
+
+  "ios.mix.section_title": {
+    "zh-Hans": "音量与对齐",
+    "en": "Levels & Alignment",
+    "ja": "音量とアライメント",
+    "ko": "음량 및 정렬",
+    "fr": "Niveaux et alignement",
+    "de": "Pegel & Ausrichtung"
+  },
+  "ios.mix.mute_vocal_a11y": {
+    "zh-Hans": "人声静音",
+    "en": "Mute vocal",
+    "ja": "ボーカルをミュート",
+    "ko": "보컬 음소거",
+    "fr": "Couper la voix",
+    "de": "Gesang stummschalten"
+  },
+  "ios.mix.unmute_vocal_a11y": {
+    "zh-Hans": "取消人声静音",
+    "en": "Unmute vocal",
+    "ja": "ボーカルのミュートを解除",
+    "ko": "보컬 음소거 해제",
+    "fr": "Réactiver la voix",
+    "de": "Stummschaltung für Gesang aufheben"
+  },
+  "ios.mix.mute_bgm_a11y": {
+    "zh-Hans": "伴奏静音",
+    "en": "Mute backing track",
+    "ja": "伴奏をミュート",
+    "ko": "반주 음소거",
+    "fr": "Couper l'accompagnement",
+    "de": "Begleitung stummschalten"
+  },
+  "ios.mix.unmute_bgm_a11y": {
+    "zh-Hans": "取消伴奏静音",
+    "en": "Unmute backing track",
+    "ja": "伴奏のミュートを解除",
+    "ko": "반주 음소거 해제",
+    "fr": "Réactiver l'accompagnement",
+    "de": "Stummschaltung für Begleitung aufheben"
+  },
+  "ios.mix.muted": {
+    "zh-Hans": "已静音",
+    "en": "Muted",
+    "ja": "ミュート中",
+    "ko": "음소거됨",
+    "fr": "Muet",
+    "de": "Stumm"
+  },
+  "ios.mix.vocal_gain_a11y": {
+    "zh-Hans": "人声轨音量",
+    "en": "Vocal track volume",
+    "ja": "ボーカルトラック音量",
+    "ko": "보컬 트랙 음량",
+    "fr": "Volume de la piste vocale",
+    "de": "Lautstärke der Gesangsspur"
+  },
+  "ios.mix.bgm_gain_a11y": {
+    "zh-Hans": "伴奏轨音量",
+    "en": "Backing track volume",
+    "ja": "伴奏トラック音量",
+    "ko": "반주 트랙 음량",
+    "fr": "Volume de la piste d'accompagnement",
+    "de": "Lautstärke der Begleitspur"
+  },
+  "ios.mix.keep_original_vocal": {
+    "zh-Hans": "保留原唱",
+    "en": "Keep Original Vocals",
+    "ja": "原曲ボーカルを残す",
+    "ko": "원곡 보컬 유지",
+    "fr": "Conserver la voix originale",
+    "de": "Originalgesang behalten"
+  },
+  "ios.mix.original_vocal_ratio_a11y": {
+    "zh-Hans": "原唱比例",
+    "en": "Original vocal mix ratio",
+    "ja": "原曲ボーカル比率",
+    "ko": "원곡 보컬 비율",
+    "fr": "Proportion de la voix originale",
+    "de": "Anteil des Originalgesangs"
+  },
+  "ios.mix.vocal_alignment": {
+    "zh-Hans": "人声对齐",
+    "en": "Vocal Alignment",
+    "ja": "ボーカル同期",
+    "ko": "보컬 정렬",
+    "fr": "Alignement",
+    "de": "Ausrichtung"
+  },
+  "ios.mix.smart_align": {
+    "zh-Hans": "智能对齐",
+    "en": "Auto Sync",
+    "ja": "自動同期",
+    "ko": "스마트 정렬",
+    "fr": "Auto",
+    "de": "Auto-Sync"
+  },
+  "ios.mix.fine_tune": {
+    "zh-Hans": "微调",
+    "en": "Adjust",
+    "ja": "微調整",
+    "ko": "미세 조정",
+    "fr": "Ajuster",
+    "de": "Fein"
+  },
+  "ios.mix.alignment_slider_a11y": {
+    "zh-Hans": "人声与伴奏对齐",
+    "en": "Vocal and backing track alignment",
+    "ja": "ボーカルと伴奏の同期調整",
+    "ko": "보컬 및 반주 정렬",
+    "fr": "Alignement voix et accompagnement",
+    "de": "Ausrichtung von Gesang und Begleitung"
+  },
+  "ios.mix.alignment_reset": {
+    "zh-Hans": "归零",
+    "en": "Reset",
+    "ja": "リセット",
+    "ko": "초기화",
+    "fr": "Zéro",
+    "de": "Zurücksetzen"
+  },
+  "ios.mix.saved": {
+    "zh-Hans": "混音参数已保存（原始干声与伴奏保持不变）。",
+    "en": "Mix settings saved (original dry vocal and backing track untouched).",
+    "ja": "ミックス設定を保存しました（元のドライボーカルと伴奏は変更されません）。",
+    "ko": "믹스 설정이 저장되었습니다 (원본 드라이 보컬과 반주는 유지됩니다).",
+    "fr": "Réglages de mixage enregistrés (voix sèche et accompagnement d'origine intacts).",
+    "de": "Mix-Einstellungen gesichert (originale trockene Stimme und Begleitung bleiben unverändert)."
+  },
+  "ios.mix.auto_aligned": {
+    "zh-Hans": "已智能校准人声对齐偏移为 {0}。",
+    "en": "Auto-aligned vocal offset to {0}.",
+    "ja": "ボーカル同期オフセットを {0} に自動調整しました。",
+    "ko": "보컬 정렬 오프셋을 {0}(으)로 자동 보정했습니다.",
+    "fr": "Décalage vocal aligné automatiquement sur {0}.",
+    "de": "Gesangsversatz automatisch auf {0} ausgerichtet."
+  },
+  "ios.mix.auto_balanced": {
+    "zh-Hans": "已智能配平音量：人声 {0}，伴奏 {1}。",
+    "en": "Auto-balanced levels: Vocal {0}, Backing Track {1}.",
+    "ja": "音量を自動バランスしました：ボーカル {0}、伴奏 {1}。",
+    "ko": "음량을 자동 밸런스했습니다: 보컬 {0}, 반주 {1}.",
+    "fr": "Niveaux équilibrés automatiquement : Voix {0}, Accompagnement {1}.",
+    "de": "Pegel automatisch abgeglichen: Gesang {0}, Begleitung {1}."
+  },
+
+  "ios.export.title": {
+    "zh-Hans": "导出与分享",
+    "en": "Export & Share",
+    "ja": "書き出しと共有",
+    "ko": "내보내기 및 공유",
+    "fr": "Exporter et partager",
+    "de": "Exportieren & Teilen"
+  },
+  "ios.export.format.m4a_title": {
+    "zh-Hans": "M4A (AAC · 推荐分享)",
+    "en": "M4A (AAC · Best for Sharing)",
+    "ja": "M4A (AAC · 共有におすすめ)",
+    "ko": "M4A (AAC · 공유 추천)",
+    "fr": "M4A (AAC · idéal pour partager)",
+    "de": "M4A (AAC · ideal zum Teilen)"
+  },
+  "ios.export.format.wav_title": {
+    "zh-Hans": "WAV (48 kHz 无损)",
+    "en": "WAV (48 kHz Lossless)",
+    "ja": "WAV (48 kHz ロスレス)",
+    "ko": "WAV (48 kHz 무손실)",
+    "fr": "WAV (48 kHz sans perte)",
+    "de": "WAV (48 kHz verlustfrei)"
+  },
+  "ios.export.m4a_subtitle": {
+    "zh-Hans": "AAC · 推荐分享",
+    "en": "AAC · Best for Sharing",
+    "ja": "AAC · 共有におすすめ",
+    "ko": "AAC · 공유 추천",
+    "fr": "AAC · idéal pour partager",
+    "de": "AAC · ideal zum Teilen"
+  },
+  "ios.export.wav_subtitle": {
+    "zh-Hans": "48 kHz 无损",
+    "en": "48 kHz Lossless",
+    "ja": "48 kHz ロスレス",
+    "ko": "48 kHz 무손실",
+    "fr": "48 kHz sans perte",
+    "de": "48 kHz verlustfrei"
+  },
+  "ios.export.exporting": {
+    "zh-Hans": "正在导出 {0}…",
+    "en": "Exporting {0}…",
+    "ja": "{0} を書き出し中…",
+    "ko": "{0} 내보내는 중…",
+    "fr": "Export {0} en cours…",
+    "de": "{0} wird exportiert…"
+  },
+  "ios.export.export_button": {
+    "zh-Hans": "导出 {0}",
+    "en": "Export {0}",
+    "ja": "{0} を書き出す",
+    "ko": "{0} 내보내기",
+    "fr": "Exporter en {0}",
+    "de": "Als {0} exportieren"
+  },
+  "ios.export.share_audio": {
+    "zh-Hans": "分享导出的音频",
+    "en": "Share Exported Audio",
+    "ja": "書き出したオーディオを共有",
+    "ko": "내보낸 오디오 공유",
+    "fr": "Partager l'audio exporté",
+    "de": "Exportiertes Audio teilen"
+  },
+  "ios.export.completed_notice": {
+    "zh-Hans": "导出完成 · {0} · {1} · 峰值 {2}",
+    "en": "Exported · {0} · {1} · Peak {2}",
+    "ja": "書き出し完了 · {0} · {1} · ピーク {2}",
+    "ko": "내보내기 완료 · {0} · {1} · 피크 {2}",
+    "fr": "Export terminé · {0} · {1} · Crête {2}",
+    "de": "Exportiert · {0} · {1} · Spitze {2}"
+  },
+  "ios.export.completed_banner": {
+    "zh-Hans": "已导出到「文件 → Singee → Exports」，可直接点击分享。",
+    "en": "Exported to Files → Singee → Exports. Tap Share to send.",
+    "ja": "「ファイル → Singee → Exports」に書き出しました。そのまま共有できます。",
+    "ko": "「파일 → Singee → Exports」에 내보냈습니다. 바로 공유할 수 있습니다.",
+    "fr": "Exporté dans Fichiers → Singee → Exports. Touchez Partager pour l'envoyer.",
+    "de": "Nach Dateien → Singee → Exports exportiert. Zum Teilen antippen."
+  },
+
+  "ios.notes.sheet_title": {
+    "zh-Hans": "手动微调音符",
+    "en": "Manual Note Tuning",
+    "ja": "手動ノート補正",
+    "ko": "수동 음표 보정",
+    "fr": "Ajustement manuel des notes",
+    "de": "Manuelle Notenkorrektur"
+  },
+  "ios.notes.undo": {
+    "zh-Hans": "撤销",
+    "en": "Undo",
+    "ja": "取り消す",
+    "ko": "실행 취소",
+    "fr": "Annuler",
+    "de": "Widerrufen"
+  },
+  "ios.notes.redo": {
+    "zh-Hans": "重做",
+    "en": "Redo",
+    "ja": "やり直す",
+    "ko": "다시 실행",
+    "fr": "Rétablir",
+    "de": "Wiederholen"
+  },
+  "ios.notes.summary_stats": {
+    "zh-Hans": "{0} · 音准 {1}¢ → {2}¢ · {3} 音符",
+    "en": "{0} · Pitch {1}¢ → {2}¢ · {3} notes",
+    "ja": "{0} · 音程 {1}¢ → {2}¢ · {3} ノート",
+    "ko": "{0} · 음정 {1}¢ → {2}¢ · 음표 {3}개",
+    "fr": "{0} · Justesse {1}¢ → {2}¢ · {3} notes",
+    "de": "{0} · Intonation {1}¢ → {2}¢ · {3} Noten"
+  },
+  "ios.notes.summary_hint": {
+    "zh-Hans": "点击音符胶囊选中，下方可切换模式或微调半音",
+    "en": "Tap a note capsule to select, then change mode or nudge by semitone below",
+    "ja": "ノートをタップして選択し、下でモード切替や半音単位の微調整を行えます",
+    "ko": "음표 캡슐을 탭해 선택한 뒤 아래에서 모드를 바꾸거나 반음 단위로 조정하세요",
+    "fr": "Touchez une note pour la sélectionner, puis changez de mode ou ajustez par demi-ton",
+    "de": "Notenkapsel zum Auswählen antippen, dann unten Modus wechseln oder um Halbtöne verschieben"
+  },
+  "ios.notes.analyzing": {
+    "zh-Hans": "正在分析音高与音符切片…",
+    "en": "Analyzing pitch and note segments…",
+    "ja": "ピッチとノート区間を解析中…",
+    "ko": "음높이와 음표 구간 분석 중…",
+    "fr": "Analyse de la hauteur et des notes…",
+    "de": "Tonhöhe und Notensegmente werden analysiert…"
+  },
+  "ios.notes.empty_title": {
+    "zh-Hans": "未检测到明显旋律音符",
+    "en": "No Clear Vocal Notes Detected",
+    "ja": "明確なメロディノートが検出されませんでした",
+    "ko": "뚜렷한 멜로디 음표를 찾지 못했습니다",
+    "fr": "Aucune note mélodique détectée",
+    "de": "Keine klaren Gesangsnoten erkannt"
+  },
+  "ios.notes.empty_description": {
+    "zh-Hans": "请确认录音包含清晰人声后再试。",
+    "en": "Make sure the recording contains clear vocals and try again.",
+    "ja": "録音に明瞭なボーカルが含まれているか確認してもう一度お試しください。",
+    "ko": "녹음에 선명한 보컬이 포함되어 있는지 확인한 후 다시 시도해 주세요.",
+    "fr": "Vérifiez que l'enregistrement contient une voix claire puis réessayez.",
+    "de": "Stelle sicher, dass die Aufnahme deutlichen Gesang enthält, und versuche es erneut."
+  },
+  "ios.notes.reference_note": {
+    "zh-Hans": "原唱 {0}",
+    "en": "Ref {0}",
+    "ja": "原曲 {0}",
+    "ko": "원곡 {0}",
+    "fr": "Réf. {0}",
+    "de": "Orig. {0}"
+  },
+  "ios.notes.target_pitch": {
+    "zh-Hans": "目标音高",
+    "en": "Target Pitch",
+    "ja": "ターゲット音高",
+    "ko": "목표 음높이",
+    "fr": "Hauteur cible",
+    "de": "Zieltonhöhe"
+  },
+  "ios.notes.semitone_down": {
+    "zh-Hans": "-1 半音",
+    "en": "-1 Semitone",
+    "ja": "-1 半音",
+    "ko": "-1 반음",
+    "fr": "-1 demi-ton",
+    "de": "-1 Halbton"
+  },
+  "ios.notes.semitone_up": {
+    "zh-Hans": "+1 半音",
+    "en": "+1 Semitone",
+    "ja": "+1 半音",
+    "ko": "+1 반음",
+    "fr": "+1 demi-ton",
+    "de": "+1 Halbton"
+  },
+  "ios.notes.audition_from_here": {
+    "zh-Hans": "从此处试听",
+    "en": "Play from Here",
+    "ja": "ここから試聴",
+    "ko": "여기서부터 듣기",
+    "fr": "Écouter ici",
+    "de": "Ab hier anhören"
+  },
+  "ios.notes.reset_all": {
+    "zh-Hans": "重置全部",
+    "en": "Reset All",
+    "ja": "すべてリセット",
+    "ko": "모두 초기화",
+    "fr": "Tout réinitialiser",
+    "de": "Alle zurücksetzen"
+  },
+  "ios.notes.none_editable": {
+    "zh-Hans": "暂无可编辑音符",
+    "en": "No editable notes available",
+    "ja": "編集可能なノートがありません",
+    "ko": "편집할 수 있는 음표가 없습니다",
+    "fr": "Aucune note modifiable",
+    "de": "Keine bearbeitbaren Noten verfügbar"
+  },
+  "ios.notes.mode.auto_short": {
+    "zh-Hans": "自动",
+    "en": "Auto",
+    "ja": "自動",
+    "ko": "자동",
+    "fr": "Auto",
+    "de": "Auto"
+  },
+  "ios.notes.mode.flatten_short": {
+    "zh-Hans": "拉平",
+    "en": "Flatten",
+    "ja": "安定",
+    "ko": "평탄화",
+    "fr": "Lisser",
+    "de": "Glätten"
+  },
+  "ios.notes.mode.bypass_short": {
+    "zh-Hans": "保留原味",
+    "en": "Bypass",
+    "ja": "原音維持",
+    "ko": "원음 유지",
+    "fr": "Brut",
+    "de": "Bypass"
+  },
+  "ios.notes.mode.auto_long": {
+    "zh-Hans": "自动修准",
+    "en": "Auto Tune",
+    "ja": "自動ピッチ補正",
+    "ko": "자동 음정 보정",
+    "fr": "Correction auto",
+    "de": "Auto-Korrektur"
+  },
+  "ios.notes.mode.flatten_long": {
+    "zh-Hans": "拉平稳音",
+    "en": "Flatten Pitch",
+    "ja": "ピッチを安定化",
+    "ko": "음정 안정화",
+    "fr": "Stabiliser la note",
+    "de": "Tonhöhe glätten"
+  },
+  "ios.notes.mode.bypass_long": {
+    "zh-Hans": "保留原味",
+    "en": "Keep Original",
+    "ja": "原音を保持",
+    "ko": "원음 그대로",
+    "fr": "Garder l'original",
+    "de": "Original behalten"
+  },
+
+  "ios.model_pack.sheet_title": {
+    "zh-Hans": "离线 AI 模型管理",
+    "en": "Offline AI Models",
+    "ja": "オフライン AI モデル管理",
+    "ko": "오프라인 AI 모델 관리",
+    "fr": "Modèles IA hors ligne",
+    "de": "Offline-KI-Modelle"
+  },
+  "ios.model_pack.core_independence_title": {
+    "zh-Hans": "零模型包也可完整使用核心功能",
+    "en": "Full Core Studio Without Any Model Packs",
+    "ja": "モデルパックなしでもコア機能をすべて利用可能",
+    "ko": "모델 팩 없이도 모든 핵심 기능 사용 가능",
+    "fr": "Fonctions essentielles complètes sans pack de modèles",
+    "de": "Volle Kernfunktionen auch ohne Modellpakete"
+  },
+  "ios.model_pack.core_independence_body": {
+    "zh-Hans": "低延迟耳返、分轨录音、混音、自动修音与导出完全内置，移除任何模型包均不会隐藏或损坏已保存作品。",
+    "en": "Low-latency monitoring, split-track recording, mixing, auto pitch correction, and export are built in. Removing any pack never hides or damages saved projects.",
+    "ja": "低遅延モニター（耳返し）、分トラック録音、ミックス、自動ピッチ補正、書き出しは完全内蔵です。モデルを削除しても保存済みプロジェクトには影響しません。",
+    "ko": "저지연 실시간 모니터, 분리 트랙 녹음, 믹싱, 자동 음정 보정 및 내보내기는 기본 내장되어 있으며, 모델 팩을 제거해도 저장된 프로젝트에 영향을 주지 않습니다.",
+    "fr": "Le retour casque faible latence, l'enregistrement multipiste, le mixage, la correction de hauteur et l'export sont intégrés. Supprimer un pack n'affecte jamais vos projets.",
+    "de": "Latenzarmes Live-Monitoring, Mehrspuraufnahme, Mixing, Tonhöhenkorrektur und Export sind fest integriert. Das Entfernen von Paketen beeinträchtigt niemals gespeicherte Projekte."
+  },
+  "ios.model_pack.scan_title": {
+    "zh-Hans": "从「文件」预置目录扫描",
+    "en": "Scan Pre-Staged Folder in Files",
+    "ja": "「ファイル」の配置フォルダをスキャン",
+    "ko": "「파일」 사전 배치 폴더 스캔",
+    "fr": "Scanner le dossier préchargé dans Fichiers",
+    "de": "Vorbereiteten Ordner in „Dateien“ scannen"
+  },
+  "ios.model_pack.scan_description": {
+    "zh-Hans": "将转换好的模型放入「文件 → 我的 iPhone → Singee → Models/<模型ID>/」后，点此一键发现并等待许可确认。",
+    "en": "Place converted models in Files → On My iPhone → Singee → Models/<modelID>/, then tap below to detect them for license confirmation.",
+    "ja": "変換済みモデルを「ファイル → この iPhone 内 → Singee → Models/<モデルID>/」に配置し、下のボタンで検出してライセンス確認を行えます。",
+    "ko": "변환된 모델을 「파일 → 나의 iPhone → Singee → Models/<모델 ID>/」에 넣은 뒤 아래를 눌러 감지하고 라이선스를 확인하세요.",
+    "fr": "Placez les modèles convertis dans Fichiers → Sur mon iPhone → Singee → Models/<ID du modèle>/, puis touchez ci-dessous pour les détecter avant validation de la licence.",
+    "de": "Lege konvertierte Modelle unter Dateien → Auf meinem iPhone → Singee → Models/<Modell-ID>/ ab und tippe unten zum Erkennen vor der Lizenzbestätigung."
+  },
+  "ios.model_pack.scanning": {
+    "zh-Hans": "正在扫描…",
+    "en": "Scanning…",
+    "ja": "スキャン中…",
+    "ko": "스캔 중…",
+    "fr": "Analyse en cours…",
+    "de": "Wird gescannt…"
+  },
+  "ios.model_pack.scan_button": {
+    "zh-Hans": "扫描文件目录",
+    "en": "Scan Files Directory",
+    "ja": "ファイルフォルダをスキャン",
+    "ko": "파일 디렉터리 스캔",
+    "fr": "Scanner le dossier Fichiers",
+    "de": "Dateien-Ordner scannen"
+  },
+  "ios.model_pack.non_commercial": {
+    "zh-Hans": "仅非商业",
+    "en": "Non-Commercial Only",
+    "ja": "非商用のみ",
+    "ko": "비상업적 용도 전용",
+    "fr": "Usage non commercial",
+    "de": "Nur nicht-kommerziell"
+  },
+  "ios.model_pack.weights_license": {
+    "zh-Hans": "权重许可",
+    "en": "Weights License",
+    "ja": "ウェイトライセンス",
+    "ko": "가중치 라이선스",
+    "fr": "Licence des poids",
+    "de": "Gewichtslizenz"
+  },
+  "ios.model_pack.attribution": {
+    "zh-Hans": "署名信息",
+    "en": "Attribution",
+    "ja": "クレジット表示",
+    "ko": "저작자 표시",
+    "fr": "Attribution",
+    "de": "Namensnennung"
+  },
+  "ios.model_pack.model_size": {
+    "zh-Hans": "模型大小",
+    "en": "Model Size",
+    "ja": "モデルサイズ",
+    "ko": "모델 크기",
+    "fr": "Taille du modèle",
+    "de": "Modellgröße"
+  },
+  "ios.model_pack.importing": {
+    "zh-Hans": "正在导入…",
+    "en": "Importing…",
+    "ja": "読み込み中…",
+    "ko": "가져오는 중…",
+    "fr": "Importation…",
+    "de": "Wird importiert…"
+  },
+  "ios.model_pack.import_button": {
+    "zh-Hans": "导入 .aimodel / 文件夹",
+    "en": "Import .aimodel / Folder",
+    "ja": ".aimodel / フォルダを読み込む",
+    "ko": ".aimodel / 폴더 가져오기",
+    "fr": "Importer .aimodel / dossier",
+    "de": ".aimodel / Ordner importieren"
+  },
+  "ios.model_pack.remove_short": {
+    "zh-Hans": "移除",
+    "en": "Remove",
+    "ja": "削除",
+    "ko": "제거",
+    "fr": "Supprimer",
+    "de": "Entfernen"
+  },
+  "ios.model_pack.pending_license_notice": {
+    "zh-Hans": "模型已导入，启用前请确认已阅读并同意上方权重许可与署名条款。",
+    "en": "Model imported. Please review and accept the weights license and attribution terms above before enabling.",
+    "ja": "モデルを読み込みました。有効にする前に、上記のライセンスとクレジット表記をご確認のうえ同意してください。",
+    "ko": "모델을 가져왔습니다. 활성화하기 전에 위의 가중치 라이선스 및 저작자 표시 약관을 확인하고 동의해 주세요.",
+    "fr": "Modèle importé. Veuillez lire et accepter la licence des poids et l'attribution ci-dessus avant de l'activer.",
+    "de": "Modell importiert. Bitte lies und akzeptiere oben die Gewichtslizenz und Namensnennung, bevor du es aktivierst."
+  },
+  "ios.model_pack.accept_and_enable": {
+    "zh-Hans": "同意协议并启用",
+    "en": "Accept License & Enable",
+    "ja": "同意して有効化",
+    "ko": "동의하고 활성화",
+    "fr": "Accepter la licence et activer",
+    "de": "Lizenz akzeptieren & aktivieren"
+  },
+  "ios.model_pack.ready_offline": {
+    "zh-Hans": "已启用并可离线推理",
+    "en": "Enabled for offline inference",
+    "ja": "有効・オフライン推論可能",
+    "ko": "활성화됨 · 오프라인 추론 가능",
+    "fr": "Activé pour l'inférence hors ligne",
+    "de": "Aktiviert für Offline-Inferenz"
+  },
+  "ios.model_pack.remove_pack": {
+    "zh-Hans": "移除模型包",
+    "en": "Remove Pack",
+    "ja": "パックを削除",
+    "ko": "모델 팩 제거",
+    "fr": "Supprimer le pack",
+    "de": "Paket entfernen"
+  },
+  "ios.model_pack.status.ready": {
+    "zh-Hans": "已就绪",
+    "en": "Ready",
+    "ja": "準備完了",
+    "ko": "준비됨",
+    "fr": "Prêt",
+    "de": "Bereit"
+  },
+  "ios.model_pack.status.pending_license": {
+    "zh-Hans": "待确认许可",
+    "en": "License Pending",
+    "ja": "ライセンス確認待ち",
+    "ko": "라이선스 확인 대기",
+    "fr": "Licence en attente",
+    "de": "Lizenz ausstehend"
+  },
+  "ios.model_pack.status.not_installed": {
+    "zh-Hans": "未安装",
+    "en": "Not Installed",
+    "ja": "未インストール",
+    "ko": "미설치",
+    "fr": "Non installé",
+    "de": "Nicht installiert"
+  },
+  "ios.model_pack.status.downloading": {
+    "zh-Hans": "下载中",
+    "en": "Downloading",
+    "ja": "ダウンロード中",
+    "ko": "다운로드 중",
+    "fr": "Téléchargement",
+    "de": "Wird geladen"
+  },
+  "ios.model_pack.status.failed": {
+    "zh-Hans": "异常",
+    "en": "Error",
+    "ja": "エラー",
+    "ko": "오류",
+    "fr": "Erreur",
+    "de": "Fehler"
+  },
+  "ios.model_pack.prestaged_detected": {
+    "zh-Hans": "已在「文件 → Singee → Models」检测到预置模型包，请在模型管理中确认许可后启用。",
+    "en": "Detected pre-staged model packs in Files → Singee → Models. Review and accept their license in Model Packs to enable.",
+    "ja": "「ファイル → Singee → Models」に配置済みモデルパックを検出しました。モデル管理でライセンスに同意して有効化してください。",
+    "ko": "「파일 → Singee → Models」에서 사전 배치된 모델 팩을 감지했습니다. 모델 관리에서 라이선스를 확인 후 활성화하세요.",
+    "fr": "Packs de modèles détectés dans Fichiers → Singee → Models. Validez leur licence dans la gestion des modèles pour les activer.",
+    "de": "Vorbereitete Modellpakete in Dateien → Singee → Models gefunden. Bitte in der Modellverwaltung die Lizenz zum Aktivieren bestätigen."
+  },
+  "ios.model_pack.license_accepted": {
+    "zh-Hans": "已同意许可并启用「{0}」。",
+    "en": "License accepted and \"{0}\" enabled.",
+    "ja": "ライセンスに同意し、「{0}」を有効にしました。",
+    "ko": "라이선스에 동의하고 \"{0}\"을(를) 활성화했습니다.",
+    "fr": "Licence acceptée et « {0} » activé.",
+    "de": "Lizenz akzeptiert und „{0}“ aktiviert."
+  },
+  "ios.model_pack.imported_pending_license": {
+    "zh-Hans": "模型已导入，请在模型管理中阅读并点击「同意协议并启用」。",
+    "en": "Model imported. Review the license in Model Packs and tap Accept License & Enable.",
+    "ja": "モデルを読み込みました。モデル管理でライセンスを確認し「同意して有効化」をタップしてください。",
+    "ko": "모델을 가져왔습니다. 모델 관리에서 약관을 확인하고 「동의하고 활성화」를 눌러 주세요.",
+    "fr": "Modèle importé. Lisez la licence dans la gestion des modèles puis touchez Accepter la licence et activer.",
+    "de": "Modell importiert. Prüfe die Lizenz in der Modellverwaltung und tippe auf „Lizenz akzeptieren & aktivieren“."
+  },
+  "ios.model_pack.remove_busy": {
+    "zh-Hans": "当前正在处理音频或导入模型，请稍后再移除。",
+    "en": "Audio processing or model import is in progress. Please try removing later.",
+    "ja": "オーディオ処理中またはモデル読み込み中です。完了後に削除してください。",
+    "ko": "오디오 처리 또는 모델 가져오기가 진행 중입니다. 잠시 후 제거해 주세요.",
+    "fr": "Traitement audio ou importation de modèle en cours. Réessayez plus tard.",
+    "de": "Audioverarbeitung oder Modellimport läuft. Bitte später entfernen."
+  },
+  "ios.model_pack.removed": {
+    "zh-Hans": "已移除「{0}」，已保存作品与基础功能不受影响。",
+    "en": "Removed \"{0}\". Saved projects and core features remain unaffected.",
+    "ja": "「{0}」を削除しました。保存済みプロジェクトと基本機能には影響ありません。",
+    "ko": "\"{0}\"을(를) 제거했습니다. 저장된 프로젝트와 기본 기능에는 영향이 없습니다.",
+    "fr": "« {0} » supprimé. Vos projets et les fonctions essentielles restent intacts.",
+    "de": "„{0}“ entfernt. Gespeicherte Projekte und Kernfunktionen bleiben unberührt."
+  },
+
+  "ios.settings.section.preferences": {
+    "zh-Hans": "外观与默认偏好",
+    "en": "Appearance & Defaults",
+    "ja": "外観とデフォルト設定",
+    "ko": "화면 및 기본 설정",
+    "fr": "Apparence et préférences",
+    "de": "Darstellung & Standards"
+  },
+  "ios.settings.language": {
+    "zh-Hans": "界面语言",
+    "en": "Language",
+    "ja": "表示言語",
+    "ko": "언어",
+    "fr": "Langue",
+    "de": "Sprache"
+  },
+  "ios.settings.appearance_mode": {
+    "zh-Hans": "外观模式",
+    "en": "Appearance",
+    "ja": "外観モード",
+    "ko": "화면 모드",
+    "fr": "Apparence",
+    "de": "Erscheinungsbild"
+  },
+  "ios.settings.default_polish_preset": {
+    "zh-Hans": "一键优化默认修音风格",
+    "en": "Default Pitch Correction Preset",
+    "ja": "一括最適化のデフォルト補正スタイル",
+    "ko": "원탭 최적화 기본 음정 보정 스타일",
+    "fr": "Style de correction par défaut",
+    "de": "Standard-Korrekturpreset"
+  },
+  "ios.settings.default_export_format": {
+    "zh-Hans": "默认导出格式",
+    "en": "Default Export Format",
+    "ja": "デフォルト書き出し形式",
+    "ko": "기본 내보내기 형식",
+    "fr": "Format d'export par défaut",
+    "de": "Standard-Exportformat"
+  },
+  "ios.settings.manage_model_packs": {
+    "zh-Hans": "管理离线 AI 模型包",
+    "en": "Manage Offline AI Model Packs",
+    "ja": "オフライン AI モデルパックを管理",
+    "ko": "오프라인 AI 모델 팩 관리",
+    "fr": "Gérer les packs IA hors ligne",
+    "de": "Offline-KI-Modellpakete verwalten"
+  },
+  "ios.settings.pending_license_count": {
+    "zh-Hans": "{0} 待确认",
+    "en": "{0} pending",
+    "ja": "{0} 件確認待ち",
+    "ko": "{0}개 확인 대기",
+    "fr": "{0} en attente",
+    "de": "{0} ausstehend"
+  },
+  "ios.settings.ready_model_count": {
+    "zh-Hans": "{0}/{1} 已就绪",
+    "en": "{0}/{1} ready",
+    "ja": "{0}/{1} 準備完了",
+    "ko": "{0}/{1} 준비됨",
+    "fr": "{0}/{1} prêts",
+    "de": "{0}/{1} bereit"
+  },
+  "ios.settings.scan_prestaged_models": {
+    "zh-Hans": "扫描「文件」预置模型目录",
+    "en": "Scan Pre-Staged Models in Files",
+    "ja": "「ファイル」の配置済みモデルをスキャン",
+    "ko": "「파일」 사전 배치 모델 폴더 스캔",
+    "fr": "Scanner les modèles préchargés dans Fichiers",
+    "de": "Vorbereitete Modelle in „Dateien“ scannen"
+  },
+  "ios.settings.section.offline_models": {
+    "zh-Hans": "离线 AI 模型",
+    "en": "Offline AI Models",
+    "ja": "オフライン AI モデル",
+    "ko": "오프라인 AI 모델",
+    "fr": "Modèles IA hors ligne",
+    "de": "Offline-KI-Modelle"
+  },
+  "ios.settings.offline_models_footer": {
+    "zh-Hans": "零模型包也可完整使用录音、混音、自动修音与导出；移除模型不会影响已保存作品。",
+    "en": "Recording, mixing, auto pitch correction, and export work completely without model packs; removing models never affects saved projects.",
+    "ja": "モデルパックなしでも録音・ミックス・自動ピッチ補正・書き出しをすべて利用できます。モデルを削除しても保存済みプロジェクトには影響しません。",
+    "ko": "모델 팩 없이도 녹음, 믹싱, 자동 음정 보정 및 내보내기를 모두 사용할 수 있으며, 모델을 제거해도 저장된 프로젝트에 영향을 주지 않습니다.",
+    "fr": "Enregistrement, mixage, correction de hauteur et export fonctionnent intégralement sans pack de modèles ; supprimer un modèle n'affecte pas vos projets.",
+    "de": "Aufnahme, Mixing, Tonhöhenkorrektur und Export funktionieren vollständig ohne Modellpakete; das Entfernen wirkt sich nicht auf gespeicherte Projekte aus."
+  },
+  "ios.settings.model_status.importing": {
+    "zh-Hans": "导入中",
+    "en": "Importing",
+    "ja": "読み込み中",
+    "ko": "가져오는 중",
+    "fr": "Importation",
+    "de": "Wird importiert"
+  },
+  "ios.settings.model_status.import_failed": {
+    "zh-Hans": "导入失败",
+    "en": "Import Failed",
+    "ja": "読み込み失敗",
+    "ko": "가져오기 실패",
+    "fr": "Échec de l'import",
+    "de": "Import fehlgeschlagen"
+  },
+  "ios.settings.section.audio_route": {
+    "zh-Hans": "音频与路由状态",
+    "en": "Audio & Route Status",
+    "ja": "オーディオとルート状態",
+    "ko": "오디오 및 라우팅 상태",
+    "fr": "Audio et routage",
+    "de": "Audio- & Routing-Status"
+  },
+  "ios.settings.current_audio_route": {
+    "zh-Hans": "当前音频路由",
+    "en": "Current Audio Route",
+    "ja": "現在のオーディオルート",
+    "ko": "현재 오디오 경로",
+    "fr": "Sortie audio actuelle",
+    "de": "Aktuelles Audio-Routing"
+  },
+  "ios.settings.capture_spec_label": {
+    "zh-Hans": "音频采集规格",
+    "en": "Capture Format",
+    "ja": "収録フォーマット",
+    "ko": "오디오 녹음 규격",
+    "fr": "Format de capture",
+    "de": "Aufnahmeformat"
+  },
+  "ios.settings.capture_spec_value": {
+    "zh-Hans": "48 kHz / 32-bit Float 双轨无损",
+    "en": "48 kHz / 32-bit Float Lossless Dual-Track",
+    "ja": "48 kHz / 32-bit Float デュアルトラック無圧縮",
+    "ko": "48 kHz / 32-bit Float 듀얼 트랙 무손실",
+    "fr": "48 kHz / 32 bits flottants double piste sans perte",
+    "de": "48 kHz / 32-Bit Float verlustfrei, zweispurig"
+  },
+  "ios.settings.internal_capture_label": {
+    "zh-Hans": "伴奏内录方案",
+    "en": "Backing Capture Engine",
+    "ja": "伴奏内部録音方式",
+    "ko": "반주 내부 녹음 방식",
+    "fr": "Capture de l'accompagnement",
+    "de": "Begleitaufnahme-Engine"
+  },
+  "ios.settings.audio_route_footer": {
+    "zh-Hans": "移动端耳返已关闭以避免回环与蓝牙延迟干扰；录音原轨始终保持无损。",
+    "en": "Live monitor is disabled on mobile to avoid feedback and Bluetooth latency; raw recorded tracks remain lossless.",
+    "ja": "ハウリングや Bluetooth 遅延を避けるためモバイルではモニター（耳返し）を無効化しています。原音トラックは常にロスレス保存されます。",
+    "ko": "하울링 및 블루투스 지연을 방지하기 위해 모바일 실시간 모니터는 비활성화되며, 원본 트랙은 항상 무손실로 저장됩니다.",
+    "fr": "Le retour casque est désactivé sur mobile pour éviter l'effet Larsen et la latence Bluetooth ; les pistes brutes restent sans perte.",
+    "de": "Live-Monitoring ist mobil deaktiviert, um Rückkopplungen und Bluetooth-Latenz zu vermeiden; Rohspuren bleiben stets verlustfrei."
+  },
+  "ios.settings.section.about": {
+    "zh-Hans": "关于与能力",
+    "en": "About & Capabilities",
+    "ja": "情報と機能",
+    "ko": "정보 및 기능",
+    "fr": "À propos et capacités",
+    "de": "Über & Fähigkeiten"
+  },
+  "ios.settings.saved_projects": {
+    "zh-Hans": "已保存作品",
+    "en": "Saved Projects",
+    "ja": "保存済みプロジェクト",
+    "ko": "저장된 프로젝트",
+    "fr": "Projets enregistrés",
+    "de": "Gespeicherte Projekte"
+  },
+  "ios.settings.saved_projects_count": {
+    "zh-Hans": "{0} 首",
+    "en": "{0}",
+    "ja": "{0} 件",
+    "ko": "{0}개",
+    "fr": "{0}",
+    "de": "{0}"
+  },
+  "ios.settings.platform_capabilities": {
+    "zh-Hans": "平台与 Apple 27 ML 能力",
+    "en": "Platform & Apple 27 ML Capabilities",
+    "ja": "プラットフォームと Apple 27 ML 機能",
+    "ko": "플랫폼 및 Apple 27 ML 기능",
+    "fr": "Plateforme et capacités Apple 27 ML",
+    "de": "Plattform & Apple 27 ML-Fähigkeiten"
+  },
+  "ios.settings.core_version": {
+    "zh-Hans": "核心版本",
+    "en": "Core Version",
+    "ja": "コアバージョン",
+    "ko": "코어 버전",
+    "fr": "Version du cœur",
+    "de": "Kernversion"
+  },
+
+  "ios.ai.coreai_device_only": {
+    "zh-Hans": "当前运行环境不支持 CoreAI 离线分离（仅支持真机）。",
+    "en": "Offline CoreAI separation is not supported in this environment (physical device required).",
+    "ja": "現在の実行環境では CoreAI オフライン分離を利用できません（実機のみ対応）。",
+    "ko": "현재 환경에서는 CoreAI 오프라인 분리를 지원하지 않습니다 (실제 기기 필요).",
+    "fr": "La séparation CoreAI hors ligne n'est pas prise en charge dans cet environnement (appareil physique requis).",
+    "de": "Offline-CoreAI-Trennung wird in dieser Umgebung nicht unterstützt (physisches Gerät erforderlich)."
+  },
+  "ios.ai.status.separating_bgm": {
+    "zh-Hans": "正在分离伴奏…",
+    "en": "Separating backing track…",
+    "ja": "伴奏を分離中…",
+    "ko": "반주 분리 중…",
+    "fr": "Séparation de l'accompagnement…",
+    "de": "Begleitung wird getrennt…"
+  },
+  "ios.ai.status.extracting_clean_vocal": {
+    "zh-Hans": "正在提取干净人声…",
+    "en": "Extracting clean vocal…",
+    "ja": "クリーンボーカルを抽出中…",
+    "ko": "깨끗한 보컬 추출 중…",
+    "fr": "Extraction de la voix nettoyée…",
+    "de": "Sauberer Gesang wird extrahiert…"
+  },
+  "ios.ai.status.polishing_vocal": {
+    "zh-Hans": "正在分析音高与修音润色…",
+    "en": "Analyzing pitch and polishing vocal…",
+    "ja": "音程解析とピッチ補正・仕上げ中…",
+    "ko": "음높이 분석 및 음정 보정 중…",
+    "fr": "Analyse de hauteur et polissage vocal…",
+    "de": "Tonhöhenanalyse und Stimmveredelung…"
+  },
+  "ios.ai.status.waiting_coreai": {
+    "zh-Hans": "等待 CoreAI 模型就绪…",
+    "en": "Waiting for CoreAI model…",
+    "ja": "CoreAI モデルの準備を待機中…",
+    "ko": "CoreAI 모델 대기 중…",
+    "fr": "En attente du modèle CoreAI…",
+    "de": "Warte auf CoreAI-Modell…"
+  },
+  "ios.ai.stem.loading_model": {
+    "zh-Hans": "正在加载 CoreAI 模型…",
+    "en": "Loading CoreAI model…",
+    "ja": "CoreAI モデルを読み込み中…",
+    "ko": "CoreAI 모델 불러오는 중…",
+    "fr": "Chargement du modèle CoreAI…",
+    "de": "CoreAI-Modell wird geladen…"
+  },
+  "ios.ai.stem.separating_progress": {
+    "zh-Hans": "正在离线分离伴奏（{0}%）…",
+    "en": "Separating backing track offline ({0}%)…",
+    "ja": "伴奏をオフライン分離中（{0}%）…",
+    "ko": "반주 오프라인 분리 중 ({0}%)…",
+    "fr": "Séparation hors ligne de l'accompagnement ({0} %)…",
+    "de": "Begleitung wird offline getrennt ({0} %)…"
+  },
+  "ios.ai.stem.writing_cache": {
+    "zh-Hans": "正在写入纯伴奏缓存…",
+    "en": "Writing instrumental cache…",
+    "ja": "インストゥルメンタルキャッシュを書き込み中…",
+    "ko": "순수 반주 캐시 저장 중…",
+    "fr": "Écriture du cache instrumental…",
+    "de": "Instrumental-Cache wird geschrieben…"
+  },
+  "ios.ai.stem.completed_project": {
+    "zh-Hans": "AI 去原唱完成（耗时 {0} 秒），已切换为纯伴奏。",
+    "en": "AI vocal removal finished in {0}s — switched to instrumental.",
+    "ja": "AI ボーカル除去が完了しました（{0} 秒）。インストゥルメンタルに切り替えました。",
+    "ko": "AI 원곡 보컬 제거 완료 ({0}초) — 순수 반주로 전환했습니다.",
+    "fr": "Suppression vocale IA terminée en {0} s — passage en instrumental.",
+    "de": "KI-Gesangsentfernung in {0} s abgeschlossen — auf Instrumental umgestellt."
+  },
+  "ios.ai.stem.cancelled_project": {
+    "zh-Hans": "已取消 AI 去原唱。",
+    "en": "Cancelled AI vocal removal.",
+    "ja": "AI ボーカル除去をキャンセルしました。",
+    "ko": "AI 원곡 보컬 제거를 취소했습니다.",
+    "fr": "Suppression vocale IA annulée.",
+    "de": "KI-Gesangsentfernung abgebrochen."
+  },
+  "ios.ai.stem.failed_project": {
+    "zh-Hans": "AI 去原唱失败：{0}",
+    "en": "AI vocal removal failed: {0}",
+    "ja": "AI ボーカル除去に失敗しました：{0}",
+    "ko": "AI 원곡 보컬 제거 실패: {0}",
+    "fr": "Échec de la suppression vocale IA : {0}",
+    "de": "KI-Gesangsentfernung fehlgeschlagen: {0}"
+  },
+  "ios.ai.stem.switched_cached_instrumental": {
+    "zh-Hans": "已切换为缓存的 AI 纯伴奏。",
+    "en": "Switched to cached AI instrumental.",
+    "ja": "キャッシュ済みの AI インストゥルメンタルに切り替えました。",
+    "ko": "캐시된 AI 순수 반주로 전환했습니다.",
+    "fr": "Passage à l'instrumental IA en cache.",
+    "de": "Auf zwischengespeichertes KI-Instrumental umgestellt."
+  },
+  "ios.ai.stem.completed_loaded_file": {
+    "zh-Hans": "伴奏 AI 去原唱完成（耗时 {0} 秒），可直接开唱。",
+    "en": "Backing track AI vocal removal finished in {0}s — ready to sing.",
+    "ja": "伴奏の AI ボーカル除去が完了しました（{0} 秒）。すぐ録音できます。",
+    "ko": "반주 AI 원곡 보컬 제거 완료 ({0}초) — 바로 녹음할 수 있습니다.",
+    "fr": "Suppression vocale IA terminée en {0} s — prêt à chanter.",
+    "de": "KI-Gesangsentfernung für Begleitung in {0} s fertig — bereit zum Singen."
+  },
+  "ios.ai.stem.cancelled_loaded_file": {
+    "zh-Hans": "已取消伴奏 AI 去原唱。",
+    "en": "Cancelled backing track vocal removal.",
+    "ja": "伴奏の AI ボーカル除去をキャンセルしました。",
+    "ko": "반주 AI 원곡 보컬 제거를 취소했습니다.",
+    "fr": "Suppression vocale de l'accompagnement annulée.",
+    "de": "KI-Gesangsentfernung für Begleitung abgebrochen."
+  },
+  "ios.ai.stem.loaded_file_reload_failed": {
+    "zh-Hans": "AI 去原唱完成，但载入纯伴奏失败：{0}",
+    "en": "Vocal removal finished, but loading the instrumental failed: {0}",
+    "ja": "ボーカル除去は完了しましたが、インストゥルメンタルの読み込みに失敗しました：{0}",
+    "ko": "원곡 보컬 제거는 완료되었으나 순수 반주를 불러오지 못했습니다: {0}",
+    "fr": "Séparation terminée, mais le chargement de l'instrumental a échoué : {0}",
+    "de": "Gesangsentfernung abgeschlossen, aber Laden des Instrumentals fehlgeschlagen: {0}"
+  },
+  "ios.ai.stem.failed_loaded_file": {
+    "zh-Hans": "伴奏 AI 去原唱失败：{0}",
+    "en": "Backing track vocal removal failed: {0}",
+    "ja": "伴奏の AI ボーカル除去に失敗しました：{0}",
+    "ko": "반주 AI 원곡 보컬 제거 실패: {0}",
+    "fr": "Échec de la séparation de l'accompagnement : {0}",
+    "de": "Gesangsentfernung für Begleitung fehlgeschlagen: {0}"
+  },
+  "ios.ai.echo.dry_denoise_device_only": {
+    "zh-Hans": "纯干声深度净噪需要真机 CoreAI 环境；可直接使用下方修音与音色润色。",
+    "en": "Deep denoising for dry vocals requires CoreAI on a physical device; you can still use pitch correction and polish below.",
+    "ja": "ドライボーカルのディープノイズ除去には実機の CoreAI 環境が必要です。下のピッチ補正と仕上げはそのまま利用できます。",
+    "ko": "드라이 보컬 딥 노이즈 제거는 실제 기기의 CoreAI 환경이 필요합니다. 아래 음정 보정 및 톤 보정은 바로 사용할 수 있습니다.",
+    "fr": "Le débruitage avancé de la voix sèche nécessite CoreAI sur un appareil physique ; la correction de hauteur ci-dessous reste disponible.",
+    "de": "Tiefen-Entrauschung für trockene Stimmen erfordert CoreAI auf einem physischen Gerät; Tonhöhenkorrektur unten ist weiterhin verfügbar."
+  },
+  "ios.ai.echo.analyzing_bleed": {
+    "zh-Hans": "正在分析外放串音与底噪…",
+    "en": "Analyzing speaker bleed and noise floor…",
+    "ja": "スピーカー回り込みと背景ノイズを解析中…",
+    "ko": "스피커 유입음 및 배경 노이즈 분석 중…",
+    "fr": "Analyse des fuites haut-parleur et du bruit de fond…",
+    "de": "Lautsprecher-Übersprechen und Grundrauschen werden analysiert…"
+  },
+  "ios.ai.echo.starting_dfnet3": {
+    "zh-Hans": "正在启动 DeepFilterNet3 人声净噪…",
+    "en": "Starting DeepFilterNet3 vocal denoise…",
+    "ja": "DeepFilterNet3 ボーカルノイズ除去を開始中…",
+    "ko": "DeepFilterNet3 보컬 노이즈 제거 시작 중…",
+    "fr": "Démarrage du débruitage vocal DeepFilterNet3…",
+    "de": "DeepFilterNet3-Stimm-Entrauschung wird gestartet…"
+  },
+  "ios.ai.echo.stage_aec": {
+    "zh-Hans": "声学回声消除（{0}%）…",
+    "en": "Acoustic echo cancellation ({0}%)…",
+    "ja": "音響エコーキャンセル（{0}%）…",
+    "ko": "음향 에코 제거 ({0}%)…",
+    "fr": "Annulation d'écho acoustique ({0} %)…",
+    "de": "Akustische Echounterdrückung ({0} %)…"
+  },
+  "ios.ai.echo.stage_mdx": {
+    "zh-Hans": "分离残留伴奏乐器（{0}%）…",
+    "en": "Removing residual backing instruments ({0}%)…",
+    "ja": "残留伴奏楽器を分離中（{0}%）…",
+    "ko": "잔여 반주 악기 분리 중 ({0}%)…",
+    "fr": "Séparation des instruments résiduels ({0} %)…",
+    "de": "Restliche Begleitinstrumente werden entfernt ({0} %)…"
+  },
+  "ios.ai.echo.stage_dfnet3": {
+    "zh-Hans": "48 kHz 神经网络净噪（{0}%）…",
+    "en": "48 kHz neural denoising ({0}%)…",
+    "ja": "48 kHz ニューラルノイズ除去（{0}%）…",
+    "ko": "48 kHz 신경망 노이즈 제거 ({0}%)…",
+    "fr": "Débruitage neuronal 48 kHz ({0} %)…",
+    "de": "48 kHz neuronales Entrauschen ({0} %)…"
+  },
+  "ios.ai.echo.no_bleed_detected": {
+    "zh-Hans": "未检测到明显外放串音（z={0}），保持原干声。",
+    "en": "No significant speaker bleed detected (z={0}); keeping original dry vocal.",
+    "ja": "顕著なスピーカー回り込みは検出されませんでした（z={0}）。元のドライボーカルを維持します。",
+    "ko": "뚜렷한 스피커 유입음이 감지되지 않아(z={0}) 원본 드라이 보컬을 유지합니다.",
+    "fr": "Aucune fuite haut-parleur significative détectée (z={0}) ; voix sèche d'origine conservée.",
+    "de": "Kein nennenswertes Übersprechen erkannt (z={0}); originale trockene Stimme wird beibehalten."
+  },
+  "ios.ai.echo.completed_vocal_only": {
+    "zh-Hans": "DeepFilterNet3 48 kHz 干声净噪完成。",
+    "en": "DeepFilterNet3 48 kHz dry vocal denoising finished.",
+    "ja": "DeepFilterNet3 48 kHz ドライボーカルノイズ除去が完了しました。",
+    "ko": "DeepFilterNet3 48 kHz 드라이 보컬 노이즈 제거가 완료되었습니다.",
+    "fr": "Débruitage de la voix sèche DeepFilterNet3 48 kHz terminé.",
+    "de": "DeepFilterNet3 48 kHz Entrauschen der trockenen Stimme abgeschlossen."
+  },
+  "ios.ai.echo.completed_no_bleed_denoised": {
+    "zh-Hans": "未检测到外放串音，已直接完成 DeepFilterNet3 48 kHz 人声净噪。",
+    "en": "No speaker bleed detected; completed DeepFilterNet3 48 kHz vocal denoising directly.",
+    "ja": "回り込みは検出されなかったため、DeepFilterNet3 48 kHz ボーカルノイズ除去を直接完了しました。",
+    "ko": "스피커 유입음이 없어 DeepFilterNet3 48 kHz 보컬 노이즈 제거를 바로 완료했습니다.",
+    "fr": "Aucune fuite détectée ; débruitage vocal DeepFilterNet3 48 kHz appliqué directement.",
+    "de": "Kein Übersprechen erkannt; DeepFilterNet3 48 kHz Stimm-Entrauschung direkt abgeschlossen."
+  },
+  "ios.ai.echo.completed_bleed_reduced": {
+    "zh-Hans": "人声净声提取完成：串音降低约 {0} dB。",
+    "en": "Clean vocal extracted: bleed reduced by ~{0} dB.",
+    "ja": "クリーンボーカル抽出完了：回り込みを約 {0} dB 低減しました。",
+    "ko": "보컬 정제 완료: 유입음이 약 {0} dB 감소했습니다.",
+    "fr": "Voix nettoyée extraite : fuite réduite d'environ {0} dB.",
+    "de": "Sauberer Gesang extrahiert: Übersprechen um ca. {0} dB reduziert."
+  },
+  "ios.ai.echo.cancelled": {
+    "zh-Hans": "已取消人声净声提取。",
+    "en": "Cancelled clean vocal extraction.",
+    "ja": "クリーンボーカル抽出をキャンセルしました。",
+    "ko": "보컬 정제 추출을 취소했습니다.",
+    "fr": "Extraction de la voix nettoyée annulée.",
+    "de": "Extraktion des sauberen Gesangs abgebrochen."
+  },
+  "ios.ai.echo.failed": {
+    "zh-Hans": "人声净声提取失败：{0}",
+    "en": "Clean vocal extraction failed: {0}",
+    "ja": "クリーンボーカル抽出に失敗しました：{0}",
+    "ko": "보컬 정제 추출 실패: {0}",
+    "fr": "Échec de l'extraction de la voix nettoyée : {0}",
+    "de": "Extraktion des sauberen Gesangs fehlgeschlagen: {0}"
+  },
+  "ios.ai.polish.completed_voxglue": {
+    "zh-Hans": "修音与润色完成（VoxGlue v4 · {0}，音准 {1}¢ → {2}¢）。",
+    "en": "Pitch correction & polish complete (VoxGlue v4 · {0}, pitch {1}¢ → {2}¢).",
+    "ja": "ピッチ補正と仕上げが完了しました（VoxGlue v4 · {0}、音程 {1}¢ → {2}¢）。",
+    "ko": "음정 보정 및 톤 보정 완료 (VoxGlue v4 · {0}, 음정 {1}¢ → {2}¢).",
+    "fr": "Correction de hauteur et polissage terminés (VoxGlue v4 · {0}, justesse {1}¢ → {2}¢).",
+    "de": "Tonhöhenkorrektur & Veredelung fertig (VoxGlue v4 · {0}, Intonation {1}¢ → {2}¢)."
+  },
+  "ios.ai.polish.completed": {
+    "zh-Hans": "修音与润色完成（{0}，音准 {1}¢ → {2}¢）。",
+    "en": "Pitch correction & polish complete ({0}, pitch {1}¢ → {2}¢).",
+    "ja": "ピッチ補正と仕上げが完了しました（{0}、音程 {1}¢ → {2}¢）。",
+    "ko": "음정 보정 및 톤 보정 완료 ({0}, 음정 {1}¢ → {2}¢).",
+    "fr": "Correction de hauteur et polissage terminés ({0}, justesse {1}¢ → {2}¢).",
+    "de": "Tonhöhenkorrektur & Veredelung fertig ({0}, Intonation {1}¢ → {2}¢)."
+  },
+
+  "ios.error.mode_locked_recording": {
+    "zh-Hans": "录音中已锁定模式切换，请先停止录制。",
+    "en": "Mode switching is locked while recording. Stop recording first.",
+    "ja": "録音中はモードを切り替えられません。先に録音を停止してください。",
+    "ko": "녹음 중에는 모드를 전환할 수 없습니다. 먼저 녹음을 중지하세요.",
+    "fr": "Le changement de mode est verrouillé pendant l'enregistrement. Arrêtez-le d'abord.",
+    "de": "Moduswechsel ist während der Aufnahme gesperrt. Bitte zuerst Aufnahme stoppen."
+  },
+  "ios.error.mode_unsupported": {
+    "zh-Hans": "当前设备不支持该伴奏模式。",
+    "en": "This backing track mode is not supported on this device.",
+    "ja": "このデバイスでは選択した伴奏モードに対応していません。",
+    "ko": "현재 기기에서 지원하지 않는 반주 모드입니다.",
+    "fr": "Ce mode d'accompagnement n'est pas pris en charge sur cet appareil.",
+    "de": "Dieser Begleitmodus wird auf diesem Gerät nicht unterstützt."
+  },
+  "ios.error.mode_switch_failed": {
+    "zh-Hans": "切换模式失败，请稍后重试。",
+    "en": "Failed to switch mode. Please try again.",
+    "ja": "モードの切り替えに失敗しました。もう一度お試しください。",
+    "ko": "모드 전환에 실패했습니다. 잠시 후 다시 시도해 주세요.",
+    "fr": "Impossible de changer de mode. Veuillez réessayer.",
+    "de": "Moduswechsel fehlgeschlagen. Bitte erneut versuchen."
+  },
+  "ios.error.broadcast_picker_locked": {
+    "zh-Hans": "录音中无法重新选择系统内录源，请先停止录制。",
+    "en": "Cannot change the system capture source while recording. Stop recording first.",
+    "ja": "録音中はシステム内録ソースを変更できません。先に録音を停止してください。",
+    "ko": "녹음 중에는 시스템 내녹음 소스를 다시 선택할 수 없습니다. 먼저 녹음을 중지하세요.",
+    "fr": "Impossible de changer la source de capture système pendant l'enregistrement. Arrêtez-le d'abord.",
+    "de": "Die Systemaufnahme-Quelle kann während der Aufnahme nicht geändert werden. Zuerst stoppen."
+  },
+  "ios.error.broadcast_stop_locked": {
+    "zh-Hans": "录音中无法关闭系统内录，请先停止录制。",
+    "en": "Cannot stop system audio capture while recording. Stop recording first.",
+    "ja": "録音中はシステム内録を停止できません。先に録音を停止してください。",
+    "ko": "녹음 중에는 시스템 내부 녹음을 끌 수 없습니다. 먼저 녹음을 중지하세요.",
+    "fr": "Impossible d'arrêter la capture système pendant l'enregistrement. Arrêtez-le d'abord.",
+    "de": "System-Audioaufnahme kann während der Aufnahme nicht gestoppt werden. Zuerst Aufnahme stoppen."
+  },
+  "ios.error.bgm_change_locked": {
+    "zh-Hans": "录音中无法更换伴奏文件，请先停止录制。",
+    "en": "Cannot change the backing track file while recording. Stop recording first.",
+    "ja": "録音中は伴奏ファイルを変更できません。先に録音を停止してください。",
+    "ko": "녹음 중에는 반주 파일을 변경할 수 없습니다. 먼저 녹음을 중지하세요.",
+    "fr": "Impossible de changer l'accompagnement pendant l'enregistrement. Arrêtez-le d'abord.",
+    "de": "Begleitdatei kann während der Aufnahme nicht geändert werden. Zuerst Aufnahme stoppen."
+  },
+  "ios.error.bgm_change_while_separating": {
+    "zh-Hans": "正在进行伴奏 AI 去原唱，请等待完成或取消后再更换。",
+    "en": "AI vocal removal is running on the backing track. Wait for it to finish or cancel first.",
+    "ja": "伴奏の AI ボーカル除去を実行中です。完了またはキャンセルしてから変更してください。",
+    "ko": "반주 AI 원곡 보컬 제거가 진행 중입니다. 완료되거나 취소한 후 변경하세요.",
+    "fr": "La séparation IA de l'accompagnement est en cours. Patientez ou annulez avant de changer.",
+    "de": "KI-Gesangsentfernung für die Begleitung läuft noch. Bitte warten oder zuerst abbrechen."
+  },
+  "ios.error.bgm_read_failed": {
+    "zh-Hans": "无法读取所选音视频文件，请确认文件完整且包含音轨。",
+    "en": "Could not read the selected file. Make sure it is intact and contains an audio track.",
+    "ja": "選択したファイルを読み込めませんでした。ファイルが破損しておらず音声トラックを含むかご確認ください。",
+    "ko": "선택한 오디오/동영상 파일을 읽을 수 없습니다. 파일이 정상이며 오디오 트랙이 있는지 확인하세요.",
+    "fr": "Impossible de lire le fichier sélectionné. Vérifiez qu'il est intact et contient une piste audio.",
+    "de": "Die ausgewählte Datei konnte nicht gelesen werden. Prüfe, ob sie intakt ist und eine Audiospur enthält."
+  },
+  "ios.error.stop_recording_before_monitor_off": {
+    "zh-Hans": "请先停止录制，再关闭监听。",
+    "en": "Stop recording before turning off mic check.",
+    "ja": "マイクテストを終了する前に録音を停止してください。",
+    "ko": "모니터링을 끄기 전에 먼저 녹음을 중지하세요.",
+    "fr": "Arrêtez l'enregistrement avant de couper le test micro.",
+    "de": "Bitte zuerst die Aufnahme stoppen, bevor du den Mikrofontest beendest."
+  },
+  "ios.error.mic_permission_denied": {
+    "zh-Hans": "未获得麦克风权限，请在「设置 → 隐私与安全性 → 麦克风」中允许 Singee 访问。",
+    "en": "Microphone access denied. Enable Singee in Settings → Privacy & Security → Microphone.",
+    "ja": "マイクへのアクセスが許可されていません。「設定 → プライバシーとセキュリティ → マイク」で Singee を許可してください。",
+    "ko": "마이크 권한이 없습니다. 「설정 → 개인정보 보호 및 보안 → 마이크」에서 Singee를 허용해 주세요.",
+    "fr": "Accès au micro refusé. Autorisez Singee dans Réglages → Confidentialité et sécurité → Micro.",
+    "de": "Mikrofonzugriff verweigert. Erlaube Singee unter Einstellungen → Datenschutz & Sicherheit → Mikrofon."
+  },
+  "ios.error.record_while_separating": {
+    "zh-Hans": "正在进行伴奏 AI 去原唱，请等待完成或取消后再录制。",
+    "en": "AI vocal removal is running on the backing track. Wait for completion or cancel before recording.",
+    "ja": "伴奏の AI ボーカル除去を実行中です。完了またはキャンセルしてから録音を開始してください。",
+    "ko": "반주 AI 원곡 보컬 제거가 진행 중입니다. 완료되거나 취소한 후 녹음하세요.",
+    "fr": "La séparation IA de l'accompagnement est en cours. Attendez la fin ou annulez avant d'enregistrer.",
+    "de": "KI-Gesangsentfernung läuft noch. Bitte vor der Aufnahme abwarten oder abbrechen."
+  },
+  "ios.error.import_bgm_before_record": {
+    "zh-Hans": "请先导入一首伴奏音频或视频，再开始录制。",
+    "en": "Please import a backing audio or video file before recording.",
+    "ja": "録音を開始する前に伴奏のオーディオまたは動画を読み込んでください。",
+    "ko": "녹음을 시작하기 전에 먼저 반주 오디오 또는 동영상을 가져오세요.",
+    "fr": "Veuillez d'abord importer un fichier audio ou vidéo d'accompagnement avant d'enregistrer.",
+    "de": "Bitte importiere zuerst eine Begleit-Audio- oder Videodatei, bevor du aufnimmst."
+  },
+  "ios.error.start_broadcast_before_record": {
+    "zh-Hans": "请先点击右下角「开启内录」，在系统弹窗中确认共享音频后再开始录制。",
+    "en": "Tap Start Capture in the bottom-right corner and confirm audio sharing in the system prompt before recording.",
+    "ja": "右下の「内録開始」をタップし、システムダイアログで音声共有を確認してから録音を開始してください。",
+    "ko": "오른쪽 아래 「내녹음 시작」을 눌러 시스템 팝업에서 오디오 공유를 확인한 뒤 녹음을 시작하세요.",
+    "fr": "Touchez Capture en bas à droite et confirmez le partage audio dans la fenêtre système avant d'enregistrer.",
+    "de": "Tippe unten rechts auf „Aufnehmen“ und bestätige die Audiofreigabe im Systemdialog, bevor du aufnimmst."
+  },
+  "ios.error.create_projects_dir_failed": {
+    "zh-Hans": "无法创建作品存储目录，请检查设备剩余空间。",
+    "en": "Could not create the projects storage directory. Check available device storage.",
+    "ja": "プロジェクト保存先フォルダを作成できませんでした。デバイスの空き容量をご確認ください。",
+    "ko": "프로젝트 저장 폴더를 만들 수 없습니다. 기기의 남은 저장 공간을 확인해 주세요.",
+    "fr": "Impossible de créer le dossier de stockage des projets. Vérifiez l'espace disponible.",
+    "de": "Projekt-Speicherordner konnte nicht erstellt werden. Bitte freien Speicherplatz prüfen."
+  },
+  "ios.error.init_recorder_failed": {
+    "zh-Hans": "初始化录音文件失败，请检查存储空间后重试。",
+    "en": "Failed to initialize recording files. Check available storage and try again.",
+    "ja": "録音ファイルの初期化に失敗しました。空き容量を確認して再試行してください。",
+    "ko": "녹음 파일을 초기화하지 못했습니다. 저장 공간을 확인한 후 다시 시도해 주세요.",
+    "fr": "Impossible d'initialiser les fichiers d'enregistrement. Vérifiez l'espace disque et réessayez.",
+    "de": "Aufnahmedateien konnten nicht initialisiert werden. Speicherplatz prüfen und erneut versuchen."
+  },
+  "ios.error.save_recording_detail": {
+    "zh-Hans": "保存录音失败：{0}",
+    "en": "Failed to save recording: {0}",
+    "ja": "録音の保存に失敗しました：{0}",
+    "ko": "녹음 저장 실패: {0}",
+    "fr": "Échec de l'enregistrement du fichier : {0}",
+    "de": "Aufnahme konnte nicht gesichert werden: {0}"
+  },
+  "ios.error.save_recording_failed": {
+    "zh-Hans": "保存录音失败，请检查设备存储空间。",
+    "en": "Failed to save recording. Check available device storage.",
+    "ja": "録音の保存に失敗しました。デバイスの空き容量をご確認ください。",
+    "ko": "녹음 저장에 실패했습니다. 기기 저장 공간을 확인해 주세요.",
+    "fr": "Impossible de sauvegarder l'enregistrement. Vérifiez l'espace de stockage.",
+    "de": "Aufnahme konnte nicht gesichert werden. Bitte freien Speicherplatz prüfen."
+  },
+  "ios.error.load_projects_detail": {
+    "zh-Hans": "读取作品列表失败：{0}",
+    "en": "Failed to load projects: {0}",
+    "ja": "プロジェクト一覧の読み込みに失敗しました：{0}",
+    "ko": "프로젝트 목록 불러오기 실패: {0}",
+    "fr": "Impossible de charger les projets : {0}",
+    "de": "Projektliste konnte nicht geladen werden: {0}"
+  },
+  "ios.error.load_projects_failed": {
+    "zh-Hans": "读取作品列表失败，请稍后重试。",
+    "en": "Failed to load projects. Please try again.",
+    "ja": "プロジェクト一覧の読み込みに失敗しました。しばらくしてからお試しください。",
+    "ko": "프로젝트 목록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.",
+    "fr": "Impossible de charger la liste des projets. Veuillez réessayer.",
+    "de": "Projektliste konnte nicht geladen werden. Bitte erneut versuchen."
+  },
+  "ios.error.load_preview_tracks_failed": {
+    "zh-Hans": "无法载入该作品的试听音轨，请确认原始音频文件完整。",
+    "en": "Could not load preview tracks for this project. Make sure the original audio files are intact.",
+    "ja": "このプロジェクトの試聴トラックを読み込めませんでした。元の音声ファイルが正常かご確認ください。",
+    "ko": "이 프로젝트의 미리 듣기 트랙을 불러올 수 없습니다. 원본 오디오 파일이 정상인지 확인하세요.",
+    "fr": "Impossible de charger les pistes d'écoute de ce projet. Vérifiez les fichiers audio d'origine.",
+    "de": "Vorschauspuren für dieses Projekt konnten nicht geladen werden. Prüfe, ob die Originaldateien intakt sind."
+  },
+  "ios.error.auto_align_insufficient_signal": {
+    "zh-Hans": "当前录音人声或伴奏有效片段不足，请使用滑块手动微调对齐。",
+    "en": "Not enough vocal or backing track signal for auto-alignment. Adjust manually with the slider.",
+    "ja": "自動同期に十分なボーカルまたは伴奏の区間が不足しています。スライダーで手動調整してください。",
+    "ko": "자동 정렬에 필요한 보컬 또는 반주 구간이 부족합니다. 슬라이더로 수동 미세 조정해 주세요.",
+    "fr": "Signal vocal ou d'accompagnement insuffisant pour l'alignement automatique. Ajustez manuellement avec le curseur.",
+    "de": "Nicht genug Gesangs- oder Begleitsignal für Auto-Ausrichtung. Bitte manuell per Schieberegler anpassen."
+  },
+  "ios.error.save_mix_detail": {
+    "zh-Hans": "保存混音参数失败：{0}",
+    "en": "Failed to save mix settings: {0}",
+    "ja": "ミックス設定の保存に失敗しました：{0}",
+    "ko": "믹스 설정 저장 실패: {0}",
+    "fr": "Échec de l'enregistrement du mixage : {0}",
+    "de": "Mix-Einstellungen konnten nicht gesichert werden: {0}"
+  },
+  "ios.error.save_mix_failed": {
+    "zh-Hans": "保存混音参数失败，请稍后重试。",
+    "en": "Failed to save mix settings. Please try again.",
+    "ja": "ミックス設定の保存に失敗しました。もう一度お試しください。",
+    "ko": "믹스 설정을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.",
+    "fr": "Impossible d'enregistrer les réglages de mixage. Veuillez réessayer.",
+    "de": "Mix-Einstellungen konnten nicht gesichert werden. Bitte erneut versuchen."
+  },
+  "ios.error.playback_locked_recording": {
+    "zh-Hans": "录音中无法试听其他作品，请先停止录制。",
+    "en": "Cannot preview other projects while recording. Stop recording first.",
+    "ja": "録音中は他のプロジェクトを試聴できません。先に録音を停止してください。",
+    "ko": "녹음 중에는 다른 프로젝트를 재생할 수 없습니다. 먼저 녹음을 중지하세요.",
+    "fr": "Impossible d'écouter un autre projet pendant l'enregistrement. Arrêtez-le d'abord.",
+    "de": "Andere Projekte können während der Aufnahme nicht angehört werden. Zuerst Aufnahme stoppen."
+  },
+  "ios.error.create_exports_dir_failed": {
+    "zh-Hans": "无法创建导出目录，请检查设备剩余空间。",
+    "en": "Could not create the exports directory. Check available device storage.",
+    "ja": "書き出しフォルダを作成できませんでした。デバイスの空き容量をご確認ください。",
+    "ko": "내보내기 폴더를 만들 수 없습니다. 기기 저장 공간을 확인해 주세요.",
+    "fr": "Impossible de créer le dossier d'export. Vérifiez l'espace de stockage.",
+    "de": "Exportordner konnte nicht erstellt werden. Bitte freien Speicherplatz prüfen."
+  },
+  "ios.error.export_detail": {
+    "zh-Hans": "导出失败：{0}",
+    "en": "Export failed: {0}",
+    "ja": "書き出しに失敗しました：{0}",
+    "ko": "내보내기 실패: {0}",
+    "fr": "Échec de l'export : {0}",
+    "de": "Export fehlgeschlagen: {0}"
+  },
+  "ios.error.export_failed": {
+    "zh-Hans": "导出失败，请检查设备剩余空间。",
+    "en": "Export failed. Check available device storage.",
+    "ja": "書き出しに失敗しました。デバイスの空き容量をご確認ください。",
+    "ko": "내보내기에 실패했습니다. 기기 저장 공간을 확인해 주세요.",
+    "fr": "Échec de l'export. Vérifiez l'espace de stockage disponible.",
+    "de": "Export fehlgeschlagen. Bitte freien Speicherplatz prüfen."
+  },
+  "ios.error.delete_while_processing": {
+    "zh-Hans": "该作品正在处理中，请先取消后再删除。",
+    "en": "This project is currently being processed. Cancel processing before deleting.",
+    "ja": "このプロジェクトは処理中です。先にキャンセルしてから削除してください。",
+    "ko": "이 프로젝트는 현재 처리 중입니다. 먼저 취소한 후 삭제하세요.",
+    "fr": "Ce projet est en cours de traitement. Annulez le traitement avant de le supprimer.",
+    "de": "Dieses Projekt wird gerade verarbeitet. Bitte zuerst abbrechen, dann löschen."
+  },
+  "ios.error.delete_failed": {
+    "zh-Hans": "删除作品失败，请稍后重试。",
+    "en": "Failed to delete project. Please try again.",
+    "ja": "プロジェクトの削除に失敗しました。もう一度お試しください。",
+    "ko": "프로젝트 삭제에 실패했습니다. 잠시 후 다시 시도해 주세요.",
+    "fr": "Impossible de supprimer le projet. Veuillez réessayer.",
+    "de": "Projekt konnte nicht gelöscht werden. Bitte erneut versuchen."
+  },
+  "ios.error.rename_while_exporting": {
+    "zh-Hans": "该作品正在导出，请等待完成后再重命名。",
+    "en": "This project is currently exporting. Wait until export finishes before renaming.",
+    "ja": "このプロジェクトは書き出し中です。完了してから名前を変更してください。",
+    "ko": "이 프로젝트는 내보내기 중입니다. 완료된 후 이름을 변경하세요.",
+    "fr": "Ce projet est en cours d'export. Attendez la fin avant de le renommer.",
+    "de": "Dieses Projekt wird gerade exportiert. Bitte vor dem Umbenennen abwarten."
+  },
+  "ios.error.rename_empty": {
+    "zh-Hans": "作品名称不能为空。",
+    "en": "Project name cannot be empty.",
+    "ja": "プロジェクト名を入力してください。",
+    "ko": "프로젝트 이름은 비워 둘 수 없습니다.",
+    "fr": "Le nom du projet ne peut pas être vide.",
+    "de": "Der Projektname darf nicht leer sein."
+  },
+  "ios.error.rename_detail": {
+    "zh-Hans": "重命名失败：{0}",
+    "en": "Rename failed: {0}",
+    "ja": "名前の変更に失敗しました：{0}",
+    "ko": "이름 변경 실패: {0}",
+    "fr": "Échec du renommage : {0}",
+    "de": "Umbenennen fehlgeschlagen: {0}"
+  },
+  "ios.error.rename_failed": {
+    "zh-Hans": "重命名失败，请稍后重试。",
+    "en": "Failed to rename project. Please try again.",
+    "ja": "名前の変更に失敗しました。もう一度お試しください。",
+    "ko": "이름 변경에 실패했습니다. 잠시 후 다시 시도해 주세요.",
+    "fr": "Impossible de renommer le projet. Veuillez réessayer.",
+    "de": "Umbenennen fehlgeschlagen. Bitte erneut versuchen."
+  },
+  "ios.error.switch_vocal_track_failed": {
+    "zh-Hans": "切换人声音轨失败，请确认音轨文件完整。",
+    "en": "Failed to switch vocal track. Make sure the audio track files are intact.",
+    "ja": "ボーカルトラックの切り替えに失敗しました。音声ファイルが正常かご確認ください。",
+    "ko": "보컬 트랙 전환에 실패했습니다. 오디오 파일이 정상인지 확인하세요.",
+    "fr": "Impossible de changer de piste vocale. Vérifiez l'intégrité des fichiers audio.",
+    "de": "Wechsel der Gesangsspur fehlgeschlagen. Prüfe, ob die Audiodateien intakt sind."
+  },
+  "ios.error.disable_polish_detail": {
+    "zh-Hans": "关闭修音失败：{0}",
+    "en": "Failed to disable pitch correction: {0}",
+    "ja": "ピッチ補正のオフに失敗しました：{0}",
+    "ko": "음정 보정 끄기 실패: {0}",
+    "fr": "Impossible de désactiver la correction de hauteur : {0}",
+    "de": "Deaktivieren der Tonhöhenkorrektur fehlgeschlagen: {0}"
+  },
+  "ios.error.disable_polish_failed": {
+    "zh-Hans": "关闭修音失败，请稍后重试。",
+    "en": "Failed to disable pitch correction. Please try again.",
+    "ja": "ピッチ補正をオフにできませんでした。もう一度お試しください。",
+    "ko": "음정 보정을 끄지 못했습니다. 잠시 후 다시 시도해 주세요.",
+    "fr": "Impossible de désactiver la correction de hauteur. Veuillez réessayer.",
+    "de": "Tonhöhenkorrektur konnte nicht deaktiviert werden. Bitte erneut versuchen."
+  },
+  "ios.error.polish_render_detail": {
+    "zh-Hans": "修音渲染失败：{0}",
+    "en": "Pitch correction render failed: {0}",
+    "ja": "ピッチ補正のレンダリングに失敗しました：{0}",
+    "ko": "음정 보정 렌더링 실패: {0}",
+    "fr": "Échec du rendu de correction vocale : {0}",
+    "de": "Rendering der Tonhöhenkorrektur fehlgeschlagen: {0}"
+  },
+  "ios.error.polish_render_failed": {
+    "zh-Hans": "修音渲染失败，请稍后重试。",
+    "en": "Pitch correction render failed. Please try again.",
+    "ja": "ピッチ補正のレンダリングに失敗しました。もう一度お試しください。",
+    "ko": "음정 보정 렌더링에 실패했습니다. 잠시 후 다시 시도해 주세요.",
+    "fr": "Échec du rendu de la correction vocale. Veuillez réessayer.",
+    "de": "Rendering der Tonhöhenkorrektur fehlgeschlagen. Bitte erneut versuchen."
+  },
+
+  "ios.error.engine.audio_session": {
+    "zh-Hans": "无法配置 iOS 音频会话，请检查是否被其他通话或录音占用。",
+    "en": "Could not configure the iOS audio session. Check if another call or recording app is active.",
+    "ja": "iOS オーディオセッションを設定できませんでした。通話や他の録音アプリが使用中でないかご確認ください。",
+    "ko": "iOS 오디오 세션을 구성할 수 없습니다. 다른 통화나 녹음 앱이 사용 중인지 확인하세요.",
+    "fr": "Impossible de configurer la session audio iOS. Vérifiez qu'aucun appel ni autre enregistrement n'est actif.",
+    "de": "iOS-Audiositzung konnte nicht konfiguriert werden. Prüfe, ob ein Anruf oder eine andere Aufnahme aktiv ist."
+  },
+  "ios.error.engine.remote_io": {
+    "zh-Hans": "iOS 音频引擎返回错误（代码 {0}），请稍后重试。",
+    "en": "iOS audio engine returned an error (code {0}). Please try again.",
+    "ja": "iOS オーディオエンジンがエラー（コード {0}）を返しました。もう一度お試しください。",
+    "ko": "iOS 오디오 엔진 오류(코드 {0})가 발생했습니다. 잠시 후 다시 시도해 주세요.",
+    "fr": "Le moteur audio iOS a renvoyé une erreur (code {0}). Veuillez réessayer.",
+    "de": "iOS-Audio-Engine meldete einen Fehler (Code {0}). Bitte erneut versuchen."
+  },
+  "ios.error.engine.invalid_state": {
+    "zh-Hans": "当前音频状态不允许此操作，请先停止监听或录制后再试。",
+    "en": "Current audio state does not allow this action. Stop mic check or recording first.",
+    "ja": "現在のオーディオ状態ではこの操作を行えません。先にマイクテストまたは録音を停止してください。",
+    "ko": "현재 오디오 상태에서는 이 작업을 수행할 수 없습니다. 모니터링 또는 녹음을 먼저 중지하세요.",
+    "fr": "L'état audio actuel ne permet pas cette action. Arrêtez d'abord le test micro ou l'enregistrement.",
+    "de": "Der aktuelle Audiostatus erlaubt diese Aktion nicht. Beende zuerst Mikrofontest oder Aufnahme."
+  },
+  "ios.error.engine.file_load_failed": {
+    "zh-Hans": "无法读取所选伴奏文件，请确认音频或视频包含有效音轨。",
+    "en": "Could not load the selected backing file. Make sure the audio or video contains a valid audio track.",
+    "ja": "選択した伴奏ファイルを読み込めませんでした。有効な音声トラックが含まれているかご確認ください。",
+    "ko": "선택한 반주 파일을 읽을 수 없습니다. 유효한 오디오 트랙이 포함된 파일인지 확인하세요.",
+    "fr": "Impossible de lire le fichier d'accompagnement sélectionné. Vérifiez qu'il contient une piste audio valide.",
+    "de": "Ausgewählte Begleitdatei konnte nicht geladen werden. Prüfe, ob eine gültige Audiospur enthalten ist."
+  },
+  "ios.error.engine.system_capture_not_ready": {
+    "zh-Hans": "尚未开启系统内录，请先点击「开启系统内录」完成授权。",
+    "en": "System audio capture is not active yet. Tap Start Capture to authorize first.",
+    "ja": "システム内録がまだ開始されていません。先に「内録開始」をタップして許可を完了してください。",
+    "ko": "시스템 내부 녹음이 아직 시작되지 않았습니다. 먼저 「내녹음 시작」을 눌러 권한을 허용하세요.",
+    "fr": "La capture audio système n'est pas encore active. Touchez Capture pour l'autoriser d'abord.",
+    "de": "System-Audioaufnahme ist noch nicht aktiv. Tippe zuerst auf „Aufnehmen“ zur Freigabe."
+  },
+  "ios.error.engine.system_capture_failed": {
+    "zh-Hans": "系统内录启动失败，请确认设备支持屏幕共享音频捕获后重试。",
+    "en": "Failed to start system audio capture. Confirm screen-sharing audio capture is supported and try again.",
+    "ja": "システム内録の開始に失敗しました。デバイスが画面共有音声のキャプチャに対応しているか確認して再試行してください。",
+    "ko": "시스템 내부 녹음을 시작하지 못했습니다. 기기가 화면 공유 오디오 캡처를 지원하는지 확인 후 다시 시도하세요.",
+    "fr": "Impossible de démarrer la capture audio système. Vérifiez la compatibilité de l'appareil puis réessayez.",
+    "de": "System-Audioaufnahme konnte nicht gestartet werden. Prüfe die Geräteunterstützung und versuche es erneut."
+  },
+
+  "ios.error.bridge.invalid_argument": {
+    "zh-Hans": "参数无效，请检查调整范围后重试。",
+    "en": "Invalid parameter. Check the value range and try again.",
+    "ja": "無効なパラメータです。設定範囲を確認して再試行してください。",
+    "ko": "잘못된 매개변수입니다. 조정 범위를 확인한 후 다시 시도하세요.",
+    "fr": "Paramètre invalide. Vérifiez la plage de valeurs et réessayez.",
+    "de": "Ungültiger Parameter. Wertebereich prüfen und erneut versuchen."
+  },
+  "ios.error.bridge.invalid_state": {
+    "zh-Hans": "当前录音状态不允许此操作。",
+    "en": "This action is not allowed in the current recording state.",
+    "ja": "現在の録音状態ではこの操作を行えません。",
+    "ko": "현재 녹음 상태에서는 이 작업을 수행할 수 없습니다.",
+    "fr": "Cette action n'est pas autorisée dans l'état d'enregistrement actuel.",
+    "de": "Diese Aktion ist im aktuellen Aufnahmestatus nicht zulässig."
+  },
+  "ios.error.bridge.unsupported_capability": {
+    "zh-Hans": "当前平台不支持该能力。",
+    "en": "This capability is not supported on the current platform.",
+    "ja": "現在のプラットフォームではこの機能に対応していません。",
+    "ko": "현재 플랫폼에서 지원하지 않는 기능입니다.",
+    "fr": "Cette fonctionnalité n'est pas prise en charge sur cette plateforme.",
+    "de": "Diese Funktion wird auf der aktuellen Plattform nicht unterstützt."
+  },
+  "ios.error.bridge.self_exclusion_required": {
+    "zh-Hans": "当前操作需要排除自身音频流。",
+    "en": "This operation requires excluding Singee's own audio stream.",
+    "ja": "この操作にはアプリ自身のオーディオストリームの除外が必要です。",
+    "ko": "이 작업에는 자체 오디오 스트림 제외가 필요합니다.",
+    "fr": "Cette opération nécessite d'exclure le flux audio propre de l'application.",
+    "de": "Für diesen Vorgang muss der eigene Audiostream ausgeschlossen werden."
+  },
+  "ios.error.bridge.permission_denied": {
+    "zh-Hans": "缺少必要的系统访问权限。",
+    "en": "Required system permission is missing.",
+    "ja": "必要なシステムアクセス権限がありません。",
+    "ko": "필요한 시스템 접근 권한이 없습니다.",
+    "fr": "Autorisation système requise manquante.",
+    "de": "Erforderliche Systemberechtigung fehlt."
+  },
+  "ios.error.bridge.io_failure": {
+    "zh-Hans": "文件读写失败，请检查设备剩余空间。",
+    "en": "File read/write failed. Check available device storage.",
+    "ja": "ファイルの読み書きに失敗しました。デバイスの空き容量をご確認ください。",
+    "ko": "파일 읽기/쓰기에 실패했습니다. 기기 저장 공간을 확인하세요.",
+    "fr": "Échec de lecture/écriture de fichier. Vérifiez l'espace de stockage.",
+    "de": "Datei-Lese-/Schreibfehler. Bitte freien Speicherplatz prüfen."
+  },
+  "ios.error.bridge.schema_mismatch": {
+    "zh-Hans": "该作品文件格式版本不受当前版本支持。",
+    "en": "This project's file format version is not supported by this version of Singee.",
+    "ja": "このプロジェクトのファイル形式バージョンは現在のバージョンでサポートされていません。",
+    "ko": "이 프로젝트의 파일 형식 버전은 현재 버전에서 지원되지 않습니다.",
+    "fr": "La version du format de ce projet n'est pas prise en charge par cette version.",
+    "de": "Die Dateiformatversion dieses Projekts wird von dieser Version nicht unterstützt."
+  },
+
+  "ios.error.model_pack.generic": {
+    "zh-Hans": "模型包操作失败，请确认文件完整后重试。",
+    "en": "Model pack operation failed. Verify the file is intact and try again.",
+    "ja": "モデルパック操作に失敗しました。ファイルが正常か確認して再試行してください。",
+    "ko": "모델 팩 작업에 실패했습니다. 파일이 정상인지 확인 후 다시 시도하세요.",
+    "fr": "Échec de l'opération sur le pack de modèles. Vérifiez le fichier et réessayez.",
+    "de": "Modellpaket-Vorgang fehlgeschlagen. Datei prüfen und erneut versuchen."
+  },
+  "ios.error.model_pack.unknown_pack": {
+    "zh-Hans": "未找到对应的模型包条目。",
+    "en": "Could not find the corresponding model pack entry.",
+    "ja": "該当するモデルパック項目が見つかりませんでした。",
+    "ko": "해당 모델 팩 항목을 찾을 수 없습니다.",
+    "fr": "Entrée de pack de modèles introuvable.",
+    "de": "Zugehöriger Modellpaket-Eintrag wurde nicht gefunden."
+  },
+  "ios.error.model_pack.invalid_bundle": {
+    "zh-Hans": "所选项目不是有效的 .aimodel 模型包，请选择 .aimodel 文件或包含 model.aimodel 的文件夹。",
+    "en": "The selected item is not a valid .aimodel pack. Choose an .aimodel file or a folder containing model.aimodel.",
+    "ja": "選択した項目は有効な .aimodel パックではありません。.aimodel ファイルまたは model.aimodel を含むフォルダを選択してください。",
+    "ko": "선택한 항목이 올바른 .aimodel 팩이 아닙니다. .aimodel 파일 또는 model.aimodel이 포함된 폴더를 선택하세요.",
+    "fr": "L'élément sélectionné n'est pas un pack .aimodel valide. Choisissez un fichier .aimodel ou un dossier contenant model.aimodel.",
+    "de": "Die Auswahl ist kein gültiges .aimodel-Paket. Wähle eine .aimodel-Datei oder einen Ordner mit model.aimodel."
+  },
+  "ios.error.model_pack.checksum_mismatch": {
+    "zh-Hans": "模型包校验和不匹配，文件可能已损坏。",
+    "en": "Model pack checksum mismatch — the file may be corrupted.",
+    "ja": "モデルパックのチェックサムが一致しません。ファイルが破損している可能性があります。",
+    "ko": "모델 팩 체크섬이 일치하지 않습니다. 파일이 손상되었을 수 있습니다.",
+    "fr": "Somme de contrôle du pack de modèles invalide — le fichier est peut-être corrompu.",
+    "de": "Prüfsumme des Modellpakets stimmt nicht überein — die Datei ist möglicherweise beschädigt."
+  },
+  "ios.error.model_pack.download_unavailable": {
+    "zh-Hans": "当前版本请通过「文件」导入本地 .aimodel 模型包。",
+    "en": "Please import local .aimodel packs via the Files app in this version.",
+    "ja": "現在のバージョンでは「ファイル」からローカルの .aimodel モデルパックを読み込んでください。",
+    "ko": "현재 버전에서는 「파일」 앱을 통해 로컬 .aimodel 모델 팩을 가져와 주세요.",
+    "fr": "Veuillez importer des packs .aimodel locaux via l'app Fichiers dans cette version.",
+    "de": "Bitte importiere lokale .aimodel-Pakete in dieser Version über die Dateien-App."
+  },
+  "ios.error.model_pack.download_failed": {
+    "zh-Hans": "模型包下载失败，请稍后重试。",
+    "en": "Model pack download failed. Please try again.",
+    "ja": "モデルパックのダウンロードに失敗しました。もう一度お試しください。",
+    "ko": "모델 팩 다운로드에 실패했습니다. 잠시 후 다시 시도해 주세요.",
+    "fr": "Échec du téléchargement du pack de modèles. Veuillez réessayer.",
+    "de": "Download des Modellpakets fehlgeschlagen. Bitte erneut versuchen."
+  },
+  "ios.error.model_pack.io_failure": {
+    "zh-Hans": "读写模型包文件失败，请检查设备存储空间。",
+    "en": "Failed to read or write model pack files. Check available device storage.",
+    "ja": "モデルパックファイルの読み書きに失敗しました。デバイスの空き容量をご確認ください。",
+    "ko": "모델 팩 파일 읽기/쓰기에 실패했습니다. 기기 저장 공간을 확인하세요.",
+    "fr": "Échec de lecture/écriture des fichiers du pack de modèles. Vérifiez l'espace de stockage.",
+    "de": "Lesen/Schreiben der Modellpaketdateien fehlgeschlagen. Freien Speicherplatz prüfen."
+  },
+
+  "ios.error.stem.simulator_unsupported": {
+    "zh-Hans": "模拟器不支持 CoreAI 离线推理，请在真机运行。",
+    "en": "CoreAI offline inference is not supported on the Simulator. Run on a physical device.",
+    "ja": "シミュレータでは CoreAI オフライン推論を利用できません。実機で実行してください。",
+    "ko": "시뮬레이터에서는 CoreAI 오프라인 추론을 지원하지 않습니다. 실제 기기에서 실행하세요.",
+    "fr": "L'inférence CoreAI hors ligne n'est pas prise en charge sur le simulateur. Exécutez sur un appareil physique.",
+    "de": "Offline-CoreAI-Inferenz wird im Simulator nicht unterstützt. Bitte auf einem physischen Gerät ausführen."
+  },
+  "ios.error.stem.model_load_failed": {
+    "zh-Hans": "无法加载 CoreAI 模型，请确认模型包完整后重试。",
+    "en": "Could not load the CoreAI model. Verify the model pack is intact and try again.",
+    "ja": "CoreAI モデルを読み込めませんでした。モデルパックが破損していないか確認して再試行してください。",
+    "ko": "CoreAI 모델을 불러올 수 없습니다. 모델 팩이 정상인지 확인 후 다시 시도하세요.",
+    "fr": "Impossible de charger le modèle CoreAI. Vérifiez l'intégrité du pack et réessayez.",
+    "de": "CoreAI-Modell konnte nicht geladen werden. Prüfe die Integrität des Pakets und versuche es erneut."
+  },
+  "ios.error.stem.invalid_audio": {
+    "zh-Hans": "无法读取伴奏音频，请确认音频格式受支持。",
+    "en": "Could not read backing track audio. Make sure the audio format is supported.",
+    "ja": "伴奏オーディオを読み込めませんでした。対応フォーマットかご確認ください。",
+    "ko": "반주 오디오를 읽을 수 없습니다. 지원하는 오디오 형식인지 확인하세요.",
+    "fr": "Impossible de lire l'audio d'accompagnement. Vérifiez que le format est pris en charge.",
+    "de": "Begleit-Audio konnte nicht gelesen werden. Prüfe, ob das Audioformat unterstützt wird."
+  },
+  "ios.error.stem.invalid_config": {
+    "zh-Hans": "模型配置文件无效，请重新导入模型包。",
+    "en": "Invalid model configuration file. Please re-import the model pack.",
+    "ja": "モデル設定ファイルが無効です。モデルパックを再読み込みしてください。",
+    "ko": "모델 구성 파일이 올바르지 않습니다. 모델 팩을 다시 가져와 주세요.",
+    "fr": "Fichier de configuration du modèle invalide. Veuillez réimporter le pack.",
+    "de": "Ungültige Modellkonfigurationsdatei. Bitte das Modellpaket erneut importieren."
+  },
+  "ios.error.stem.inference_failed": {
+    "zh-Hans": "CoreAI 推理出现异常，请稍后重试。",
+    "en": "CoreAI inference encountered an error. Please try again.",
+    "ja": "CoreAI 推論中にエラーが発生しました。もう一度お試しください。",
+    "ko": "CoreAI 추론 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.",
+    "fr": "Erreur lors de l'inférence CoreAI. Veuillez réessayer.",
+    "de": "Bei der CoreAI-Inferenz ist ein Fehler aufgetreten. Bitte erneut versuchen."
+  },
+  "ios.error.stem.io_failure": {
+    "zh-Hans": "写入纯伴奏缓存失败，请检查设备存储空间。",
+    "en": "Failed to write instrumental cache. Check available device storage.",
+    "ja": "インストゥルメンタルキャッシュの書き込みに失敗しました。デバイスの空き容量をご確認ください。",
+    "ko": "순수 반주 캐시 저장에 실패했습니다. 기기 저장 공간을 확인하세요.",
+    "fr": "Impossible d'écrire le cache instrumental. Vérifiez l'espace de stockage.",
+    "de": "Instrumental-Cache konnte nicht geschrieben werden. Freien Speicherplatz prüfen."
+  },
+  "ios.error.stem.generic": {
+    "zh-Hans": "离线伴奏分离未能完成，请稍后重试。",
+    "en": "Offline backing track separation could not complete. Please try again.",
+    "ja": "オフライン伴奏分離を完了できませんでした。もう一度お試しください。",
+    "ko": "오프라인 반주 분리를 완료하지 못했습니다. 잠시 후 다시 시도해 주세요.",
+    "fr": "La séparation hors ligne de l'accompagnement n'a pas pu aboutir. Veuillez réessayer.",
+    "de": "Offline-Trennung der Begleitung konnte nicht abgeschlossen werden. Bitte erneut versuchen."
+  },
+
+  "ios.error.echo.invalid_audio": {
+    "zh-Hans": "无法读取人声或伴奏轨，请确认录音长度足够。",
+    "en": "Could not read vocal or backing track. Make sure the recording is long enough.",
+    "ja": "ボーカルまたは伴奏トラックを読み込めませんでした。十分な録音時間があるかご確認ください。",
+    "ko": "보컬 또는 반주 트랙을 읽을 수 없습니다. 녹음 길이가 충분한지 확인하세요.",
+    "fr": "Impossible de lire la voix ou l'accompagnement. Vérifiez que la durée d'enregistrement est suffisante.",
+    "de": "Gesangs- oder Begleitspur konnte nicht gelesen werden. Prüfe, ob die Aufnahme lang genug ist."
+  },
+  "ios.error.echo.io_failure": {
+    "zh-Hans": "写入净声缓存失败，请检查设备存储空间。",
+    "en": "Failed to write clean vocal cache. Check available device storage.",
+    "ja": "クリーンボーカルキャッシュの書き込みに失敗しました。デバイスの空き容量をご確認ください。",
+    "ko": "정제 보컬 캐시 저장에 실패했습니다. 기기 저장 공간을 확인하세요.",
+    "fr": "Impossible d'écrire le cache de voix nettoyée. Vérifiez l'espace de stockage.",
+    "de": "Cache für sauberen Gesang konnte nicht geschrieben werden. Freien Speicherplatz prüfen."
+  },
+  "ios.error.echo.generic": {
+    "zh-Hans": "人声净声提取未能完成，请稍后重试。",
+    "en": "Clean vocal extraction could not complete. Please try again.",
+    "ja": "クリーンボーカル抽出を完了できませんでした。もう一度お試しください。",
+    "ko": "보컬 정제 추출을 완료하지 못했습니다. 잠시 후 다시 시도해 주세요.",
+    "fr": "L'extraction de la voix nettoyée n'a pas pu aboutir. Veuillez réessayer.",
+    "de": "Extraktion des sauberen Gesangs konnte nicht abgeschlossen werden. Bitte erneut versuchen."
+  },
+
+  "ios.error.denoise.model_load_failed": {
+    "zh-Hans": "无法加载 DeepFilterNet3 模型，请确认模型包完整。",
+    "en": "Could not load the DeepFilterNet3 model. Verify the model pack is intact.",
+    "ja": "DeepFilterNet3 モデルを読み込めませんでした。モデルパックが正常かご確認ください。",
+    "ko": "DeepFilterNet3 모델을 불러올 수 없습니다. 모델 팩이 정상인지 확인하세요.",
+    "fr": "Impossible de charger le modèle DeepFilterNet3. Vérifiez l'intégrité du pack.",
+    "de": "DeepFilterNet3-Modell konnte nicht geladen werden. Prüfe, ob das Modellpaket intakt ist."
+  },
+  "ios.error.denoise.invalid_audio": {
+    "zh-Hans": "无法读取人声音频。",
+    "en": "Could not read vocal audio.",
+    "ja": "ボーカルオーディオを読み込めませんでした。",
+    "ko": "보컬 오디오를 읽을 수 없습니다.",
+    "fr": "Impossible de lire l'audio vocal.",
+    "de": "Gesangs-Audio konnte nicht gelesen werden."
+  },
+  "ios.error.denoise.invalid_config": {
+    "zh-Hans": "净噪模型配置文件无效。",
+    "en": "Invalid denoise model configuration file.",
+    "ja": "ノイズ除去モデルの設定ファイルが無効です。",
+    "ko": "노이즈 제거 모델 구성 파일이 올바르지 않습니다.",
+    "fr": "Fichier de configuration du modèle de débruitage invalide.",
+    "de": "Ungültige Konfigurationsdatei für das Entrauschungsmodell."
+  },
+  "ios.error.denoise.inference_failed": {
+    "zh-Hans": "DeepFilterNet3 推理出现异常，请稍后重试。",
+    "en": "DeepFilterNet3 inference encountered an error. Please try again.",
+    "ja": "DeepFilterNet3 推論中にエラーが発生しました。もう一度お試しください。",
+    "ko": "DeepFilterNet3 추론 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.",
+    "fr": "Erreur lors de l'inférence DeepFilterNet3. Veuillez réessayer.",
+    "de": "Bei der DeepFilterNet3-Inferenz ist ein Fehler aufgetreten. Bitte erneut versuchen."
+  }
+}

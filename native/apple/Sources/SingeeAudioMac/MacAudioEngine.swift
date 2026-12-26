@@ -7,6 +7,7 @@ import AVFoundation
 import CoreAudio
 import Darwin
 import Foundation
+import SingeeAssets
 import SingeeRT
 
 private let singeeRegisterTapExitCleanup: Void = {
@@ -1109,19 +1110,19 @@ public final class MacAudioEngine: @unchecked Sendable {
 
         var warnings: [String] = []
         if isBuiltInSpeakerOutput {
-            warnings.append("Live vocal monitoring is locked off on built-in speakers to prevent feedback. Connect wired headphones to monitor.")
+            warnings.append(L10n.tr("audio.mac.warning.built_in_speaker_monitor_locked"))
         }
         if isBluetoothOutput {
-            warnings.append("检测到蓝牙输出，建议关闭耳返或使用通透模式/有线耳机。")
+            warnings.append(L10n.tr("audio.mac.warning.bluetooth_output"))
         }
         if isBluetoothInput {
-            warnings.append("检测到蓝牙麦克风，可能触发通话降质，建议改用内置或有线麦克风。")
+            warnings.append(L10n.tr("audio.mac.warning.bluetooth_input"))
         }
         if input == nil {
-            warnings.append("No audio input device is available.")
+            warnings.append(L10n.tr("audio.mac.warning.no_input_device"))
         }
         if output == nil {
-            warnings.append("No audio output device is available.")
+            warnings.append(L10n.tr("audio.mac.warning.no_output_device"))
         }
 
         return HardwareHealthSnapshot(

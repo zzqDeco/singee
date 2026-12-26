@@ -2,6 +2,7 @@
 
 #if os(macOS)
 import AppKit
+import SingeeApple
 import SwiftUI
 
 /// Root macOS studio workspace shell with Record and Mix/Export sidebar tabs,
@@ -12,6 +13,7 @@ struct MacMainView: View {
     private var appearanceRaw: String = SingeeAppearanceMode.system.rawValue
 
     @State private var store = SingeeSessionStore()
+    @State private var localeController = SingeeLocaleController.shared
     @State private var showStatusSheet = false
     @State private var hoveredTab: MacWorkspaceTab?
 
@@ -22,7 +24,7 @@ struct MacMainView: View {
     var body: some View {
         NavigationSplitView {
             sidebarContent
-                .navigationSplitViewColumnWidth(min: 184, ideal: 200, max: 224)
+                .navigationSplitViewColumnWidth(min: 196, ideal: 212, max: 240)
         } detail: {
             ZStack(alignment: .top) {
                 Group {
@@ -54,16 +56,20 @@ struct MacMainView: View {
         .navigationSplitViewStyle(.balanced)
         .frame(minWidth: 960, minHeight: 720)
         .preferredColorScheme(appearanceMode.preferredColorScheme)
+        .environment(\.locale, localeController.activeLocale)
+        .onChange(of: localeController.revision) { _, _ in
+            store.refreshLocalizedIdleStrings()
+        }
         .sheet(isPresented: $showStatusSheet) {
             VStack(spacing: 0) {
                 RootView()
                 Divider()
                 HStack {
-                    Text("核心版本 \(store.coreVersionText)")
+                    Text(L10n.fmt("mac.main.core_version", store.coreVersionText))
                         .font(.caption.monospaced())
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Button("完成") {
+                    Button(L10n.tr("mac.common.done")) {
                         showStatusSheet = false
                     }
                     .keyboardShortcut(.defaultAction)
@@ -74,6 +80,7 @@ struct MacMainView: View {
             }
             .frame(minWidth: 520, idealWidth: 560, minHeight: 520, idealHeight: 580)
             .preferredColorScheme(appearanceMode.preferredColorScheme)
+            .environment(\.locale, localeController.activeLocale)
         }
         .sheet(
             isPresented: Binding(
@@ -89,6 +96,7 @@ struct MacMainView: View {
         ) {
             ModelPackSheet(store: store)
                 .preferredColorScheme(appearanceMode.preferredColorScheme)
+                .environment(\.locale, localeController.activeLocale)
         }
         .sheet(
             isPresented: Binding(
@@ -104,6 +112,7 @@ struct MacMainView: View {
         ) {
             SpeakerCalibrationSheet(store: store)
                 .preferredColorScheme(appearanceMode.preferredColorScheme)
+                .environment(\.locale, localeController.activeLocale)
         }
         .onAppear {
             store.bootstrap()
@@ -165,7 +174,7 @@ struct MacMainView: View {
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(.primary)
 
-                Text("双轨无损录音棚")
+                Text(L10n.tr("mac.main.brand_subtitle"))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -265,16 +274,17 @@ struct MacMainView: View {
     private var sidebarFooter: some View {
         let ms = store.health.estimatedRoundTripMs
         let isBluetooth = store.health.isBluetoothOutput || store.health.isBluetoothInput
+        let msText = String(format: "%.1f", ms)
         let (dotColor, latencyText): (Color, String) = if ms <= 0 {
-            (.secondary, "延迟待检测")
+            (.secondary, L10n.tr("mac.latency.pending"))
         } else if isBluetooth {
-            (SingeePalette.warnAmber, String(format: "%.1f ms · 蓝牙", ms))
+            (SingeePalette.warnAmber, L10n.fmt("mac.sidebar.latency.bluetooth", msText))
         } else if ms <= 12 {
-            (SingeePalette.okGreen, String(format: "%.1f ms · 极低", ms))
+            (SingeePalette.okGreen, L10n.fmt("mac.sidebar.latency.ultra_low", msText))
         } else if ms <= 25 {
-            (SingeePalette.bgmAccent, String(format: "%.1f ms · 良好", ms))
+            (SingeePalette.bgmAccent, L10n.fmt("mac.sidebar.latency.good", msText))
         } else {
-            (SingeePalette.warnAmber, String(format: "%.1f ms · 偏高", ms))
+            (SingeePalette.warnAmber, L10n.fmt("mac.sidebar.latency.high", msText))
         }
 
         return HStack(spacing: 6) {
@@ -323,8 +333,8 @@ private struct MacToastBannerView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("关闭提示")
-            .accessibilityLabel("关闭提示")
+            .help(L10n.tr("mac.toast.dismiss"))
+            .accessibilityLabel(L10n.tr("mac.toast.dismiss"))
         }
         .padding(.leading, 14)
         .padding(.trailing, 8)

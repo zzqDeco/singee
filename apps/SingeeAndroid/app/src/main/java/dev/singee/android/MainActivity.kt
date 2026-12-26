@@ -60,6 +60,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -67,12 +68,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import dev.singee.android.audio.SingeeCaptureService
+import dev.singee.android.i18n.SingeeI18n
 import dev.singee.android.ui.AndroidWorkspaceTab
 import dev.singee.android.ui.FloatingToastBanner
 import dev.singee.android.ui.ProjectsScreen
@@ -83,6 +87,7 @@ import dev.singee.android.ui.SingeeTheme
 import dev.singee.android.ui.SingeeUiState
 import dev.singee.android.ui.SingeeViewModel
 import dev.singee.android.ui.StudioStatusPill
+import dev.singee.android.ui.singeeString
 import java.io.File
 
 class MainActivity : ComponentActivity() {
@@ -152,30 +157,39 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val state by viewModel.uiState.collectAsState()
-            SingeeTheme(appearanceMode = state.appearanceMode) {
-                SingeeAppScaffold(
-                    state = state,
-                    viewModel = viewModel,
-                    onRequestMediaProjection = {
-                        ensureMicPermissionThen { requestMediaProjection() }
-                    },
-                    onImportAccompaniment = {
-                        accompanimentPickerLauncher.launch(arrayOf("audio/*", "video/*"))
-                    },
-                    onToggleLevelPreview = {
-                        ensureMicPermissionThen { viewModel.toggleLevelPreview() }
-                    },
-                    onToggleRecording = {
-                        ensureMicPermissionThen {
-                            viewModel.toggleRecording(onNeedMediaProjection = { requestMediaProjection() })
-                        }
-                    },
-                    onShareExport = { path -> shareExportedWav(path) },
-                    onPickModelOnnx = { packId ->
-                        pendingModelImportPackId = packId
-                        modelFilePickerLauncher.launch(arrayOf("*/*"))
-                    },
-                )
+            val baseContext = LocalContext.current
+            val localizedContext = remember(baseContext, state.appLanguage) {
+                SingeeI18n.buildLocalizedContext(baseContext, state.appLanguage)
+            }
+            CompositionLocalProvider(
+                LocalContext provides localizedContext,
+                LocalConfiguration provides localizedContext.resources.configuration,
+            ) {
+                SingeeTheme(appearanceMode = state.appearanceMode) {
+                    SingeeAppScaffold(
+                        state = state,
+                        viewModel = viewModel,
+                        onRequestMediaProjection = {
+                            ensureMicPermissionThen { requestMediaProjection() }
+                        },
+                        onImportAccompaniment = {
+                            accompanimentPickerLauncher.launch(arrayOf("audio/*", "video/*"))
+                        },
+                        onToggleLevelPreview = {
+                            ensureMicPermissionThen { viewModel.toggleLevelPreview() }
+                        },
+                        onToggleRecording = {
+                            ensureMicPermissionThen {
+                                viewModel.toggleRecording(onNeedMediaProjection = { requestMediaProjection() })
+                            }
+                        },
+                        onShareExport = { path -> shareExportedWav(path) },
+                        onPickModelOnnx = { packId ->
+                            pendingModelImportPackId = packId
+                            modelFilePickerLauncher.launch(arrayOf("*/*"))
+                        },
+                    )
+                }
             }
         }
     }
@@ -220,7 +234,12 @@ class MainActivity : ComponentActivity() {
             putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        startActivity(Intent.createChooser(shareIntent, "分享导出的 WAV 作品"))
+        startActivity(
+            Intent.createChooser(
+                shareIntent,
+                viewModel.i18n.str(R.string.share_wav_chooser_title),
+            ),
+        )
     }
 }
 
@@ -236,6 +255,7 @@ private fun SingeeAppScaffold(
     onShareExport: (String) -> Unit,
     onPickModelOnnx: (String) -> Unit,
 ) {
+    val context = LocalContext.current
     val editingProject = if (state.activeTab == AndroidWorkspaceTab.PROJECTS) {
         state.editingProjectId?.let { id -> state.projects.firstOrNull { it.projectId == id } }
     } else {
@@ -261,7 +281,7 @@ private fun SingeeAppScaffold(
                         IconButton(onClick = { viewModel.closeProjectEditor() }) {
                             Icon(
                                 imageVector = Icons.Rounded.ChevronLeft,
-                                contentDescription = "返回作品列表",
+                                contentDescription = singeeString(R.string.editor_back_cd),
                                 modifier = Modifier.size(28.dp),
                             )
                         }
@@ -270,7 +290,7 @@ private fun SingeeAppScaffold(
                 title = {
                     if (editingProject != null) {
                         Text(
-                            text = SingeeViewModel.displayProjectTitle(editingProject),
+                            text = SingeeViewModel.displayProjectTitle(editingProject, context),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
@@ -282,12 +302,12 @@ private fun SingeeAppScaffold(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Text(
-                                text = state.activeTab.label,
+                                text = singeeString(state.activeTab.labelRes),
                                 fontWeight = FontWeight.Bold,
                             )
                             if (state.activeTab == AndroidWorkspaceTab.PROJECTS && state.projects.isNotEmpty()) {
                                 StudioStatusPill(
-                                    text = "${state.projects.size} 首",
+                                    text = singeeString(R.string.project_count_fmt, state.projects.size),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
@@ -307,13 +327,19 @@ private fun SingeeAppScaffold(
                                     color = SingeeColors.VocalAccent,
                                 )
                             } else {
-                                Icon(Icons.Rounded.Share, contentDescription = "导出并分享")
+                                Icon(
+                                    Icons.Rounded.Share,
+                                    contentDescription = singeeString(R.string.editor_export_share_cd),
+                                )
                             }
                         }
 
                         Box {
                             IconButton(onClick = { showEditorMenu = true }) {
-                                Icon(Icons.Rounded.MoreVert, contentDescription = "作品选项")
+                                Icon(
+                                    Icons.Rounded.MoreVert,
+                                    contentDescription = singeeString(R.string.editor_options_cd),
+                                )
                             }
                             DropdownMenu(
                                 expanded = showEditorMenu,
@@ -321,16 +347,16 @@ private fun SingeeAppScaffold(
                                 containerColor = MaterialTheme.colorScheme.surface,
                             ) {
                                 DropdownMenuItem(
-                                    text = { Text("重命名作品") },
+                                    text = { Text(singeeString(R.string.editor_menu_rename)) },
                                     leadingIcon = { Icon(Icons.Rounded.Edit, null, modifier = Modifier.size(18.dp)) },
                                     onClick = {
                                         showEditorMenu = false
-                                        renameDraft = SingeeViewModel.displayProjectTitle(editingProject)
+                                        renameDraft = SingeeViewModel.displayProjectTitle(editingProject, context)
                                         showRenameDialog = true
                                     },
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("导出无损 WAV") },
+                                    text = { Text(singeeString(R.string.editor_menu_export_wav)) },
                                     leadingIcon = { Icon(Icons.Rounded.Save, null, modifier = Modifier.size(18.dp)) },
                                     enabled = !state.isBusyProcessingAi,
                                     onClick = {
@@ -340,7 +366,17 @@ private fun SingeeAppScaffold(
                                 )
                                 if (editingProject.hasCleanVocal) {
                                     DropdownMenuItem(
-                                        text = { Text(if (state.mixUseCleanVocal) "切换为原始干声" else "使用 AI 净声干声") },
+                                        text = {
+                                            Text(
+                                                singeeString(
+                                                    if (state.mixUseCleanVocal) {
+                                                        R.string.editor_menu_use_raw_vocal
+                                                    } else {
+                                                        R.string.editor_menu_use_clean_vocal
+                                                    },
+                                                ),
+                                            )
+                                        },
                                         leadingIcon = { Icon(Icons.Rounded.GraphicEq, null, modifier = Modifier.size(18.dp)) },
                                         onClick = {
                                             showEditorMenu = false
@@ -350,7 +386,7 @@ private fun SingeeAppScaffold(
                                 }
                                 if (state.polishResult != null) {
                                     DropdownMenuItem(
-                                        text = { Text("智能配平音量") },
+                                        text = { Text(singeeString(R.string.editor_menu_auto_balance)) },
                                         leadingIcon = { Icon(Icons.Rounded.Tune, null, modifier = Modifier.size(18.dp)) },
                                         onClick = {
                                             showEditorMenu = false
@@ -361,7 +397,17 @@ private fun SingeeAppScaffold(
                                 HorizontalDivider()
                                 if (editingProject.hasBgm) {
                                     DropdownMenuItem(
-                                        text = { Text(if (editingProject.hasBgmInstrumental) "重新去伴奏原唱" else "单独去伴奏原唱") },
+                                        text = {
+                                            Text(
+                                                singeeString(
+                                                    if (editingProject.hasBgmInstrumental) {
+                                                        R.string.editor_menu_reseparate_bgm
+                                                    } else {
+                                                        R.string.editor_menu_separate_bgm
+                                                    },
+                                                ),
+                                            )
+                                        },
                                         leadingIcon = { Icon(Icons.Rounded.AutoFixHigh, null, modifier = Modifier.size(18.dp)) },
                                         enabled = !state.isBusyProcessingAi,
                                         onClick = {
@@ -371,7 +417,17 @@ private fun SingeeAppScaffold(
                                     )
                                 }
                                 DropdownMenuItem(
-                                    text = { Text(if (editingProject.hasCleanVocal) "重新提取人声净声" else "单独提取人声净声") },
+                                    text = {
+                                        Text(
+                                            singeeString(
+                                                if (editingProject.hasCleanVocal) {
+                                                    R.string.editor_menu_reextract_clean_vocal
+                                                } else {
+                                                    R.string.editor_menu_extract_clean_vocal
+                                                },
+                                            ),
+                                        )
+                                    },
                                     leadingIcon = { Icon(Icons.Rounded.AutoFixHigh, null, modifier = Modifier.size(18.dp)) },
                                     enabled = !state.isBusyProcessingAi,
                                     onClick = {
@@ -381,7 +437,7 @@ private fun SingeeAppScaffold(
                                 )
                                 HorizontalDivider()
                                 DropdownMenuItem(
-                                    text = { Text("删除作品", color = SingeeColors.DangerRed) },
+                                    text = { Text(singeeString(R.string.editor_menu_delete), color = SingeeColors.DangerRed) },
                                     leadingIcon = {
                                         Icon(
                                             Icons.Rounded.Delete,
@@ -420,18 +476,21 @@ private fun SingeeAppScaffold(
                             unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        val recordLabel = singeeString(R.string.nav_record)
+                        val projectsLabel = singeeString(R.string.nav_projects)
+                        val settingsLabel = singeeString(R.string.nav_settings)
                         NavigationBarItem(
                             selected = state.activeTab == AndroidWorkspaceTab.RECORD,
                             onClick = { viewModel.selectTab(AndroidWorkspaceTab.RECORD) },
-                            icon = { Icon(Icons.Rounded.Mic, contentDescription = "录音") },
-                            label = { Text("录音") },
+                            icon = { Icon(Icons.Rounded.Mic, contentDescription = recordLabel) },
+                            label = { Text(recordLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             colors = itemColors,
                         )
                         NavigationBarItem(
                             selected = state.activeTab == AndroidWorkspaceTab.PROJECTS,
                             onClick = { viewModel.selectTab(AndroidWorkspaceTab.PROJECTS) },
-                            icon = { Icon(Icons.Rounded.LibraryMusic, contentDescription = "作品") },
-                            label = { Text("作品") },
+                            icon = { Icon(Icons.Rounded.LibraryMusic, contentDescription = projectsLabel) },
+                            label = { Text(projectsLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             colors = itemColors,
                         )
                         NavigationBarItem(
@@ -447,10 +506,10 @@ private fun SingeeAppScaffold(
                                         }
                                     },
                                 ) {
-                                    Icon(Icons.Rounded.Settings, contentDescription = "设置")
+                                    Icon(Icons.Rounded.Settings, contentDescription = settingsLabel)
                                 }
                             },
-                            label = { Text("设置") },
+                            label = { Text(settingsLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             colors = itemColors,
                         )
                     }
@@ -512,6 +571,7 @@ private fun SingeeAppScaffold(
                     SettingsScreen(
                         state = state,
                         onSelectAppearanceMode = { viewModel.setAppearanceMode(it) },
+                        onSelectLanguage = { viewModel.setAppLanguage(it) },
                         onSelectDefaultPolishPreset = { viewModel.setDefaultPolishPreset(it) },
                         onDownloadModelPack = { viewModel.downloadModelPack(it) },
                         onCancelModelDownload = { viewModel.cancelModelPackDownload(it) },
@@ -538,13 +598,13 @@ private fun SingeeAppScaffold(
         AlertDialog(
             onDismissRequest = { showRenameDialog = false },
             containerColor = MaterialTheme.colorScheme.surface,
-            title = { Text("重命名作品") },
+            title = { Text(singeeString(R.string.editor_menu_rename)) },
             text = {
                 OutlinedTextField(
                     value = renameDraft,
                     onValueChange = { renameDraft = it },
                     singleLine = true,
-                    label = { Text("作品名称") },
+                    label = { Text(singeeString(R.string.dialog_rename_label)) },
                 )
             },
             confirmButton = {
@@ -552,12 +612,12 @@ private fun SingeeAppScaffold(
                     showRenameDialog = false
                     viewModel.renameSelectedProject(renameDraft)
                 }) {
-                    Text("确定")
+                    Text(singeeString(R.string.common_ok))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showRenameDialog = false }) {
-                    Text("取消")
+                    Text(singeeString(R.string.common_cancel))
                 }
             },
         )
@@ -567,21 +627,26 @@ private fun SingeeAppScaffold(
         AlertDialog(
             onDismissRequest = { showDeleteDialog = false },
             containerColor = MaterialTheme.colorScheme.surface,
-            title = { Text("删除作品") },
+            title = { Text(singeeString(R.string.editor_menu_delete)) },
             text = {
-                Text("确定要永久删除「${SingeeViewModel.displayProjectTitle(editingProject)}」及其原始分轨文件吗？")
+                Text(
+                    singeeString(
+                        R.string.dialog_delete_message_fmt,
+                        SingeeViewModel.displayProjectTitle(editingProject, context),
+                    ),
+                )
             },
             confirmButton = {
                 TextButton(onClick = {
                     showDeleteDialog = false
                     viewModel.deleteSelectedProject()
                 }) {
-                    Text("删除", color = SingeeColors.DangerRed)
+                    Text(singeeString(R.string.common_delete), color = SingeeColors.DangerRed)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteDialog = false }) {
-                    Text("取消")
+                    Text(singeeString(R.string.common_cancel))
                 }
             },
         )

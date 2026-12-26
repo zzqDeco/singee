@@ -39,30 +39,30 @@ enum AccompanimentMode: String, Sendable, Equatable, Codable, Identifiable {
     var title: String {
         switch self {
         case .systemPassthrough:
-            "System Passthrough"
+            L10n.tr("shared.accompaniment.system_passthrough.title")
         case .systemManagedMix:
-            "Managed Live Mix"
+            L10n.tr("shared.accompaniment.system_managed_mix.title")
         case .filePlayback:
-            "File Playback"
+            L10n.tr("shared.accompaniment.file_playback.title")
         case .replaykitBroadcast:
-            "System Internal Capture"
+            L10n.tr("shared.accompaniment.replaykit_broadcast.title")
         case .externalMixVocalOnly:
-            "External Mix (Vocal Only)"
+            L10n.tr("shared.accompaniment.external_mix_vocal_only.title")
         }
     }
 
     var subtitle: String {
         switch self {
         case .systemPassthrough:
-            "Captures system audio with zero added playback latency; records accompaniment pre-fader."
+            L10n.tr("shared.accompaniment.system_passthrough.subtitle")
         case .systemManagedMix:
-            "Routes tapped audio through Singee's monitor mix with self-exclusion and pre-fader recording."
+            L10n.tr("shared.accompaniment.system_managed_mix.subtitle")
         case .filePlayback:
-            "Plays imported local audio inside Singee with independent mix balance and sample-accurate alignment."
+            L10n.tr("shared.accompaniment.file_playback.subtitle")
         case .replaykitBroadcast:
-            "Captures third-party app system audio via iOS 27 ScreenCaptureKit alongside dry vocal recording."
+            L10n.tr("shared.accompaniment.replaykit_broadcast.subtitle")
         case .externalMixVocalOnly:
-            "Mixes alongside another audio app while recording dry vocal audio only."
+            L10n.tr("shared.accompaniment.external_mix_vocal_only.subtitle")
         }
     }
 

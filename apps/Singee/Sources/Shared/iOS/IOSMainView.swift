@@ -10,6 +10,7 @@ import UniformTypeIdentifiers
 /// system/light/studio-dark appearance support, top status toast, and modal sheets.
 struct IOSMainView: View {
     @State private var store = IOSSessionStore()
+    @State private var localeController = SingeeLocaleController.shared
     @AppStorage(SingeeAppearanceMode.storageKey)
     private var appearanceRaw: String = SingeeAppearanceMode.system.rawValue
 
@@ -27,15 +28,15 @@ struct IOSMainView: View {
     var body: some View {
         ZStack(alignment: .top) {
             TabView(selection: activeTabBinding) {
-                Tab("录音", systemImage: "mic.fill", value: IOSWorkspaceTab.record) {
+                Tab(IOSWorkspaceTab.record.title, systemImage: IOSWorkspaceTab.record.systemImage, value: IOSWorkspaceTab.record) {
                     IOSRecordView(store: store)
                 }
 
-                Tab("作品", systemImage: "music.note.list", value: IOSWorkspaceTab.projects) {
+                Tab(IOSWorkspaceTab.projects.title, systemImage: IOSWorkspaceTab.projects.systemImage, value: IOSWorkspaceTab.projects) {
                     IOSProjectsView(store: store)
                 }
 
-                Tab("设置", systemImage: "gearshape.fill", value: IOSWorkspaceTab.settings) {
+                Tab(IOSWorkspaceTab.settings.title, systemImage: IOSWorkspaceTab.settings.systemImage, value: IOSWorkspaceTab.settings) {
                     IOSSettingsView(store: store)
                 }
                 .badge(store.pendingLicensePackCount)
@@ -63,6 +64,7 @@ struct IOSMainView: View {
             )
         ) {
             IOSModelPackSheet(store: store)
+                .environment(\.locale, localeController.activeLocale)
         }
         .sheet(
             isPresented: Binding(
@@ -71,6 +73,11 @@ struct IOSMainView: View {
             )
         ) {
             IOSNoteTuningSheet(store: store)
+                .environment(\.locale, localeController.activeLocale)
+        }
+        .environment(\.locale, localeController.activeLocale)
+        .onChange(of: localeController.revision) { _, _ in
+            store.refreshLocalizedIdleStrings()
         }
         .task {
             await store.bootstrap()
@@ -111,7 +118,7 @@ private struct IOSToastBannerView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("关闭提示")
+            .accessibilityLabel(L10n.tr("ios.toast.dismiss"))
         }
         .padding(.leading, 14)
         .padding(.trailing, 4)
@@ -206,11 +213,11 @@ struct IOSModelPackSheet: View {
                 .padding(16)
             }
             .background(SingeePalette.canvasBackground(colorScheme))
-            .navigationTitle("离线 AI 模型管理")
+            .navigationTitle(L10n.tr("ios.model_pack.sheet_title"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("完成") {
+                    Button(L10n.tr("ios.common.done")) {
                         store.dismissModelPackSheet()
                         dismiss()
                     }
@@ -244,9 +251,9 @@ struct IOSModelPackSheet: View {
                 .foregroundStyle(SingeePalette.bgmAccent)
                 .font(.title3)
             VStack(alignment: .leading, spacing: 3) {
-                Text("零模型包也可完整使用核心功能")
+                Text(L10n.tr("ios.model_pack.core_independence_title"))
                     .font(.subheadline.weight(.semibold))
-                Text("低延迟耳返、分轨录音、混音、自动修音与导出完全内置，移除任何模型包均不会隐藏或损坏已保存作品。")
+                Text(L10n.tr("ios.model_pack.core_independence_body"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -260,11 +267,11 @@ struct IOSModelPackSheet: View {
             HStack(spacing: 6) {
                 Image(systemName: "folder.badge.gearshape")
                     .foregroundStyle(SingeePalette.bgmAccent)
-                Text("从「文件」预置目录扫描")
+                Text(L10n.tr("ios.model_pack.scan_title"))
                     .font(.subheadline.weight(.semibold))
             }
 
-            Text("将转换好的模型放入「文件 → 我的 iPhone → Singee → Models/<模型ID>/」后，点此一键发现并等待许可确认。")
+            Text(L10n.tr("ios.model_pack.scan_description"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
@@ -282,7 +289,7 @@ struct IOSModelPackSheet: View {
                     } else {
                         Image(systemName: "arrow.clockwise")
                     }
-                    Text(isScanning ? "正在扫描…" : "扫描文件目录")
+                    Text(isScanning ? L10n.tr("ios.model_pack.scanning") : L10n.tr("ios.model_pack.scan_button"))
                 }
                 .font(.subheadline.weight(.medium))
                 .frame(maxWidth: .infinity)
@@ -321,7 +328,7 @@ struct IOSModelPackSheet: View {
                         statusPill(for: packState)
 
                         if entry.descriptor.nonCommercialOnly {
-                            Text("仅非商业")
+                            Text(L10n.tr("ios.model_pack.non_commercial"))
                                 .font(.caption2.weight(.medium))
                                 .foregroundStyle(SingeePalette.warnAmber)
                                 .padding(.horizontal, 6)
@@ -338,14 +345,14 @@ struct IOSModelPackSheet: View {
                 .foregroundStyle(.secondary)
 
             VStack(alignment: .leading, spacing: 6) {
-                Text("权重许可")
+                Text(L10n.tr("ios.model_pack.weights_license"))
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(.tertiary)
                 Text(licenseText)
                     .font(.caption2)
                     .foregroundStyle(.secondary)
 
-                Text("署名信息")
+                Text(L10n.tr("ios.model_pack.attribution"))
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(.tertiary)
                     .padding(.top, 2)
@@ -357,7 +364,7 @@ struct IOSModelPackSheet: View {
                     Divider()
                         .padding(.vertical, 2)
                     HStack {
-                        Text("模型大小")
+                        Text(L10n.tr("ios.model_pack.model_size"))
                             .font(.caption2)
                             .foregroundStyle(.tertiary)
                         Spacer()
@@ -395,7 +402,7 @@ struct IOSModelPackSheet: View {
                         } else {
                             Image(systemName: "square.and.arrow.down")
                         }
-                        Text(isImportingThis ? "正在导入…" : "导入 .aimodel / 文件夹")
+                        Text(isImportingThis ? L10n.tr("ios.model_pack.importing") : L10n.tr("ios.model_pack.import_button"))
                     }
                     .font(.subheadline.weight(.semibold))
                     .frame(maxWidth: .infinity)
@@ -405,7 +412,7 @@ struct IOSModelPackSheet: View {
                 .disabled(store.isImportingModelPack)
 
                 if case .failed = state {
-                    Button("移除", role: .destructive) {
+                    Button(L10n.tr("ios.model_pack.remove_short"), role: .destructive) {
                         store.removeModelPack(packID: entry.id)
                     }
                     .buttonStyle(.bordered)
@@ -415,7 +422,7 @@ struct IOSModelPackSheet: View {
 
         case .installedPendingLicense:
             VStack(alignment: .leading, spacing: 8) {
-                Text("模型已导入，启用前请确认已阅读并同意上方权重许可与署名条款。")
+                Text(L10n.tr("ios.model_pack.pending_license_notice"))
                     .font(.caption)
                     .foregroundStyle(SingeePalette.warnAmber)
 
@@ -423,7 +430,7 @@ struct IOSModelPackSheet: View {
                     Button {
                         store.acceptLicense(packID: entry.id)
                     } label: {
-                        Text("同意协议并启用")
+                        Text(L10n.tr("ios.model_pack.accept_and_enable"))
                             .font(.subheadline.weight(.semibold))
                             .frame(maxWidth: .infinity)
                     }
@@ -431,7 +438,7 @@ struct IOSModelPackSheet: View {
                     .tint(SingeePalette.okGreen)
                     .disabled(store.isImportingModelPack)
 
-                    Button("移除", role: .destructive) {
+                    Button(L10n.tr("ios.model_pack.remove_short"), role: .destructive) {
                         store.removeModelPack(packID: entry.id)
                     }
                     .buttonStyle(.bordered)
@@ -441,11 +448,11 @@ struct IOSModelPackSheet: View {
 
         case .ready:
             HStack(spacing: 10) {
-                Label("已启用并可离线推理", systemImage: "checkmark.circle.fill")
+                Label(L10n.tr("ios.model_pack.ready_offline"), systemImage: "checkmark.circle.fill")
                     .font(.caption.weight(.medium))
                     .foregroundStyle(SingeePalette.okGreen)
                 Spacer()
-                Button("移除模型包", role: .destructive) {
+                Button(L10n.tr("ios.model_pack.remove_pack"), role: .destructive) {
                     store.removeModelPack(packID: entry.id)
                 }
                 .buttonStyle(.bordered)
@@ -462,15 +469,15 @@ struct IOSModelPackSheet: View {
     private func statusPill(for state: ModelPackInstallState) -> some View {
         let (label, tint, isNeutral): (String, Color, Bool) = switch state {
         case .ready:
-            ("已就绪", SingeePalette.okGreen, false)
+            (L10n.tr("ios.model_pack.status.ready"), SingeePalette.okGreen, false)
         case .installedPendingLicense:
-            ("待确认许可", SingeePalette.warnAmber, false)
+            (L10n.tr("ios.model_pack.status.pending_license"), SingeePalette.warnAmber, false)
         case .notInstalled:
-            ("未安装", .secondary, true)
+            (L10n.tr("ios.model_pack.status.not_installed"), .secondary, true)
         case .downloading:
-            ("下载中", SingeePalette.bgmAccent, false)
+            (L10n.tr("ios.model_pack.status.downloading"), SingeePalette.bgmAccent, false)
         case .failed:
-            ("异常", SingeePalette.dangerRed, false)
+            (L10n.tr("ios.model_pack.status.failed"), SingeePalette.dangerRed, false)
         }
         return Text(label)
             .font(.caption2.weight(.medium))

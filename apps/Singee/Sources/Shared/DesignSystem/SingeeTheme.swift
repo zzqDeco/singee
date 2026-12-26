@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
+import SingeeApple
 import SwiftUI
 
 /// User-selectable color appearance for Singee (Clean Light, Studio Dark, or System).
@@ -15,9 +16,9 @@ enum SingeeAppearanceMode: String, CaseIterable, Identifiable, Sendable {
 
     var title: String {
         switch self {
-        case .system: "跟随系统"
-        case .light: "浅色"
-        case .dark: "录音棚暗色"
+        case .system: L10n.tr("common.appearance.system")
+        case .light: L10n.tr("common.appearance.light")
+        case .dark: L10n.tr("common.appearance.dark")
         }
     }
 
@@ -59,11 +60,11 @@ enum SingeeDefaultPolishPreset: String, CaseIterable, Identifiable, Sendable {
 
     var title: String {
         switch self {
-        case .natural: "自然微修"
-        case .popKtv: "流行 KTV"
-        case .studio: "录音棚"
-        case .warmFolk: "温暖民谣"
-        case .lightElectro: "轻电音"
+        case .natural: L10n.tr("common.preset.natural")
+        case .popKtv: L10n.tr("common.preset.pop_ktv")
+        case .studio: L10n.tr("common.preset.studio")
+        case .warmFolk: L10n.tr("common.preset.warm_folk")
+        case .lightElectro: L10n.tr("common.preset.light_electro")
         }
     }
 }
@@ -170,7 +171,7 @@ extension View {
     }
 }
 
-/// Formats default timestamped take titles (`take-YYYYMMDD-HHMMSS`) into human-friendly Chinese titles
+/// Formats default timestamped take titles (`take-YYYYMMDD-HHMMSS`) into human-friendly localized titles
 /// while preserving custom user-entered titles verbatim.
 enum SingeeProjectTitleFormatter {
     static func displayTitle(_ rawTitle: String) -> String {
@@ -216,6 +217,7 @@ enum SingeeProjectTitleFormatter {
         let hh = String(decoding: bytes[14..<16], as: UTF8.self)
         let mm = String(decoding: bytes[16..<18], as: UTF8.self)
         let ss = String(decoding: bytes[18..<20], as: UTF8.self)
-        return "\(month)月\(day)日 \(hh):\(mm):\(ss) 录音"
+        let time = "\(hh):\(mm):\(ss)"
+        return L10n.fmt("shared.project.default_title", month, day, time)
     }
 }
