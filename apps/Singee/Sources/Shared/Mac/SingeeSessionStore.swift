@@ -320,6 +320,7 @@ final class SingeeSessionStore {
     private let modelPackManager: ModelPackManager
     private let stemSeparator: CoreAIStemSeparator
     private let vocalDenoiser: CoreAIDeepFilterNet3Enhancer
+    private let voxglueEngine: CoreAIVoxGlueEngine
     private let echoCanceller: OfflineEchoCanceller
     private let musicAnalyzer: MusicUnderstandingAnalyzer
     private let coreAIGate = CoreAIInferenceGate()
@@ -328,6 +329,8 @@ final class SingeeSessionStore {
 
     let stemPackEntry: ModelPackCatalogEntry
     let denoisePackEntry: ModelPackCatalogEntry
+    let voxglueGeneralPackEntry: ModelPackCatalogEntry
+    let voxglueDfnet3PackEntry: ModelPackCatalogEntry
 
     private var activeRecorderSink: RecorderPcmSink?
     private var telemetryTask: Task<Void, Never>?
@@ -422,6 +425,10 @@ final class SingeeSessionStore {
     var stemPackMetadata: InstalledModelPackMeta? = nil
     var denoisePackState: ModelPackInstallState = .notInstalled
     var denoisePackMetadata: InstalledModelPackMeta? = nil
+    var voxglueGeneralPackState: ModelPackInstallState = .notInstalled
+    var voxglueGeneralPackMetadata: InstalledModelPackMeta? = nil
+    var voxglueDfnet3PackState: ModelPackInstallState = .notInstalled
+    var voxglueDfnet3PackMetadata: InstalledModelPackMeta? = nil
     var activeModelSheetPackID: String = ModelPackCatalog.stemVocalRemovalID
     var showModelPackSheet = false
     var isImportingModelPack = false
@@ -483,6 +490,7 @@ final class SingeeSessionStore {
         self.modelPackManager = ModelPackManager()
         self.stemSeparator = CoreAIStemSeparator()
         self.vocalDenoiser = CoreAIDeepFilterNet3Enhancer()
+        self.voxglueEngine = CoreAIVoxGlueEngine()
         self.echoCanceller = OfflineEchoCanceller()
         self.musicAnalyzer = MusicUnderstandingAnalyzer()
         var defaultPolish = SingeeCore.presetDefaultVocalPolishConfig(preset: Self.preferredDefaultPolishPreset())
@@ -495,6 +503,8 @@ final class SingeeSessionStore {
         }
         self.stemPackEntry = ModelPackCatalog.all.first { $0.id == ModelPackCatalog.stemVocalRemovalID }!
         self.denoisePackEntry = ModelPackCatalog.all.first { $0.id == ModelPackCatalog.vocalDenoiseID }!
+        self.voxglueGeneralPackEntry = ModelPackCatalog.all.first { $0.id == ModelPackCatalog.voxglueGeneralID }!
+        self.voxglueDfnet3PackEntry = ModelPackCatalog.all.first { $0.id == ModelPackCatalog.voxglueDfnet3ID }!
 
         let rawCaps = SingeeCore.platformCapabilities(platform: .macOs)
         self.coreSupportsCoreAI = rawCaps.coreAi
@@ -656,15 +666,55 @@ final class SingeeSessionStore {
     }
 
     var activeModelSheetEntry: ModelPackCatalogEntry {
-        activeModelSheetPackID == denoisePackEntry.id ? denoisePackEntry : stemPackEntry
+        switch activeModelSheetPackID {
+        case denoisePackEntry.id:
+            return denoisePackEntry
+        case voxglueGeneralPackEntry.id:
+            return voxglueGeneralPackEntry
+        case voxglueDfnet3PackEntry.id:
+            return voxglueDfnet3PackEntry
+        default:
+            return stemPackEntry
+        }
     }
 
     var activeModelSheetState: ModelPackInstallState {
-        activeModelSheetPackID == denoisePackEntry.id ? denoisePackState : stemPackState
+        switch activeModelSheetPackID {
+        case denoisePackEntry.id:
+            return denoisePackState
+        case voxglueGeneralPackEntry.id:
+            return voxglueGeneralPackState
+        case voxglueDfnet3PackEntry.id:
+            return voxglueDfnet3PackState
+        default:
+            return stemPackState
+        }
     }
 
     var activeModelSheetMetadata: InstalledModelPackMeta? {
-        activeModelSheetPackID == denoisePackEntry.id ? denoisePackMetadata : stemPackMetadata
+        switch activeModelSheetPackID {
+        case denoisePackEntry.id:
+            return denoisePackMetadata
+        case voxglueGeneralPackEntry.id:
+            return voxglueGeneralPackMetadata
+        case voxglueDfnet3PackEntry.id:
+            return voxglueDfnet3PackMetadata
+        default:
+            return stemPackMetadata
+        }
+    }
+
+    private func preferredReadyVoxGluePack(useCleanVocal: Bool) -> (modelURL: URL, configURL: URL?)? {
+        guard supportsCoreAI else { return nil }
+        let orderedStates = useCleanVocal
+            ? [voxglueDfnet3PackState, voxglueGeneralPackState]
+            : [voxglueGeneralPackState, voxglueDfnet3PackState]
+        for state in orderedStates {
+            if case let .ready(modelURL, configURL) = state {
+                return (modelURL, configURL)
+            }
+        }
+        return nil
     }
 
     var shouldShowTapSilentWarning: Bool {
@@ -1972,6 +2022,10 @@ final class SingeeSessionStore {
         stemPackMetadata = modelPackManager.metadata(for: stemPackEntry.id)
         denoisePackState = modelPackManager.status(for: denoisePackEntry.id)
         denoisePackMetadata = modelPackManager.metadata(for: denoisePackEntry.id)
+        voxglueGeneralPackState = modelPackManager.status(for: voxglueGeneralPackEntry.id)
+        voxglueGeneralPackMetadata = modelPackManager.metadata(for: voxglueGeneralPackEntry.id)
+        voxglueDfnet3PackState = modelPackManager.status(for: voxglueDfnet3PackEntry.id)
+        voxglueDfnet3PackMetadata = modelPackManager.metadata(for: voxglueDfnet3PackEntry.id)
     }
 
     func openModelPackSheet(packID: String? = nil, pendingAction: PendingAIAction? = nil) {
@@ -2083,6 +2137,10 @@ final class SingeeSessionStore {
             let modelURL = packDir.appendingPathComponent("model.aimodel")
             if targetEntry.id == denoisePackEntry.id {
                 CoreAIDeepFilterNet3Enhancer.purgeCompiledCache(for: modelURL)
+            } else if targetEntry.id == voxglueGeneralPackEntry.id || targetEntry.id == voxglueDfnet3PackEntry.id {
+                CoreAIVoxGlueEngine.purgeCompiledCache(for: modelURL)
+                let vg = voxglueEngine
+                Task { await vg.invalidateCache() }
             } else {
                 CoreAIStemSeparator.purgeCompiledCache(for: modelURL)
             }
@@ -2105,6 +2163,14 @@ final class SingeeSessionStore {
         }
         if supportsCoreAI && denoisePackState == .installedPendingLicense {
             openModelPackSheet(packID: denoisePackEntry.id, pendingAction: .processAllSelectedProject)
+            return
+        }
+        if supportsCoreAI && voxglueDfnet3PackState == .installedPendingLicense {
+            openModelPackSheet(packID: voxglueDfnet3PackEntry.id, pendingAction: .processAllSelectedProject)
+            return
+        }
+        if supportsCoreAI && voxglueGeneralPackState == .installedPendingLicense {
+            openModelPackSheet(packID: voxglueGeneralPackEntry.id, pendingAction: .processAllSelectedProject)
             return
         }
         pendingAutoPolishProjectIDs.insert(project.projectId)
@@ -3430,6 +3496,11 @@ final class SingeeSessionStore {
             ? musicAnalysisCache[projectID]
             : nil
         let analyzer = musicAnalyzer
+        let voxgluePack: (modelURL: URL, configURL: URL?)? = (hasBgm && config.enabled && config.mixGlue > 0.0001 && project.sampleRateHz == 48_000)
+            ? preferredReadyVoxGluePack(useCleanVocal: useCleanVocal)
+            : nil
+        let voxglueRunner = voxglueEngine
+        let inferenceGate = coreAIGate
         let jobID = UUID()
 
         polishingProjectID = projectID
@@ -3444,7 +3515,7 @@ final class SingeeSessionStore {
                 }
             }
 
-            let worker = Task.detached(priority: .userInitiated) { () throws -> (SingeeCore.VocalPolishResult, MusicTrackAnalysis?) in
+            let worker = Task.detached(priority: .userInitiated) { () async throws -> (SingeeCore.VocalPolishResult, MusicTrackAnalysis?, Bool) in
                 var analysis = cachedAnalysis
                 if analysis == nil, let bgmURL {
                     analysis = await analyzer.analyze(url: bgmURL)
@@ -3458,6 +3529,50 @@ final class SingeeSessionStore {
                         scale: seg.isMinor ? .minor : .major
                     )
                 }
+                if let voxgluePack {
+                    do {
+                        let prepared = try SingeeCore.prepareProjectVoxglueJob(
+                            bundlePath: bundlePath,
+                            config: config,
+                            keySegments: keyHints,
+                            bgmLufsDb: analysis?.integratedLoudnessLUFS,
+                            useCleanVocal: useCleanVocal
+                        )
+                        try Task.checkCancellation()
+                        if prepared.windowCount > 0 {
+                            let vgConfig = try voxgluePack.configURL.map { try VoxGlueModelConfig.load(from: $0) } ?? .defaultV4
+                            let predicted = try await inferenceGate.withLock {
+                                try await voxglueRunner.predictCurves(
+                                    featuresFlat: prepared.featuresFlat,
+                                    windowCount: Int(prepared.windowCount),
+                                    modelURL: voxgluePack.modelURL,
+                                    config: vgConfig
+                                )
+                            }
+                            try Task.checkCancellation()
+                            let curves = SingeeCore.VoxGlueCurveInput(
+                                windowCount: UInt32(predicted.windowCount),
+                                riderDbFlat: predicted.riderDbFlat,
+                                vocalEqDbFlat: predicted.vocalEqDbFlat,
+                                bgmMidCutDbFlat: predicted.bgmMidCutDbFlat,
+                                globalParamsFlat: predicted.globalParamsFlat
+                            )
+                            let result = try SingeeCore.renderProjectVoxgluePolish(
+                                bundlePath: bundlePath,
+                                config: config,
+                                keySegments: keyHints,
+                                bgmLufsDb: analysis?.integratedLoudnessLUFS,
+                                useCleanVocal: useCleanVocal,
+                                curves: curves
+                            )
+                            return (result, analysis, true)
+                        }
+                    } catch is CancellationError {
+                        throw CancellationError()
+                    } catch {
+                        // Gracefully fall back to built-in pure-DSP studio vocal chain.
+                    }
+                }
                 let result = try SingeeCore.renderProjectVocalPolish(
                     bundlePath: bundlePath,
                     config: config,
@@ -3465,11 +3580,11 @@ final class SingeeSessionStore {
                     bgmLufsDb: analysis?.integratedLoudnessLUFS,
                     useCleanVocal: useCleanVocal
                 )
-                return (result, analysis)
+                return (result, analysis, false)
             }
 
             do {
-                let (result, analysis) = try await withTaskCancellationHandler {
+                let (result, analysis, usedVoxGlue) = try await withTaskCancellationHandler {
                     try await worker.value
                 } onCancel: {
                     worker.cancel()
@@ -3497,9 +3612,11 @@ final class SingeeSessionStore {
                         scale: result.detectedScale
                     )
                     if result.summary.usePolishedVocal {
+                        let engineTag = usedVoxGlue ? "VoxGlue v4 · " : ""
                         self.setInfo(
                             String(
-                                format: "修音与润色完成（%@，音准 %.0f¢ → %.0f¢，耗时 %.2f 秒）。",
+                                format: "修音与润色完成（%@%@，音准 %.0f¢ → %.0f¢，耗时 %.2f 秒）。",
+                                engineTag,
                                 keyText,
                                 result.medianAbsCentsBefore,
                                 result.medianAbsCentsAfter,

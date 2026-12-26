@@ -66,6 +66,8 @@ sealed interface AndroidModelPackState {
 object AndroidModelPackCatalog {
     const val STEM_VOCAL_REMOVAL_ID = "stem-mdx-inst-hq-3"
     const val VOCAL_DENOISE_ID = "denoise-dfnet3"
+    const val VOXGLUE_GENERAL_ID = "mix-voxglue-v4"
+    const val VOXGLUE_DFNET3_ID = "mix-voxglue-dfnet3-v4"
 
     val all: List<AndroidModelPackEntry> = listOf(
         AndroidModelPackEntry(
@@ -93,6 +95,32 @@ object AndroidModelPackCatalog {
             downloadUrl = null,
             expectedSha256 = null,
             preferredConfigFilename = "dfnet3_config.json",
+        ),
+        AndroidModelPackEntry(
+            id = VOXGLUE_GENERAL_ID,
+            version = "0.4.0",
+            displayName = "VoxGlue v4 智能混音融合（通用干声）",
+            summary = "约 34.4 MB（ONNX），结合伴奏频谱生成 12 段动态 EQ、电平骑乘、齿音控制、Abbey Road 混响与伴奏中频避让。",
+            weightsLicense = "CC BY-NC-SA 4.0",
+            attribution = "VoxGlue v4 (Apache-2.0 code); weights trained on MUSDB18-HQ / MedleyDB / MoisesDB (CC BY-NC-SA 4.0, non-commercial only)",
+            nonCommercialOnly = true,
+            approxSizeBytes = 36_100_000L,
+            downloadUrl = null,
+            expectedSha256 = null,
+            preferredConfigFilename = "voxglue_config.json",
+        ),
+        AndroidModelPackEntry(
+            id = VOXGLUE_DFNET3_ID,
+            version = "0.4.0",
+            displayName = "VoxGlue v4 智能混音融合（DFNet3 净声专版）",
+            summary = "约 34.4 MB（ONNX），专为 DeepFilterNet3 净声干声微调频响补偿与齿音护栏，启用人声净声时自动优先调用。",
+            weightsLicense = "CC BY-NC-SA 4.0",
+            attribution = "VoxGlue v4 (Apache-2.0 code); weights trained on MUSDB18-HQ / MedleyDB / MoisesDB (CC BY-NC-SA 4.0, non-commercial only)",
+            nonCommercialOnly = true,
+            approxSizeBytes = 36_100_000L,
+            downloadUrl = null,
+            expectedSha256 = null,
+            preferredConfigFilename = "voxglue_config.json",
         ),
     )
 

@@ -1771,6 +1771,148 @@ public func FfiConverterTypeVocalPolishResult_lift(_ buf: RustBuffer) throws -> 
 
 
 /**
+ * Neural automation curves returned from CoreAI / ONNX VoxGlue v4 inference.
+ */
+public struct VoxGlueCurveInput: Equatable, Hashable {
+    public var windowCount: UInt32
+    public var riderDbFlat: [Float]
+    public var vocalEqDbFlat: [Float]
+    public var bgmMidCutDbFlat: [Float]
+    public var globalParamsFlat: [Float]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(windowCount: UInt32, riderDbFlat: [Float], vocalEqDbFlat: [Float], bgmMidCutDbFlat: [Float], globalParamsFlat: [Float]) {
+        self.windowCount = windowCount
+        self.riderDbFlat = riderDbFlat
+        self.vocalEqDbFlat = vocalEqDbFlat
+        self.bgmMidCutDbFlat = bgmMidCutDbFlat
+        self.globalParamsFlat = globalParamsFlat
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension VoxGlueCurveInput: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVoxGlueCurveInput: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VoxGlueCurveInput {
+        return
+            try VoxGlueCurveInput(
+                windowCount: FfiConverterUInt32.read(from: &buf), 
+                riderDbFlat: FfiConverterSequenceFloat.read(from: &buf), 
+                vocalEqDbFlat: FfiConverterSequenceFloat.read(from: &buf), 
+                bgmMidCutDbFlat: FfiConverterSequenceFloat.read(from: &buf), 
+                globalParamsFlat: FfiConverterSequenceFloat.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: VoxGlueCurveInput, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.windowCount, into: &buf)
+        FfiConverterSequenceFloat.write(value.riderDbFlat, into: &buf)
+        FfiConverterSequenceFloat.write(value.vocalEqDbFlat, into: &buf)
+        FfiConverterSequenceFloat.write(value.bgmMidCutDbFlat, into: &buf)
+        FfiConverterSequenceFloat.write(value.globalParamsFlat, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVoxGlueCurveInput_lift(_ buf: RustBuffer) throws -> VoxGlueCurveInput {
+    return try FfiConverterTypeVoxGlueCurveInput.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeVoxGlueCurveInput_lower(_ value: VoxGlueCurveInput) -> RustBuffer {
+    return FfiConverterTypeVoxGlueCurveInput.lower(value)
+}
+
+
+/**
+ * Prepared sliding-window 50 Hz VoxGlue v4 feature tensors ready for CoreAI / ONNX inference.
+ */
+public struct VoxGluePreparedJob: Equatable, Hashable {
+    public var windowCount: UInt32
+    public var windowFrames: UInt32
+    public var featureDim: UInt32
+    public var featuresFlat: [Float]
+    public var windowWeights: [Float]
+    public var usedCleanVocalSource: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(windowCount: UInt32, windowFrames: UInt32, featureDim: UInt32, featuresFlat: [Float], windowWeights: [Float], usedCleanVocalSource: Bool) {
+        self.windowCount = windowCount
+        self.windowFrames = windowFrames
+        self.featureDim = featureDim
+        self.featuresFlat = featuresFlat
+        self.windowWeights = windowWeights
+        self.usedCleanVocalSource = usedCleanVocalSource
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension VoxGluePreparedJob: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVoxGluePreparedJob: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VoxGluePreparedJob {
+        return
+            try VoxGluePreparedJob(
+                windowCount: FfiConverterUInt32.read(from: &buf), 
+                windowFrames: FfiConverterUInt32.read(from: &buf), 
+                featureDim: FfiConverterUInt32.read(from: &buf), 
+                featuresFlat: FfiConverterSequenceFloat.read(from: &buf), 
+                windowWeights: FfiConverterSequenceFloat.read(from: &buf), 
+                usedCleanVocalSource: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: VoxGluePreparedJob, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.windowCount, into: &buf)
+        FfiConverterUInt32.write(value.windowFrames, into: &buf)
+        FfiConverterUInt32.write(value.featureDim, into: &buf)
+        FfiConverterSequenceFloat.write(value.featuresFlat, into: &buf)
+        FfiConverterSequenceFloat.write(value.windowWeights, into: &buf)
+        FfiConverterBool.write(value.usedCleanVocalSource, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVoxGluePreparedJob_lift(_ buf: RustBuffer) throws -> VoxGluePreparedJob {
+    return try FfiConverterTypeVoxGluePreparedJob.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeVoxGluePreparedJob_lower(_ value: VoxGluePreparedJob) -> RustBuffer {
+    return FfiConverterTypeVoxGluePreparedJob.lower(value)
+}
+
+
+/**
  * Accompaniment capture and monitoring routing mode for a recording session.
  */
 
@@ -2689,6 +2831,22 @@ public func platformCapabilities(platform: TargetPlatform) -> PlatformCapabiliti
 })
 }
 /**
+ * Prepares pitch-corrected vocal audio and extracts song-anchored 171-dim 50 Hz sliding-window
+ * features for external VoxGlue v4 neural inference (`CoreAI` on Apple 27, `ONNX Runtime` on Android).
+ */
+public func prepareProjectVoxglueJob(bundlePath: String, config: VocalPolishConfig, keySegments: [KeySegmentInput], bgmLufsDb: Double?, useCleanVocal: Bool)throws  -> VoxGluePreparedJob  {
+    return try  FfiConverterTypeVoxGluePreparedJob_lift(try rustCallWithError(FfiConverterTypeBridgeError_lift) {
+        uniffiCallStatus in
+    uniffi_singee_bridge_fn_func_prepare_project_voxglue_job(
+        FfiConverterString.lower(bundlePath),
+        FfiConverterTypeVocalPolishConfig_lower(config),
+        FfiConverterSequenceTypeKeySegmentInput.lower(keySegments),
+        FfiConverterOptionDouble.lower(bgmLufsDb),
+        FfiConverterBool.lower(useCleanVocal),uniffiCallStatus
+    )
+})
+}
+/**
  * Returns the default improvisation-safe vocal polish configuration for `preset`.
  */
 public func presetDefaultVocalPolishConfig(preset: VocalPolishPreset) -> VocalPolishConfig  {
@@ -2727,6 +2885,24 @@ public func renderProjectVocalPolish(bundlePath: String, config: VocalPolishConf
         FfiConverterSequenceTypeKeySegmentInput.lower(keySegments),
         FfiConverterOptionDouble.lower(bgmLufsDb),
         FfiConverterBool.lower(useCleanVocal),uniffiCallStatus
+    )
+})
+}
+/**
+ * Applies predicted VoxGlue v4 automation curves through DiffVoxConsole v4 to write
+ * `render_cache/vocal_polished.wav`, `render_cache/bgm_raw_glued.wav`, and optional
+ * `render_cache/bgm_inst_glued.wav` atomically, updating `project.json` non-destructively.
+ */
+public func renderProjectVoxgluePolish(bundlePath: String, config: VocalPolishConfig, keySegments: [KeySegmentInput], bgmLufsDb: Double?, useCleanVocal: Bool, curves: VoxGlueCurveInput)throws  -> VocalPolishResult  {
+    return try  FfiConverterTypeVocalPolishResult_lift(try rustCallWithError(FfiConverterTypeBridgeError_lift) {
+        uniffiCallStatus in
+    uniffi_singee_bridge_fn_func_render_project_voxglue_polish(
+        FfiConverterString.lower(bundlePath),
+        FfiConverterTypeVocalPolishConfig_lower(config),
+        FfiConverterSequenceTypeKeySegmentInput.lower(keySegments),
+        FfiConverterOptionDouble.lower(bgmLufsDb),
+        FfiConverterBool.lower(useCleanVocal),
+        FfiConverterTypeVoxGlueCurveInput_lower(curves),uniffiCallStatus
     )
 })
 }
@@ -2807,6 +2983,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_singee_bridge_checksum_func_platform_capabilities() != 47690) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_singee_bridge_checksum_func_prepare_project_voxglue_job() != 42388) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_singee_bridge_checksum_func_preset_default_vocal_polish_config() != 32287) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -2814,6 +2993,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_singee_bridge_checksum_func_render_project_vocal_polish() != 1982) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_singee_bridge_checksum_func_render_project_voxglue_polish() != 22551) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_singee_bridge_checksum_func_save_project_mix() != 12872) {

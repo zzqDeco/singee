@@ -162,7 +162,12 @@ struct IOSModelPackSheet: View {
     }
 
     private var entries: [ModelPackCatalogEntry] {
-        [store.stemPackEntry, store.denoisePackEntry]
+        [
+            store.stemPackEntry,
+            store.denoisePackEntry,
+            store.voxglueGeneralPackEntry,
+            store.voxglueDfnet3PackEntry,
+        ]
     }
 
     var body: some View {

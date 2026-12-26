@@ -10,11 +10,16 @@ mod tests {
     use std::f64::consts::{PI, TAU};
 
     use crate::adapter::{
-        self, DenoiserPort, GainSettings, MixError, RoomPurifierPort, VocalChainPreset,
-        VocalChainV2Params, VocalPitchTelemetry, VocalPolishChainParams, VocalPolishPort,
-        VocalPolishV2Port, compute_active_rms, compute_auto_balance,
+        self, DenoiserPort, GainSettings, MixError, RoomPurifierPort, VOXGLUE_V4_BGM_CUT_BANDS,
+        VOXGLUE_V4_FEATURE_DIM, VOXGLUE_V4_VOCAL_EQ_BANDS, VOXGLUE_V4_VOCAL_EQ_FRAMES,
+        VOXGLUE_V4_WINDOW_FRAMES, VocalChainPreset, VocalChainV2Params, VocalPitchTelemetry,
+        VocalPolishChainParams, VocalPolishPort, VocalPolishV2Port, VoxGlueCurvePredictions,
+        VoxGlueRenderControls, compute_active_rms, compute_auto_balance,
     };
-    use crate::infra::{Biquad, NoopDenoiser, SpectralRoomPurifier, StudioVocalChainProcessor};
+    use crate::infra::{
+        Biquad, NoopDenoiser, SpectralRoomPurifier, StudioVocalChainProcessor,
+        VoxGlueV4ConsoleProcessor,
+    };
 
     const SR: u32 = 48_000;
     const EXPORT_PEAK_LIMIT: f32 = 0.891_250_9;
@@ -1330,6 +1335,248 @@ mod tests {
         assert!(
             side_delta_db < 0.05,
             "expected Side 1950 Hz untouched (< 0.05 dB), got {side_delta_db:.4} dB"
+        );
+    }
+
+    #[test]
+    fn voxglue_v4_feature_extractor_shapes_bounds_and_cues() {
+        let len = SR as usize * 2; // 2.0 s -> 1 padded 10s window
+        let mut vocal = sine_wave(440.0, -18.0, len, SR);
+        // Inject a 7.2 kHz sibilant burst in the second half + non-finite sample guard
+        for i in (len / 2)..len {
+            let t = i as f64 / f64::from(SR);
+            vocal[i] = (0.18 * (TAU * 7_200.0 * t).sin()) as f32;
+        }
+        vocal[7] = f32::NAN;
+        vocal[19] = f32::INFINITY;
+
+        let mut bgm = vec![0.0_f32; len * 2];
+        for i in 0..len {
+            let t = i as f64 / f64::from(SR);
+            let m = (0.12 * (TAU * 300.0 * t).sin()) as f32;
+            let s = (0.08 * (TAU * 1_500.0 * t).cos()) as f32;
+            bgm[2 * i] = m + s;
+            bgm[2 * i + 1] = m - s;
+        }
+
+        let batch =
+            adapter::extract_voxglue_v4_windows(&VoxGlueV4ConsoleProcessor, &vocal, &bgm, SR)
+                .unwrap();
+        assert_eq!(batch.window_count, 1);
+        assert_eq!(batch.window_frames, VOXGLUE_V4_WINDOW_FRAMES);
+        assert_eq!(batch.feature_dim, VOXGLUE_V4_FEATURE_DIM);
+        assert_eq!(
+            batch.features_flat.len(),
+            VOXGLUE_V4_WINDOW_FRAMES * VOXGLUE_V4_FEATURE_DIM
+        );
+        assert!(batch.features_flat.iter().all(|v| v.is_finite()));
+        assert_eq!(batch.window_weights.len(), 1);
+        assert!(batch.window_weights[0] > 0.0);
+
+        // Compare voiced 440 Hz frame (frame 25) vs sibilant 7.2 kHz frame (frame 75)
+        let f_vowel = &batch.features_flat[25 * 171..26 * 171];
+        let f_sib = &batch.features_flat[75 * 171..76 * 171];
+        // Index 67 = voicing, 68 = sibilance, 69 = v_p90
+        assert!(
+            f_vowel[67] > 0.4,
+            "expected high voicing on 440 Hz tone, got {}",
+            f_vowel[67]
+        );
+        assert!(
+            f_sib[68] > f_vowel[68] + 0.5,
+            "expected higher sibilance cue on 7.2 kHz burst: sib={} vowel={}",
+            f_sib[68],
+            f_vowel[68]
+        );
+        assert!(
+            (f_vowel[69] - f_sib[69]).abs() < 1e-6,
+            "whole-song track anchor v_p90 must stay constant across frames"
+        );
+    }
+
+    #[test]
+    fn voxglue_v4_feature_extractor_matches_pytorch_reference() {
+        let len = SR as usize * 2;
+        let mut vocal = sine_wave(440.0, -18.0, len, SR);
+        for i in (len / 2)..len {
+            let t = i as f64 / f64::from(SR);
+            vocal[i] = (0.18 * (TAU * 7_200.0 * t).sin()) as f32;
+        }
+        let mut bgm = vec![0.0_f32; len * 2];
+        for i in 0..len {
+            let t = i as f64 / f64::from(SR);
+            let m = (0.12 * (TAU * 300.0 * t).sin()) as f32;
+            let s = (0.08 * (TAU * 1_500.0 * t).cos()) as f32;
+            bgm[2 * i] = m + s;
+            bgm[2 * i + 1] = m - s;
+        }
+
+        let batch =
+            adapter::extract_voxglue_v4_windows(&VoxGlueV4ConsoleProcessor, &vocal, &bgm, SR)
+                .unwrap();
+        let f25 = &batch.features_flat[25 * 171..26 * 171];
+        let f75 = &batch.features_flat[75 * 171..76 * 171];
+
+        let expected_f25_v = [0.48076_f32, -0.75072, 0.67886, 0.97238, -0.99999, 0.48381, -0.00305];
+        for (idx, &exp) in expected_f25_v.iter().enumerate() {
+            let got = f25[64 + idx];
+            assert!(
+                (got - exp).abs() < 5e-4,
+                "f25 vocal scalar {idx} mismatch: got {got:.5} vs PyTorch {exp:.5}"
+            );
+        }
+        let expected_f75_v = [0.48381_f32, -0.74914, 0.0, 0.0, 0.99999, 0.48381, 0.0];
+        for (idx, &exp) in expected_f75_v.iter().enumerate() {
+            let got = f75[64 + idx];
+            assert!(
+                (got - exp).abs() < 5e-4,
+                "f75 vocal scalar {idx} mismatch: got {got:.5} vs PyTorch {exp:.5}"
+            );
+        }
+        let expected_f25_b = [0.34293_f32, -0.74914, 0.20206, 0.0];
+        for (idx, &exp) in expected_f25_b.iter().enumerate() {
+            let got = f25[167 + idx];
+            assert!(
+                (got - exp).abs() < 5e-4,
+                "f25 bgm scalar {idx} mismatch: got {got:.5} vs PyTorch {exp:.5}"
+            );
+        }
+        assert!((f25[71] - (-1.67985_f32)).abs() < 1e-3, "f25 bgm_mid_erb[0]={}", f25[71]);
+        assert!((f25[119] - (-2.0_f32)).abs() < 1e-3, "f25 bgm_side_erb[0]={}", f25[119]);
+    }
+
+    #[test]
+    fn voxglue_v4_console_deesser_reverb_and_bgm_pocket_invariants() {
+        let len = SR as usize * 2;
+        let mut vocal = sine_wave(400.0, -18.0, len / 2, SR);
+        vocal.extend(sine_wave(7_200.0, -18.0, len / 2, SR));
+
+        let mut bgm = vec![0.0_f32; len * 2];
+        for i in 0..len {
+            let t = i as f64 / f64::from(SR);
+            let m = (0.20 * (TAU * 1_950.0 * t).sin()) as f32;
+            let s = (0.20 * (TAU * 2_050.0 * t).cos()) as f32;
+            bgm[2 * i] = m + s;
+            bgm[2 * i + 1] = m - s;
+        }
+
+        let preds = VoxGlueCurvePredictions {
+            window_count: 1,
+            rider_db_flat: vec![0.0; VOXGLUE_V4_WINDOW_FRAMES],
+            vocal_eq_db_flat: vec![0.0; VOXGLUE_V4_VOCAL_EQ_FRAMES * VOXGLUE_V4_VOCAL_EQ_BANDS],
+            bgm_mid_cut_db_flat: {
+                let mut v = vec![0.0; VOXGLUE_V4_WINDOW_FRAMES * VOXGLUE_V4_BGM_CUT_BANDS];
+                // Band 4 = 1950 Hz: cut by 3.5 dB
+                for f in 0..VOXGLUE_V4_WINDOW_FRAMES {
+                    v[f * VOXGLUE_V4_BGM_CUT_BANDS + 4] = 3.5;
+                }
+                v
+            },
+            global_params_flat: vec![0.5, 0.5, 0.7, 0.2, 0.4, 0.5, 0.4, 0.3, 0.4, 0.5],
+        };
+
+        // 1. Dry mode (reverb = 0.0) produces exact L == R stereo and attenuates 7.2 kHz sibilance
+        let dry_ctrl = VoxGlueRenderControls {
+            mix_glue: 0.70,
+            clarity: 0.60,
+            reverb: 0.0,
+        };
+        let dry_out = adapter::render_voxglue_v4_vocal_and_curves(
+            &VoxGlueV4ConsoleProcessor,
+            &vocal,
+            &[0.1],
+            &preds,
+            &dry_ctrl,
+            SR,
+        )
+        .unwrap();
+        assert_eq!(dry_out.vocal_wet_stereo.len(), len * 2);
+        assert!(dry_out.vocal_wet_stereo.iter().all(|s| s.is_finite()));
+        assert!(
+            dry_out
+                .vocal_wet_stereo
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .all(|lr| (lr[0] - lr[1]).abs() < 1e-6),
+            "reverb=0 must produce identical L/R channels"
+        );
+        let dry_left = deinterleave_left(&dry_out.vocal_wet_stereo);
+        let body_db = 20.0 * rms_linear(&dry_left[SR as usize / 4..SR as usize * 3 / 4]).log10();
+        let sib_db = 20.0 * rms_linear(&dry_left[SR as usize + 8_000..len - 4_000]).log10();
+        assert!(
+            body_db - sib_db >= 2.0,
+            "expected Console v4 De-Esser to attenuate 7.2 kHz vs 400 Hz, body={body_db:.2} sib={sib_db:.2}"
+        );
+
+        // 2. Wet mode (reverb = 0.45) produces stereo decorrelation and stays below -1.0 dBFS ceiling
+        let wet_ctrl = VoxGlueRenderControls {
+            mix_glue: 0.70,
+            clarity: 0.60,
+            reverb: 0.45,
+        };
+        let wet_out = adapter::render_voxglue_v4_vocal_and_curves(
+            &VoxGlueV4ConsoleProcessor,
+            &vocal,
+            &[0.1],
+            &preds,
+            &wet_ctrl,
+            SR,
+        )
+        .unwrap();
+        let max_lr_diff = wet_out
+            .vocal_wet_stereo
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|lr| (lr[0] - lr[1]).abs())
+            .fold(0.0_f32, f32::max);
+        assert!(
+            max_lr_diff > 1e-3,
+            "expected stereo reverb decorrelation, got max |L-R|={max_lr_diff}"
+        );
+        let peak = wet_out
+            .vocal_wet_stereo
+            .iter()
+            .map(|s| s.abs())
+            .fold(0.0_f32, f32::max);
+        assert!(peak <= EXPORT_PEAK_LIMIT + 1e-5);
+
+        // 3. BGM Mid-channel carving drops 1950 Hz Mid >= 2.0 dB while leaving Side untouched (< 0.02 dB)
+        let carved = adapter::carve_voxglue_v4_bgm_pocket(
+            &VoxGlueV4ConsoleProcessor,
+            &bgm,
+            &wet_out.continuous_bgm_mid_cut_db,
+            len,
+            0,
+            SR,
+        )
+        .unwrap();
+        assert_eq!(carved.len(), bgm.len());
+        let ch_rms = |buf: &[f32], start: usize, end: usize, is_side: bool| -> f64 {
+            let mut sum_sq = 0.0_f64;
+            for i in start..end {
+                let l = f64::from(buf[i * 2]);
+                let r = f64::from(buf[i * 2 + 1]);
+                let c = if is_side { 0.5 * (l - r) } else { 0.5 * (l + r) };
+                sum_sq += c * c;
+            }
+            (sum_sq / (end - start) as f64).sqrt()
+        };
+        let s = SR as usize / 2;
+        let e = len - SR as usize / 2;
+        let mid_drop_db =
+            20.0 * (ch_rms(&bgm, s, e, false) / ch_rms(&carved, s, e, false).max(1e-12)).log10();
+        let side_delta_db =
+            (20.0 * (ch_rms(&bgm, s, e, true) / ch_rms(&carved, s, e, true).max(1e-12)).log10())
+                .abs();
+        assert!(
+            mid_drop_db >= 2.0,
+            "expected VoxGlue BGM Mid 1950 Hz drop >= 2.0 dB, got {mid_drop_db:.2} dB"
+        );
+        assert!(
+            side_delta_db < 0.02,
+            "expected VoxGlue BGM Side channel untouched (< 0.02 dB), got {side_delta_db:.4} dB"
         );
     }
 }

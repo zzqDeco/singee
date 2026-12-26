@@ -24,6 +24,7 @@ import dev.singee.android.ml.AndroidOfflineEchoCanceller
 import dev.singee.android.ml.InstalledModelPackMeta
 import dev.singee.android.ml.OnnxDeepFilterNet3Enhancer
 import dev.singee.android.ml.OnnxStemSeparator
+import dev.singee.android.ml.OnnxVoxGlueEngine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -54,9 +55,11 @@ import uniffi.singee_bridge.exportMixWav
 import uniffi.singee_bridge.listProjects
 import uniffi.singee_bridge.loadProject
 import uniffi.singee_bridge.platformCapabilities
+import uniffi.singee_bridge.prepareProjectVoxglueJob
 import uniffi.singee_bridge.presetDefaultVocalPolishConfig
 import uniffi.singee_bridge.renameProject
 import uniffi.singee_bridge.renderProjectVocalPolish
+import uniffi.singee_bridge.renderProjectVoxgluePolish
 import uniffi.singee_bridge.saveProjectMix
 import uniffi.singee_bridge.saveProjectVocalPolishState
 import uniffi.singee_bridge.validateModeSwitch
@@ -960,15 +963,11 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
                 val existingCfg = _uiState.value.polishConfig ?: current.polishConfig
                 val polishCfg = if (existingCfg.enabled) existingCfg else presetDefaultVocalPolishConfig(basePreset).copy(enabled = true)
                 _uiState.update { it.copy(isPolishing = true, polishConfig = polishCfg) }
-                val polishRes = withContext(Dispatchers.IO) {
-                    renderProjectVocalPolish(
-                        bundlePath = current.bundlePath,
-                        config = polishCfg,
-                        keySegments = emptyList(),
-                        bgmLufsDb = null,
-                        useCleanVocal = current.hasCleanVocal && _uiState.value.mixUseCleanVocal,
-                    )
-                }
+                val polishRes = renderPolishWithOptionalVoxGlue(
+                    project = current,
+                    config = polishCfg,
+                    useCleanVocal = current.hasCleanVocal && _uiState.value.mixUseCleanVocal,
+                )
                 val vGain = polishRes.recommendedVocalGainDb
                 val bGain = if (polishRes.summary.hasBgm) polishRes.recommendedBgmGainDb else polishRes.summary.bgmGainDb
                 val saved = withContext(Dispatchers.IO) {
@@ -1426,6 +1425,90 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    private fun preferredReadyVoxGluePack(useCleanVocal: Boolean): AndroidModelPackState.Ready? {
+        val ids = if (useCleanVocal) {
+            listOf(
+                AndroidModelPackCatalog.VOXGLUE_DFNET3_ID,
+                AndroidModelPackCatalog.VOXGLUE_GENERAL_ID,
+            )
+        } else {
+            listOf(
+                AndroidModelPackCatalog.VOXGLUE_GENERAL_ID,
+                AndroidModelPackCatalog.VOXGLUE_DFNET3_ID,
+            )
+        }
+        for (id in ids) {
+            val state = modelPackManager.status(id)
+            if (state is AndroidModelPackState.Ready) return state
+        }
+        return null
+    }
+
+    private suspend fun renderPolishWithOptionalVoxGlue(
+        project: ProjectSummary,
+        config: VocalPolishConfig,
+        useCleanVocal: Boolean,
+    ): VocalPolishResult {
+        val voxglueReady = if (
+            project.hasBgm &&
+            config.enabled &&
+            config.mixGlue > 0.0001f &&
+            project.sampleRateHz == SINGEE_SAMPLE_RATE_HZ.toUInt()
+        ) {
+            preferredReadyVoxGluePack(useCleanVocal)
+        } else {
+            null
+        }
+        if (voxglueReady != null) {
+            try {
+                val prepared = withContext(Dispatchers.IO) {
+                    prepareProjectVoxglueJob(
+                        bundlePath = project.bundlePath,
+                        config = config,
+                        keySegments = emptyList(),
+                        bgmLufsDb = null,
+                        useCleanVocal = useCleanVocal,
+                    )
+                }
+                if (prepared.windowCount > 0u) {
+                    val curves = inferenceMutex.withLock {
+                        withContext(Dispatchers.IO) {
+                            OnnxVoxGlueEngine.predictCurves(
+                                featuresFlat = prepared.featuresFlat,
+                                windowCount = prepared.windowCount.toInt(),
+                                modelFile = voxglueReady.modelFile,
+                                configFile = voxglueReady.configFile,
+                            )
+                        }
+                    }
+                    return withContext(Dispatchers.IO) {
+                        renderProjectVoxgluePolish(
+                            bundlePath = project.bundlePath,
+                            config = config,
+                            keySegments = emptyList(),
+                            bgmLufsDb = null,
+                            useCleanVocal = useCleanVocal,
+                            curves = curves,
+                        )
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // Gracefully fall back to built-in pure-DSP studio vocal chain.
+            }
+        }
+        return withContext(Dispatchers.IO) {
+            renderProjectVocalPolish(
+                bundlePath = project.bundlePath,
+                config = config,
+                keySegments = emptyList(),
+                bgmLufsDb = null,
+                useCleanVocal = useCleanVocal,
+            )
+        }
+    }
+
     private fun renderVocalPolish(debounced: Boolean) {
         val project = _uiState.value.selectedProject ?: return
         val config = _uiState.value.polishConfig ?: return
@@ -1437,16 +1520,19 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
             polishJob?.cancel()
             polishJob = launch {
                 _uiState.update { it.copy(isPolishing = true) }
-                val res = withContext(Dispatchers.IO) {
-                    runCatching {
-                        renderProjectVocalPolish(
-                            bundlePath = project.bundlePath,
+                val res = try {
+                    Result.success(
+                        renderPolishWithOptionalVoxGlue(
+                            project = project,
                             config = config,
-                            keySegments = emptyList(),
-                            bgmLufsDb = null,
                             useCleanVocal = _uiState.value.mixUseCleanVocal && project.hasCleanVocal,
-                        )
-                    }
+                        ),
+                    )
+                } catch (e: CancellationException) {
+                    _uiState.update { it.copy(isPolishing = false) }
+                    throw e
+                } catch (err: Throwable) {
+                    Result.failure(err)
                 }
                 _uiState.update { it.copy(isPolishing = false) }
                 res.onSuccess { polishRes ->

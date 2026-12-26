@@ -101,6 +101,8 @@ public struct InstalledModelPackMeta: Sendable, Equatable, Codable {
 public enum ModelPackCatalog: Sendable {
     public static let stemVocalRemovalID = "stem-mdx-inst-hq-3"
     public static let vocalDenoiseID = "denoise-dfnet3"
+    public static let voxglueGeneralID = "mix-voxglue-v4"
+    public static let voxglueDfnet3ID = "mix-voxglue-dfnet3-v4"
 
     public static let all: [ModelPackCatalogEntry] = [
         ModelPackCatalogEntry(
@@ -139,6 +141,42 @@ public enum ModelPackCatalog: Sendable {
             downloadURL: nil,
             convertHintCommand: ".runtime/ml-venv/bin/python tools/model-convert/convert_dfnet3_to_coreai.py --install"
         ),
+        ModelPackCatalogEntry(
+            descriptor: ModelAssetDescriptor(
+                id: voxglueGeneralID,
+                version: "0.4.0",
+                format: .aimodel,
+                sha256: String(repeating: "0", count: 64),
+                sizeBytes: 18_220_000,
+                weightsLicense: "CC BY-NC-SA 4.0",
+                attribution: "VoxGlue v4 (Apache-2.0 code); weights trained on MUSDB18-HQ / MedleyDB / MoisesDB (CC BY-NC-SA 4.0, non-commercial only)",
+                minOsVersion: "27.0",
+                nonCommercialOnly: true,
+                deliveryChannel: .httpsMirror
+            ),
+            displayName: "VoxGlue v4 智能混音融合（通用干声）",
+            summary: "约 17.4 MB（FP16），结合伴奏频谱与空间实时生成 12 段动态 EQ、人声电平骑乘、齿音控制、Abbey Road 混响与伴奏中频避让。",
+            downloadURL: nil,
+            convertHintCommand: ".runtime/ml-venv/bin/python tools/model-convert/convert_voxglue_to_coreai.py --preset mix-voxglue-v4 --checkpoint <best.pt> --install"
+        ),
+        ModelPackCatalogEntry(
+            descriptor: ModelAssetDescriptor(
+                id: voxglueDfnet3ID,
+                version: "0.4.0",
+                format: .aimodel,
+                sha256: String(repeating: "0", count: 64),
+                sizeBytes: 18_220_000,
+                weightsLicense: "CC BY-NC-SA 4.0",
+                attribution: "VoxGlue v4 (Apache-2.0 code); weights trained on MUSDB18-HQ / MedleyDB / MoisesDB (CC BY-NC-SA 4.0, non-commercial only)",
+                minOsVersion: "27.0",
+                nonCommercialOnly: true,
+                deliveryChannel: .httpsMirror
+            ),
+            displayName: "VoxGlue v4 智能混音融合（DFNet3 净声专版）",
+            summary: "约 17.4 MB（FP16），专为 DeepFilterNet3 净声后的干声微调频响补偿与齿音护栏，开启人声净声时自动优先启用。",
+            downloadURL: nil,
+            convertHintCommand: ".runtime/ml-venv/bin/python tools/model-convert/convert_voxglue_to_coreai.py --preset mix-voxglue-dfnet3-v4 --checkpoint <best.pt> --install"
+        ),
     ]
 
     public static func entry(for id: String) -> ModelPackCatalogEntry? {
@@ -153,21 +191,36 @@ public final class ModelPackManager: Sendable {
     private static let modelFilename = "model.aimodel"
     private static let stemConfigFilename = "stem_config.json"
     private static let denoiseConfigFilename = "dfnet3_config.json"
+    private static let voxglueConfigFilename = "voxglue_config.json"
     private static let metadataFilename = "pack_meta.json"
     private static let hashChunkSize = 1_048_576 // 1 MiB
 
     private static func preferredConfigFilename(for id: String) -> String {
-        id == ModelPackCatalog.vocalDenoiseID ? denoiseConfigFilename : stemConfigFilename
+        if id == ModelPackCatalog.vocalDenoiseID {
+            return denoiseConfigFilename
+        }
+        if id == ModelPackCatalog.voxglueGeneralID
+            || id == ModelPackCatalog.voxglueDfnet3ID
+            || id.hasPrefix("mix-voxglue")
+        {
+            return voxglueConfigFilename
+        }
+        return stemConfigFilename
     }
 
     private static func resolveExistingConfigURL(in dir: URL, for id: String, fm: FileManager) -> URL? {
-        let primary = dir.appendingPathComponent(preferredConfigFilename(for: id))
+        let primaryName = preferredConfigFilename(for: id)
+        let primary = dir.appendingPathComponent(primaryName)
         if fm.fileExists(atPath: primary.path) {
             return primary
         }
-        let fallbackName = (id == ModelPackCatalog.vocalDenoiseID) ? stemConfigFilename : denoiseConfigFilename
-        let fallback = dir.appendingPathComponent(fallbackName)
-        return fm.fileExists(atPath: fallback.path) ? fallback : nil
+        for candidate in [voxglueConfigFilename, denoiseConfigFilename, stemConfigFilename] where candidate != primaryName {
+            let url = dir.appendingPathComponent(candidate)
+            if fm.fileExists(atPath: url.path) {
+                return url
+            }
+        }
+        return nil
     }
 
     public let baseDirectory: URL
