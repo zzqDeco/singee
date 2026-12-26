@@ -24,17 +24,32 @@ struct MacMainView: View {
             sidebarContent
                 .navigationSplitViewColumnWidth(min: 184, ideal: 200, max: 224)
         } detail: {
-            Group {
-                switch store.activeTab {
-                case .record:
-                    RecordView(store: store)
-                case .projects:
-                    MixExportView(store: store)
-                case .settings:
-                    MacSettingsView(store: store, showStatusSheet: $showStatusSheet)
+            ZStack(alignment: .top) {
+                Group {
+                    switch store.activeTab {
+                    case .record:
+                        RecordView(store: store)
+                    case .projects:
+                        MixExportView(store: store)
+                    case .settings:
+                        MacSettingsView(store: store, showStatusSheet: $showStatusSheet)
+                    }
+                }
+                .id(store.activeTab)
+
+                if let message = store.bannerMessage {
+                    MacToastBannerView(
+                        message: message,
+                        isError: store.bannerIsError,
+                        onDismiss: { store.dismissBanner() }
+                    )
+                    .padding(.horizontal, 20)
+                    .padding(.top, 6)
+                    .zIndex(100)
+                    .transition(.move(edge: .top).combined(with: .opacity))
                 }
             }
-            .id(store.activeTab)
+            .animation(.snappy(duration: 0.22), value: store.bannerMessage)
         }
         .navigationSplitViewStyle(.balanced)
         .frame(minWidth: 960, minHeight: 720)
@@ -145,20 +160,10 @@ struct MacMainView: View {
             }
             .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 5) {
-                    Text("Singee")
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(.primary)
-
-                    Text("v\(store.coreVersionText)")
-                        .font(.system(size: 9, weight: .medium, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 1.5)
-                        .background(Color.primary.opacity(0.07), in: Capsule())
-                        .lineLimit(1)
-                }
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Singee")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(.primary)
 
                 Text("双轨无损录音棚")
                     .font(.caption2)
@@ -283,6 +288,65 @@ struct MacMainView: View {
             Spacer(minLength: 0)
         }
         .studioInset(cornerRadius: 10, padding: 9)
+    }
+}
+
+/// Studio-styled floating status toast overlaying the detail workspace so banners never shift layout.
+private struct MacToastBannerView: View {
+    let message: String
+    let isError: Bool
+    let onDismiss: () -> Void
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var statusColor: Color {
+        isError ? SingeePalette.dangerRed : SingeePalette.okGreen
+    }
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 10) {
+            Image(systemName: isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                .foregroundStyle(statusColor)
+                .font(.subheadline.weight(.semibold))
+
+            Text(message)
+                .font(.callout.weight(.medium))
+                .foregroundStyle(.primary)
+                .lineLimit(2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            Button(action: onDismiss) {
+                Image(systemName: "xmark")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 26, height: 26)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("关闭提示")
+            .accessibilityLabel("关闭提示")
+        }
+        .padding(.leading, 14)
+        .padding(.trailing, 8)
+        .padding(.vertical, 6)
+        .frame(maxWidth: 460)
+        .background(
+            SingeePalette.cardBackground(colorScheme),
+            in: Capsule()
+        )
+        .overlay(
+            Capsule()
+                .strokeBorder(statusColor.opacity(colorScheme == .dark ? 0.55 : 0.36), lineWidth: 1)
+        )
+        .shadow(
+            color: Color.black.opacity(colorScheme == .dark ? 0.42 : 0.12),
+            radius: 10,
+            y: 4
+        )
+        .contentShape(Capsule())
+        .onTapGesture {
+            onDismiss()
+        }
     }
 }
 #endif
