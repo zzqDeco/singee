@@ -8,7 +8,7 @@ import SingeeApple
 import SingeeCore
 import SwiftUI
 
-/// Dedicated macOS Settings tab consolidating fixed studio preferences, audio devices,
+/// Streamlined macOS Settings tab consolidating studio preferences, audio devices,
 /// built-in speaker acoustic calibration, offline CoreAI model packs, storage, and capabilities.
 struct MacSettingsView: View {
     let store: SingeeSessionStore
@@ -29,10 +29,6 @@ struct MacSettingsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                if let message = store.bannerMessage {
-                    statusBanner(message: message, isError: store.bannerIsError)
-                }
-
                 preferencesCard
                 audioHardwareCard
 
@@ -42,9 +38,9 @@ struct MacSettingsView: View {
 
                 storageAndStatusCard
             }
-            .frame(maxWidth: 780, alignment: .leading)
+            .frame(maxWidth: 680, alignment: .leading)
             .padding(.horizontal, 20)
-            .padding(.vertical, 16)
+            .padding(.vertical, 18)
             .frame(maxWidth: .infinity, alignment: .center)
         }
         .background(SingeePalette.canvasBackground(colorScheme))
@@ -56,59 +52,17 @@ struct MacSettingsView: View {
         }
     }
 
-    // MARK: - Status Banner
-
-    private func statusBanner(message: String, isError: Bool) -> some View {
-        let tint = isError ? SingeePalette.dangerRed : SingeePalette.vocalAccent
-        return HStack(spacing: 10) {
-            Image(systemName: isError ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
-                .foregroundStyle(tint)
-            Text(message)
-                .font(.callout)
-                .foregroundStyle(.primary)
-            Spacer(minLength: 8)
-            Button {
-                store.dismissBanner()
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 28, height: 28)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help("关闭提示")
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(
-            tint.opacity(0.10),
-            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(tint.opacity(0.28), lineWidth: 1)
-        )
-    }
-
     // MARK: - 1. Appearance & Studio Defaults
 
     private var preferencesCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label("外观与默认偏好", systemImage: "paintbrush")
-                .font(.headline)
+            Text("外观与默认偏好")
+                .font(.subheadline.weight(.semibold))
 
             HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("外观模式")
-                        .font(.subheadline.weight(.medium))
-                    Text("默认跟随 macOS 系统浅/深色切换")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-
+                Text("外观模式")
+                    .font(.subheadline)
                 Spacer(minLength: 12)
-
                 Picker("外观模式", selection: $appearanceRaw) {
                     ForEach(SingeeAppearanceMode.allCases) { mode in
                         Text(mode.title).tag(mode.rawValue)
@@ -116,23 +70,16 @@ struct MacSettingsView: View {
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                .frame(width: 240)
+                .frame(width: 220)
                 .accessibilityIdentifier("menu-appearance-mode")
             }
 
             Divider().opacity(0.55)
 
             HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("一键优化默认修音风格")
-                        .font(.subheadline.weight(.medium))
-                    Text("点击「一键全部处理」时自动应用的默认人声润色与融合预设")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-
+                Text("一键优化默认修音风格")
+                    .font(.subheadline)
                 Spacer(minLength: 12)
-
                 Picker("默认修音风格", selection: $defaultPolishPresetRaw) {
                     ForEach(SingeeDefaultPolishPreset.allCases) { preset in
                         Text(preset.title).tag(preset.rawValue)
@@ -146,27 +93,20 @@ struct MacSettingsView: View {
             Divider().opacity(0.55)
 
             HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("默认导出格式")
-                        .font(.subheadline.weight(.medium))
-                    Text("打开作品页面时默认选中的混音导出格式")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-
+                Text("默认导出格式")
+                    .font(.subheadline)
                 Spacer(minLength: 12)
-
                 Picker("默认导出格式", selection: $defaultExportFormatRaw) {
                     ForEach(MacExportFormat.allCases, id: \.self) { format in
                         Text(format.title).tag(format.rawValue)
                     }
                 }
                 .labelsHidden()
-                .frame(width: 210)
+                .frame(width: 200)
                 .accessibilityIdentifier("picker-default-export-format")
             }
         }
-        .studioCard(cornerRadius: 14, padding: 16)
+        .studioCard(cornerRadius: 16, padding: 16)
     }
 
     // MARK: - 2. Audio Hardware & Speaker Acoustic Calibration
@@ -174,8 +114,8 @@ struct MacSettingsView: View {
     private var audioHardwareCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Label("音频设备与外放声学标定", systemImage: "headphones")
-                    .font(.headline)
+                Text("音频设备与声学标定")
+                    .font(.subheadline.weight(.semibold))
                 Spacer()
                 Button {
                     store.refreshDevices()
@@ -191,8 +131,8 @@ struct MacSettingsView: View {
 
             HStack(spacing: 12) {
                 Text("输入麦克风")
-                    .font(.subheadline.weight(.medium))
-                    .frame(width: 96, alignment: .leading)
+                    .font(.subheadline)
+                    .frame(width: 88, alignment: .leading)
 
                 Picker("输入麦克风", selection: inputDeviceBinding) {
                     if store.inputDevices.isEmpty {
@@ -209,8 +149,8 @@ struct MacSettingsView: View {
 
             HStack(spacing: 12) {
                 Text("监听输出")
-                    .font(.subheadline.weight(.medium))
-                    .frame(width: 96, alignment: .leading)
+                    .font(.subheadline)
+                    .frame(width: 88, alignment: .leading)
 
                 Picker("监听输出", selection: outputDeviceBinding) {
                     if store.outputDevices.isEmpty {
@@ -231,14 +171,14 @@ struct MacSettingsView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 8) {
                         Text("本机外放声学标定")
-                            .font(.subheadline.weight(.medium))
+                            .font(.subheadline)
                         if store.activeAcousticProfile != nil {
                             statusBadge("已启用本机模型", tint: SingeePalette.okGreen)
                         } else {
-                            statusBadge("自动前奏自学习", tint: .secondary)
+                            statusBadge("前奏自学习", tint: .secondary)
                         }
                     }
-                    Text("播放 18 秒测试扫频并在本地训练当前扬声器 → 麦克风去背景声学模型，外放唱歌提取人声更干净。")
+                    Text("18 秒扫频采样建立扬声器到麦克风声学模型，外放唱歌提取人声更干净。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -246,7 +186,7 @@ struct MacSettingsView: View {
                 Spacer(minLength: 8)
 
                 if store.activeAcousticProfile != nil {
-                    Button("清除标定", role: .destructive) {
+                    Button("清除", role: .destructive) {
                         store.clearActiveSpeakerAcousticProfile()
                     }
                     .buttonStyle(.bordered)
@@ -254,7 +194,7 @@ struct MacSettingsView: View {
                     .disabled(store.isRecording || store.isCalibratingSpeaker)
                 }
 
-                Button("本机采样标定…") {
+                Button("采样标定…") {
                     store.showSpeakerCalibrationSheet = true
                 }
                 .buttonStyle(.borderedProminent)
@@ -264,7 +204,7 @@ struct MacSettingsView: View {
                 .accessibilityIdentifier("btn-open-speaker-calibration")
             }
         }
-        .studioCard(cornerRadius: 14, padding: 16)
+        .studioCard(cornerRadius: 16, padding: 16)
     }
 
     // MARK: - 3. Offline AI Model Packs & Denoise Policy
@@ -272,8 +212,8 @@ struct MacSettingsView: View {
     private var offlineModelsCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                Label("离线 AI 模型与净声策略", systemImage: "sparkles.rectangle.stack")
-                    .font(.headline)
+                Text("离线 AI 模型")
+                    .font(.subheadline.weight(.semibold))
 
                 Spacer()
 
@@ -281,7 +221,7 @@ struct MacSettingsView: View {
                     .font(.caption.weight(.medium).monospacedDigit())
                     .foregroundStyle(readyModelCount == 2 ? SingeePalette.okGreen : .secondary)
 
-                Button("离线模型包管理…") {
+                Button("管理模型包…") {
                     store.openModelPackSheet()
                 }
                 .buttonStyle(.borderedProminent)
@@ -290,7 +230,7 @@ struct MacSettingsView: View {
                 .accessibilityIdentifier("btn-model-pack")
             }
 
-            HStack(spacing: 12) {
+            HStack(spacing: 10) {
                 modelSummaryPill(
                     title: store.stemPackEntry.displayName,
                     state: store.stemPackState
@@ -305,9 +245,9 @@ struct MacSettingsView: View {
 
             Toggle(isOn: echoUseAIBinding) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("外放人声提取启用三级 AI 深度净声（推荐）")
-                        .font(.subheadline.weight(.medium))
-                    Text("自动串联声学回声消除 + MDX 伴奏抑制 + DeepFilterNet3 48 kHz 净噪，未安装模型包时自动回退纯 DSP。")
+                    Text("外放人声提取启用三级 AI 深度净声")
+                        .font(.subheadline)
+                    Text("串联声学回声消除 + MDX 伴奏抑制 + DeepFilterNet3 净噪，无模型时自动回退纯 DSP。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -316,7 +256,7 @@ struct MacSettingsView: View {
             .controlSize(.small)
             .disabled(store.isCancellingEcho)
         }
-        .studioCard(cornerRadius: 14, padding: 16)
+        .studioCard(cornerRadius: 16, padding: 16)
     }
 
     private func modelSummaryPill(title: String, state: ModelPackInstallState) -> some View {
@@ -348,21 +288,17 @@ struct MacSettingsView: View {
 
     private var storageAndStatusCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label("存储与核心状态", systemImage: "internaldrive")
-                .font(.headline)
+            Text("存储与关于")
+                .font(.subheadline.weight(.semibold))
 
             HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("作品本地存储目录")
-                        .font(.subheadline.weight(.medium))
-                    Text("当前共保存 \(store.projects.count) 个非破坏性双轨 .singee 作品包（48 kHz / 32-bit Float）")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-
+                Text("本地作品目录")
+                    .font(.subheadline)
                 Spacer(minLength: 8)
-
-                Button("在访达中打开目录") {
+                Text("\(store.projects.count) 首 · 48 kHz 无损")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                Button("在访达中打开") {
                     store.revealProjectsDirectoryInFinder()
                 }
                 .buttonStyle(.bordered)
@@ -372,17 +308,13 @@ struct MacSettingsView: View {
             Divider().opacity(0.55)
 
             HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Singee Core v\(store.coreVersionText)")
-                        .font(.subheadline.weight(.medium).monospacedDigit())
-                    Text("Rust UniFFI + C11 无锁实时管线 · Apache-2.0 开源许可")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-
+                Text("Singee Core v\(store.coreVersionText)")
+                    .font(.subheadline.monospacedDigit())
                 Spacer(minLength: 8)
-
-                Button("查看平台与框架能力…") {
+                Text("Apache-2.0")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Button("平台与能力…") {
                     showStatusSheet = true
                 }
                 .buttonStyle(.bordered)
@@ -390,7 +322,7 @@ struct MacSettingsView: View {
                 .accessibilityIdentifier("btn-open-status-sheet")
             }
         }
-        .studioCard(cornerRadius: 14, padding: 16)
+        .studioCard(cornerRadius: 16, padding: 16)
     }
 
     // MARK: - Helpers & Bindings

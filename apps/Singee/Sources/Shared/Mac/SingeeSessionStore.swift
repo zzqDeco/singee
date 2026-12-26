@@ -139,7 +139,7 @@ enum MacWorkspaceTab: String, Hashable, CaseIterable, Identifiable, Sendable {
         case .record:
             "录音"
         case .projects:
-            "作品与导出"
+            "作品"
         case .settings:
             "设置"
         }
@@ -334,6 +334,7 @@ final class SingeeSessionStore {
     private var playbackTask: Task<Void, Never>?
     private var alignmentDebounceTask: Task<Void, Never>?
     private var alignmentPolishRefreshTask: Task<Void, Never>?
+    private var mixSaveDebounceTask: Task<Void, Never>?
     private var bannerAutoDismissTask: Task<Void, Never>?
     private var stemTask: Task<Void, Never>?
     private var echoTask: Task<Void, Never>?
@@ -694,12 +695,17 @@ final class SingeeSessionStore {
     }
 
     func shutdown() {
+        flushPendingMixSaveIfNeeded()
         telemetryTask?.cancel()
         telemetryTask = nil
         playbackTask?.cancel()
         playbackTask = nil
         alignmentDebounceTask?.cancel()
         alignmentDebounceTask = nil
+        alignmentPolishRefreshTask?.cancel()
+        alignmentPolishRefreshTask = nil
+        mixSaveDebounceTask?.cancel()
+        mixSaveDebounceTask = nil
         stemTask?.cancel()
         stemTask = nil
         echoTask?.cancel()
@@ -743,8 +749,11 @@ final class SingeeSessionStore {
     }
 
     func selectTab(_ tab: MacWorkspaceTab) {
-        if activeTab == .projects && tab != .projects && isPlaying {
-            stopPlayback()
+        if activeTab == .projects && tab != .projects {
+            flushPendingMixSaveIfNeeded()
+            if isPlaying {
+                stopPlayback()
+            }
         }
         if tab != .record && !isRecording && isMonitoring {
             engine.stopMonitoring()
@@ -1367,10 +1376,15 @@ final class SingeeSessionStore {
 
     func selectProject(id: String?, reloadPlayer: Bool = true) {
         if !reloadPlayer && id == selectedProjectID { return }
+        if id != selectedProjectID {
+            flushPendingMixSaveIfNeeded()
+        }
         alignmentDebounceTask?.cancel()
         alignmentDebounceTask = nil
         alignmentPolishRefreshTask?.cancel()
         alignmentPolishRefreshTask = nil
+        mixSaveDebounceTask?.cancel()
+        mixSaveDebounceTask = nil
         polishDebounceTask?.cancel()
         polishDebounceTask = nil
         isComparingDryVocal = false
@@ -1466,6 +1480,7 @@ final class SingeeSessionStore {
         let rounded = (clamped * 2).rounded() / 2
         mixVocalGainDb = rounded == 0 ? 0 : rounded
         applyMixGainsToPlayer()
+        scheduleAutoSaveMix()
     }
 
     func updateMixBgmGainDb(_ db: Double) {
@@ -1473,6 +1488,7 @@ final class SingeeSessionStore {
         let rounded = (clamped * 2).rounded() / 2
         mixBgmGainDb = rounded == 0 ? 0 : rounded
         applyMixGainsToPlayer()
+        scheduleAutoSaveMix()
     }
 
     func updateMixAlignmentOffsetMs(_ ms: Double, immediate: Bool = false) {
@@ -1482,6 +1498,7 @@ final class SingeeSessionStore {
         mixAlignmentOffsetMs = normalized
         alignmentDebounceTask?.cancel()
         alignmentDebounceTask = nil
+        scheduleAutoSaveMix()
 
         if immediate {
             mixPlayer.setAlignmentOffsetMs(normalized)
@@ -1554,6 +1571,7 @@ final class SingeeSessionStore {
         let rounded = (clamped * 100.0).rounded() / 100.0
         mixOriginalVocalMix = rounded == 0 ? 0.0 : rounded
         mixPlayer.setOriginalVocalMix(Float(mixOriginalVocalMix))
+        scheduleAutoSaveMix()
     }
 
     func updateMixUseCleanVocal(_ useClean: Bool) {
@@ -1564,11 +1582,48 @@ final class SingeeSessionStore {
         mixUseCleanVocal = useClean
         if polishConfig.enabled && !isComparingDryVocal {
             lastPolishResults.removeValue(forKey: project.projectId)
+            if !isProcessing(projectID: project.projectId) {
+                saveSelectedProjectMix(silent: true)
+            } else {
+                scheduleAutoSaveMix()
+            }
             renderVocalPolishForSelectedProject()
             return
         }
         if !hotSwapVocalTrack(for: project) {
             mixUseCleanVocal = previous
+        } else {
+            scheduleAutoSaveMix()
+        }
+    }
+
+    private func scheduleAutoSaveMix() {
+        guard selectedProject != nil else { return }
+        mixSaveDebounceTask?.cancel()
+        mixSaveDebounceTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled, let self else { return }
+            self.mixSaveDebounceTask = nil
+            guard let pid = self.selectedProjectID else { return }
+            if self.isProcessing(projectID: pid) {
+                if self.hasUnsavedMixChanges {
+                    self.scheduleAutoSaveMix()
+                }
+                return
+            }
+            if self.hasUnsavedMixChanges {
+                self.saveSelectedProjectMix(silent: true)
+            }
+        }
+    }
+
+    func flushPendingMixSaveIfNeeded() {
+        let hadPending = mixSaveDebounceTask != nil
+        mixSaveDebounceTask?.cancel()
+        mixSaveDebounceTask = nil
+        guard let pid = selectedProjectID, !isProcessing(projectID: pid) else { return }
+        if hadPending || hasUnsavedMixChanges {
+            saveSelectedProjectMix(silent: true)
         }
     }
 
@@ -1585,6 +1640,8 @@ final class SingeeSessionStore {
         guard let project = selectedProject else { return }
         alignmentDebounceTask?.cancel()
         alignmentDebounceTask = nil
+        mixSaveDebounceTask?.cancel()
+        mixSaveDebounceTask = nil
         let vocalGainDb = Self.clamp(mixVocalGainDb, min: Self.minGainDb, max: Self.maxGainDb)
         let bgmGainDb = Self.clamp(mixBgmGainDb, min: Self.minGainDb, max: Self.maxGainDb)
         let alignmentOffsetMs = Self.clamp(
@@ -1711,6 +1768,8 @@ final class SingeeSessionStore {
               !isExporting
         else { return }
 
+        flushPendingMixSaveIfNeeded()
+
         let panel = NSSavePanel()
         panel.title = "导出作品"
         panel.canCreateDirectories = true
@@ -1809,6 +1868,8 @@ final class SingeeSessionStore {
         if wasSelected {
             alignmentDebounceTask?.cancel()
             alignmentDebounceTask = nil
+            mixSaveDebounceTask?.cancel()
+            mixSaveDebounceTask = nil
             stopPlayback()
             if let index = projects.firstIndex(where: { $0.projectId == id }) {
                 if index + 1 < projects.count {

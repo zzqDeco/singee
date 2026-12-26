@@ -7,8 +7,9 @@ import SingeeApple
 import SingeeCore
 import SwiftUI
 
-/// Track-centric non-destructive mix preview, multi-track waveform timeline,
-/// concurrent AI pipeline, vocal auto-tune & polish studio, and export workspace.
+/// Unified, calm macOS 27 project studio: compact searchable take list on the left,
+/// centered single-flow editor on the right (Header & Export -> Waveform Player ->
+/// One-Tap Smart Optimize -> Vocal Style -> Volume & Alignment, with automatic mix saving).
 struct MixExportView: View {
     let store: SingeeSessionStore
 
@@ -47,7 +48,7 @@ struct MixExportView: View {
     var body: some View {
         HStack(spacing: 0) {
             projectListColumn
-                .frame(width: 256)
+                .frame(width: 248)
 
             Divider()
 
@@ -117,7 +118,7 @@ struct MixExportView: View {
         VStack(spacing: 0) {
             VStack(spacing: 8) {
                 HStack(spacing: 6) {
-                    Text("已录制作品")
+                    Text("作品")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
 
@@ -190,6 +191,7 @@ struct MixExportView: View {
                         store.selectTab(.record)
                     }
                     .buttonStyle(.borderedProminent)
+                    .tint(SingeePalette.vocalAccent)
                     .controlSize(.small)
                 }
             } else if filteredProjects.isEmpty {
@@ -209,7 +211,7 @@ struct MixExportView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
-                    LazyVStack(spacing: 6) {
+                    LazyVStack(spacing: 5) {
                         ForEach(filteredProjects, id: \.projectId) { project in
                             projectRowContainer(project)
                         }
@@ -231,7 +233,7 @@ struct MixExportView: View {
         return HStack(alignment: .center, spacing: 6) {
             RoundedRectangle(cornerRadius: 2, style: .continuous)
                 .fill(isSelected ? SingeePalette.vocalAccent : Color.clear)
-                .frame(width: 3, height: 34)
+                .frame(width: 3, height: 30)
                 .accessibilityHidden(true)
 
             Button {
@@ -262,21 +264,21 @@ struct MixExportView: View {
             .allowsHitTesting(isHovered || isSelected)
             .accessibilityLabel("更多操作")
         }
-        .padding(.leading, 6)
-        .padding(.trailing, 6)
+        .padding(.leading, 5)
+        .padding(.trailing, 5)
         .padding(.vertical, 8)
         .background(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .fill(
                     isSelected
-                        ? SingeePalette.vocalAccent.opacity(colorScheme == .dark ? 0.18 : 0.11)
+                        ? SingeePalette.vocalAccent.opacity(colorScheme == .dark ? 0.16 : 0.10)
                         : (isHovered ? Color.primary.opacity(0.05) : Color.clear)
                 )
         )
         .overlay(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .strokeBorder(
-                    isSelected ? SingeePalette.vocalAccent.opacity(0.45) : Color.clear,
+                    isSelected ? SingeePalette.vocalAccent.opacity(0.38) : Color.clear,
                     lineWidth: 1
                 )
         )
@@ -319,6 +321,15 @@ struct MixExportView: View {
     ) -> some View {
         let totalMs = max(project.vocalDurationMs, project.bgmDurationMs)
         let processing = store.isProcessing(projectID: project.projectId)
+        let statusTag: (String, Color)? = if project.hasPolishedVocal && project.usePolishedVocal {
+            ("已修音", SingeePalette.vocalAccent)
+        } else if project.hasCleanVocal {
+            ("已净声", SingeePalette.bgmAccent)
+        } else if project.hasBgmInstrumental {
+            ("纯伴奏", SingeePalette.okGreen)
+        } else {
+            nil
+        }
 
         return VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .center, spacing: 6) {
@@ -330,118 +341,67 @@ struct MixExportView: View {
 
                 Spacer(minLength: 4)
 
-                if processing {
-                    ProgressView()
-                        .controlSize(.mini)
-                }
-            }
-
-            HStack(spacing: 4) {
-                Text(Self.compactDate(project.createdAt))
-                    .font(.caption2.monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                Text("·")
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
                 Text(SingeeSessionStore.formatDuration(ms: totalMs))
                     .font(.caption2.monospacedDigit())
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
-                Spacer(minLength: 2)
             }
 
-            if project.hasBgmInstrumental || project.hasCleanVocal || project.hasPolishedVocal {
-                HStack(spacing: 4) {
-                    if project.hasBgmInstrumental {
-                        compactBadge("纯伴奏", tint: SingeePalette.okGreen)
-                    }
-                    if project.hasCleanVocal {
-                        compactBadge("净声", tint: SingeePalette.bgmAccent)
-                    }
-                    if project.hasPolishedVocal {
-                        compactBadge("已修音", tint: SingeePalette.vocalAccent)
-                    }
+            HStack(spacing: 5) {
+                Text("\(Self.compactDate(project.createdAt)) · \(project.accompanimentMode.localizedShortLabel)")
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+
+                Spacer(minLength: 2)
+
+                if processing {
+                    ProgressView()
+                        .controlSize(.mini)
+                } else if let (label, tint) = statusTag {
+                    compactBadge(label, tint: tint)
                 }
             }
         }
     }
 
-    // MARK: - Right Studio Workspace
+    // MARK: - Right Unified Project Studio
 
     private var detailColumn: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                if let message = store.bannerMessage {
-                    statusBanner(message: message, isError: store.bannerIsError)
-                }
-
                 if let project = store.selectedProject {
                     projectHeader(project)
                     playbackStageCard(project)
                     if project.hasBgm {
                         aiSummaryBar(project)
                     }
-                    tracksCard(project)
                     vocalPolishCard(project)
-                    exportBar(project)
-
-                    Text("原始干声与伴奏始终完整保留，所有音量、对齐与智能处理均为非破坏性。")
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
-                        .padding(.horizontal, 4)
+                    tracksCard(project)
                 } else {
                     ContentUnavailableView(
                         "选择一个作品",
                         systemImage: "music.note",
-                        description: Text("从左侧列表选择已录制的作品，即可试听、分轨调整并导出。")
+                        description: Text("从左侧列表选择已录制的作品，即可试听、修音、调混音并导出。")
                     )
                     .frame(maxWidth: .infinity, minHeight: 420)
                 }
             }
-            .padding(14)
+            .frame(maxWidth: 860, alignment: .leading)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 16)
+            .frame(maxWidth: .infinity, alignment: .center)
         }
     }
 
-    private func statusBanner(message: String, isError: Bool) -> some View {
-        let tint = isError ? SingeePalette.dangerRed : SingeePalette.vocalAccent
-        return HStack(spacing: 10) {
-            Image(systemName: isError ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
-                .foregroundStyle(tint)
-            Text(message)
-                .font(.callout)
-            Spacer(minLength: 8)
-            Button {
-                store.dismissBanner()
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 28, height: 28)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help("关闭提示")
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(
-            tint.opacity(0.10),
-            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(tint.opacity(0.28), lineWidth: 1)
-        )
-    }
-
-    // MARK: - 1. Studio Header
+    // MARK: - Header Toolbar (Title, Metadata & Integrated Export)
 
     private func projectHeader(_ project: SingeeCore.ProjectSummary) -> some View {
         let rawTitle = SingeeSessionStore.projectTitle(project)
         let displayTitle = SingeeProjectTitleFormatter.displayTitle(rawTitle)
         let totalMs = max(project.vocalDurationMs, project.bgmDurationMs)
         let isProcessing = store.isProcessing(projectID: project.projectId)
+        let isExportingThis = store.exportingProjectID == project.projectId
         let detectedKeyLabel: String? = {
             if let res = store.selectedProjectPolishResult {
                 return SingeeSessionStore.formatKeyLabel(
@@ -455,101 +415,134 @@ struct MixExportView: View {
             return nil
         }()
 
-        return HStack(alignment: .center, spacing: 10) {
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 6) {
-                    Text(displayTitle)
-                        .font(.title3.weight(.semibold))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .accessibilityIdentifier("label-project-title")
-                        .onTapGesture(count: 2) {
+        let metadataParts: [String] = [
+            Self.compactDate(project.createdAt),
+            SingeeSessionStore.formatDuration(ms: totalMs),
+            "\(project.sampleRateHz / 1_000) kHz",
+            detectedKeyLabel,
+        ].compactMap { $0 }
+
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .center, spacing: 10) {
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        Text(displayTitle)
+                            .font(.title3.weight(.semibold))
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .accessibilityIdentifier("label-project-title")
+                            .onTapGesture(count: 2) {
+                                beginRename(project)
+                            }
+                            .help("双击重命名")
+
+                        Button {
                             beginRename(project)
+                        } label: {
+                            Image(systemName: "pencil")
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(.secondary)
                         }
-                        .help("双击重命名")
-
-                    Button {
-                        beginRename(project)
-                    } label: {
-                        Image(systemName: "pencil")
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(.secondary)
+                        .buttonStyle(.borderless)
+                        .disabled(isExportingThis)
+                        .accessibilityIdentifier("btn-rename-project")
+                        .accessibilityLabel("重命名作品")
+                        .help("重命名作品")
                     }
-                    .buttonStyle(.borderless)
-                    .disabled(store.exportingProjectID == project.projectId)
-                    .accessibilityIdentifier("btn-rename-project")
-                    .accessibilityLabel("重命名作品")
-                    .help("重命名作品")
-                }
 
-                HStack(spacing: 6) {
-                    Text("\(Self.compactDate(project.createdAt)) · \(SingeeSessionStore.formatDuration(ms: totalMs))")
+                    Text(metadataParts.joined(separator: " · "))
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
+                }
+                .frame(minWidth: 0, alignment: .leading)
 
-                    compactBadge("\(project.sampleRateHz / 1_000) kHz", tint: .secondary)
-                    compactBadge(project.hasBgm ? "双轨" : "仅人声", tint: SingeePalette.bgmAccent)
+                Spacer(minLength: 8)
 
-                    if let detectedKeyLabel {
-                        compactBadge(detectedKeyLabel, tint: SingeePalette.vocalAccent)
+                Button {
+                    store.revealProjectInFinder(id: project.projectId)
+                } label: {
+                    Image(systemName: "folder")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .frame(width: 26, height: 26)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("在访达中显示")
+                .help("在访达中显示原始作品包")
+
+                Button(role: .destructive) {
+                    pendingDeleteProject = project
+                } label: {
+                    Image(systemName: "trash")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .frame(width: 26, height: 26)
+                }
+                .buttonStyle(.borderless)
+                .disabled(isProcessing)
+                .accessibilityIdentifier("btn-delete-project")
+                .accessibilityLabel("移至废纸篓")
+                .help(isProcessing ? "该作品正在处理中，请先取消后再删除" : "将此作品移至废纸篓")
+
+                Divider()
+                    .frame(height: 18)
+
+                Picker("导出格式", selection: exportFormatBinding) {
+                    ForEach(MacExportFormat.allCases, id: \.self) { format in
+                        Text(format.title).tag(format)
+                    }
+                }
+                .labelsHidden()
+                .controlSize(.small)
+                .frame(width: 156)
+                .disabled(isProcessing || store.isExporting)
+
+                Button {
+                    Task { await store.exportSelectedProject(format: store.selectedExportFormat) }
+                } label: {
+                    HStack(spacing: 5) {
+                        if isExportingThis {
+                            ProgressView()
+                                .controlSize(.small)
+                        } else {
+                            Image(systemName: "square.and.arrow.up")
+                        }
+                        Text(isExportingThis ? "导出中…" : "导出作品")
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(SingeePalette.vocalAccent)
+                .controlSize(.regular)
+                .disabled(isProcessing || store.isExporting)
+                .accessibilityIdentifier("btn-export")
+            }
+
+            if let notice = store.lastExportNotice {
+                HStack(spacing: 6) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(SingeePalette.okGreen)
+                        .font(.caption)
+                    Text(notice)
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    if store.lastExportedURL != nil {
+                        Button("在访达中显示") {
+                            store.revealLastExportInFinder()
+                        }
+                        .buttonStyle(.link)
+                        .font(.caption2)
                     }
                 }
             }
-            .frame(minWidth: 0, alignment: .leading)
-
-            Spacer(minLength: 8)
-
-            saveMixButton
-
-            Button {
-                store.revealProjectInFinder(id: project.projectId)
-            } label: {
-                Image(systemName: "folder")
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-            .accessibilityLabel("在访达中显示")
-            .help("在访达中显示")
-
-            Button(role: .destructive) {
-                pendingDeleteProject = project
-            } label: {
-                Label("删除", systemImage: "trash")
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-            .disabled(isProcessing)
-            .accessibilityIdentifier("btn-delete-project")
-            .help(isProcessing ? "该作品正在处理中，请先取消后再删除" : "将此作品移至废纸篓")
         }
         .padding(.horizontal, 2)
+        .padding(.bottom, 2)
     }
 
-    @ViewBuilder
-    private var saveMixButton: some View {
-        if store.hasUnsavedMixChanges {
-            Button("保存") {
-                store.saveSelectedProjectMix()
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(SingeePalette.vocalAccent)
-            .controlSize(.small)
-            .accessibilityIdentifier("btn-save-mix")
-            .help("保存当前音量与对齐参数")
-        } else {
-            Button("保存") {
-                store.saveSelectedProjectMix()
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-            .disabled(true)
-            .accessibilityIdentifier("btn-save-mix")
-            .help("当前混音参数已保存")
-        }
-    }
-
-    // MARK: - 2. Hero Multi-Track Waveform & Transport Stage Card
+    // MARK: - Section 1: Clean Waveform Player Card
 
     private func playbackStageCard(_ project: SingeeCore.ProjectSummary) -> some View {
         let total = max(store.playbackDuration.isFinite ? store.playbackDuration : 0, 0)
@@ -557,6 +550,9 @@ struct MixExportView: View {
         let vocalAudible = (store.soloTrack == .none) ? !store.mixVocalMuted : (store.soloTrack == .vocal)
         let bgmAudible = project.hasBgm
             && ((store.soloTrack == .none) ? !store.mixBgmMuted : (store.soloTrack == .bgm))
+        let isEcho = store.isCancellingEcho(projectID: project.projectId)
+        let isExportingThis = store.exportingProjectID == project.projectId
+        let abEnabled = !(isEcho || isExportingThis) && store.polishConfig.enabled && project.hasPolishedVocal
 
         return VStack(alignment: .leading, spacing: 10) {
             MultiTrackWaveformTimeline(
@@ -582,16 +578,17 @@ struct MixExportView: View {
                 }
             )
 
-            HStack(spacing: 8) {
+            HStack(spacing: 10) {
                 Button {
                     store.togglePlayback()
                 } label: {
                     Image(systemName: store.isPlaying ? "pause.fill" : "play.fill")
-                        .frame(width: 14, height: 14)
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 34, height: 34)
+                        .background(SingeePalette.vocalAccent, in: Circle())
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(SingeePalette.vocalAccent)
-                .controlSize(.regular)
+                .buttonStyle(.plain)
                 .accessibilityIdentifier("btn-play-toggle")
                 .accessibilityLabel(store.isPlaying ? "暂停" : "播放")
                 .help(store.isPlaying ? "暂停" : "播放")
@@ -602,72 +599,66 @@ struct MixExportView: View {
                     store.stopPlayback()
                 } label: {
                     Image(systemName: "stop.fill")
-                        .frame(width: 12, height: 12)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 28, height: 28)
+                        .background(SingeePalette.insetBackground(colorScheme), in: Circle())
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.regular)
+                .buttonStyle(.plain)
                 .disabled(!store.isPlaying && displayedTime <= 0.01)
+                .opacity((!store.isPlaying && displayedTime <= 0.01) ? 0.42 : 1.0)
                 .accessibilityIdentifier("btn-stop-playback")
                 .accessibilityLabel("停止")
                 .help("停止并回到开头")
-
-                Button {
-                    let target = max(0, store.playbackTime - 5)
-                    isScrubbing = false
-                    scrubDraftTime = target
-                    store.seekPlayback(to: target)
-                } label: {
-                    Image(systemName: "gobackward.5")
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .disabled(total <= 0.01)
-                .accessibilityLabel("快退 5 秒")
-                .help("快退 5 秒")
-
-                Button {
-                    let target = min(total, store.playbackTime + 5)
-                    isScrubbing = false
-                    scrubDraftTime = target
-                    store.seekPlayback(to: target)
-                } label: {
-                    Image(systemName: "goforward.5")
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .disabled(total <= 0.01)
-                .accessibilityLabel("快进 5 秒")
-                .help("快进 5 秒")
-
-                Spacer(minLength: 8)
-
-                if store.isComparingDryVocal {
-                    HStack(spacing: 4) {
-                        Circle()
-                            .fill(SingeePalette.warnAmber)
-                            .frame(width: 6, height: 6)
-                        Text("正在对比未修干声")
-                            .font(.caption2.weight(.medium))
-                            .foregroundStyle(SingeePalette.warnAmber)
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(SingeePalette.warnAmber.opacity(0.14), in: Capsule())
-                }
 
                 Text(
                     "\(SingeeSessionStore.formatDuration(seconds: displayedTime)) / \(SingeeSessionStore.formatDuration(seconds: total))"
                 )
                 .font(.callout.weight(.medium).monospacedDigit())
                 .foregroundStyle(.secondary)
-                .frame(minWidth: 92, alignment: .trailing)
                 .accessibilityIdentifier("label-playback-time")
+
+                Spacer(minLength: 8)
+
+                Button {
+                    store.setComparingDryVocal(!store.isComparingDryVocal)
+                } label: {
+                    HStack(spacing: 4) {
+                        if store.isComparingDryVocal {
+                            Circle()
+                                .fill(Color.white)
+                                .frame(width: 5.5, height: 5.5)
+                        }
+                        Text(store.isComparingDryVocal ? "原声中" : "对比原声")
+                            .font(.caption2.weight(.semibold))
+                    }
+                    .foregroundStyle(
+                        store.isComparingDryVocal
+                            ? Color.white
+                            : (abEnabled ? SingeePalette.warnAmber : Color.secondary)
+                    )
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(
+                        store.isComparingDryVocal
+                            ? SingeePalette.warnAmber
+                            : (abEnabled
+                                ? SingeePalette.warnAmber.opacity(0.14)
+                                : SingeePalette.insetBackground(colorScheme)),
+                        in: Capsule()
+                    )
+                }
+                .buttonStyle(.plain)
+                .disabled(!abEnabled)
+                .opacity(abEnabled ? 1.0 : 0.45)
+                .accessibilityIdentifier("btn-ab-dry-compare")
+                .help("即时切换试听未修音原声，零延迟不中断播放")
             }
         }
-        .studioCard(cornerRadius: 14, padding: 14)
+        .studioCard(cornerRadius: 16, padding: 14)
     }
 
-    // MARK: - 3. One-Click AI Pipeline Card
+    // MARK: - Section 2: One-Tap Smart Optimize Bar
 
     private func aiSummaryBar(_ project: SingeeCore.ProjectSummary) -> some View {
         let isSep = store.isSeparating(projectID: project.projectId)
@@ -708,91 +699,365 @@ struct MixExportView: View {
                     }
                 )
             } else {
-                let hasInst = project.hasBgmInstrumental
-                let hasClean = project.hasCleanVocal
-                let bothDone = (hasInst || !store.supportsCoreAI) && hasClean
+                let alreadyProcessed = project.hasBgmInstrumental || project.hasCleanVocal || project.hasPolishedVocal
                 let otherAIBusy = store.isSeparatingStem || store.isCancellingEcho
-                let caption: String = if bothDone {
-                    store.supportsCoreAI
-                        ? "已完成去原唱与人声提取（可在下方混音轨道单独微调）"
-                        : "已完成人声提取（可在下方混音轨道单独微调）"
-                } else if hasInst {
-                    "已完成去原唱，还可继续提取干净人声"
-                } else if hasClean {
-                    store.supportsCoreAI ? "已完成人声提取，还可离线去除伴奏原唱" : "已完成人声提取"
-                } else {
-                    store.supportsCoreAI
-                        ? "一键去原唱、提取人声，并自动修音润色与响度配平"
-                        : "一键提取干净人声，并自动修音润色与响度配平"
-                }
 
-                HStack(spacing: 10) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill((bothDone ? SingeePalette.okGreen : SingeePalette.vocalAccent).opacity(0.14))
-                            .frame(width: 30, height: 30)
-                        Image(systemName: bothDone ? "checkmark.circle.fill" : "sparkles")
-                            .font(.callout.weight(.semibold))
-                            .foregroundStyle(bothDone ? SingeePalette.okGreen : SingeePalette.vocalAccent)
-                    }
+                HStack(spacing: 12) {
+                    Image(systemName: "wand.and.stars")
+                        .font(.callout.weight(.semibold))
+                        .foregroundStyle(SingeePalette.vocalAccent)
+                        .frame(width: 34, height: 34)
+                        .background(SingeePalette.vocalAccent.opacity(0.12), in: Circle())
 
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("智能后期管线")
+                        Text("智能优化")
                             .font(.subheadline.weight(.semibold))
-                        Text(caption)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
+                        Text(
+                            store.supportsCoreAI
+                                ? "一键去原唱 · 净噪 · 自动修音配平"
+                                : "一键提取净声 · 自动修音配平"
+                        )
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
                     }
-                    .frame(minWidth: 0, alignment: .leading)
 
                     Spacer(minLength: 8)
 
-                    processAllButton(
-                        bothDone: bothDone,
-                        disabled: store.exportingProjectID == project.projectId || otherAIBusy,
-                        otherAIBusy: otherAIBusy
-                    )
+                    Button(alreadyProcessed ? "重新优化" : "一键优化") {
+                        store.requestProcessAllAIForSelectedProject()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(alreadyProcessed ? SingeePalette.bgmAccent : SingeePalette.vocalAccent)
+                    .controlSize(.small)
+                    .disabled(store.exportingProjectID == project.projectId || otherAIBusy)
+                    .accessibilityIdentifier("btn-ai-process-all")
+                    .help(otherAIBusy ? "其他作品正在处理中，请稍候" : "一键去原唱、提取干净人声并自动修音配平")
                 }
             }
         }
-        .studioCard(cornerRadius: 14, padding: 12)
+        .studioCard(cornerRadius: 16, padding: 13)
+    }
+
+    // MARK: - Section 3: Clean Vocal Style & Collapsible Fine-Tuning
+
+    private func vocalPolishCard(_ project: SingeeCore.ProjectSummary) -> some View {
+        let isEcho = store.isCancellingEcho(projectID: project.projectId)
+        let isExportingThis = store.exportingProjectID == project.projectId
+        let isDisabled = isEcho || isExportingThis
+        let cfg = store.polishConfig
+        let isPolishing = store.isPolishing(projectID: project.projectId)
+        let keyLabel = SingeeSessionStore.formatKeyLabel(
+            root: cfg.keyRoot ?? store.selectedProjectPolishResult?.detectedKeyRootPitchClass,
+            scale: cfg.keyManual ? cfg.scale : (store.selectedProjectPolishResult?.detectedScale ?? cfg.scale)
+        )
+        let presets: [(title: String, id: String, preset: SingeeCore.VocalPolishPreset?)] = [
+            ("原声", "btn-preset-off", nil),
+            ("自然微修", "btn-preset-natural", .natural),
+            ("流行 KTV", "btn-preset-pop-ktv", .popKtv),
+            ("录音棚", "btn-preset-studio", .studio),
+            ("温暖民谣", "btn-preset-warm-folk", .warmFolk),
+            ("轻电音", "btn-preset-light-electro", .lightElectro),
+        ]
+
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Text("修音风格")
+                    .font(.subheadline.weight(.semibold))
+
+                if cfg.enabled && cfg.preset == .custom {
+                    compactBadge("自定义", tint: SingeePalette.vocalAccent)
+                }
+
+                if isPolishing {
+                    ProgressView()
+                        .controlSize(.mini)
+                }
+
+                if let res = store.selectedProjectPolishResult, cfg.enabled {
+                    compactBadge(
+                        String(format: "音准 %.0f¢ → %.0f¢", res.medianAbsCentsBefore, res.medianAbsCentsAfter),
+                        tint: SingeePalette.okGreen
+                    )
+                }
+
+                Spacer(minLength: 4)
+
+                let keyMenuTitle: String = if cfg.keyManual {
+                    keyLabel
+                } else if keyLabel == "自动识别" {
+                    "自动识调"
+                } else {
+                    "自动 · \(keyLabel)"
+                }
+
+                HStack(spacing: 4) {
+                    Menu {
+                        Button("自动识别调性") {
+                            store.updatePolishKey(root: nil, scale: .major, manual: false)
+                        }
+                        Button("半音阶（不限调）") {
+                            store.updatePolishKey(root: 0, scale: .chromatic, manual: true)
+                        }
+                        Divider()
+                        Menu("大调") {
+                            ForEach(0..<12, id: \.self) { pc in
+                                Button("\(SingeeSessionStore.pitchClassNames[pc]) 大调") {
+                                    store.updatePolishKey(root: UInt8(pc), scale: .major, manual: true)
+                                }
+                            }
+                        }
+                        Menu("小调") {
+                            ForEach(0..<12, id: \.self) { pc in
+                                Button("\(SingeeSessionStore.pitchClassNames[pc]) 小调") {
+                                    store.updatePolishKey(root: UInt8(pc), scale: .minor, manual: true)
+                                }
+                            }
+                        }
+                    } label: {
+                        Text(keyMenuTitle)
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .disabled(isDisabled)
+                    .accessibilityIdentifier("menu-polish-key")
+                    .help("调性仅用于微调音准，不会强行拉回原唱旋律")
+
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 8, weight: .bold))
+                        .foregroundStyle(.tertiary)
+                        .allowsHitTesting(false)
+                }
+                .padding(.horizontal, 9)
+                .padding(.vertical, 4)
+                .background(SingeePalette.insetBackground(colorScheme), in: Capsule())
+
+                Button {
+                    withAnimation(.snappy(duration: 0.18)) {
+                        showPolishDetails.toggle()
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text("精调参数")
+                            .font(.caption.weight(.medium))
+                        Image(systemName: showPolishDetails ? "chevron.up" : "chevron.down")
+                            .font(.system(size: 8.5, weight: .bold))
+                    }
+                    .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.borderless)
+                .fixedSize()
+                .accessibilityIdentifier("btn-expand-polish")
+            }
+
+            HStack(spacing: 8) {
+                ForEach(presets, id: \.id) { item in
+                    let active: Bool = if let preset = item.preset {
+                        cfg.enabled && cfg.preset == preset
+                    } else {
+                        !cfg.enabled
+                    }
+                    let isHovered = hoveredPresetID == item.id
+
+                    Button {
+                        if let preset = item.preset {
+                            store.applyPolishPreset(preset)
+                        } else {
+                            store.setPolishDisabled()
+                        }
+                    } label: {
+                        Text(item.title)
+                            .font(.caption.weight(.semibold))
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 9)
+                            .foregroundStyle(active ? Color.white : Color.primary)
+                            .background(
+                                active
+                                    ? SingeePalette.vocalAccent
+                                    : (isHovered
+                                        ? Color.primary.opacity(0.08)
+                                        : SingeePalette.insetBackground(colorScheme)),
+                                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            )
+                            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(isDisabled)
+                    .onHover { hovering in
+                        if hovering {
+                            hoveredPresetID = item.id
+                        } else if hoveredPresetID == item.id {
+                            hoveredPresetID = nil
+                        }
+                    }
+                    .accessibilityIdentifier(item.id)
+                    .accessibilityLabel(item.title)
+                    .accessibilityAddTraits(active ? .isSelected : [])
+                }
+            }
+
+            HStack(spacing: 12) {
+                Button {
+                    store.openNoteTuningSheet()
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "music.note.list")
+                            .font(.caption2)
+                        Text(cfg.noteEdits.isEmpty ? "微调音符" : "微调音符 (\(cfg.noteEdits.count))")
+                            .font(.caption.weight(.medium))
+                    }
+                    .foregroundStyle(SingeePalette.vocalAccent)
+                }
+                .buttonStyle(.plain)
+                .disabled(isDisabled)
+                .accessibilityIdentifier("btn-open-note-editor")
+
+                Spacer()
+
+                Button {
+                    store.autoBalanceSelectedProjectLoudness()
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "slider.horizontal.3")
+                            .font(.caption2)
+                        Text("智能配平音量")
+                            .font(.caption.weight(.medium))
+                    }
+                    .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .disabled(isDisabled || isPolishing)
+                .accessibilityIdentifier("btn-auto-balance")
+                .help("按伴奏响度自动将人声配平到 +2.5 dB 领先位置")
+            }
+
+            if showPolishDetails {
+                Divider()
+                    .opacity(0.55)
+
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 16) {
+                        polishSliderCell(
+                            title: "修音强度",
+                            value: Double(cfg.pitchAmount),
+                            identifier: "slider-polish-amount",
+                            disabled: isDisabled || !cfg.enabled
+                        ) { store.updatePolishSliders(pitchAmount: Float($0)) }
+
+                        polishSliderCell(
+                            title: "过渡速度",
+                            value: Double(cfg.pitchSpeed),
+                            identifier: "slider-polish-speed",
+                            disabled: isDisabled || !cfg.enabled
+                        ) { store.updatePolishSliders(pitchSpeed: Float($0)) }
+                    }
+
+                    HStack(spacing: 16) {
+                        polishSliderCell(
+                            title: "高音支撑",
+                            value: Double(cfg.highNoteSupport),
+                            identifier: "slider-polish-high-note",
+                            tooltip: "高音发虚或响度不够时自动托举音量并补充胸声厚度",
+                            disabled: isDisabled || !cfg.enabled
+                        ) { store.updatePolishSliders(highNoteSupport: Float($0)) }
+
+                        polishSliderCell(
+                            title: "房间除闷",
+                            value: Double(cfg.roomClarity),
+                            identifier: "slider-polish-room-clarity",
+                            tint: SingeePalette.bgmAccent,
+                            tooltip: "剥离卧室/桌面反射并动态消除 200–700 Hz 闷罐驻波",
+                            disabled: isDisabled || !cfg.enabled
+                        ) { store.updatePolishSliders(roomClarity: Float($0)) }
+                    }
+
+                    HStack(spacing: 16) {
+                        polishSliderCell(
+                            title: "清晰通透",
+                            value: Double(cfg.clarity),
+                            identifier: "slider-polish-clarity",
+                            disabled: isDisabled || !cfg.enabled
+                        ) { store.updatePolishSliders(clarity: Float($0)) }
+
+                        polishSliderCell(
+                            title: "空间混响",
+                            value: Double(cfg.reverb),
+                            identifier: "slider-polish-reverb",
+                            disabled: isDisabled || !cfg.enabled
+                        ) { store.updatePolishSliders(reverb: Float($0)) }
+                    }
+
+                    polishSliderCell(
+                        title: "伴奏融合度",
+                        value: Double(cfg.mixGlue),
+                        identifier: "slider-polish-mix-glue",
+                        tint: SingeePalette.bgmAccent,
+                        tooltip: "伴奏中置频段动态让位、音色冷暖匹配、段落响度跟随与总线胶水融合强度。",
+                        disabled: isDisabled || !cfg.enabled
+                    ) { store.updatePolishSliders(mixGlue: Float($0)) }
+                }
+                .padding(.top, 2)
+            }
+        }
+        .studioCard(cornerRadius: 16, padding: 14)
     }
 
     @ViewBuilder
-    private func processAllButton(bothDone: Bool, disabled: Bool, otherAIBusy: Bool) -> some View {
-        let label = bothDone ? "重新全部处理" : "一键全部处理"
-        let tip = otherAIBusy ? "其他作品正在处理中，请稍候" : "同时去除伴奏原唱、提取干净人声并自动修音"
-        if bothDone {
-            Button(label) {
-                store.requestProcessAllAIForSelectedProject()
+    private func polishSliderCell(
+        title: String,
+        value: Double,
+        identifier: String,
+        tint: Color = SingeePalette.vocalAccent,
+        tooltip: String? = nil,
+        disabled: Bool,
+        onChange: @escaping (Double) -> Void
+    ) -> some View {
+        let cell = VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(title)
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Text("\(Int((min(max(value, 0), 1) * 100).rounded()))%")
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(disabled ? HierarchicalShapeStyle.tertiary : HierarchicalShapeStyle.secondary)
             }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-            .disabled(disabled)
-            .accessibilityIdentifier("btn-ai-process-all")
-            .help(tip)
+
+            StudioFaderSlider(
+                value: Binding(
+                    get: { min(max(value, 0), 1) },
+                    set: { onChange($0) }
+                ),
+                range: 0.0...1.0,
+                defaultMark: nil,
+                snapEpsilon: 0.0,
+                tint: tint,
+                isEnabled: !disabled,
+                accessibilityId: identifier,
+                accessibilityTitle: title
+            )
+        }
+        .frame(maxWidth: .infinity)
+
+        if let tooltip {
+            cell.help(tooltip)
         } else {
-            Button(label) {
-                store.requestProcessAllAIForSelectedProject()
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(SingeePalette.vocalAccent)
-            .controlSize(.small)
-            .disabled(disabled)
-            .accessibilityIdentifier("btn-ai-process-all")
-            .help(tip)
+            cell
         }
     }
 
-    // MARK: - 4. Dual Channel Mixer Card
+    // MARK: - Section 4: Clean Volume & Alignment Card (Auto-Saved)
 
     private func tracksCard(_ project: SingeeCore.ProjectSummary) -> some View {
-        VStack(alignment: .leading, spacing: 11) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                Label("混音轨道", systemImage: "slider.horizontal.3")
-                    .font(.headline)
+                Text("音量与对齐")
+                    .font(.subheadline.weight(.semibold))
 
                 Spacer()
 
@@ -814,7 +1079,7 @@ struct MixExportView: View {
                     }
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
-                    .background(SingeePalette.warnAmber.opacity(0.15), in: Capsule())
+                    .background(SingeePalette.warnAmber.opacity(0.14), in: Capsule())
                 }
             }
 
@@ -826,12 +1091,11 @@ struct MixExportView: View {
                 bgmTrackRow(project)
             }
         }
-        .studioCard(cornerRadius: 14, padding: 14)
+        .studioCard(cornerRadius: 16, padding: 14)
     }
 
     private func vocalTrackRow(_ project: SingeeCore.ProjectSummary) -> some View {
         let isEcho = store.isCancellingEcho(projectID: project.projectId)
-        let isExportingThis = store.exportingProjectID == project.projectId
         let isSolo = store.soloTrack == .vocal
         let isMuted = store.mixVocalMuted
         let isAudible = (store.soloTrack == .none) ? !isMuted : isSolo
@@ -841,32 +1105,22 @@ struct MixExportView: View {
         let durationDeltaMs = project.hasBgm ? abs(vocalMs - bgmMs) : 0
 
         return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                HStack(spacing: 5) {
-                    RoundedRectangle(cornerRadius: 2, style: .continuous)
-                        .fill(SingeePalette.vocalAccent)
-                        .frame(width: 3.5, height: 18)
-                        .accessibilityHidden(true)
+            HStack(spacing: 8) {
+                HStack(spacing: 6) {
+                    Image(systemName: isMuted ? "mic.slash.fill" : "mic.fill")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(isMuted ? SingeePalette.dangerRed : SingeePalette.vocalAccent)
+                        .frame(width: 14)
 
-                    Label("我的人声", systemImage: "mic.fill")
-                        .font(.subheadline.weight(.semibold))
+                    Text("人声")
+                        .font(.subheadline.weight(.medium))
                         .lineLimit(1)
-                }
-                .frame(width: 82, alignment: .leading)
 
-                if project.hasCleanVocal {
-                    SlidingCapsuleSwitch(
-                        options: [(title: "原始", value: false), (title: "净声", value: true)],
-                        selection: useCleanVocalBinding,
-                        accent: SingeePalette.vocalAccent,
-                        isEnabled: !(isEcho || isExportingThis),
-                        accessibilityId: "picker-vocal-source"
-                    )
-                    .frame(width: 112)
-                } else if project.hasBgmInstrumental {
-                    Color.clear
-                        .frame(width: 112, height: 1)
+                    if project.hasCleanVocal && store.mixUseCleanVocal {
+                        compactBadge("净声", tint: SingeePalette.vocalAccent)
+                    }
                 }
+                .frame(width: 90, alignment: .leading)
 
                 muteButton(
                     isMuted: isMuted,
@@ -896,13 +1150,13 @@ struct MixExportView: View {
                     accessibilityId: nil,
                     accessibilityTitle: "人声音量"
                 )
-                .frame(minWidth: 72)
+                .frame(minWidth: 120)
                 .opacity(isAudible ? 1.0 : 0.42)
 
                 Text(SingeeSessionStore.formatSignedDb(store.mixVocalGainDb))
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(isAudible ? .primary : .secondary)
-                    .frame(width: 50, alignment: .trailing)
+                    .frame(width: 52, alignment: .trailing)
                     .onTapGesture(count: 2) {
                         store.updateMixVocalGainDb(0)
                     }
@@ -912,9 +1166,11 @@ struct MixExportView: View {
                     expandDrawerButton(
                         isExpanded: isExpanded,
                         identifier: "btn-expand-vocal",
-                        label: isExpanded ? "收起人声详情" : "展开人声详情"
+                        label: isExpanded ? "收起人声与对齐设置" : "展开人声与对齐设置"
                     ) {
-                        showVocalDetails.toggle()
+                        withAnimation(.snappy(duration: 0.18)) {
+                            showVocalDetails.toggle()
+                        }
                     }
                 }
             }
@@ -967,9 +1223,28 @@ struct MixExportView: View {
         let isProcessingThis = store.isProcessing(projectID: project.projectId)
         let isExportingThis = store.exportingProjectID == project.projectId
 
-        return VStack(alignment: .leading, spacing: 9) {
+        return VStack(alignment: .leading, spacing: 10) {
+            if project.hasCleanVocal {
+                HStack(spacing: 8) {
+                    Text("人声音源")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 4)
+                    SlidingCapsuleSwitch(
+                        options: [(title: "原始干声", value: false), (title: "AI 净声", value: true)],
+                        selection: useCleanVocalBinding,
+                        accent: SingeePalette.vocalAccent,
+                        isEnabled: !(isEcho || isExportingThis),
+                        accessibilityId: "picker-vocal-source"
+                    )
+                    .frame(width: 154)
+                }
+
+                Divider().opacity(0.55)
+            }
+
             HStack(spacing: 4) {
-                Text("人声对齐")
+                Text("双轨对齐")
                     .font(.caption.weight(.medium))
                     .foregroundStyle(.secondary)
                 Spacer(minLength: 4)
@@ -1050,15 +1325,13 @@ struct MixExportView: View {
                     ProgressView(value: store.echoProgress, total: 1.0)
                 }
             } else {
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: 8) {
-                        Text("外放人声提取")
+                        Text("外放人声净声")
                             .font(.caption.weight(.medium))
                             .foregroundStyle(.secondary)
                         if store.activeAcousticProfile != nil {
                             compactBadge("已启用本机声学模型", tint: SingeePalette.okGreen)
-                        } else {
-                            compactBadge("自动前奏自学习", tint: .secondary)
                         }
                         Spacer(minLength: 4)
 
@@ -1121,39 +1394,28 @@ struct MixExportView: View {
 
     private func bgmTrackRow(_ project: SingeeCore.ProjectSummary) -> some View {
         let isSep = store.isSeparating(projectID: project.projectId)
-        let isExportingThis = store.exportingProjectID == project.projectId
         let isSolo = store.soloTrack == .bgm
         let isMuted = store.mixBgmMuted
         let isAudible = (store.soloTrack == .none) ? !isMuted : isSolo
         let isExpanded = showBgmDetails || isSep
 
         return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                HStack(spacing: 5) {
-                    RoundedRectangle(cornerRadius: 2, style: .continuous)
-                        .fill(SingeePalette.bgmAccent)
-                        .frame(width: 3.5, height: 18)
-                        .accessibilityHidden(true)
+            HStack(spacing: 8) {
+                HStack(spacing: 6) {
+                    Image(systemName: isMuted ? "speaker.slash.fill" : "music.note")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(isMuted ? SingeePalette.dangerRed : SingeePalette.bgmAccent)
+                        .frame(width: 14)
 
-                    Label("伴奏", systemImage: "music.note")
-                        .font(.subheadline.weight(.semibold))
+                    Text("伴奏")
+                        .font(.subheadline.weight(.medium))
                         .lineLimit(1)
-                }
-                .frame(width: 82, alignment: .leading)
 
-                if project.hasBgmInstrumental {
-                    SlidingCapsuleSwitch(
-                        options: [(title: "纯伴奏", value: true), (title: "原曲", value: false)],
-                        selection: bgmInstrumentalModeBinding,
-                        accent: SingeePalette.bgmAccent,
-                        isEnabled: !(isSep || isExportingThis),
-                        accessibilityId: nil
-                    )
-                    .frame(width: 112)
-                } else if project.hasCleanVocal {
-                    Color.clear
-                        .frame(width: 112, height: 1)
+                    if project.hasBgmInstrumental && store.mixOriginalVocalMix <= 0.05 {
+                        compactBadge("纯伴奏", tint: SingeePalette.okGreen)
+                    }
                 }
+                .frame(width: 90, alignment: .leading)
 
                 muteButton(
                     isMuted: isMuted,
@@ -1181,13 +1443,13 @@ struct MixExportView: View {
                     accessibilityId: nil,
                     accessibilityTitle: "伴奏音量"
                 )
-                .frame(minWidth: 72)
+                .frame(minWidth: 120)
                 .opacity(isAudible ? 1.0 : 0.42)
 
                 Text(SingeeSessionStore.formatSignedDb(store.mixBgmGainDb))
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(isAudible ? .primary : .secondary)
-                    .frame(width: 50, alignment: .trailing)
+                    .frame(width: 52, alignment: .trailing)
                     .onTapGesture(count: 2) {
                         store.updateMixBgmGainDb(0)
                     }
@@ -1196,9 +1458,11 @@ struct MixExportView: View {
                 expandDrawerButton(
                     isExpanded: isExpanded,
                     identifier: "btn-expand-bgm",
-                    label: isExpanded ? "收起伴奏详情" : "展开伴奏详情"
+                    label: isExpanded ? "收起伴奏与原唱设置" : "展开伴奏与原唱设置"
                 ) {
-                    showBgmDetails.toggle()
+                    withAnimation(.snappy(duration: 0.18)) {
+                        showBgmDetails.toggle()
+                    }
                 }
             }
 
@@ -1238,14 +1502,24 @@ struct MixExportView: View {
                     "\(pct)%"
                 }
                 VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 6) {
-                        Text("原唱音量")
+                    HStack(spacing: 8) {
+                        Text("原唱保留")
                             .font(.caption.weight(.medium))
                             .foregroundStyle(.secondary)
                         Text(mixLabel)
                             .font(.caption.monospacedDigit())
                             .foregroundStyle(.primary)
                         Spacer(minLength: 4)
+
+                        SlidingCapsuleSwitch(
+                            options: [(title: "纯伴奏", value: true), (title: "原曲", value: false)],
+                            selection: bgmInstrumentalModeBinding,
+                            accent: SingeePalette.bgmAccent,
+                            isEnabled: !isExportingThis,
+                            accessibilityId: nil
+                        )
+                        .frame(width: 112)
+
                         if store.supportsCoreAI {
                             Button("重新去原唱") {
                                 store.requestSeparateSelectedProjectBgm()
@@ -1272,7 +1546,7 @@ struct MixExportView: View {
                         tint: SingeePalette.bgmAccent,
                         isEnabled: true,
                         accessibilityId: "slider-orig-vocal-mix",
-                        accessibilityTitle: "原唱音量"
+                        accessibilityTitle: "原唱保留比例"
                     )
                     .frame(minWidth: 120)
                 }
@@ -1307,414 +1581,6 @@ struct MixExportView: View {
         .studioInset(cornerRadius: 10, padding: 10)
     }
 
-    // MARK: - 5. Dedicated Vocal Polish & Auto-Tune Card
-
-    private func vocalPolishCard(_ project: SingeeCore.ProjectSummary) -> some View {
-        let isEcho = store.isCancellingEcho(projectID: project.projectId)
-        let isExportingThis = store.exportingProjectID == project.projectId
-        let isDisabled = isEcho || isExportingThis
-        let cfg = store.polishConfig
-        let isPolishing = store.isPolishing(projectID: project.projectId)
-        let isComparing = store.isComparingDryVocal
-        let keyLabel = SingeeSessionStore.formatKeyLabel(
-            root: cfg.keyRoot ?? store.selectedProjectPolishResult?.detectedKeyRootPitchClass,
-            scale: cfg.keyManual ? cfg.scale : (store.selectedProjectPolishResult?.detectedScale ?? cfg.scale)
-        )
-        let presets: [(title: String, id: String, icon: String, sub: String, preset: SingeeCore.VocalPolishPreset?)] = [
-            ("原声", "btn-preset-off", "waveform", "关闭修音", nil),
-            ("自然微修", "btn-preset-natural", "leaf", "保留原味", .natural),
-            ("流行 KTV", "btn-preset-pop-ktv", "mic.fill", "清亮稳音", .popKtv),
-            ("录音棚", "btn-preset-studio", "slider.vertical.3", "细腻通透", .studio),
-            ("温暖民谣", "btn-preset-warm-folk", "guitars", "柔润贴耳", .warmFolk),
-            ("轻电音", "btn-preset-light-electro", "bolt.fill", "紧致吸附", .lightElectro),
-        ]
-
-        return VStack(alignment: .leading, spacing: 11) {
-            HStack(spacing: 6) {
-                Text("修音与音色")
-                    .font(.headline)
-                    .lineLimit(1)
-                    .fixedSize()
-
-                if cfg.enabled && cfg.preset == .custom {
-                    compactBadge("自定义", tint: SingeePalette.vocalAccent)
-                }
-
-                if isPolishing {
-                    ProgressView()
-                        .controlSize(.mini)
-                }
-
-                if let res = store.selectedProjectPolishResult, cfg.enabled {
-                    compactBadge(
-                        String(format: "音准 %.0f¢ → %.0f¢", res.medianAbsCentsBefore, res.medianAbsCentsAfter),
-                        tint: SingeePalette.okGreen
-                    )
-                }
-
-                Spacer(minLength: 4)
-
-                Menu {
-                    Button("自动识别") {
-                        store.updatePolishKey(root: nil, scale: .major, manual: false)
-                    }
-                    Button("半音阶（自由转调）") {
-                        store.updatePolishKey(root: 0, scale: .chromatic, manual: true)
-                    }
-                    Divider()
-                    Menu("大调") {
-                        ForEach(0..<12, id: \.self) { pc in
-                            Button("\(SingeeSessionStore.pitchClassNames[pc]) 大调") {
-                                store.updatePolishKey(root: UInt8(pc), scale: .major, manual: true)
-                            }
-                        }
-                    }
-                    Menu("小调") {
-                        ForEach(0..<12, id: \.self) { pc in
-                            Button("\(SingeeSessionStore.pitchClassNames[pc]) 小调") {
-                                store.updatePolishKey(root: UInt8(pc), scale: .minor, manual: true)
-                            }
-                        }
-                    }
-                } label: {
-                    HStack(spacing: 3) {
-                        Image(systemName: "music.quarternote.3")
-                            .font(.system(size: 10))
-                        Text(cfg.keyManual ? keyLabel : "自动 · \(keyLabel)")
-                            .font(.caption2.weight(.medium))
-                            .lineLimit(1)
-                    }
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3)
-                    .background(SingeePalette.insetBackground(colorScheme), in: Capsule())
-                    .overlay(
-                        Capsule()
-                            .strokeBorder(SingeePalette.cardBorder(colorScheme), lineWidth: 1)
-                    )
-                }
-                .menuStyle(.borderlessButton)
-                .fixedSize()
-                .disabled(isDisabled)
-                .accessibilityIdentifier("menu-polish-key")
-                .help("调性仅用于微调音准，不会强行拉回原唱旋律")
-
-                Toggle(
-                    isOn: Binding(
-                        get: { isComparing },
-                        set: { store.setComparingDryVocal($0) }
-                    )
-                ) {
-                    Text("对比未修")
-                        .font(.caption2)
-                        .lineLimit(1)
-                }
-                .toggleStyle(.button)
-                .controlSize(.small)
-                .disabled(isDisabled || !cfg.enabled || !project.hasPolishedVocal)
-                .accessibilityIdentifier("btn-ab-dry-compare")
-                .help("即时切换试听未修音人声，零延迟不中断播放")
-
-                Button {
-                    store.autoBalanceSelectedProjectLoudness()
-                } label: {
-                    Text("配平音量")
-                        .font(.caption2)
-                        .lineLimit(1)
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .disabled(isDisabled || isPolishing)
-                .accessibilityIdentifier("btn-auto-balance")
-                .help("按伴奏响度自动将人声配平到 +2.5 dB 领先位置")
-
-                Button {
-                    showPolishDetails.toggle()
-                } label: {
-                    HStack(spacing: 3) {
-                        Text("调音参数")
-                            .font(.caption2.weight(.medium))
-                            .lineLimit(1)
-                        Image(systemName: showPolishDetails ? "chevron.up" : "chevron.down")
-                            .font(.system(size: 8, weight: .semibold))
-                    }
-                    .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.borderless)
-                .fixedSize()
-                .accessibilityIdentifier("btn-expand-polish")
-            }
-
-            HStack(spacing: 6) {
-                ForEach(presets, id: \.id) { item in
-                    let active: Bool = if let preset = item.preset {
-                        cfg.enabled && cfg.preset == preset
-                    } else {
-                        !cfg.enabled
-                    }
-                    let isHovered = hoveredPresetID == item.id
-
-                    Button {
-                        if let preset = item.preset {
-                            store.applyPolishPreset(preset)
-                        } else {
-                            store.setPolishDisabled()
-                        }
-                    } label: {
-                        VStack(spacing: 4) {
-                            Image(systemName: item.icon)
-                                .font(.system(size: 14, weight: active ? .semibold : .regular))
-                                .foregroundStyle(active ? SingeePalette.vocalAccent : Color.secondary)
-
-                            Text(item.title)
-                                .font(.caption.weight(active ? .semibold : .medium))
-                                .foregroundStyle(active ? Color.primary : Color.primary.opacity(0.88))
-                                .lineLimit(1)
-
-                            Text(item.sub)
-                                .font(.caption2)
-                                .foregroundStyle(active ? SingeePalette.vocalAccent.opacity(0.9) : Color.secondary)
-                                .lineLimit(1)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 9)
-                        .padding(.horizontal, 6)
-                        .background(
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .fill(
-                                    active
-                                        ? SingeePalette.vocalAccent.opacity(colorScheme == .dark ? 0.22 : 0.12)
-                                        : (isHovered
-                                            ? Color.primary.opacity(0.06)
-                                            : SingeePalette.insetBackground(colorScheme))
-                                )
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .strokeBorder(
-                                    active
-                                        ? SingeePalette.vocalAccent.opacity(0.75)
-                                        : SingeePalette.cardBorder(colorScheme),
-                                    lineWidth: active ? 1.5 : 1
-                                )
-                        )
-                        .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(isDisabled)
-                    .onHover { hovering in
-                        if hovering {
-                            hoveredPresetID = item.id
-                        } else if hoveredPresetID == item.id {
-                            hoveredPresetID = nil
-                        }
-                    }
-                    .accessibilityIdentifier(item.id)
-                    .accessibilityLabel("\(item.title)，\(item.sub)")
-                    .accessibilityAddTraits(active ? .isSelected : [])
-                }
-            }
-
-            if showPolishDetails {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(spacing: 14) {
-                        polishSliderCell(
-                            title: "修音强度",
-                            value: Double(cfg.pitchAmount),
-                            identifier: "slider-polish-amount",
-                            disabled: isDisabled || !cfg.enabled
-                        ) { store.updatePolishSliders(pitchAmount: Float($0)) }
-
-                        polishSliderCell(
-                            title: "过渡速度",
-                            value: Double(cfg.pitchSpeed),
-                            identifier: "slider-polish-speed",
-                            disabled: isDisabled || !cfg.enabled
-                        ) { store.updatePolishSliders(pitchSpeed: Float($0)) }
-                    }
-
-                    HStack(spacing: 14) {
-                        polishSliderCell(
-                            title: "高音支撑",
-                            value: Double(cfg.highNoteSupport),
-                            identifier: "slider-polish-high-note",
-                            tooltip: "高音发虚或响度不够时自动托举音量并补充胸声厚度",
-                            disabled: isDisabled || !cfg.enabled
-                        ) { store.updatePolishSliders(highNoteSupport: Float($0)) }
-
-                        polishSliderCell(
-                            title: "房间除闷",
-                            value: Double(cfg.roomClarity),
-                            identifier: "slider-polish-room-clarity",
-                            tooltip: "剥离卧室/桌面反射并动态消除 200–700 Hz 闷罐驻波",
-                            disabled: isDisabled || !cfg.enabled
-                        ) { store.updatePolishSliders(roomClarity: Float($0)) }
-                    }
-
-                    HStack(spacing: 14) {
-                        polishSliderCell(
-                            title: "高频通透",
-                            value: Double(cfg.clarity),
-                            identifier: "slider-polish-clarity",
-                            disabled: isDisabled || !cfg.enabled
-                        ) { store.updatePolishSliders(clarity: Float($0)) }
-
-                        polishSliderCell(
-                            title: "空间混响",
-                            value: Double(cfg.reverb),
-                            identifier: "slider-polish-reverb",
-                            disabled: isDisabled || !cfg.enabled
-                        ) { store.updatePolishSliders(reverb: Float($0)) }
-                    }
-
-                    polishSliderCell(
-                        title: "伴奏融合度",
-                        value: Double(cfg.mixGlue),
-                        identifier: "slider-polish-mix-glue",
-                        tooltip: "伴奏中置频段动态让位、音色冷暖匹配、段落响度跟随与总线胶水融合强度。",
-                        disabled: isDisabled || !cfg.enabled
-                    ) { store.updatePolishSliders(mixGlue: Float($0)) }
-
-                    Divider()
-                        .opacity(0.55)
-
-                    HStack(spacing: 8) {
-                        Image(systemName: cfg.pitchSpeed < 0.85 ? "checkmark.shield" : "bolt.circle")
-                            .font(.caption)
-                            .foregroundStyle(cfg.pitchSpeed < 0.85 ? SingeePalette.okGreen : SingeePalette.vocalAccent)
-
-                        Text(cfg.pitchSpeed < 0.85 ? "已开启自由发挥保护（半音即兴 + 滑音退让 + 自然颤音）" : "当前为强吸附模式（轻电音）")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-
-                        Spacer(minLength: 6)
-
-                        Button {
-                            store.openNoteTuningSheet()
-                        } label: {
-                            Label("手动微调音符…", systemImage: "pianokeys")
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .disabled(isDisabled)
-                        .accessibilityIdentifier("btn-open-note-editor")
-                    }
-                }
-                .studioInset(cornerRadius: 10, padding: 12)
-            }
-        }
-        .studioCard(cornerRadius: 14, padding: 14)
-    }
-
-    @ViewBuilder
-    private func polishSliderCell(
-        title: String,
-        value: Double,
-        identifier: String,
-        tooltip: String? = nil,
-        disabled: Bool,
-        onChange: @escaping (Double) -> Void
-    ) -> some View {
-        let cell = VStack(alignment: .leading, spacing: 5) {
-            HStack {
-                Text(title)
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Text("\(Int((min(max(value, 0), 1) * 100).rounded()))%")
-                    .font(.caption2.monospacedDigit())
-                    .foregroundStyle(disabled ? HierarchicalShapeStyle.tertiary : HierarchicalShapeStyle.primary)
-            }
-
-            StudioFaderSlider(
-                value: Binding(
-                    get: { min(max(value, 0), 1) },
-                    set: { onChange($0) }
-                ),
-                range: 0.0...1.0,
-                defaultMark: nil,
-                snapEpsilon: 0.0,
-                tint: SingeePalette.vocalAccent,
-                isEnabled: !disabled,
-                accessibilityId: identifier,
-                accessibilityTitle: title
-            )
-        }
-        .frame(maxWidth: .infinity)
-
-        if let tooltip {
-            cell.help(tooltip)
-        } else {
-            cell
-        }
-    }
-
-    // MARK: - 6. Export Card
-
-    private func exportBar(_ project: SingeeCore.ProjectSummary) -> some View {
-        let isProcessingThis = store.isProcessing(projectID: project.projectId)
-        let isExportingThis = store.exportingProjectID == project.projectId
-
-        return HStack(spacing: 10) {
-            Text("导出格式")
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(.secondary)
-
-            Picker("导出格式", selection: exportFormatBinding) {
-                ForEach(MacExportFormat.allCases, id: \.self) { format in
-                    Text(format.title).tag(format)
-                }
-            }
-            .labelsHidden()
-            .controlSize(.small)
-            .frame(maxWidth: 210)
-            .disabled(isProcessingThis || store.isExporting)
-
-            Spacer(minLength: 8)
-
-            if let notice = store.lastExportNotice {
-                HStack(spacing: 5) {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(SingeePalette.okGreen)
-                        .font(.caption)
-                    Text(notice)
-                        .font(.caption2.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    if store.lastExportedURL != nil {
-                        Button("在访达中显示") {
-                            store.revealLastExportInFinder()
-                        }
-                        .buttonStyle(.link)
-                        .font(.caption2)
-                    }
-                }
-                .frame(minWidth: 0)
-            }
-
-            Button {
-                Task { await store.exportSelectedProject(format: store.selectedExportFormat) }
-            } label: {
-                HStack(spacing: 5) {
-                    if isExportingThis {
-                        ProgressView()
-                            .controlSize(.small)
-                    } else {
-                        Image(systemName: "square.and.arrow.up")
-                    }
-                    Text(isExportingThis ? "导出中…" : "导出作品")
-                }
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(SingeePalette.vocalAccent)
-            .controlSize(.regular)
-            .disabled(isProcessingThis || store.isExporting)
-            .accessibilityIdentifier("btn-export")
-        }
-        .studioCard(cornerRadius: 14, padding: 12)
-    }
-
     // MARK: - Controls & Helpers
 
     private func muteButton(
@@ -1729,15 +1595,8 @@ struct MixExportView: View {
                 .foregroundStyle(isMuted ? SingeePalette.dangerRed : Color.secondary)
                 .frame(width: 26, height: 22)
                 .background(
-                    (isMuted ? SingeePalette.dangerRed.opacity(0.16) : SingeePalette.insetBackground(colorScheme)),
+                    (isMuted ? SingeePalette.dangerRed.opacity(0.15) : SingeePalette.insetBackground(colorScheme)),
                     in: RoundedRectangle(cornerRadius: 6, style: .continuous)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .strokeBorder(
-                            isMuted ? SingeePalette.dangerRed.opacity(0.45) : SingeePalette.cardBorder(colorScheme),
-                            lineWidth: 1
-                        )
                 )
         }
         .buttonStyle(.plain)
@@ -1760,15 +1619,8 @@ struct MixExportView: View {
                 .padding(.horizontal, 8)
                 .frame(height: 22)
                 .background(
-                    (isSolo ? SingeePalette.warnAmber.opacity(0.18) : SingeePalette.insetBackground(colorScheme)),
+                    (isSolo ? SingeePalette.warnAmber.opacity(0.16) : SingeePalette.insetBackground(colorScheme)),
                     in: RoundedRectangle(cornerRadius: 6, style: .continuous)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .strokeBorder(
-                            isSolo ? SingeePalette.warnAmber.opacity(0.45) : SingeePalette.cardBorder(colorScheme),
-                            lineWidth: 1
-                        )
                 )
         }
         .buttonStyle(.plain)
@@ -1785,18 +1637,16 @@ struct MixExportView: View {
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            HStack(spacing: 3) {
-                Text("更多")
-                Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                    .font(.system(size: 9, weight: .semibold))
-            }
-            .font(.caption)
-            .foregroundStyle(.secondary)
+            Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .frame(width: 24, height: 22)
+                .contentShape(Rectangle())
         }
-        .buttonStyle(.borderless)
-        .controlSize(.small)
+        .buttonStyle(.plain)
         .accessibilityIdentifier(identifier)
         .accessibilityLabel(label)
+        .help(label)
     }
 
     private func inlineNoticeRow(
@@ -1832,7 +1682,7 @@ struct MixExportView: View {
             .padding(.horizontal, 6)
             .padding(.vertical, 1.5)
             .background(
-                tint == .secondary ? Color.primary.opacity(0.06) : tint.opacity(0.13),
+                tint == .secondary ? Color.primary.opacity(0.06) : tint.opacity(0.12),
                 in: Capsule()
             )
     }
