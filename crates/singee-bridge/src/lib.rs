@@ -12,7 +12,8 @@ use singee_core_shared::errors::{ErrorCode, SafeError};
 use singee_core_shared::timebase::ms_to_frames;
 use singee_mix::adapter as mix_adapter;
 use singee_mix::infra::{
-    SpectralRoomPurifier, StudioVocalChainProcessor, VoxGlueV4ConsoleProcessor,
+    SpectralRoomPurifier, StudioVocalChainProcessor, VOXGLUE_V4_PRE_ANCHOR_TARGET_DB,
+    VoxGlueV4ConsoleProcessor, apply_vocal_pre_anchor_48k,
 };
 use singee_pitch::adapter as pitch_adapter;
 use singee_pitch::infra::{
@@ -1327,6 +1328,7 @@ struct VocalPolishStage {
 struct CachedVoxGlueStage {
     cache_key: u64,
     stage: VocalPolishStage,
+    pre_anchor_gain: f32,
     window_count: u32,
     features_flat: Vec<f32>,
     window_weights: Vec<f32>,
@@ -2015,9 +2017,16 @@ pub fn prepare_project_voxglue_job(
         offset_frames,
     )?;
 
+    let (anchored_vocal, pre_anchor_gain) = apply_vocal_pre_anchor_48k(
+        &stage.tuned_mono,
+        &aligned_bgm_stereo,
+        stage.sample_rate_hz,
+        VOXGLUE_V4_PRE_ANCHOR_TARGET_DB,
+    );
+
     let batch = mix_adapter::extract_voxglue_v4_windows(
         &VoxGlueV4ConsoleProcessor,
-        &stage.tuned_mono,
+        &anchored_vocal,
         &aligned_bgm_stereo,
         stage.sample_rate_hz,
     )?;
@@ -2035,6 +2044,7 @@ pub fn prepare_project_voxglue_job(
         *guard = Some(CachedVoxGlueStage {
             cache_key,
             stage,
+            pre_anchor_gain,
             window_count: batch.window_count as u32,
             features_flat: batch.features_flat,
             window_weights: batch.window_weights,
@@ -2084,12 +2094,12 @@ pub fn render_project_voxglue_polish(
         bgm_lufs_db,
     );
 
-    let (stage, window_weights) = {
+    let (stage, pre_anchor_gain, window_weights) = {
         let cached = LAST_VOXGLUE_STAGE.lock().ok().and_then(|guard| {
             guard
                 .as_ref()
                 .filter(|c| c.cache_key == cache_key)
-                .map(|c| (c.stage.clone(), c.window_weights.clone()))
+                .map(|c| (c.stage.clone(), c.pre_anchor_gain, c.window_weights.clone()))
         });
         if let Some(hit) = cached {
             hit
@@ -2101,8 +2111,25 @@ pub fn render_project_voxglue_polish(
                 bgm_lufs_db,
                 use_clean_vocal,
             )?;
+            let offset_f = ms_to_frames(fresh.offset_ms, fresh.sample_rate_hz);
+            let gain = load_aligned_effective_bgm_stereo(
+                bundle_dir,
+                &record,
+                fresh.tuned_mono.len(),
+                fresh.sample_rate_hz,
+                offset_f,
+            )
+            .map(|bgm| {
+                singee_mix::infra::compute_vocal_pre_anchor_gain_48k(
+                    &fresh.tuned_mono,
+                    &bgm,
+                    fresh.sample_rate_hz,
+                    VOXGLUE_V4_PRE_ANCHOR_TARGET_DB,
+                )
+            })
+            .unwrap_or(1.0);
             let weights = vec![1.0_f32; curves.window_count as usize];
-            (fresh, weights)
+            (fresh, gain, weights)
         }
     };
 
@@ -2125,9 +2152,14 @@ pub fn render_project_voxglue_polish(
         reverb: config.reverb,
     };
 
+    let anchored_vocal: Vec<f32> = stage
+        .tuned_mono
+        .iter()
+        .map(|&s| s * pre_anchor_gain)
+        .collect();
     let console_out = mix_adapter::render_voxglue_v4_vocal_and_curves(
         &VoxGlueV4ConsoleProcessor,
-        &stage.tuned_mono,
+        &anchored_vocal,
         &window_weights,
         &predictions,
         &controls,

@@ -18,7 +18,7 @@ mod tests {
     };
     use crate::infra::{
         Biquad, NoopDenoiser, SpectralRoomPurifier, StudioVocalChainProcessor,
-        VoxGlueV4ConsoleProcessor,
+        VOXGLUE_V4_PRE_ANCHOR_TARGET_DB, VoxGlueV4ConsoleProcessor, apply_vocal_pre_anchor_48k,
     };
 
     const SR: u32 = 48_000;
@@ -1577,6 +1577,52 @@ mod tests {
         assert!(
             side_delta_db < 0.02,
             "expected VoxGlue BGM Side channel untouched (< 0.02 dB), got {side_delta_db:.4} dB"
+        );
+    }
+
+    #[test]
+    fn voxglue_v4_2_pre_anchor_level_invariance_within_0_1_db() {
+        let len = SR as usize * 2;
+        let base_vocal = sine_wave(440.0, -20.0, len, SR);
+        let scale_lo = 10.0_f32.powf(-12.0 / 20.0);
+        let scale_hi = 10.0_f32.powf(12.0 / 20.0);
+        let vocal_lo: Vec<f32> = base_vocal.iter().map(|&s| s * scale_lo).collect();
+        let vocal_hi: Vec<f32> = base_vocal.iter().map(|&s| s * scale_hi).collect();
+
+        let mut bgm = vec![0.0_f32; len * 2];
+        for i in 0..len {
+            let t = i as f64 / f64::from(SR);
+            let m = (0.14 * (TAU * 320.0 * t).sin()) as f32;
+            let s = (0.06 * (TAU * 1_400.0 * t).cos()) as f32;
+            bgm[2 * i] = m + s;
+            bgm[2 * i + 1] = m - s;
+        }
+
+        let (anc_lo, g_lo) =
+            apply_vocal_pre_anchor_48k(&vocal_lo, &bgm, SR, VOXGLUE_V4_PRE_ANCHOR_TARGET_DB);
+        let (anc_hi, g_hi) =
+            apply_vocal_pre_anchor_48k(&vocal_hi, &bgm, SR, VOXGLUE_V4_PRE_ANCHOR_TARGET_DB);
+        let gain_ratio_db = 20.0 * (f64::from(g_lo) / f64::from(g_hi)).log10();
+        assert!(
+            (gain_ratio_db - 24.0).abs() < 1e-3,
+            "expected exact 24 dB compensation ratio across ±12 dB sweep, got {gain_ratio_db:.5} dB"
+        );
+
+        let batch_lo =
+            adapter::extract_voxglue_v4_windows(&VoxGlueV4ConsoleProcessor, &anc_lo, &bgm, SR)
+                .unwrap();
+        let batch_hi =
+            adapter::extract_voxglue_v4_windows(&VoxGlueV4ConsoleProcessor, &anc_hi, &bgm, SR)
+                .unwrap();
+        let max_diff = batch_lo
+            .features_flat
+            .iter()
+            .zip(batch_hi.features_flat.iter())
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0_f32, f32::max);
+        assert!(
+            max_diff < 1e-4,
+            "expected bit-close invariant features across ±12 dB mic gain, got max_diff={max_diff:.6}"
         );
     }
 }

@@ -906,7 +906,7 @@ fn decode_global_params(raw: &[f64; VOXGLUE_V4_GLOBAL_PARAMS]) -> DecodedGlobalP
         if v.is_finite() { v.clamp(0.0, 1.0) } else { 0.5 }
     };
     DecodedGlobalParams {
-        vocal_gain_db: -12.0 + 24.0 * g(0),
+        vocal_gain_db: -6.5 + 13.0 * g(0),
         bgm_gain_db: -12.0 + 24.0 * g(1),
         comp_thresh_db: -28.0 + 18.0 * g(2),
         comp_ratio: 1.5 + 3.5 * g(3),
@@ -1738,4 +1738,139 @@ impl VoxGlueConsolePort for VoxGlueV4ConsoleProcessor {
         }
         Ok(out)
     }
+}
+
+/// Default VoxGlue v4.1/v4.2 blind K-weighted vocal-to-BGM active-RMS pre-anchor target (dB).
+pub const VOXGLUE_V4_PRE_ANCHOR_TARGET_DB: f64 = -1.5;
+
+#[inline]
+fn apply_biquad_df2t(samples: &[f64], b: [f64; 3], a: [f64; 3]) -> Vec<f64> {
+    let mut z1 = 0.0_f64;
+    let mut z2 = 0.0_f64;
+    let mut out = Vec::with_capacity(samples.len());
+    for &x in samples {
+        let y = b[0] * x + z1;
+        z1 = b[1] * x - a[1] * y + z2;
+        z2 = b[2] * x - a[2] * y;
+        out.push(y);
+    }
+    out
+}
+
+/// Exact causal ITU-R BS.1770-4 48 kHz K-weighting filter matching `voxglue/benchmark.py:k_weight_48k`.
+fn k_weight_48k_mono(mono: &[f64]) -> Vec<f64> {
+    const B1: [f64; 3] = [1.53512485958697, -2.69169618940638, 1.19839281085285];
+    const A1: [f64; 3] = [1.0, -1.69065929318241, 0.73248077421585];
+    const B2: [f64; 3] = [1.0, -2.0, 1.0];
+    const A2: [f64; 3] = [1.0, -1.99004745483398, 0.99007225036621];
+    let stage1 = apply_biquad_df2t(mono, B1, A1);
+    apply_biquad_df2t(&stage1, B2, A2)
+}
+
+/// Computes the strictly blind K-weighted active-RMS vocal pre-anchor scalar gain matching
+/// `voxglue/benchmark.py:apply_vocal_pre_anchor`. Purely relative frame quantiles make the
+/// anchored output invariant across `±30 dB` input mic-gain differences.
+pub fn compute_vocal_pre_anchor_gain_48k(
+    vocal_mono: &[f32],
+    aligned_bgm_stereo: &[f32],
+    sample_rate_hz: u32,
+    target_db: f64,
+) -> f32 {
+    if sample_rate_hz != VOXGLUE_V4_SAMPLE_RATE_HZ
+        || vocal_mono.is_empty()
+        || aligned_bgm_stereo.len() != vocal_mono.len() * 2
+    {
+        return 1.0;
+    }
+
+    let n = vocal_mono.len();
+    let v_f64: Vec<f64> = vocal_mono.iter().map(|&s| sanitize_sample(s)).collect();
+    let mut b_l = Vec::with_capacity(n);
+    let mut b_r = Vec::with_capacity(n);
+    for i in 0..n {
+        b_l.push(sanitize_sample(aligned_bgm_stereo[2 * i]));
+        b_r.push(sanitize_sample(aligned_bgm_stereo[2 * i + 1]));
+    }
+    let v_kw = k_weight_48k_mono(&v_f64);
+    let bl_kw = k_weight_48k_mono(&b_l);
+    let br_kw = k_weight_48k_mono(&b_r);
+
+    let frame_len = (0.020 * f64::from(sample_rate_hz)).round().max(1.0) as usize;
+    let n_frames = n / frame_len;
+    let mut v_frm = Vec::with_capacity(n_frames.max(1));
+    let mut b_frm = Vec::with_capacity(n_frames.max(1));
+
+    if n_frames >= 1 {
+        for f in 0..n_frames {
+            let start = f * frame_len;
+            let mut v_sq = 0.0_f64;
+            let mut b_sq = 0.0_f64;
+            for i in 0..frame_len {
+                let idx = start + i;
+                v_sq += v_kw[idx] * v_kw[idx];
+                b_sq += bl_kw[idx] * bl_kw[idx] + br_kw[idx] * br_kw[idx];
+            }
+            v_frm.push((v_sq / frame_len as f64).max(0.0).sqrt());
+            b_frm.push((b_sq / (2 * frame_len) as f64).max(0.0).sqrt());
+        }
+    } else {
+        let mut v_sq = 0.0_f64;
+        let mut b_sq = 0.0_f64;
+        for i in 0..n {
+            v_sq += v_kw[i] * v_kw[i];
+            b_sq += bl_kw[i] * bl_kw[i] + br_kw[i] * br_kw[i];
+        }
+        v_frm.push((v_sq / n as f64).max(0.0).sqrt());
+        b_frm.push((b_sq / (2 * n) as f64).max(0.0).sqrt());
+    }
+
+    let v_q90 = quantile_linear(&v_frm, 0.90);
+    let b_q75 = quantile_linear(&b_frm, 0.75);
+    let v_thr = 0.18 * v_q90;
+    let b_thr = 0.18 * b_q75;
+
+    let mut v_act_sq = 0.0_f64;
+    let mut v_act_n = 0usize;
+    for &r in &v_frm {
+        if r >= v_thr {
+            v_act_sq += r * r;
+            v_act_n += 1;
+        }
+    }
+    let mut b_act_sq = 0.0_f64;
+    let mut b_act_n = 0usize;
+    for &r in &b_frm {
+        if r >= b_thr {
+            b_act_sq += r * r;
+            b_act_n += 1;
+        }
+    }
+
+    let rms_v_act = (v_act_sq / v_act_n.max(1) as f64).sqrt();
+    let rms_b_act = (b_act_sq / b_act_n.max(1) as f64).sqrt();
+    if v_q90 <= 1e-8 || rms_v_act <= 1e-12 || rms_b_act <= 1e-12 {
+        return 1.0;
+    }
+
+    let target_ratio = 10.0_f64.powf(target_db / 20.0);
+    let min_gain = 10.0_f64.powf(-30.0 / 20.0);
+    let max_gain = 10.0_f64.powf(30.0 / 20.0);
+    ((rms_b_act * target_ratio) / rms_v_act).clamp(min_gain, max_gain) as f32
+}
+
+/// Applies blind K-weighted vocal pre-anchoring and returns `(anchored_vocal, applied_gain)`.
+pub fn apply_vocal_pre_anchor_48k(
+    vocal_mono: &[f32],
+    aligned_bgm_stereo: &[f32],
+    sample_rate_hz: u32,
+    target_db: f64,
+) -> (Vec<f32>, f32) {
+    let gain = compute_vocal_pre_anchor_gain_48k(
+        vocal_mono,
+        aligned_bgm_stereo,
+        sample_rate_hz,
+        target_db,
+    );
+    let anchored = vocal_mono.iter().map(|&s| s * gain).collect();
+    (anchored, gain)
 }
