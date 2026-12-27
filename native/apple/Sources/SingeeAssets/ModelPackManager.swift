@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import BackgroundAssets
+import Compression
 import CryptoKit
 import Darwin
 import Foundation
@@ -163,21 +164,32 @@ public enum ModelPackCatalog: Sendable {
     public static let voxglueGeneralID = "mix-voxglue-v4"
     public static let voxglueDfnet3ID = "mix-voxglue-dfnet3-v4"
 
+    public static let defaultReleaseBaseURLString =
+        "https://github.com/zzqDeco/singee/releases/download/model-packs-v1"
+
+    public static func releaseArchiveURL(id: String, version: String) -> URL? {
+        let baseRaw = ProcessInfo.processInfo.environment["SINGEE_MODEL_PACK_BASE_URL"]?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let base = (baseRaw?.isEmpty == false ? baseRaw! : defaultReleaseBaseURLString)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        return URL(string: "\(base)/\(id)-\(version)-coreai.tar.gz")
+    }
+
     public static let all: [ModelPackCatalogEntry] = [
         ModelPackCatalogEntry(
             descriptor: ModelAssetDescriptor(
                 id: stemVocalRemovalID,
                 version: "1.1.0",
                 format: .aimodel,
-                sha256: String(repeating: "0", count: 64),
-                sizeBytes: 33_450_000,
+                sha256: "9645c06956591beaa05c2a44c2125a533c39d18707e289e3c25cc19300aba706",
+                sizeBytes: 33_470_220,
                 weightsLicense: "Upstream UVR / KUIELab MDX-Net (MIT code; verify UVR weight terms before commercial redistribution)",
                 attribution: "KUIELab & Woosung Choi (MDX-Net, MIT); Anjok07 / Ultimate Vocal Remover (UVR-MDX-NET-Inst_HQ_3)",
                 minOsVersion: "27.0",
                 nonCommercialOnly: true,
                 deliveryChannel: .httpsMirror
             ),
-            downloadURL: nil,
+            downloadURL: releaseArchiveURL(id: stemVocalRemovalID, version: "1.1.0"),
             convertHintCommand: ".runtime/ml-venv/bin/python tools/model-convert/convert_mdx_to_coreai.py --install"
         ),
         ModelPackCatalogEntry(
@@ -185,47 +197,47 @@ public enum ModelPackCatalog: Sendable {
                 id: vocalDenoiseID,
                 version: "1.0.0",
                 format: .aimodel,
-                sha256: String(repeating: "0", count: 64),
-                sizeBytes: 9_880_000,
+                sha256: "6cf90139a414812a4733331d9d9d6bc3a369b35532de602ee435a83ed475d2d3",
+                sizeBytes: 9_875_986,
                 weightsLicense: "MIT OR Apache-2.0",
                 attribution: "Hendrik Schröter et al. (DeepFilterNet3, FAU Erlangen-Nürnberg, MIT OR Apache-2.0)",
                 minOsVersion: "27.0",
                 nonCommercialOnly: false,
                 deliveryChannel: .httpsMirror
             ),
-            downloadURL: nil,
+            downloadURL: releaseArchiveURL(id: vocalDenoiseID, version: "1.0.0"),
             convertHintCommand: ".runtime/ml-venv/bin/python tools/model-convert/convert_dfnet3_to_coreai.py --install"
         ),
         ModelPackCatalogEntry(
             descriptor: ModelAssetDescriptor(
                 id: voxglueGeneralID,
-                version: "0.4.0",
+                version: "0.4.2",
                 format: .aimodel,
-                sha256: String(repeating: "0", count: 64),
-                sizeBytes: 18_220_000,
+                sha256: "3a301c6bf3cb7dfe1d85f144aac8cdbc47732551b6e8327746c7936c2be3550c",
+                sizeBytes: 18_379_290,
                 weightsLicense: "CC BY-NC-SA 4.0",
-                attribution: "VoxGlue v4 (Apache-2.0 code); weights trained on MUSDB18-HQ / MedleyDB / MoisesDB (CC BY-NC-SA 4.0, non-commercial only)",
+                attribution: "VoxGlue v4.2 (Apache-2.0 code); weights trained on MUSDB18-HQ / MedleyDB / MoisesDB (CC BY-NC-SA 4.0, non-commercial only)",
                 minOsVersion: "27.0",
                 nonCommercialOnly: true,
                 deliveryChannel: .httpsMirror
             ),
-            downloadURL: nil,
+            downloadURL: releaseArchiveURL(id: voxglueGeneralID, version: "0.4.2"),
             convertHintCommand: ".runtime/ml-venv/bin/python tools/model-convert/convert_voxglue_to_coreai.py --preset mix-voxglue-v4 --checkpoint <best.pt> --install"
         ),
         ModelPackCatalogEntry(
             descriptor: ModelAssetDescriptor(
                 id: voxglueDfnet3ID,
-                version: "0.4.0",
+                version: "0.4.2",
                 format: .aimodel,
-                sha256: String(repeating: "0", count: 64),
-                sizeBytes: 18_220_000,
+                sha256: "4df7adb01da10a5457427e5c6a5122648c9d287a7af0cee0805fc425396f85d9",
+                sizeBytes: 18_379_307,
                 weightsLicense: "CC BY-NC-SA 4.0",
-                attribution: "VoxGlue v4 (Apache-2.0 code); weights trained on MUSDB18-HQ / MedleyDB / MoisesDB (CC BY-NC-SA 4.0, non-commercial only)",
+                attribution: "VoxGlue v4.2 (Apache-2.0 code); weights trained on MUSDB18-HQ / MedleyDB / MoisesDB with DFNet3 vocal profile (CC BY-NC-SA 4.0, non-commercial only)",
                 minOsVersion: "27.0",
                 nonCommercialOnly: true,
                 deliveryChannel: .httpsMirror
             ),
-            downloadURL: nil,
+            downloadURL: releaseArchiveURL(id: voxglueDfnet3ID, version: "0.4.2"),
             convertHintCommand: ".runtime/ml-venv/bin/python tools/model-convert/convert_voxglue_to_coreai.py --preset mix-voxglue-dfnet3-v4 --checkpoint <best.pt> --install"
         ),
     ]
@@ -377,6 +389,116 @@ public final class ModelPackManager: Sendable {
         }.value
     }
 
+    /// Downloads an optional `.tar.gz` model pack archive over HTTPS, extracts and SHA-256
+    /// verifies it safely on-device, and stages it into the local model pack store.
+    ///
+    /// By default `acceptLicense` is `false`, placing the installed pack into
+    /// `.installedPendingLicense` so the user explicitly reviews and accepts the weights
+    /// license (e.g., `CC BY-NC-SA 4.0` or `MIT OR Apache-2.0`) before enabling it.
+    public func downloadModelPack(
+        for entry: ModelPackCatalogEntry,
+        urlSession: URLSession = .shared,
+        acceptLicense: Bool = false,
+        onProgress: (@Sendable (Double) -> Void)? = nil
+    ) async throws -> ModelPackInstallState {
+        guard Self.isValidPackID(entry.id) else {
+            throw ModelPackError.unknownPack
+        }
+        guard let url = entry.downloadURL else {
+            throw ModelPackError.downloadUnavailable
+        }
+
+        let fm = FileManager.default
+        let tempDir = fm.temporaryDirectory.appendingPathComponent(
+            "singee-dl-\(entry.id)-\(UUID().uuidString)",
+            isDirectory: true
+        )
+        try fm.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: tempDir) }
+
+        let archiveURL = tempDir.appendingPathComponent("\(entry.id).tar.gz")
+        var request = URLRequest(url: url)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        request.timeoutInterval = 120
+
+        onProgress?(0.02)
+
+        let bytesStream: URLSession.AsyncBytes
+        let response: URLResponse
+        do {
+            (bytesStream, response) = try await urlSession.bytes(for: request)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            throw ModelPackError.downloadFailed(error.localizedDescription)
+        }
+
+        if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+            throw ModelPackError.downloadFailed("HTTP \(http.statusCode)")
+        }
+
+        let expectedBytes = response.expectedContentLength > 0
+            ? response.expectedContentLength
+            : max(entry.descriptor.sizeBytes, 1)
+
+        guard fm.createFile(atPath: archiveURL.path, contents: nil),
+              let handle = try? FileHandle(forWritingTo: archiveURL)
+        else {
+            throw ModelPackError.ioFailure(L10n.tr("models.error.stage_files_failed"))
+        }
+
+        var buffer = [UInt8]()
+        buffer.reserveCapacity(65_536)
+        var downloaded: Int64 = 0
+        var lastReportedProgress = 0.02
+
+        do {
+            for try await byte in bytesStream {
+                buffer.append(byte)
+                if buffer.count >= 65_536 {
+                    try Task.checkCancellation()
+                    try handle.write(contentsOf: buffer)
+                    downloaded += Int64(buffer.count)
+                    buffer.removeAll(keepingCapacity: true)
+                    let frac = min(0.92, max(0.02, Double(downloaded) / Double(expectedBytes) * 0.92))
+                    if frac - lastReportedProgress >= 0.015 {
+                        lastReportedProgress = frac
+                        onProgress?(frac)
+                    }
+                }
+            }
+            if !buffer.isEmpty {
+                try Task.checkCancellation()
+                try handle.write(contentsOf: buffer)
+                downloaded += Int64(buffer.count)
+                buffer.removeAll(keepingCapacity: false)
+            }
+            try handle.close()
+        } catch is CancellationError {
+            try? handle.close()
+            throw CancellationError()
+        } catch {
+            try? handle.close()
+            throw ModelPackError.downloadFailed(error.localizedDescription)
+        }
+
+        onProgress?(0.94)
+
+        let placeholderSHA = String(repeating: "0", count: 64)
+        let configuredSHA = entry.descriptor.sha256.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let expectedSHA: String? = (configuredSHA.isEmpty || configuredSHA == placeholderSHA) ? nil : configuredSHA
+
+        let state = try await importLocalModel(
+            from: archiveURL,
+            configURL: nil,
+            for: entry,
+            expectedSHA256: expectedSHA,
+            acceptLicense: acceptLicense
+        )
+        onProgress?(1.0)
+        return state
+    }
+
     public func removePack(id: String) throws {
         guard Self.isValidPackID(id) else {
             throw ModelPackError.unknownPack
@@ -485,9 +607,39 @@ public final class ModelPackManager: Sendable {
 
         let resolvedModelURL: URL
         let resolvedConfigURL: URL?
+        let lowerName = standardizedSource.lastPathComponent.lowercased()
+        let isTarGz = !isDir.boolValue && (lowerName.hasSuffix(".tar.gz") || lowerName.hasSuffix(".tgz"))
         let isAimodelExt = standardizedSource.pathExtension.lowercased() == "aimodel"
 
-        if isDir.boolValue && !isAimodelExt {
+        var extractedTempDir: URL?
+        defer {
+            if let extractedTempDir {
+                try? fm.removeItem(at: extractedTempDir)
+            }
+        }
+
+        if isTarGz {
+            let tempExtract = fm.temporaryDirectory.appendingPathComponent(
+                "singee-unpack-\(entry.id)-\(UUID().uuidString)",
+                isDirectory: true
+            )
+            try fm.createDirectory(at: tempExtract, withIntermediateDirectories: true)
+            extractedTempDir = tempExtract
+            try Self.extractTarGzSafely(at: standardizedSource, to: tempExtract)
+            guard let foundModel = Self.locateModelInsideExtractedRoot(tempExtract, fm: fm) else {
+                throw ModelPackError.invalidArchiveOrBundle
+            }
+            resolvedModelURL = foundModel
+            if let configURL {
+                resolvedConfigURL = configURL.standardizedFileURL
+            } else {
+                resolvedConfigURL = Self.resolveExistingConfigURL(
+                    in: foundModel.deletingLastPathComponent(),
+                    for: entry.id,
+                    fm: fm
+                )
+            }
+        } else if isDir.boolValue && !isAimodelExt {
             let nestedModel = standardizedSource.appendingPathComponent(Self.modelFilename)
             guard fm.fileExists(atPath: nestedModel.path) else {
                 throw ModelPackError.invalidArchiveOrBundle
@@ -514,9 +666,10 @@ public final class ModelPackManager: Sendable {
         let (sha256, sizeBytes) = try Self.canonicalSHA256AndSize(at: resolvedModelURL)
         try Task.checkCancellation()
 
+        let placeholderSHA = String(repeating: "0", count: 64)
         if let rawExpected = expectedSHA256 {
             let normalizedExpected = rawExpected.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            if !normalizedExpected.isEmpty && normalizedExpected != sha256 {
+            if !normalizedExpected.isEmpty && normalizedExpected != placeholderSHA && normalizedExpected != sha256 {
                 throw ModelPackError.checksumMismatch(expected: normalizedExpected, actual: sha256)
             }
         }
@@ -694,5 +847,237 @@ public final class ModelPackManager: Sendable {
             out.append(lo < 10 ? Character(UnicodeScalar(0x30 + lo)) : Character(UnicodeScalar(0x61 + lo - 10)))
         }
         return out
+    }
+
+    // MARK: - Pure-Swift Cross-Platform `.tar.gz` Extraction (macOS 27 & iOS 27)
+
+    private static let maxArchiveDecompressedBytes: Int = 300 * 1024 * 1024
+    private static let maxSingleEntryBytes: Int = 256 * 1024 * 1024
+
+    private static func locateModelInsideExtractedRoot(_ root: URL, fm: FileManager) -> URL? {
+        let direct = root.appendingPathComponent(Self.modelFilename)
+        if fm.fileExists(atPath: direct.path) {
+            return direct
+        }
+        guard let children = try? fm.contentsOfDirectory(
+            at: root,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        ) else {
+            return nil
+        }
+        for child in children {
+            let nested = child.appendingPathComponent(Self.modelFilename)
+            if fm.fileExists(atPath: nested.path) {
+                return nested
+            }
+        }
+        return nil
+    }
+
+    /// Decompresses an RFC 1952 `.tar.gz` archive and extracts POSIX `ustar` entries safely,
+    /// rejecting path traversal (`..`), absolute paths, symlinks/hardlinks, and oversized entries.
+    internal static func extractTarGzSafely(at archiveURL: URL, to destinationDir: URL) throws {
+        let compressedData: Data
+        do {
+            compressedData = try Data(contentsOf: archiveURL, options: .mappedIfSafe)
+        } catch {
+            throw ModelPackError.invalidArchiveOrBundle
+        }
+        let tarData = try gunzipRFC1952(compressedData)
+        try untarSafely(tarData, to: destinationDir)
+    }
+
+    private static func gunzipRFC1952(_ data: Data) throws -> Data {
+        guard data.count >= 18 else {
+            throw ModelPackError.ioFailure(L10n.tr("models.error.invalid_gzip_or_tar"))
+        }
+        let bytes = [UInt8](data)
+        // RFC 1952 header: ID1=0x1f, ID2=0x8b, CM=8 (deflate)
+        guard bytes[0] == 0x1F, bytes[1] == 0x8B, bytes[2] == 0x08 else {
+            throw ModelPackError.ioFailure(L10n.tr("models.error.invalid_gzip_or_tar"))
+        }
+        let flags = bytes[3]
+        var offset = 10
+
+        if (flags & 0x04) != 0 { // FEXTRA
+            guard offset + 2 <= bytes.count else {
+                throw ModelPackError.ioFailure(L10n.tr("models.error.invalid_gzip_or_tar"))
+            }
+            let xlen = Int(bytes[offset]) | (Int(bytes[offset + 1]) << 8)
+            offset += 2 + xlen
+        }
+        if (flags & 0x08) != 0 { // FNAME
+            while offset < bytes.count && bytes[offset] != 0 { offset += 1 }
+            offset += 1
+        }
+        if (flags & 0x10) != 0 { // FCOMMENT
+            while offset < bytes.count && bytes[offset] != 0 { offset += 1 }
+            offset += 1
+        }
+        if (flags & 0x02) != 0 { // FHCRC
+            offset += 2
+        }
+        guard offset < bytes.count - 8 else {
+            throw ModelPackError.ioFailure(L10n.tr("models.error.invalid_gzip_or_tar"))
+        }
+
+        let deflatePayloadCount = (bytes.count - 8) - offset
+        let dummySrc = UnsafeMutablePointer<UInt8>.allocate(capacity: 1)
+        let dummyDst = UnsafeMutablePointer<UInt8>.allocate(capacity: 1)
+        defer {
+            dummySrc.deallocate()
+            dummyDst.deallocate()
+        }
+
+        var stream = compression_stream(
+            dst_ptr: dummyDst,
+            dst_size: 0,
+            src_ptr: dummySrc,
+            src_size: 0,
+            state: nil
+        )
+        let initStatus = compression_stream_init(&stream, COMPRESSION_STREAM_DECODE, COMPRESSION_ZLIB)
+        guard initStatus != COMPRESSION_STATUS_ERROR else {
+            throw ModelPackError.ioFailure(L10n.tr("models.error.invalid_gzip_or_tar"))
+        }
+        defer { compression_stream_destroy(&stream) }
+
+        let chunkSize = 65_536
+        let outBuffer = UnsafeMutablePointer<UInt8>.allocate(capacity: chunkSize)
+        defer { outBuffer.deallocate() }
+
+        var output = Data()
+        try bytes.withUnsafeBufferPointer { rawBuf in
+            guard let base = rawBuf.baseAddress else {
+                throw ModelPackError.ioFailure(L10n.tr("models.error.invalid_gzip_or_tar"))
+            }
+            stream.src_ptr = base.advanced(by: offset)
+            stream.src_size = deflatePayloadCount
+
+            while true {
+                stream.dst_ptr = outBuffer
+                stream.dst_size = chunkSize
+                let status = compression_stream_process(&stream, Int32(COMPRESSION_STREAM_FINALIZE.rawValue))
+                let produced = chunkSize - stream.dst_size
+                if produced > 0 {
+                    if output.count + produced > Self.maxArchiveDecompressedBytes {
+                        throw ModelPackError.invalidArchiveOrBundle
+                    }
+                    output.append(outBuffer, count: produced)
+                }
+                if status == COMPRESSION_STATUS_END {
+                    break
+                }
+                if status == COMPRESSION_STATUS_ERROR {
+                    throw ModelPackError.ioFailure(L10n.tr("models.error.invalid_gzip_or_tar"))
+                }
+                if produced == 0 && stream.src_size == 0 {
+                    break
+                }
+            }
+        }
+        return output
+    }
+
+    private static func untarSafely(_ tarData: Data, to destinationDir: URL) throws {
+        let fm = FileManager.default
+        let rootURL = destinationDir.standardizedFileURL.resolvingSymlinksInPath()
+        let rootPrefix = rootURL.path.hasSuffix("/") ? rootURL.path : rootURL.path + "/"
+
+        var offset = 0
+        var pendingLongName: String?
+
+        while offset + 512 <= tarData.count {
+            let header = tarData[offset..<(offset + 512)]
+            offset += 512
+
+            // Two consecutive zero blocks mark EOF.
+            if header.allSatisfy({ $0 == 0 }) {
+                break
+            }
+
+            let rawName = parseTarString(header.prefix(100))
+            let typeFlag = header[header.startIndex + 156]
+            let sizeStr = parseTarString(header[(header.startIndex + 124)..<(header.startIndex + 136)])
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let entrySize = Int(sizeStr, radix: 8) ?? 0
+            guard entrySize >= 0, entrySize <= Self.maxSingleEntryBytes, offset + entrySize <= tarData.count else {
+                throw ModelPackError.invalidArchiveOrBundle
+            }
+
+            let prefixStr = parseTarString(header[(header.startIndex + 345)..<(header.startIndex + 500)])
+            let payloadRange = offset..<(offset + entrySize)
+            let paddedAdvance = ((entrySize + 511) / 512) * 512
+            guard offset + paddedAdvance <= tarData.count else {
+                throw ModelPackError.invalidArchiveOrBundle
+            }
+            offset += paddedAdvance
+
+            // GNU LongName ('L')
+            if typeFlag == 0x4C {
+                pendingLongName = parseTarString(tarData[payloadRange])
+                continue
+            }
+            // PAX extended headers ('x', 'g') — skip safely
+            if typeFlag == 0x78 || typeFlag == 0x67 {
+                continue
+            }
+
+            let combinedName: String
+            if let longName = pendingLongName {
+                combinedName = longName
+                pendingLongName = nil
+            } else if !prefixStr.isEmpty {
+                combinedName = "\(prefixStr)/\(rawName)"
+            } else {
+                combinedName = rawName
+            }
+
+            // Reject symlinks ('2') and hardlinks ('1') outright
+            if typeFlag == 0x31 || typeFlag == 0x32 {
+                throw ModelPackError.invalidArchiveOrBundle
+            }
+
+            let trimmed = combinedName.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.isEmpty || trimmed == "." || trimmed == "./" {
+                continue
+            }
+            let normalizedRel = trimmed.hasPrefix("./") ? String(trimmed.dropFirst(2)) : trimmed
+            if normalizedRel.hasPrefix("/") || normalizedRel.hasPrefix("\\") {
+                throw ModelPackError.invalidArchiveOrBundle
+            }
+            let components = normalizedRel.split(separator: "/").map(String.init)
+            if components.isEmpty || components.contains("..") || components.contains(".") {
+                throw ModelPackError.invalidArchiveOrBundle
+            }
+            // Skip macOS AppleDouble metadata files if present
+            if let last = components.last, last.hasPrefix("._") || last == ".DS_Store" {
+                continue
+            }
+
+            let targetURL = components.reduce(rootURL) { acc, comp in
+                acc.appendingPathComponent(comp)
+            }.standardizedFileURL
+
+            guard targetURL.path.hasPrefix(rootPrefix) else {
+                throw ModelPackError.invalidArchiveOrBundle
+            }
+
+            let isDirectory = (typeFlag == 0x35) || trimmed.hasSuffix("/")
+            if isDirectory {
+                try fm.createDirectory(at: targetURL, withIntermediateDirectories: true)
+            } else if typeFlag == 0x30 || typeFlag == 0x00 {
+                try fm.createDirectory(at: targetURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try tarData[payloadRange].write(to: targetURL, options: .atomic)
+            }
+        }
+    }
+
+    private static func parseTarString(_ slice: Data.SubSequence) -> String {
+        if let nul = slice.firstIndex(of: 0) {
+            return String(decoding: slice[slice.startIndex..<nul], as: UTF8.self)
+        }
+        return String(decoding: slice, as: UTF8.self)
     }
 }

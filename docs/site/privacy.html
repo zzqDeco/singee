@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Singee Privacy Policy</title>
+  <style>
+    :root { color-scheme: light dark; --bg: #0f1115; --card: #181c24; --fg: #f3f5f8; --muted: #a2aab8; --accent: #ff5c7c; --border: #2a3140; }
+    @media (prefers-color-scheme: light) {
+      :root { --bg: #f8f9fc; --card: #ffffff; --fg: #12161f; --muted: #5a6475; --accent: #e03d62; --border: #e3e7ef; }
+    }
+    body { margin: 0; font: 16px/1.68 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; background: var(--bg); color: var(--fg); }
+    main { max-width: 780px; margin: 0 auto; padding: 44px 20px 72px; }
+    h1 { margin: 0 0 6px; font-size: 1.9rem; }
+    .meta { color: var(--muted); font-size: 0.92rem; margin-bottom: 24px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 20px 24px; margin-bottom: 16px; }
+    h2 { margin-top: 0; font-size: 1.15rem; }
+    a { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Singee Privacy Policy</h1>
+    <p class="meta">Effective Date: December 27, 2026 · Bundle Identifier: <code>dev.singee.app</code></p>
+
+    <div class="card">
+      <h2>1. Data Not Collected</h2>
+      <p>Singee does <strong>not</strong> collect, store, sell, or transmit personal data, voice recordings, songs, lyrics, contacts, location, or usage telemetry to the developer or any third party. No user account or login is required.</p>
+    </div>
+
+    <div class="card">
+      <h2>2. 100% On-Device Audio &amp; AI Processing</h2>
+      <p>All microphone capture, accompaniment capture/playback, ear monitoring, pitch analysis, vocal mixing, and optional CoreAI model inference happen strictly locally on your Mac, iPhone, or iPad. Your <code>.singee</code> project files and exported audio remain solely in locations you choose on your device.</p>
+    </div>
+
+    <div class="card">
+      <h2>3. Permissions Explained</h2>
+      <ul>
+        <li><strong>Microphone Access</strong>: Used solely for real-time vocal monitoring and recording your dry vocal track locally.</li>
+        <li><strong>System / App Audio Capture (macOS) &amp; ScreenCaptureKit Audio (iOS)</strong>: Used solely when you explicitly choose to capture accompaniment playback as a separate local backing track.</li>
+        <li><strong>User-Selected Files</strong>: Used solely when you import backing tracks, import local model packs, or export finished audio.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h2>4. Optional Model Pack Downloads</h2>
+      <p>If you choose to download optional on-device AI model packs (such as DeepFilterNet3 or VoxGlue), Singee fetches the signed/checksummed archive directly over HTTPS from GitHub Releases (<code>github.com/zzqDeco/singee</code>). No microphone audio, project metadata, or personal identifiers are sent during downloads. Standard GitHub/CDN server access logs are governed by GitHub's privacy policy.</p>
+    </div>
+
+    <div class="card">
+      <h2>5. Tracking &amp; Third-Party SDKs</h2>
+      <p>Singee integrates zero advertising SDKs, zero analytics SDKs, and zero cross-app tracking frameworks (<code>NSPrivacyTracking = false</code>).</p>
+    </div>
+
+    <div class="card">
+      <h2>6. Contact</h2>
+      <p>Questions about privacy? Open an issue at <a href="https://github.com/zzqDeco/singee/issues">github.com/zzqDeco/singee/issues</a> or review our open-source code at <a href="https://github.com/zzqDeco/singee">github.com/zzqDeco/singee</a>.</p>
+    </div>
+
+    <p><a href="./index.html">← Back to Singee</a> · <a href="./support.html">Support</a></p>
+  </main>
+</body>
+</html>

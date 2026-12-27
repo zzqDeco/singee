@@ -1,6 +1,7 @@
 {
   "app_name": {
     "zh-Hans": "Singee",
+    "zh-Hant": "Singee",
     "en": "Singee",
     "ja": "Singee",
     "ko": "Singee",
@@ -9,6 +10,7 @@
   },
   "common_language_system": {
     "zh-Hans": "跟随系统",
+    "zh-Hant": "跟隨系統",
     "en": "System Default",
     "ja": "システム設定に従う",
     "ko": "시스템 기본값",
@@ -17,6 +19,7 @@
   },
   "common_ok": {
     "zh-Hans": "确定",
+    "zh-Hant": "確定",
     "en": "OK",
     "ja": "OK",
     "ko": "확인",
@@ -25,6 +28,7 @@
   },
   "common_cancel": {
     "zh-Hans": "取消",
+    "zh-Hant": "取消",
     "en": "Cancel",
     "ja": "キャンセル",
     "ko": "취소",
@@ -33,6 +37,7 @@
   },
   "common_delete": {
     "zh-Hans": "删除",
+    "zh-Hant": "刪除",
     "en": "Delete",
     "ja": "削除",
     "ko": "삭제",
@@ -41,6 +46,7 @@
   },
   "common_reset": {
     "zh-Hans": "重置",
+    "zh-Hant": "重置",
     "en": "Reset",
     "ja": "リセット",
     "ko": "초기화",
@@ -49,6 +55,7 @@
   },
   "common_done": {
     "zh-Hans": "完成",
+    "zh-Hant": "完成",
     "en": "Done",
     "ja": "完了",
     "ko": "완료",
@@ -57,6 +64,7 @@
   },
   "common_share": {
     "zh-Hans": "分享",
+    "zh-Hant": "分享",
     "en": "Share",
     "ja": "共有",
     "ko": "공유",
@@ -65,6 +73,7 @@
   },
   "common_dismiss_notice": {
     "zh-Hans": "关闭提示",
+    "zh-Hant": "關閉提示",
     "en": "Dismiss notice",
     "ja": "通知を閉じる",
     "ko": "알림 닫기",
@@ -73,6 +82,7 @@
   },
   "nav_record": {
     "zh-Hans": "录音",
+    "zh-Hant": "錄音",
     "en": "Record",
     "ja": "録音",
     "ko": "녹음",
@@ -81,6 +91,7 @@
   },
   "nav_projects": {
     "zh-Hans": "作品",
+    "zh-Hant": "作品",
     "en": "Projects",
     "ja": "プロジェクト",
     "ko": "프로젝트",
@@ -89,6 +100,7 @@
   },
   "nav_settings": {
     "zh-Hans": "设置",
+    "zh-Hant": "設定",
     "en": "Settings",
     "ja": "設定",
     "ko": "설정",
@@ -97,6 +109,7 @@
   },
   "settings_appearance_system": {
     "zh-Hans": "跟随系统",
+    "zh-Hant": "跟隨系統",
     "en": "System",
     "ja": "システム設定に従う",
     "ko": "시스템 설정",
@@ -105,6 +118,7 @@
   },
   "settings_appearance_light": {
     "zh-Hans": "浅色",
+    "zh-Hant": "淺色",
     "en": "Light",
     "ja": "ライト",
     "ko": "라이트",
@@ -113,6 +127,7 @@
   },
   "settings_appearance_dark": {
     "zh-Hans": "录音棚暗色",
+    "zh-Hant": "錄音棚暗色",
     "en": "Studio Dark",
     "ja": "スタジオダーク",
     "ko": "스튜디오 다크",
@@ -121,6 +136,7 @@
   },
   "preset_original": {
     "zh-Hans": "原声",
+    "zh-Hant": "原聲",
     "en": "Dry",
     "ja": "原音",
     "ko": "원본",
@@ -129,6 +145,7 @@
   },
   "preset_natural": {
     "zh-Hans": "自然微修",
+    "zh-Hant": "自然微修",
     "en": "Natural",
     "ja": "ナチュラル微補正",
     "ko": "자연스러운 보정",
@@ -137,6 +154,7 @@
   },
   "preset_pop_ktv": {
     "zh-Hans": "流行 KTV",
+    "zh-Hant": "流行 KTV",
     "en": "Pop KTV",
     "ja": "ポップ KTV",
     "ko": "팝 KTV",
@@ -145,6 +163,7 @@
   },
   "preset_studio": {
     "zh-Hans": "录音棚",
+    "zh-Hant": "錄音棚",
     "en": "Studio",
     "ja": "スタジオ",
     "ko": "스튜디오",
@@ -153,6 +172,7 @@
   },
   "preset_warm_folk": {
     "zh-Hans": "温暖民谣",
+    "zh-Hant": "溫暖民謠",
     "en": "Warm Folk",
     "ja": "ウォームフォーク",
     "ko": "따뜻한 포크",
@@ -161,6 +181,7 @@
   },
   "preset_light_electro": {
     "zh-Hans": "轻电音",
+    "zh-Hant": "輕電音",
     "en": "Light Electro",
     "ja": "ライトエレクトロ",
     "ko": "라이트 일렉트로",
@@ -169,6 +190,7 @@
   },
   "preset_custom": {
     "zh-Hans": "自定义",
+    "zh-Hant": "自定義",
     "en": "Custom",
     "ja": "カスタム",
     "ko": "사용자 지정",
@@ -177,6 +199,7 @@
   },
   "mode_system_passthrough": {
     "zh-Hans": "系统内录",
+    "zh-Hant": "系統內錄",
     "en": "System Capture",
     "ja": "システム内部録音",
     "ko": "시스템 내부 녹음",
@@ -185,6 +208,7 @@
   },
   "mode_system_passthrough_default": {
     "zh-Hans": "系统内录（默认）",
+    "zh-Hant": "系統內錄（預設）",
     "en": "System Capture (Default)",
     "ja": "システム内部録音（既定）",
     "ko": "시스템 내부 녹음 (기본)",
@@ -193,6 +217,7 @@
   },
   "mode_file_playback": {
     "zh-Hans": "导入伴奏",
+    "zh-Hant": "匯入伴奏",
     "en": "Imported Track",
     "ja": "伴奏インポート",
     "ko": "반주 가져오기",
@@ -201,6 +226,7 @@
   },
   "mode_vocal_only": {
     "zh-Hans": "仅录干声",
+    "zh-Hant": "僅錄乾聲",
     "en": "Dry Vocal Only",
     "ja": "ドライボーカルのみ",
     "ko": "드라이 보컬만",
@@ -209,6 +235,7 @@
   },
   "mode_system_managed_mix": {
     "zh-Hans": "接管调音",
+    "zh-Hant": "接管調音",
     "en": "Managed Mix",
     "ja": "ミックス制御",
     "ko": "통합 믹스",
@@ -217,6 +244,7 @@
   },
   "track_vocal": {
     "zh-Hans": "人声",
+    "zh-Hant": "人聲",
     "en": "Vocal",
     "ja": "ボーカル",
     "ko": "보컬",
@@ -225,6 +253,7 @@
   },
   "track_dry_short": {
     "zh-Hans": "原声",
+    "zh-Hant": "原聲",
     "en": "Dry",
     "ja": "原音",
     "ko": "원본",
@@ -233,6 +262,7 @@
   },
   "track_bgm_short": {
     "zh-Hans": "伴奏",
+    "zh-Hant": "伴奏",
     "en": "BGM",
     "ja": "伴奏",
     "ko": "반주",
@@ -241,6 +271,7 @@
   },
   "track_solo": {
     "zh-Hans": "独奏",
+    "zh-Hant": "獨奏",
     "en": "Solo",
     "ja": "ソロ",
     "ko": "솔로",
@@ -249,6 +280,7 @@
   },
   "track_mute": {
     "zh-Hans": "静音",
+    "zh-Hant": "靜音",
     "en": "Mute",
     "ja": "ミュート",
     "ko": "음소거",
@@ -257,6 +289,7 @@
   },
   "share_wav_chooser_title": {
     "zh-Hans": "分享导出的 WAV 作品",
+    "zh-Hant": "分享匯出的 WAV 作品",
     "en": "Share Exported WAV",
     "ja": "書き出した WAV を共有",
     "ko": "내보낸 WAV 공유",
@@ -265,6 +298,7 @@
   },
   "editor_back_cd": {
     "zh-Hans": "返回作品列表",
+    "zh-Hant": "返回作品列表",
     "en": "Back to Projects",
     "ja": "プロジェクト一覧へ戻る",
     "ko": "프로젝트 목록으로 돌아가기",
@@ -273,6 +307,7 @@
   },
   "project_count_fmt": {
     "zh-Hans": "{0} 首",
+    "zh-Hant": "{0} 首",
     "en": "{0} takes",
     "ja": "{0} 件",
     "ko": "{0}개",
@@ -281,6 +316,7 @@
   },
   "editor_export_share_cd": {
     "zh-Hans": "导出并分享",
+    "zh-Hant": "匯出並分享",
     "en": "Export & Share",
     "ja": "書き出して共有",
     "ko": "내보내기 및 공유",
@@ -289,6 +325,7 @@
   },
   "editor_options_cd": {
     "zh-Hans": "作品选项",
+    "zh-Hant": "作品選項",
     "en": "Project options",
     "ja": "プロジェクトのオプション",
     "ko": "프로젝트 옵션",
@@ -297,6 +334,7 @@
   },
   "editor_menu_rename": {
     "zh-Hans": "重命名作品",
+    "zh-Hant": "重命名作品",
     "en": "Rename Project",
     "ja": "プロジェクト名を変更",
     "ko": "프로젝트 이름 변경",
@@ -305,6 +343,7 @@
   },
   "editor_menu_export_wav": {
     "zh-Hans": "导出无损 WAV",
+    "zh-Hant": "匯出無損 WAV",
     "en": "Export Lossless WAV",
     "ja": "ロスレス WAV を書き出し",
     "ko": "무손실 WAV 내보내기",
@@ -313,6 +352,7 @@
   },
   "editor_menu_use_raw_vocal": {
     "zh-Hans": "切换为原始干声",
+    "zh-Hant": "切換為原始乾聲",
     "en": "Switch to Raw Dry Vocal",
     "ja": "元のドライボーカルに切替",
     "ko": "원본 드라이 보컬로 전환",
@@ -321,6 +361,7 @@
   },
   "editor_menu_use_clean_vocal": {
     "zh-Hans": "使用 AI 净声干声",
+    "zh-Hant": "使用 AI 淨聲乾聲",
     "en": "Use AI Clean Vocal",
     "ja": "AI クリーンボーカルを使用",
     "ko": "AI 클린 보컬 사용",
@@ -329,6 +370,7 @@
   },
   "editor_menu_auto_balance": {
     "zh-Hans": "智能配平音量",
+    "zh-Hant": "智能配平音量",
     "en": "Auto-Balance Levels",
     "ja": "音量を自動バランス",
     "ko": "볼륨 자동 밸런스",
@@ -337,6 +379,7 @@
   },
   "editor_menu_reseparate_bgm": {
     "zh-Hans": "重新去伴奏原唱",
+    "zh-Hant": "重新去伴奏原唱",
     "en": "Re-separate Backing Track",
     "ja": "伴奏の原曲ボーカルを再分離",
     "ko": "반주 원곡 보컬 다시 분리",
@@ -345,6 +388,7 @@
   },
   "editor_menu_separate_bgm": {
     "zh-Hans": "单独去伴奏原唱",
+    "zh-Hant": "單獨去伴奏原唱",
     "en": "Remove Original Vocals from Backing Track",
     "ja": "伴奏から原曲ボーカルを除去",
     "ko": "반주에서 원곡 보컬 제거",
@@ -353,6 +397,7 @@
   },
   "editor_menu_reextract_clean_vocal": {
     "zh-Hans": "重新提取人声净声",
+    "zh-Hant": "重新提取人聲淨聲",
     "en": "Re-extract Clean Vocal",
     "ja": "クリーンボーカルを再抽出",
     "ko": "클린 보컬 다시 추출",
@@ -361,6 +406,7 @@
   },
   "editor_menu_extract_clean_vocal": {
     "zh-Hans": "单独提取人声净声",
+    "zh-Hant": "單獨提取人聲淨聲",
     "en": "Extract Clean Vocal",
     "ja": "クリーンボーカルを抽出",
     "ko": "클린 보컬 추출",
@@ -369,6 +415,7 @@
   },
   "editor_menu_delete": {
     "zh-Hans": "删除作品",
+    "zh-Hant": "刪除作品",
     "en": "Delete Project",
     "ja": "プロジェクトを削除",
     "ko": "프로젝트 삭제",
@@ -377,6 +424,7 @@
   },
   "dialog_rename_label": {
     "zh-Hans": "作品名称",
+    "zh-Hant": "作品名稱",
     "en": "Project Name",
     "ja": "プロジェクト名",
     "ko": "프로젝트 이름",
@@ -385,6 +433,7 @@
   },
   "dialog_delete_message_fmt": {
     "zh-Hans": "确定要永久删除「{0}」及其原始分轨文件吗？",
+    "zh-Hant": "確定要永久刪除「{0}」及其原始分軌檔案嗎？",
     "en": "Permanently delete \"{0}\" and its original split-track recordings?",
     "ja": "「{0}」と元のマルチトラック録音ファイルを完全に削除しますか？",
     "ko": "\"{0}\" 프로젝트와 원본 멀티트랙 녹음 파일을 영구 삭제할까요?",
@@ -393,6 +442,7 @@
   },
   "record_badge_recording": {
     "zh-Hans": "正在录制",
+    "zh-Hant": "正在錄制",
     "en": "Recording",
     "ja": "録音中",
     "ko": "녹음 중",
@@ -401,6 +451,7 @@
   },
   "record_badge_system_ready": {
     "zh-Hans": "内录已就绪",
+    "zh-Hant": "內錄已就緒",
     "en": "Capture Ready",
     "ja": "内部録音準備完了",
     "ko": "내부 녹음 준비됨",
@@ -409,6 +460,7 @@
   },
   "record_badge_monitoring": {
     "zh-Hans": "试麦中",
+    "zh-Hant": "試麥中",
     "en": "Mic Check",
     "ja": "マイクテスト中",
     "ko": "마이크 테스트 중",
@@ -417,6 +469,7 @@
   },
   "record_badge_idle": {
     "zh-Hans": "48 kHz 无损双轨",
+    "zh-Hant": "48 kHz 無損雙軌",
     "en": "48 kHz Lossless Dual-Track",
     "ja": "48 kHz ロスレス2トラック",
     "ko": "48 kHz 무손실 듀얼 트랙",
@@ -425,6 +478,7 @@
   },
   "record_badge_clipping": {
     "zh-Hans": "音量偏大",
+    "zh-Hant": "音量偏大",
     "en": "Clipping",
     "ja": "音割れ注意",
     "ko": "입력 과다",
@@ -433,6 +487,7 @@
   },
   "record_switch_mode_cd": {
     "zh-Hans": "切换伴奏模式",
+    "zh-Hant": "切換伴奏模式",
     "en": "Switch backing track mode",
     "ja": "伴奏モードを切り替え",
     "ko": "반주 모드 전환",
@@ -441,6 +496,7 @@
   },
   "record_hint_system_ready": {
     "zh-Hans": "切到音乐或视频 App 播放伴奏即可后台分轨录制",
+    "zh-Hant": "切到音樂或視頻 App 播放伴奏即可後台分軌錄制",
     "en": "Switch to any music or video app to play backing track and record split tracks",
     "ja": "音楽や動画アプリで伴奏を再生するとバックグラウンドで分録できます",
     "ko": "음악 또는 동영상 앱에서 반주를 재생하면 백그라운드에서 분리 녹음됩니다",
@@ -449,6 +505,7 @@
   },
   "record_hint_system_setup": {
     "zh-Hans": "点右下角开启内录，切到音乐 App 播放伴奏即可跟唱",
+    "zh-Hant": "點右下角開啓內錄，切到音樂 App 播放伴奏即可跟唱",
     "en": "Tap Enable Capture below, then play your backing track in a music app",
     "ja": "右下の内部録音をオンにし、音楽アプリで伴奏を流して歌えます",
     "ko": "오른쪽 아래 내부 녹음을 켠 뒤 음악 앱에서 반주를 재생해 보세요",
@@ -457,6 +514,7 @@
   },
   "record_hint_vocal_only": {
     "zh-Hans": "后台播放任意音乐 App，仅录制纯净 48 kHz 人声干轨",
+    "zh-Hant": "後台播放任意音樂 App，僅錄制純淨 48 kHz 人聲乾軌",
     "en": "Play any music app in the background while recording a pure 48 kHz dry vocal track",
     "ja": "バックグラウンドで任意の音楽アプリを再生しながら48 kHzのドライボーカルのみ録音します",
     "ko": "백그라운드에서 음악 앱을 재생하며 순수 48 kHz 드라이 보컬만 녹음합니다",
@@ -465,6 +523,7 @@
   },
   "record_status_recording": {
     "zh-Hans": "正在同步保存原始干声与伴奏",
+    "zh-Hant": "正在同步儲存原始乾聲與伴奏",
     "en": "Saving raw dry vocal & backing track",
     "ja": "ドライボーカルと伴奏を同時に保存中",
     "ko": "원본 드라이 보컬과 반주를 동시 저장 중",
@@ -473,6 +532,7 @@
   },
   "record_status_monitoring": {
     "zh-Hans": "实时监测麦克风输入电平",
+    "zh-Hant": "實時監測麥克風輸入電平",
     "en": "Checking live microphone input level",
     "ja": "マイク入力レベルをリアルタイム監視中",
     "ko": "실시간 마이크 입력 레벨 확인 중",
@@ -481,6 +541,7 @@
   },
   "record_status_idle": {
     "zh-Hans": "准备就绪 · 点击下方圆钮开始",
+    "zh-Hant": "準備就緒 · 點選下方圓鈕開始",
     "en": "Ready · Tap the button below to record",
     "ja": "準備完了 · 下のボタンで録音開始",
     "ko": "준비 완료 · 아래 버튼을 눌러 녹음 시작",
@@ -489,6 +550,7 @@
   },
   "record_lane_system_bgm": {
     "zh-Hans": "内录伴奏",
+    "zh-Hant": "內錄伴奏",
     "en": "System Backing Track",
     "ja": "内部録音伴奏",
     "ko": "내부 녹음 반주",
@@ -497,6 +559,7 @@
   },
   "record_lane_standby": {
     "zh-Hans": "待机",
+    "zh-Hant": "待機",
     "en": "Idle",
     "ja": "待機中",
     "ko": "대기",
@@ -505,6 +568,7 @@
   },
   "record_action_monitoring": {
     "zh-Hans": "测电平中",
+    "zh-Hant": "測電平中",
     "en": "Metering",
     "ja": "計測中",
     "ko": "측정 중",
@@ -513,6 +577,7 @@
   },
   "record_action_level_check": {
     "zh-Hans": "试麦电平",
+    "zh-Hant": "試麥電平",
     "en": "Mic Level",
     "ja": "マイク確認",
     "ko": "마이크 레벨",
@@ -521,6 +586,7 @@
   },
   "record_action_bgm_volume": {
     "zh-Hans": "伴奏音量",
+    "zh-Hant": "伴奏音量",
     "en": "Track Vol",
     "ja": "伴奏音量",
     "ko": "반주 음량",
@@ -529,6 +595,7 @@
   },
   "record_action_stop_capture": {
     "zh-Hans": "关闭内录",
+    "zh-Hant": "關閉內錄",
     "en": "Stop Capture",
     "ja": "内部録音停止",
     "ko": "내부 녹음 끄기",
@@ -537,6 +604,7 @@
   },
   "record_action_start_capture": {
     "zh-Hans": "开启内录",
+    "zh-Hant": "開啓內錄",
     "en": "Capture",
     "ja": "内部録音",
     "ko": "내부 녹음",
@@ -545,6 +613,7 @@
   },
   "record_action_library": {
     "zh-Hans": "作品库",
+    "zh-Hant": "作品庫",
     "en": "Projects",
     "ja": "作品一覧",
     "ko": "프로젝트",
@@ -553,6 +622,7 @@
   },
   "record_bgm_volume_sheet_title": {
     "zh-Hans": "伴奏播放音量",
+    "zh-Hant": "伴奏播放音量",
     "en": "Backing Track Playback Volume",
     "ja": "伴奏の再生音量",
     "ko": "반주 재생 볼륨",
@@ -561,6 +631,7 @@
   },
   "record_bgm_volume_sheet_subtitle": {
     "zh-Hans": "仅调节跟唱听感，落盘伴奏保持推子前原电平",
+    "zh-Hant": "僅調節跟唱聽感，落盤伴奏保持推子前原電平",
     "en": "Adjusts listening volume only; recorded backing track stays pre-fader",
     "ja": "モニター音量のみ調整します。保存される伴奏はプリフェーダーのままです",
     "ko": "청취 음량만 조절하며, 저장되는 반주는 프리페이더 원음 레벨을 유지합니다",
@@ -569,6 +640,7 @@
   },
   "record_file_loading": {
     "zh-Hans": "正在解析伴奏音轨…",
+    "zh-Hant": "正在解析伴奏音軌…",
     "en": "Decoding backing track…",
     "ja": "伴奏トラックを解析中…",
     "ko": "반주 오디오 디코딩 중…",
@@ -577,6 +649,7 @@
   },
   "record_file_pick_prompt": {
     "zh-Hans": "选择伴奏音频或视频",
+    "zh-Hant": "選擇伴奏音訊或視頻",
     "en": "Choose backing audio or video",
     "ja": "伴奏の音声または動画を選択",
     "ko": "반주 오디오 또는 동영상 선택",
@@ -585,6 +658,7 @@
   },
   "record_file_import": {
     "zh-Hans": "导入",
+    "zh-Hant": "匯入",
     "en": "Import",
     "ja": "読み込み",
     "ko": "가져오기",
@@ -593,6 +667,7 @@
   },
   "record_file_replace": {
     "zh-Hans": "更换",
+    "zh-Hant": "更換",
     "en": "Change",
     "ja": "変更",
     "ko": "변경",
@@ -601,6 +676,7 @@
   },
   "projects_empty_title": {
     "zh-Hans": "暂无作品",
+    "zh-Hant": "暫無作品",
     "en": "No Projects Yet",
     "ja": "プロジェクトはまだありません",
     "ko": "저장된 프로젝트 없음",
@@ -609,6 +685,7 @@
   },
   "projects_empty_subtitle": {
     "zh-Hans": "完成录制后，双轨无损作品会自动保存在这里。",
+    "zh-Hant": "完成錄制後，雙軌無損作品會自動儲存在這裡。",
     "en": "Your lossless split-track recordings will appear here automatically.",
     "ja": "録音完了後、ロスレス2トラック作品が自動的にここへ保存されます。",
     "ko": "녹음을 마치면 무손실 멀티트랙 프로젝트가 자동으로 이곳에 저장됩니다.",
@@ -617,6 +694,7 @@
   },
   "projects_empty_cta": {
     "zh-Hans": "前往录音",
+    "zh-Hant": "前往錄音",
     "en": "Go to Record",
     "ja": "録音へ移動",
     "ko": "녹음하러 가기",
@@ -625,6 +703,7 @@
   },
   "projects_tag_polished": {
     "zh-Hans": "已修音",
+    "zh-Hant": "已修音",
     "en": "Polished",
     "ja": "ピッチ補正済",
     "ko": "음정 보정됨",
@@ -633,6 +712,7 @@
   },
   "projects_tag_clean_vocal": {
     "zh-Hans": "已净声",
+    "zh-Hant": "已淨聲",
     "en": "Cleaned",
     "ja": "ノイズ除去済",
     "ko": "클린 보컬",
@@ -641,6 +721,7 @@
   },
   "projects_tag_instrumental": {
     "zh-Hans": "已去原唱",
+    "zh-Hant": "已去原唱",
     "en": "Instrumental",
     "ja": "原曲ボーカル除去済",
     "ko": "원곡 보컬 제거됨",
@@ -649,6 +730,7 @@
   },
   "projects_open_editor_cd": {
     "zh-Hans": "进入编辑",
+    "zh-Hant": "進入編輯",
     "en": "Open editor",
     "ja": "編集を開く",
     "ko": "편집 열기",
@@ -657,6 +739,7 @@
   },
   "player_pause_cd": {
     "zh-Hans": "暂停",
+    "zh-Hant": "暫停",
     "en": "Pause",
     "ja": "一時停止",
     "ko": "일시정지",
@@ -665,6 +748,7 @@
   },
   "player_play_cd": {
     "zh-Hans": "播放",
+    "zh-Hant": "播放",
     "en": "Play",
     "ja": "再生",
     "ko": "재생",
@@ -673,6 +757,7 @@
   },
   "projects_compare_dry_active": {
     "zh-Hans": "正在对比原声",
+    "zh-Hant": "正在對比原聲",
     "en": "Comparing Dry",
     "ja": "原音と比較中",
     "ko": "원본 비교 중",
@@ -681,6 +766,7 @@
   },
   "projects_compare_dry": {
     "zh-Hans": "对比原声",
+    "zh-Hant": "對比原聲",
     "en": "Compare Dry",
     "ja": "原音と比較",
     "ko": "원본 비교",
@@ -689,6 +775,7 @@
   },
   "projects_step_1_stem": {
     "zh-Hans": "1 去原唱",
+    "zh-Hant": "1 去原唱",
     "en": "1 Remove Vocals",
     "ja": "1 原曲ボーカル除去",
     "ko": "1 원곡 보컬 제거",
@@ -697,6 +784,7 @@
   },
   "projects_step_2_denoise": {
     "zh-Hans": "2 深度净噪",
+    "zh-Hant": "2 深度淨噪",
     "en": "2 Deep Denoise",
     "ja": "2 精密ノイズ除去",
     "ko": "2 딥 노이즈 제거",
@@ -705,6 +793,7 @@
   },
   "projects_step_3_polish": {
     "zh-Hans": "3 修音融合",
+    "zh-Hant": "3 修音融合",
     "en": "3 Tune & Blend",
     "ja": "3 ピッチ補正・融合",
     "ko": "3 음정 보정·블렌드",
@@ -713,6 +802,7 @@
   },
   "projects_ai_processing_default": {
     "zh-Hans": "正在处理…",
+    "zh-Hant": "正在處理…",
     "en": "Processing…",
     "ja": "処理中…",
     "ko": "처리 중…",
@@ -721,6 +811,7 @@
   },
   "projects_optimize_title": {
     "zh-Hans": "智能优化",
+    "zh-Hant": "智能優化",
     "en": "Smart Optimize",
     "ja": "スマート最適化",
     "ko": "스마트 최적화",
@@ -729,6 +820,7 @@
   },
   "projects_tag_ai_clean_vocal": {
     "zh-Hans": "AI 净声",
+    "zh-Hant": "AI 淨聲",
     "en": "AI Clean Vocal",
     "ja": "AI クリーン",
     "ko": "AI 클린 보컬",
@@ -737,6 +829,7 @@
   },
   "projects_optimize_subtitle_default": {
     "zh-Hans": "一键去原唱 · 净噪 · 自动修音配平",
+    "zh-Hant": "一鍵去原唱 · 淨噪 · 自動修音配平",
     "en": "One-tap stem split · denoise · pitch correction & balance",
     "ja": "ワンタップでボーカル除去・ノイズ除去・ピッチ補正と音量調整",
     "ko": "원탭 원곡 제거 · 노이즈 제거 · 자동 음정 보정 및 밸런스",
@@ -745,6 +838,7 @@
   },
   "projects_optimize_rerun": {
     "zh-Hans": "重新优化",
+    "zh-Hant": "重新優化",
     "en": "Re-optimize",
     "ja": "再最適化",
     "ko": "다시 최적화",
@@ -753,6 +847,7 @@
   },
   "projects_optimize_run": {
     "zh-Hans": "一键优化",
+    "zh-Hant": "一鍵優化",
     "en": "Optimize",
     "ja": "ワンタップ最適化",
     "ko": "원탭 최적화",
@@ -761,6 +856,7 @@
   },
   "projects_polish_title": {
     "zh-Hans": "修音风格",
+    "zh-Hant": "修音風格",
     "en": "Pitch Correction Style",
     "ja": "ピッチ補正スタイル",
     "ko": "음정 보정 스타일",
@@ -769,6 +865,7 @@
   },
   "scale_major": {
     "zh-Hans": "大调",
+    "zh-Hant": "大調",
     "en": "Major",
     "ja": "メジャー",
     "ko": "장조",
@@ -777,6 +874,7 @@
   },
   "scale_minor": {
     "zh-Hans": "小调",
+    "zh-Hant": "小調",
     "en": "Minor",
     "ja": "マイナー",
     "ko": "단조",
@@ -785,6 +883,7 @@
   },
   "scale_chromatic_short": {
     "zh-Hans": "半音",
+    "zh-Hant": "半音",
     "en": "Chromatic",
     "ja": "クロマチック",
     "ko": "반음계",
@@ -793,6 +892,7 @@
   },
   "projects_key_auto_detected_fmt": {
     "zh-Hans": "自动 · {0} {1}",
+    "zh-Hant": "自動 · {0} {1}",
     "en": "Auto · {0} {1}",
     "ja": "自動 · {0} {1}",
     "ko": "자동 · {0} {1}",
@@ -801,6 +901,7 @@
   },
   "projects_key_auto": {
     "zh-Hans": "自动调性",
+    "zh-Hant": "自動調性",
     "en": "Auto Key",
     "ja": "自動キー検出",
     "ko": "자동 조표",
@@ -809,6 +910,7 @@
   },
   "projects_key_chromatic": {
     "zh-Hans": "半音阶",
+    "zh-Hant": "半音階",
     "en": "Chromatic",
     "ja": "クロマチック",
     "ko": "반음계",
@@ -817,6 +919,7 @@
   },
   "projects_key_manual_fmt": {
     "zh-Hans": "{0} {1}",
+    "zh-Hant": "{0} {1}",
     "en": "{0} {1}",
     "ja": "{0} {1}",
     "ko": "{0} {1}",
@@ -825,6 +928,7 @@
   },
   "projects_select_key_cd": {
     "zh-Hans": "选择调性",
+    "zh-Hant": "選擇調性",
     "en": "Select musical key",
     "ja": "キーを選択",
     "ko": "조표 선택",
@@ -833,6 +937,7 @@
   },
   "projects_key_menu_auto": {
     "zh-Hans": "自动识别调性",
+    "zh-Hant": "自動識別調性",
     "en": "Auto-Detect Key",
     "ja": "キーを自動検出",
     "ko": "조표 자동 감지",
@@ -841,6 +946,7 @@
   },
   "projects_key_menu_chromatic": {
     "zh-Hans": "半音阶（不限调）",
+    "zh-Hant": "半音階（不限調）",
     "en": "Chromatic (All Notes)",
     "ja": "クロマチック（全12音）",
     "ko": "반음계 (모든 음)",
@@ -849,6 +955,7 @@
   },
   "projects_polish_fine_tune_toggle": {
     "zh-Hans": "细节微调与音符精修",
+    "zh-Hant": "細節微調與音符精修",
     "en": "Fine-Tuning & Note Editor",
     "ja": "詳細調整とノート編集",
     "ko": "세부 조정 및 노트 편집",
@@ -857,6 +964,7 @@
   },
   "polish_slider_pitch_amount": {
     "zh-Hans": "修音强度",
+    "zh-Hant": "修音強度",
     "en": "Pitch Correction",
     "ja": "ピッチ補正量",
     "ko": "음정 보정 강도",
@@ -865,6 +973,7 @@
   },
   "polish_slider_pitch_speed": {
     "zh-Hans": "过渡速度",
+    "zh-Hant": "過渡速度",
     "en": "Retune Speed",
     "ja": "補正スピード",
     "ko": "보정 속도",
@@ -873,6 +982,7 @@
   },
   "polish_slider_high_note_support": {
     "zh-Hans": "高音支撑",
+    "zh-Hant": "高音支撐",
     "en": "High-Note Support",
     "ja": "高音サポート",
     "ko": "고음 서포트",
@@ -881,6 +991,7 @@
   },
   "polish_slider_room_clarity": {
     "zh-Hans": "房间除闷",
+    "zh-Hant": "房間除悶",
     "en": "Room Clarity",
     "ja": "こもり軽減",
     "ko": "룸 머디 제거",
@@ -889,6 +1000,7 @@
   },
   "polish_slider_clarity": {
     "zh-Hans": "高频通透",
+    "zh-Hant": "高頻通透",
     "en": "Air & Clarity",
     "ja": "高域の抜け感",
     "ko": "고음 선명도",
@@ -897,6 +1009,7 @@
   },
   "polish_slider_reverb": {
     "zh-Hans": "空间混响",
+    "zh-Hant": "空間殘響",
     "en": "Reverb",
     "ja": "リバーブ",
     "ko": "리버브",
@@ -905,6 +1018,7 @@
   },
   "polish_slider_mix_glue": {
     "zh-Hans": "伴奏融合度",
+    "zh-Hant": "伴奏融合度",
     "en": "Mix Blend",
     "ja": "伴奏との馴染み",
     "ko": "반주 블렌딩",
@@ -913,6 +1027,7 @@
   },
   "projects_manual_note_tuning_cta": {
     "zh-Hans": "手动音符微调…",
+    "zh-Hant": "手動音符微調…",
     "en": "Manual Note Tuning…",
     "ja": "手動ノート補正…",
     "ko": "수동 노트 보정…",
@@ -921,6 +1036,7 @@
   },
   "projects_mix_section_title": {
     "zh-Hans": "混音与对齐",
+    "zh-Hant": "混音與對齊",
     "en": "Mix & Alignment",
     "ja": "ミックスとタイミング調整",
     "ko": "믹스 및 싱크 정렬",
@@ -929,6 +1045,7 @@
   },
   "projects_mix_vocal_volume": {
     "zh-Hans": "人声音量",
+    "zh-Hant": "人聲音量",
     "en": "Vocal Level",
     "ja": "ボーカル音量",
     "ko": "보컬 볼륨",
@@ -937,6 +1054,7 @@
   },
   "projects_mix_bgm_volume": {
     "zh-Hans": "伴奏音量",
+    "zh-Hant": "伴奏音量",
     "en": "Backing Track Level",
     "ja": "伴奏音量",
     "ko": "반주 볼륨",
@@ -945,6 +1063,7 @@
   },
   "projects_mix_original_vocal_keep": {
     "zh-Hans": "原唱保留",
+    "zh-Hant": "原唱保留",
     "en": "Original Vocal Blend",
     "ja": "原曲ボーカル残量",
     "ko": "원곡 보컬 비율",
@@ -953,6 +1072,7 @@
   },
   "projects_mix_pure_instrumental": {
     "zh-Hans": "纯伴奏",
+    "zh-Hant": "純伴奏",
     "en": "Instrumental Only",
     "ja": "純伴奏",
     "ko": "순수 반주",
@@ -961,6 +1081,7 @@
   },
   "projects_mix_alignment_title": {
     "zh-Hans": "人声对齐",
+    "zh-Hant": "人聲對齊",
     "en": "Vocal Alignment",
     "ja": "ボーカル同期調整",
     "ko": "보컬 싱크 정렬",
@@ -969,6 +1090,7 @@
   },
   "projects_align_reset": {
     "zh-Hans": "归零",
+    "zh-Hant": "歸零",
     "en": "Zero",
     "ja": "0 ms",
     "ko": "0 ms",
@@ -977,6 +1099,7 @@
   },
   "projects_mix_fine_offset": {
     "zh-Hans": "精细偏移",
+    "zh-Hant": "精細偏移",
     "en": "Fine Offset",
     "ja": "微調整オフセット",
     "ko": "미세 오프셋",
@@ -985,6 +1108,7 @@
   },
   "note_tuning_title": {
     "zh-Hans": "手动音符微调",
+    "zh-Hant": "手動音符微調",
     "en": "Manual Note Tuning",
     "ja": "手動ノート補正",
     "ko": "수동 노트 보정",
@@ -993,6 +1117,7 @@
   },
   "note_tuning_empty": {
     "zh-Hans": "暂未检测到有效音符，请确认人声干轨包含清晰唱段。",
+    "zh-Hant": "暫未檢測到有效音符，請確認人聲乾軌包含清晰唱段。",
     "en": "No sung notes detected yet. Make sure the dry vocal track contains clear singing.",
     "ja": "有効なノートが検出されませんでした。ドライボーカルに明瞭な歌唱が含まれているか確認してください。",
     "ko": "감지된 음표가 없습니다. 드라이 보컬 트랙에 뚜렷한 가창 구간이 있는지 확인하세요.",
@@ -1001,6 +1126,7 @@
   },
   "note_tuning_ref_fmt": {
     "zh-Hans": "原唱 {0}",
+    "zh-Hant": "原唱 {0}",
     "en": "Ref {0}",
     "ja": "原曲 {0}",
     "ko": "원곡 {0}",
@@ -1009,6 +1135,7 @@
   },
   "note_tuning_sung_fmt": {
     "zh-Hans": "实唱 {0}",
+    "zh-Hant": "實唱 {0}",
     "en": "Sung {0}",
     "ja": "歌唱 {0}",
     "ko": "가창 {0}",
@@ -1017,6 +1144,7 @@
   },
   "note_mode_auto": {
     "zh-Hans": "自动",
+    "zh-Hant": "自動",
     "en": "Auto",
     "ja": "自動",
     "ko": "자동",
@@ -1025,6 +1153,7 @@
   },
   "note_mode_flatten": {
     "zh-Hans": "抹平",
+    "zh-Hant": "抹平",
     "en": "Flatten",
     "ja": "フラット",
     "ko": "평탄화",
@@ -1033,6 +1162,7 @@
   },
   "note_mode_bypass": {
     "zh-Hans": "原声",
+    "zh-Hant": "原聲",
     "en": "Bypass",
     "ja": "原音",
     "ko": "원본",
@@ -1041,6 +1171,7 @@
   },
   "settings_section_appearance_prefs": {
     "zh-Hans": "外观与默认偏好",
+    "zh-Hant": "外觀與預設偏好",
     "en": "Appearance & Preferences",
     "ja": "外観とデフォルト設定",
     "ko": "화면 및 기본 설정",
@@ -1049,6 +1180,7 @@
   },
   "settings_appearance_title": {
     "zh-Hans": "外观模式",
+    "zh-Hant": "外觀模式",
     "en": "Appearance",
     "ja": "外観モード",
     "ko": "화면 테마",
@@ -1057,6 +1189,7 @@
   },
   "settings_language_title": {
     "zh-Hans": "界面语言",
+    "zh-Hant": "介面語言",
     "en": "Language",
     "ja": "表示言語",
     "ko": "언어",
@@ -1065,6 +1198,7 @@
   },
   "settings_default_preset_title": {
     "zh-Hans": "一键优化默认修音风格",
+    "zh-Hant": "一鍵優化預設修音風格",
     "en": "Default Smart Optimize Pitch Style",
     "ja": "ワンタップ最適化の既定ピッチ補正スタイル",
     "ko": "원탭 최적화 기본 음정 보정 스타일",
@@ -1073,6 +1207,7 @@
   },
   "settings_section_offline_ai": {
     "zh-Hans": "离线 AI 模型",
+    "zh-Hant": "離線 AI 模型",
     "en": "Offline AI Models",
     "ja": "オフライン AI モデル",
     "ko": "오프라인 AI 모델",
@@ -1081,6 +1216,7 @@
   },
   "settings_models_ready_fmt": {
     "zh-Hans": "已就绪 {0}/{1}",
+    "zh-Hant": "已就緒 {0}/{1}",
     "en": "Ready {0}/{1}",
     "ja": "準備完了 {0}/{1}",
     "ko": "준비됨 {0}/{1}",
@@ -1089,6 +1225,7 @@
   },
   "settings_echo_ai_title": {
     "zh-Hans": "外放提取启用三级 AI 净声",
+    "zh-Hant": "外放提取啓用三級 AI 淨聲",
     "en": "3-Stage AI Clean Vocal for Speaker Bleed",
     "ja": "スピーカー回り込みに3段階 AI 浄音を使用",
     "ko": "스피커 유입음에 3단계 AI 클린 보컬 적용",
@@ -1097,6 +1234,7 @@
   },
   "settings_echo_ai_subtitle": {
     "zh-Hans": "串联声学回声消除 → MDX 去残留伴奏 → DeepFilterNet3 净噪。",
+    "zh-Hant": "串聯聲學回聲消除 → MDX 去殘留伴奏 → DeepFilterNet3 淨噪。",
     "en": "Chains Acoustic Echo Cancellation → MDX Residual Removal → DeepFilterNet3 Denoise.",
     "ja": "音響エコーキャンセル → MDX 残留伴奏除去 → DeepFilterNet3 ノイズ除去を連携します。",
     "ko": "음향 에코 제거 → MDX 잔여 반주 제거 → DeepFilterNet3 노이즈 제거를 순차 실행합니다.",
@@ -1105,6 +1243,7 @@
   },
   "settings_rescan_staging": {
     "zh-Hans": "扫描预置模型目录",
+    "zh-Hant": "掃描預置模型目錄",
     "en": "Scan Staged Models Folder",
     "ja": "配置済みモデルフォルダを再スキャン",
     "ko": "사전 배치 모델 폴더 다시 스캔",
@@ -1113,6 +1252,7 @@
   },
   "settings_section_audio_engine": {
     "zh-Hans": "音频与引擎",
+    "zh-Hant": "音訊與引擎",
     "en": "Audio & Engine",
     "ja": "オーディオとエンジン",
     "ko": "오디오 및 엔진",
@@ -1121,6 +1261,7 @@
   },
   "settings_info_capture_format": {
     "zh-Hans": "内部采集规格",
+    "zh-Hant": "內部採集規格",
     "en": "Internal Capture Format",
     "ja": "内部収録フォーマット",
     "ko": "내부 녹음 규격",
@@ -1129,6 +1270,7 @@
   },
   "settings_info_system_capture": {
     "zh-Hans": "系统伴奏内录",
+    "zh-Hant": "系統伴奏內錄",
     "en": "System Backing Capture",
     "ja": "システム伴奏の内部録音",
     "ko": "시스템 반주 내부 녹음",
@@ -1137,6 +1279,7 @@
   },
   "settings_info_inference_engine": {
     "zh-Hans": "端侧推理引擎",
+    "zh-Hant": "端側推理引擎",
     "en": "On-Device Inference Engine",
     "ja": "オンデバイス推論エンジン",
     "ko": "온디바이스 추론 엔진",
@@ -1145,6 +1288,7 @@
   },
   "settings_info_core_version": {
     "zh-Hans": "核心版本",
+    "zh-Hant": "核心版本",
     "en": "Core Version",
     "ja": "コアバージョン",
     "ko": "코어 버전",
@@ -1153,6 +1297,7 @@
   },
   "settings_info_saved_projects": {
     "zh-Hans": "已保存作品",
+    "zh-Hant": "已儲存作品",
     "en": "Saved Projects",
     "ja": "保存済みプロジェクト",
     "ko": "저장된 프로젝트",
@@ -1161,6 +1306,7 @@
   },
   "settings_info_license": {
     "zh-Hans": "开源许可",
+    "zh-Hant": "開源許可",
     "en": "Open-Source License",
     "ja": "オープンソースライセンス",
     "ko": "오픈소스 라이선스",
@@ -1169,6 +1315,7 @@
   },
   "settings_license_dialog_title": {
     "zh-Hans": "确认模型权重许可",
+    "zh-Hant": "確認模型權重許可",
     "en": "Confirm Model Weights License",
     "ja": "モデル重みライセンスの確認",
     "ko": "모델 가중치 라이선스 확인",
@@ -1177,6 +1324,7 @@
   },
   "settings_license_label_fmt": {
     "zh-Hans": "许可证：{0}",
+    "zh-Hant": "授權條款：{0}",
     "en": "License: {0}",
     "ja": "ライセンス：{0}",
     "ko": "라이선스: {0}",
@@ -1185,6 +1333,7 @@
   },
   "settings_attribution_label_fmt": {
     "zh-Hans": "署名：{0}",
+    "zh-Hant": "署名：{0}",
     "en": "Attribution: {0}",
     "ja": "帰属表記：{0}",
     "ko": "저작자 표시: {0}",
@@ -1193,6 +1342,7 @@
   },
   "settings_non_commercial_notice": {
     "zh-Hans": "提示：该模型权重仅限非商业个人使用。",
+    "zh-Hant": "提示：該模型權重僅限非商業個人使用。",
     "en": "Notice: These model weights are for non-commercial personal use only.",
     "ja": "注意：このモデルの重みは非商用の個人利用に限定されています。",
     "ko": "안내: 이 모델 가중치는 비상업적 개인 용도로만 사용할 수 있습니다.",
@@ -1201,6 +1351,7 @@
   },
   "settings_license_accept_enable": {
     "zh-Hans": "同意并启用",
+    "zh-Hant": "同意並啓用",
     "en": "Accept & Enable",
     "ja": "同意して有効化",
     "ko": "동의 및 활성화",
@@ -1209,6 +1360,7 @@
   },
   "model_status_ready": {
     "zh-Hans": "已就绪",
+    "zh-Hant": "已就緒",
     "en": "Ready",
     "ja": "準備完了",
     "ko": "준비됨",
@@ -1217,6 +1369,7 @@
   },
   "model_status_pending_license": {
     "zh-Hans": "待同意许可",
+    "zh-Hant": "待同意許可",
     "en": "License Needed",
     "ja": "ライセンス未同意",
     "ko": "라이선스 동의 필요",
@@ -1225,6 +1378,7 @@
   },
   "model_status_downloading_fmt": {
     "zh-Hans": "下载中 {0}%",
+    "zh-Hant": "下載中 {0}%",
     "en": "Downloading {0}%",
     "ja": "ダウンロード中 {0}%",
     "ko": "다운로드 중 {0}%",
@@ -1233,6 +1387,7 @@
   },
   "model_status_failed": {
     "zh-Hans": "失败",
+    "zh-Hant": "失敗",
     "en": "Failed",
     "ja": "失敗",
     "ko": "실패",
@@ -1241,6 +1396,7 @@
   },
   "model_status_not_installed": {
     "zh-Hans": "未安装",
+    "zh-Hant": "未安裝",
     "en": "Not Installed",
     "ja": "未インストール",
     "ko": "미설치",
@@ -1249,6 +1405,7 @@
   },
   "model_action_cancel_download": {
     "zh-Hans": "取消下载",
+    "zh-Hant": "取消下載",
     "en": "Cancel Download",
     "ja": "ダウンロード中止",
     "ko": "다운로드 취소",
@@ -1257,6 +1414,7 @@
   },
   "model_action_accept_license": {
     "zh-Hans": "同意许可",
+    "zh-Hant": "同意許可",
     "en": "Review License",
     "ja": "ライセンス確認",
     "ko": "라이선스 동의",
@@ -1265,6 +1423,7 @@
   },
   "model_action_remove": {
     "zh-Hans": "移除",
+    "zh-Hant": "移除",
     "en": "Remove",
     "ja": "削除",
     "ko": "제거",
@@ -1273,6 +1432,7 @@
   },
   "model_action_reimport": {
     "zh-Hans": "重新导入",
+    "zh-Hant": "重新匯入",
     "en": "Re-import",
     "ja": "再インポート",
     "ko": "다시 가져오기",
@@ -1281,6 +1441,7 @@
   },
   "model_action_download": {
     "zh-Hans": "下载",
+    "zh-Hant": "下載",
     "en": "Download",
     "ja": "ダウンロード",
     "ko": "다운로드",
@@ -1289,6 +1450,7 @@
   },
   "model_action_import_onnx": {
     "zh-Hans": "导入 .onnx",
+    "zh-Hant": "匯入 .onnx",
     "en": "Import .onnx",
     "ja": ".onnx を読み込み",
     "ko": ".onnx 가져오기",
@@ -1297,6 +1459,7 @@
   },
   "notification_channel_name": {
     "zh-Hans": "Singee 分轨录音服务",
+    "zh-Hant": "Singee 分軌錄音服務",
     "en": "Singee Split-Track Recording",
     "ja": "Singee マルチトラック録音サービス",
     "ko": "Singee 멀티트랙 녹음 서비스",
@@ -1305,6 +1468,7 @@
   },
   "notification_channel_desc": {
     "zh-Hans": "保持后台分轨录制人声与系统内录伴奏",
+    "zh-Hant": "保持後台分軌錄制人聲與系統內錄伴奏",
     "en": "Keeps split-track vocal and system backing track capture active in the background",
     "ja": "バックグラウンドでボーカルとシステム伴奏のマルチトラック録音を継続します",
     "ko": "백그라운드에서 보컬과 시스템 반주 분리 녹음을 안정적으로 유지합니다",
@@ -1313,6 +1477,7 @@
   },
   "notification_capture_running_system": {
     "zh-Hans": "系统内录与人声分轨服务运行中",
+    "zh-Hant": "系統內錄與人聲分軌服務運行中",
     "en": "System backing track & vocal split-track capture active",
     "ja": "システム内部録音とボーカル分録サービス稼働中",
     "ko": "시스템 내부 녹음 및 보컬 분리 녹음 서비스 실행 중",
@@ -1321,6 +1486,7 @@
   },
   "notification_capture_running_mic": {
     "zh-Hans": "Singee 录音服务运行中",
+    "zh-Hant": "Singee 錄音服務運行中",
     "en": "Singee recording service active",
     "ja": "Singee 録音サービス稼働中",
     "ko": "Singee 녹음 서비스 실행 중",
@@ -1329,6 +1495,7 @@
   },
   "model_pack_stem_name": {
     "zh-Hans": "UVR MDX-Net 伴奏分离（Inst HQ 3）",
+    "zh-Hant": "UVR MDX-Net 伴奏分離（Inst HQ 3）",
     "en": "UVR MDX-Net Stem Separation (Inst HQ 3)",
     "ja": "UVR MDX-Net 伴奏分離（Inst HQ 3）",
     "ko": "UVR MDX-Net 반주 분리 (Inst HQ 3)",
@@ -1337,6 +1504,7 @@
   },
   "model_pack_stem_summary": {
     "zh-Hans": "约 64 MB（ONNX），离线从原曲中分离纯伴奏并辅助外放去背景。",
+    "zh-Hant": "約 64 MB（ONNX），離線從原曲中分離純伴奏並輔助外放去背景。",
     "en": "~64 MB (ONNX). Separates pure instrumental backing tracks offline and removes speaker bleed.",
     "ja": "約 64 MB（ONNX）。オフラインで原曲から純伴奏を分離し、スピーカー回り込み除去を支援します。",
     "ko": "약 64 MB (ONNX). 오프라인으로 원곡에서 순수 반주를 분리하고 스피커 유입음을 제거합니다.",
@@ -1345,6 +1513,7 @@
   },
   "model_pack_denoise_name": {
     "zh-Hans": "DeepFilterNet3 全频带人声净噪（48 kHz）",
+    "zh-Hant": "DeepFilterNet3 全頻帶人聲淨噪（48 kHz）",
     "en": "DeepFilterNet3 Full-Band Vocal Denoise (48 kHz)",
     "ja": "DeepFilterNet3 フルバンド音声ノイズ除去（48 kHz）",
     "ko": "DeepFilterNet3 전대역 보컬 노이즈 제거 (48 kHz)",
@@ -1353,6 +1522,7 @@
   },
   "model_pack_denoise_summary": {
     "zh-Hans": "约 8.5 MB（ONNX），48 kHz 深度滤波消除底噪、房间混响与非人声残余。",
+    "zh-Hant": "約 8.5 MB（ONNX），48 kHz 深度濾波消除底噪、房間殘響與非人聲殘餘。",
     "en": "~8.5 MB (ONNX). 48 kHz deep filtering removes noise floor, room reverb, and non-vocal artifacts.",
     "ja": "約 8.5 MB（ONNX）。48 kHz ディープフィルタリングで環境ノイズ・室内残響・非ボーカル残留を除去します。",
     "ko": "약 8.5 MB (ONNX). 48 kHz 딥 필터링으로 배경 소음, 실내 잔향 및 비보컬 잔여물을 제거합니다.",
@@ -1361,6 +1531,7 @@
   },
   "model_pack_voxglue_general_name": {
     "zh-Hans": "VoxGlue v4 智能混音融合（通用干声）",
+    "zh-Hant": "VoxGlue v4 智能混音融合（通用乾聲）",
     "en": "VoxGlue v4 Smart Mix Glue (General Dry Vocal)",
     "ja": "VoxGlue v4 スマートミックス融合（汎用ドライボーカル）",
     "ko": "VoxGlue v4 스마트 믹스 글루 (일반 드라이 보컬)",
@@ -1369,6 +1540,7 @@
   },
   "model_pack_voxglue_general_summary": {
     "zh-Hans": "约 34.4 MB（ONNX），结合伴奏频谱生成 12 段动态 EQ、电平骑乘、齿音控制、Abbey Road 混响与伴奏中频避让。",
+    "zh-Hant": "約 34.4 MB（ONNX），結合伴奏頻譜生成 12 段動態 EQ、電平騎乘、齒音控制、Abbey Road 殘響與伴奏中頻避讓。",
     "en": "~34.4 MB (ONNX). Analyzes backing spectrum for 12-band dynamic EQ, vocal riding, de-essing, Abbey Road reverb, and midrange ducking.",
     "ja": "約 34.4 MB（ONNX）。伴奏スペクトルを解析し、12バンド動的EQ・レベル自動追従・ディエッサー・Abbey Road リバーブ・中域ダッキングを生成します。",
     "ko": "약 34.4 MB (ONNX). 반주 스펙트럼을 분석해 12밴드 다이내믹 EQ, 보컬 라이딩, 치찰음 제어, Abbey Road 리버브, 중역 덕킹을 생성합니다.",
@@ -1377,6 +1549,7 @@
   },
   "model_pack_voxglue_dfnet3_name": {
     "zh-Hans": "VoxGlue v4 智能混音融合（DFNet3 净声专版）",
+    "zh-Hant": "VoxGlue v4 智能混音融合（DFNet3 淨聲專版）",
     "en": "VoxGlue v4 Smart Mix Glue (DFNet3 Clean Vocal Edition)",
     "ja": "VoxGlue v4 スマートミックス融合（DFNet3 浄音専用）",
     "ko": "VoxGlue v4 스마트 믹스 글루 (DFNet3 클린 보컬 전용)",
@@ -1385,6 +1558,7 @@
   },
   "model_pack_voxglue_dfnet3_summary": {
     "zh-Hans": "约 34.4 MB（ONNX），专为 DeepFilterNet3 净声干声微调频响补偿与齿音护栏，启用人声净声时自动优先调用。",
+    "zh-Hant": "約 34.4 MB（ONNX），專為 DeepFilterNet3 淨聲乾聲微調頻響補償與齒音護欄，啓用人聲淨聲時自動優先調用。",
     "en": "~34.4 MB (ONNX). Tuned specifically for DeepFilterNet3 clean vocals with spectral compensation and sibilance guardrails; auto-prioritized when clean vocal is active.",
     "ja": "約 34.4 MB（ONNX）。DeepFilterNet3 処理済みボーカル向けに周波数補正と歯擦音ガードを最適化し、浄音有効時に自動優先されます。",
     "ko": "약 34.4 MB (ONNX). DeepFilterNet3 클린 보컬에 맞춰 주파수 보상과 치찰음 가드레일을 최적화했으며 클린 보컬 사용 시 자동 우선 적용됩니다.",
@@ -1393,6 +1567,7 @@
   },
   "model_err_unknown_pack": {
     "zh-Hans": "未知的模型包标识。",
+    "zh-Hant": "未知的模型包標識。",
     "en": "Unknown model pack ID.",
     "ja": "不明なモデルパック ID です。",
     "ko": "알 수 없는 모델 팩 ID입니다.",
@@ -1401,6 +1576,7 @@
   },
   "model_err_file_missing": {
     "zh-Hans": "模型文件不存在，请先下载或导入。",
+    "zh-Hant": "模型檔案不存在，請先下載或匯入。",
     "en": "Model file not found. Download or import it first.",
     "ja": "モデルファイルが見つかりません。先にダウンロードまたはインポートしてください。",
     "ko": "모델 파일이 없습니다. 먼저 다운로드하거나 가져오세요.",
@@ -1409,6 +1585,7 @@
   },
   "model_err_no_direct_url": {
     "zh-Hans": "该模型包暂未配置直链，请导入本地 .onnx 文件。",
+    "zh-Hant": "該模型包暫未配置直鏈，請匯入本地 .onnx 檔案。",
     "en": "No direct download link is configured for this pack. Please import a local .onnx file.",
     "ja": "このモデルパックには直接ダウンロード URL が未設定です。ローカルの .onnx ファイルをインポートしてください。",
     "ko": "이 모델 팩에는 직접 다운로드 링크가 없습니다. 로컬 .onnx 파일을 가져오세요.",
@@ -1417,6 +1594,7 @@
   },
   "model_err_https_only": {
     "zh-Hans": "仅允许 HTTPS 模型下载链接。",
+    "zh-Hant": "僅允許 HTTPS 模型下載連結。",
     "en": "Only HTTPS model download URLs are permitted.",
     "ja": "モデルのダウンロードには HTTPS URL のみ許可されています。",
     "ko": "모델 다운로드는 HTTPS 링크만 허용됩니다.",
@@ -1425,6 +1603,7 @@
   },
   "model_err_redirect_missing_location": {
     "zh-Hans": "模型下载重定向缺少目标地址。",
+    "zh-Hant": "模型下載重定向缺少目標地址。",
     "en": "Model download redirect is missing a target Location header.",
     "ja": "ダウンロードのリダイレクト先アドレスが不足しています。",
     "ko": "모델 다운로드 리디렉션에 대상 주소가 없습니다.",
@@ -1433,6 +1612,7 @@
   },
   "model_err_too_many_redirects": {
     "zh-Hans": "模型下载重定向次数过多。",
+    "zh-Hant": "模型下載重定向次數過多。",
     "en": "Too many redirects while downloading model.",
     "ja": "モデルダウンロードのリダイレクト回数が多すぎます。",
     "ko": "모델 다운로드 리디렉션 횟수가 너무 많습니다.",
@@ -1441,6 +1621,7 @@
   },
   "model_err_redirect_non_https": {
     "zh-Hans": "拒绝跳转到非 HTTPS 链接。",
+    "zh-Hant": "拒絕跳轉到非 HTTPS 連結。",
     "en": "Refused redirect to a non-HTTPS URL.",
     "ja": "非 HTTPS リンクへのリダイレクトを拒否しました。",
     "ko": "HTTPS가 아닌 링크로의 리디렉션이 거부되었습니다.",
@@ -1449,6 +1630,7 @@
   },
   "model_err_http_status_fmt": {
     "zh-Hans": "下载失败（HTTP {0}）。",
+    "zh-Hant": "下載失敗（HTTP {0}）。",
     "en": "Download failed (HTTP {0}).",
     "ja": "ダウンロードに失敗しました（HTTP {0}）。",
     "ko": "다운로드 실패 (HTTP {0}).",
@@ -1457,6 +1639,7 @@
   },
   "model_err_sha256_mismatch": {
     "zh-Hans": "模型 SHA-256 校验失败，已丢弃损坏文件。",
+    "zh-Hant": "模型 SHA-256 校驗失敗，已丟棄損壞檔案。",
     "en": "Model SHA-256 verification failed; corrupted download discarded.",
     "ja": "モデルの SHA-256 検証に失敗したため、破損ファイルを破棄しました。",
     "ko": "모델 SHA-256 검증에 실패하여 손상된 파일을 삭제했습니다.",
@@ -1465,6 +1648,7 @@
   },
   "model_err_open_failed": {
     "zh-Hans": "无法打开所选模型文件。",
+    "zh-Hant": "無法打開所選模型檔案。",
     "en": "Unable to open the selected model file.",
     "ja": "選択したモデルファイルを開けませんでした。",
     "ko": "선택한 모델 파일을 열 수 없습니다.",
@@ -1473,6 +1657,7 @@
   },
   "model_err_file_too_small": {
     "zh-Hans": "所选文件过小，不是有效的 ONNX 模型。",
+    "zh-Hant": "所選檔案過小，不是有效的 ONNX 模型。",
     "en": "Selected file is too small to be a valid ONNX model.",
     "ja": "選択したファイルが小さすぎるため、有効な ONNX モデルではありません。",
     "ko": "선택한 파일이 너무 작아 유효한 ONNX 모델이 아닙니다.",
@@ -1481,6 +1666,7 @@
   },
   "ml_aec_detecting": {
     "zh-Hans": "正在检测外放串音…",
+    "zh-Hant": "正在檢測外放串音…",
     "en": "Detecting speaker bleed…",
     "ja": "スピーカー回り込みを検出中…",
     "ko": "스피커 유입음 감지 중…",
@@ -1489,6 +1675,7 @@
   },
   "ml_aec_err_read_vocal": {
     "zh-Hans": "无法读取人声轨。",
+    "zh-Hant": "無法讀取人聲軌。",
     "en": "Unable to read vocal track.",
     "ja": "ボーカルトラックを読み込めません。",
     "ko": "보컬 트랙을 읽을 수 없습니다.",
@@ -1497,6 +1684,7 @@
   },
   "ml_aec_err_read_bgm": {
     "zh-Hans": "无法读取伴奏轨。",
+    "zh-Hant": "無法讀取伴奏軌。",
     "en": "Unable to read backing track.",
     "ja": "伴奏トラックを読み込めません。",
     "ko": "반주 트랙을 읽을 수 없습니다.",
@@ -1505,6 +1693,7 @@
   },
   "ml_aec_err_too_short": {
     "zh-Hans": "音频长度不足，无法进行回声分析。",
+    "zh-Hant": "音訊長度不足，無法進行回聲分析。",
     "en": "Audio is too short for echo analysis.",
     "ja": "音声が短すぎるためエコー解析できません。",
     "ko": "오디오 길이가 너무 짧아 에코 분석을 수행할 수 없습니다.",
@@ -1513,6 +1702,7 @@
   },
   "ml_aec_no_bleed": {
     "zh-Hans": "未检测到明显外放串音",
+    "zh-Hant": "未檢測到明顯外放串音",
     "en": "No significant speaker bleed detected",
     "ja": "顕著なスピーカー回り込みは検出されませんでした",
     "ko": "뚜렷한 스피커 유입음이 감지되지 않았습니다",
@@ -1521,6 +1711,7 @@
   },
   "ml_aec_cancelling": {
     "zh-Hans": "正在消除声学回声…",
+    "zh-Hant": "正在消除聲學回聲…",
     "en": "Cancelling acoustic echo…",
     "ja": "音響エコーを除去中…",
     "ko": "음향 에코 제거 중…",
@@ -1529,6 +1720,7 @@
   },
   "ml_aec_reconstructing": {
     "zh-Hans": "正在重建干净人声…",
+    "zh-Hant": "正在重建乾淨人聲…",
     "en": "Reconstructing clean vocal…",
     "ja": "クリーンなボーカルを再構築中…",
     "ko": "클린 보컬 재구성 중…",
@@ -1537,6 +1729,7 @@
   },
   "ml_aec_done": {
     "zh-Hans": "声学回声消除完成",
+    "zh-Hant": "聲學回聲消除完成",
     "en": "Acoustic echo cancellation complete",
     "ja": "音響エコーキャンセル完了",
     "ko": "음향 에코 제거 완료",
@@ -1545,6 +1738,7 @@
   },
   "ml_dfnet_reading": {
     "zh-Hans": "正在读取人声…",
+    "zh-Hant": "正在讀取人聲…",
     "en": "Reading vocal audio…",
     "ja": "ボーカル音声を読み込み中…",
     "ko": "보컬 오디오 읽는 중…",
@@ -1553,6 +1747,7 @@
   },
   "ml_dfnet_err_read": {
     "zh-Hans": "无法读取人声音频。",
+    "zh-Hant": "無法讀取人聲音訊。",
     "en": "Unable to read vocal audio.",
     "ja": "ボーカル音声を読み込めません。",
     "ko": "보컬 오디오를 읽을 수 없습니다.",
@@ -1561,6 +1756,7 @@
   },
   "ml_dfnet_err_empty": {
     "zh-Hans": "输入人声音频为空。",
+    "zh-Hant": "輸入人聲音訊為空。",
     "en": "Input vocal audio is empty.",
     "ja": "入力ボーカル音声が空です。",
     "ko": "입력 보컬 오디오가 비어 있습니다.",
@@ -1569,6 +1765,7 @@
   },
   "ml_dfnet_analyzing": {
     "zh-Hans": "正在分析 48 kHz 频谱…",
+    "zh-Hant": "正在分析 48 kHz 頻譜…",
     "en": "Analyzing 48 kHz spectrum…",
     "ja": "48 kHz スペクトルを解析中…",
     "ko": "48 kHz 스펙트럼 분석 중…",
@@ -1577,6 +1774,7 @@
   },
   "ml_dfnet_loading": {
     "zh-Hans": "正在加载 DeepFilterNet3 模型…",
+    "zh-Hant": "正在載入 DeepFilterNet3 模型…",
     "en": "Loading DeepFilterNet3 model…",
     "ja": "DeepFilterNet3 モデルを読み込み中…",
     "ko": "DeepFilterNet3 모델 불러오는 중…",
@@ -1585,6 +1783,7 @@
   },
   "ml_dfnet_processing_fmt": {
     "zh-Hans": "深度净噪 {0}/{1}…",
+    "zh-Hant": "深度淨噪 {0}/{1}…",
     "en": "Deep denoising {0}/{1}…",
     "ja": "ディープノイズ除去 {0}/{1}…",
     "ko": "딥 노이즈 제거 {0}/{1}…",
@@ -1593,6 +1792,7 @@
   },
   "ml_dfnet_synthesizing": {
     "zh-Hans": "正在合成 48 kHz 净声…",
+    "zh-Hant": "正在合成 48 kHz 淨聲…",
     "en": "Synthesizing 48 kHz clean vocal…",
     "ja": "48 kHz クリーンボーカルを合成中…",
     "ko": "48 kHz 클린 보컬 합성 중…",
@@ -1601,6 +1801,7 @@
   },
   "ml_dfnet_saving": {
     "zh-Hans": "正在保存净声干声…",
+    "zh-Hant": "正在儲存淨聲乾聲…",
     "en": "Saving clean dry vocal…",
     "ja": "クリーンボーカルを保存中…",
     "ko": "클린 드라이 보컬 저장 중…",
@@ -1609,6 +1810,7 @@
   },
   "ml_dfnet_done": {
     "zh-Hans": "人声深度净噪完成",
+    "zh-Hant": "人聲深度淨噪完成",
     "en": "Vocal deep denoising complete",
     "ja": "ボーカルのノイズ除去が完了しました",
     "ko": "보컬 딥 노이즈 제거 완료",
@@ -1617,6 +1819,7 @@
   },
   "ml_stem_saving_inst": {
     "zh-Hans": "正在保存纯伴奏…",
+    "zh-Hant": "正在儲存純伴奏…",
     "en": "Saving instrumental track…",
     "ja": "純伴奏を保存中…",
     "ko": "순수 반주 저장 중…",
@@ -1625,6 +1828,7 @@
   },
   "ml_stem_done": {
     "zh-Hans": "伴奏分离完成",
+    "zh-Hant": "伴奏分離完成",
     "en": "Backing track separation complete",
     "ja": "伴奏の分離が完了しました",
     "ko": "반주 분리 완료",
@@ -1633,6 +1837,7 @@
   },
   "ml_stem_err_read_input": {
     "zh-Hans": "无法读取输入音频。",
+    "zh-Hant": "無法讀取輸入音訊。",
     "en": "Unable to read input audio.",
     "ja": "入力音声を読み込めません。",
     "ko": "입력 오디오를 읽을 수 없습니다.",
@@ -1641,6 +1846,7 @@
   },
   "ml_stem_residual_done": {
     "zh-Hans": "残留伴奏剥离完成",
+    "zh-Hant": "殘留伴奏剝離完成",
     "en": "Residual backing track removal complete",
     "ja": "残留伴奏の除去が完了しました",
     "ko": "잔여 반주 제거 완료",
@@ -1649,6 +1855,7 @@
   },
   "ml_stem_reading": {
     "zh-Hans": "正在读取音频…",
+    "zh-Hant": "正在讀取音訊…",
     "en": "Reading audio…",
     "ja": "音声を読み込み中…",
     "ko": "오디오 읽는 중…",
@@ -1657,6 +1864,7 @@
   },
   "ml_stem_err_read_file": {
     "zh-Hans": "无法读取音频文件。",
+    "zh-Hant": "無法讀取音訊檔案。",
     "en": "Unable to read audio file.",
     "ja": "音声ファイルを読み込めません。",
     "ko": "오디오 파일을 읽을 수 없습니다.",
@@ -1665,6 +1873,7 @@
   },
   "ml_stem_err_empty": {
     "zh-Hans": "输入音频为空。",
+    "zh-Hant": "輸入音訊為空。",
     "en": "Input audio is empty.",
     "ja": "入力音声が空です。",
     "ko": "입력 오디오가 비어 있습니다.",
@@ -1673,6 +1882,7 @@
   },
   "ml_stem_loading": {
     "zh-Hans": "正在加载 MDX-Net 模型…",
+    "zh-Hant": "正在載入 MDX-Net 模型…",
     "en": "Loading MDX-Net model…",
     "ja": "MDX-Net モデルを読み込み中…",
     "ko": "MDX-Net 모델 불러오는 중…",
@@ -1681,6 +1891,7 @@
   },
   "ml_stem_processing_fmt": {
     "zh-Hans": "分离片段 {0}/{1}…",
+    "zh-Hant": "分離片段 {0}/{1}…",
     "en": "Separating segment {0}/{1}…",
     "ja": "セグメント分離中 {0}/{1}…",
     "ko": "구간 분리 중 {0}/{1}…",
@@ -1689,6 +1900,7 @@
   },
   "ml_stem_resampling": {
     "zh-Hans": "正在重采样至 48 kHz…",
+    "zh-Hant": "正在重取樣至 48 kHz…",
     "en": "Resampling to 48 kHz…",
     "ja": "48 kHz にリサンプリング中…",
     "ko": "48 kHz로 리샘플링 중…",
@@ -1697,6 +1909,7 @@
   },
   "msg_staging_auto_imported_fmt": {
     "zh-Hans": "已自动导入 {0} 个预置离线 AI 模型包。",
+    "zh-Hant": "已自動匯入 {0} 個預置離線 AI 模型包。",
     "en": "Automatically imported {0} pre-staged offline AI model pack(s).",
     "ja": "事前配置済みのオフライン AI モデルパックを {0} 件自動インポートしました。",
     "ko": "사전 배치된 오프라인 AI 모델 팩 {0}개를 자동으로 가져왔습니다.",
@@ -1705,6 +1918,7 @@
   },
   "msg_projection_revoked_saved": {
     "zh-Hans": "系统内录授权已结束，已自动保存本次录音。",
+    "zh-Hant": "系統內錄授權已結束，已自動儲存本次錄音。",
     "en": "System capture permission ended; your recording has been saved automatically.",
     "ja": "システム内部録音の権限が終了したため、今回の録音を自動保存しました。",
     "ko": "시스템 내부 녹음 권한이 종료되어 현재 녹음을 자동 저장했습니다.",
@@ -1713,6 +1927,7 @@
   },
   "msg_projection_revoked": {
     "zh-Hans": "系统内录授权已断开。",
+    "zh-Hant": "系統內錄授權已斷開。",
     "en": "System capture permission was disconnected.",
     "ja": "システム内部録音の権限が解除されました。",
     "ko": "시스템 내부 녹음 권한이 해제되었습니다.",
@@ -1721,6 +1936,7 @@
   },
   "msg_staging_imported_fmt": {
     "zh-Hans": "已导入 {0} 个预置离线 AI 模型包。",
+    "zh-Hant": "已匯入 {0} 個預置離線 AI 模型包。",
     "en": "Imported {0} pre-staged offline AI model pack(s).",
     "ja": "事前配置済みのオフライン AI モデルパックを {0} 件インポートしました。",
     "ko": "사전 배치된 오프라인 AI 모델 팩 {0}개를 가져왔습니다.",
@@ -1729,6 +1945,7 @@
   },
   "msg_staging_none_found": {
     "zh-Hans": "未在预置目录发现新的 .onnx 模型包。",
+    "zh-Hant": "未在預置目錄發現新的 .onnx 模型包。",
     "en": "No new .onnx model packs found in the staging folder.",
     "ja": "配置済みフォルダに新しい .onnx モデルパックは見つかりませんでした。",
     "ko": "사전 배치 폴더에서 새 .onnx 모델 팩을 찾지 못했습니다.",
@@ -1737,6 +1954,7 @@
   },
   "msg_model_downloaded_fmt": {
     "zh-Hans": "模型包「{0}」下载并校验完成，请确认许可协议后启用。",
+    "zh-Hant": "模型包「{0}」下載並校驗完成，請確認許可協議後啓用。",
     "en": "Downloaded and verified \"{0}\". Please accept its license to enable it.",
     "ja": "モデルパック「{0}」のダウンロードと検証が完了しました。ライセンスに同意して有効化してください。",
     "ko": "\"{0}\" 다운로드 및 검증이 완료되었습니다. 라이선스에 동의한 후 활성화하세요.",
@@ -1745,6 +1963,7 @@
   },
   "msg_model_download_cancelled_fmt": {
     "zh-Hans": "已取消下载「{0}」。",
+    "zh-Hant": "已取消下載「{0}」。",
     "en": "Cancelled download of \"{0}\".",
     "ja": "「{0}」のダウンロードをキャンセルしました。",
     "ko": "\"{0}\" 다운로드를 취소했습니다.",
@@ -1753,6 +1972,7 @@
   },
   "msg_model_download_failed_fallback": {
     "zh-Hans": "下载失败",
+    "zh-Hant": "下載失敗",
     "en": "Download failed",
     "ja": "ダウンロード失敗",
     "ko": "다운로드 실패",
@@ -1761,6 +1981,7 @@
   },
   "msg_model_download_failed_retry": {
     "zh-Hans": "请检查网络后重试",
+    "zh-Hant": "請檢查網路後重試",
     "en": "Please check your network and try again",
     "ja": "ネットワーク接続を確認して再試行してください",
     "ko": "네트워크 연결을 확인한 후 다시 시도하세요",
@@ -1769,6 +1990,7 @@
   },
   "msg_model_download_failed_fmt": {
     "zh-Hans": "下载失败：{0}",
+    "zh-Hant": "下載失敗：{0}",
     "en": "Download failed: {0}",
     "ja": "ダウンロード失敗：{0}",
     "ko": "다운로드 실패: {0}",
@@ -1777,6 +1999,7 @@
   },
   "msg_model_busy_import": {
     "zh-Hans": "正在进行 AI 音频处理，请稍后再导入模型。",
+    "zh-Hant": "正在進行 AI 音訊處理，請稍後再匯入模型。",
     "en": "AI audio processing is in progress. Please import models afterward.",
     "ja": "AI 音声処理の実行中です。完了後にモデルをインポートしてください。",
     "ko": "AI 오디오 처리가 진행 중입니다. 완료 후 모델을 가져오세요.",
@@ -1785,6 +2008,7 @@
   },
   "msg_model_imported_fmt": {
     "zh-Hans": "已导入「{0}」，请阅读并同意许可协议后启用。",
+    "zh-Hant": "已匯入「{0}」，請閱讀並同意許可協議後啓用。",
     "en": "Imported \"{0}\". Please review and accept the license to enable it.",
     "ja": "「{0}」をインポートしました。ライセンスを確認・同意してから有効化してください。",
     "ko": "\"{0}\"을(를) 가져왔습니다. 라이선스를 확인하고 동의한 뒤 활성화하세요.",
@@ -1793,6 +2017,7 @@
   },
   "msg_model_invalid_file": {
     "zh-Hans": "文件无效",
+    "zh-Hant": "檔案無效",
     "en": "Invalid file",
     "ja": "無効なファイルです",
     "ko": "유효하지 않은 파일",
@@ -1801,6 +2026,7 @@
   },
   "msg_model_import_failed_fmt": {
     "zh-Hans": "导入模型失败：{0}",
+    "zh-Hant": "匯入模型失敗：{0}",
     "en": "Failed to import model: {0}",
     "ja": "モデルのインポートに失敗しました：{0}",
     "ko": "모델 가져오기 실패: {0}",
@@ -1809,6 +2035,7 @@
   },
   "msg_model_enabled_fmt": {
     "zh-Hans": "已启用离线模型「{0}」。",
+    "zh-Hant": "已啓用離線模型「{0}」。",
     "en": "Enabled offline model \"{0}\".",
     "ja": "オフラインモデル「{0}」を有効にしました。",
     "ko": "오프라인 모델 \"{0}\"을(를) 활성화했습니다.",
@@ -1817,6 +2044,7 @@
   },
   "msg_retry": {
     "zh-Hans": "请重试",
+    "zh-Hant": "請重試",
     "en": "Please try again",
     "ja": "再試行してください",
     "ko": "다시 시도해 주세요",
@@ -1825,6 +2053,7 @@
   },
   "msg_model_enable_failed_fmt": {
     "zh-Hans": "启用模型失败：{0}",
+    "zh-Hant": "啓用模型失敗：{0}",
     "en": "Failed to enable model: {0}",
     "ja": "モデルの有効化に失敗しました：{0}",
     "ko": "모델 활성화 실패: {0}",
@@ -1833,6 +2062,7 @@
   },
   "msg_model_busy_remove": {
     "zh-Hans": "正在进行 AI 音频处理，请先取消后再移除模型。",
+    "zh-Hant": "正在進行 AI 音訊處理，請先取消後再移除模型。",
     "en": "AI audio processing is in progress. Cancel it before removing models.",
     "ja": "AI 音声処理の実行中です。処理を中止してからモデルを削除してください。",
     "ko": "AI 오디오 처리가 진행 중입니다. 작업을 취소한 뒤 모델을 제거하세요.",
@@ -1841,6 +2071,7 @@
   },
   "msg_model_removed": {
     "zh-Hans": "已移除离线模型包（不会影响已保存作品）。",
+    "zh-Hant": "已移除離線模型包（不會影響已儲存作品）。",
     "en": "Offline model pack removed (saved projects are unaffected).",
     "ja": "オフラインモデルパックを削除しました（保存済みプロジェクトには影響しません）。",
     "ko": "오프라인 모델 팩을 제거했습니다(저장된 프로젝트는 영향을 받지 않습니다).",
@@ -1849,6 +2080,7 @@
   },
   "msg_mode_switch_failed": {
     "zh-Hans": "切换伴奏模式失败，请先停止录制后再试。",
+    "zh-Hant": "切換伴奏模式失敗，請先停止錄制後再試。",
     "en": "Unable to switch backing track mode. Stop recording and try again.",
     "ja": "伴奏モードの切り替えに失敗しました。録音を停止してから再試行してください。",
     "ko": "반주 모드를 전환할 수 없습니다. 녹음을 중지한 뒤 다시 시도하세요.",
@@ -1857,6 +2089,7 @@
   },
   "msg_projection_denied": {
     "zh-Hans": "未获得系统内录授权。",
+    "zh-Hant": "未獲得系統內錄授權。",
     "en": "System audio capture permission was not granted.",
     "ja": "システム内部録音の権限が付与されませんでした。",
     "ko": "시스템 내부 녹음 권한이 허용되지 않았습니다.",
@@ -1865,6 +2098,7 @@
   },
   "msg_projection_ready": {
     "zh-Hans": "系统内录已就绪，切到音乐或视频 App 播放伴奏即可后台分轨录制。",
+    "zh-Hant": "系統內錄已就緒，切到音樂或視頻 App 播放伴奏即可後台分軌錄制。",
     "en": "System capture is ready. Play your backing track in any music or video app to record split tracks.",
     "ja": "システム内部録音の準備が整いました。音楽や動画アプリで伴奏を再生してバックグラウンド分録できます。",
     "ko": "시스템 내부 녹음이 준비되었습니다. 음악 또는 동영상 앱에서 반주를 재생해 분리 녹음하세요.",
@@ -1873,6 +2107,7 @@
   },
   "msg_projection_start_failed": {
     "zh-Hans": "无法启动系统内录捕获，请重新授权。",
+    "zh-Hant": "無法啓動系統內錄捕獲，請重新授權。",
     "en": "Unable to start system audio capture. Please grant permission again.",
     "ja": "システム内部録音を開始できませんでした。再度許可してください。",
     "ko": "시스템 내부 녹음을 시작할 수 없습니다. 다시 권한을 허용해 주세요.",
@@ -1881,6 +2116,7 @@
   },
   "msg_projection_locked_recording": {
     "zh-Hans": "录音中无法关闭系统内录，请先停止录制。",
+    "zh-Hant": "錄音中無法關閉系統內錄，請先停止錄制。",
     "en": "Cannot disable system capture while recording. Stop recording first.",
     "ja": "録音中はシステム内部録音を終了できません。先に録音を停止してください。",
     "ko": "녹음 중에는 시스템 내부 녹음을 끌 수 없습니다. 먼저 녹음을 중지하세요.",
@@ -1889,6 +2125,7 @@
   },
   "msg_projection_stopped": {
     "zh-Hans": "已停止系统内录授权。",
+    "zh-Hant": "已停止系統內錄授權。",
     "en": "System audio capture stopped.",
     "ja": "システム内部録音の権限を終了しました。",
     "ko": "시스템 내부 녹음 권한을 종료했습니다.",
@@ -1897,6 +2134,7 @@
   },
   "msg_import_bgm_locked_recording": {
     "zh-Hans": "录音中无法更换伴奏文件。",
+    "zh-Hant": "錄音中無法更換伴奏檔案。",
     "en": "Cannot change the backing track while recording.",
     "ja": "録音中は伴奏ファイルを変更できません。",
     "ko": "녹음 중에는 반주 파일을 변경할 수 없습니다.",
@@ -1905,6 +2143,7 @@
   },
   "msg_imported_bgm_default_name": {
     "zh-Hans": "已导入伴奏",
+    "zh-Hant": "已匯入伴奏",
     "en": "Imported Backing Track",
     "ja": "インポート済み伴奏",
     "ko": "가져온 반주",
@@ -1913,6 +2152,7 @@
   },
   "msg_bgm_loaded_fmt": {
     "zh-Hans": "已载入伴奏（{0}）。",
+    "zh-Hant": "已載入伴奏（{0}）。",
     "en": "Backing track loaded ({0}).",
     "ja": "伴奏を読み込みました（{0}）。",
     "ko": "반주를 불러왔습니다 ({0}).",
@@ -1921,6 +2161,7 @@
   },
   "msg_bgm_decode_failed": {
     "zh-Hans": "无法解析所选音视频文件，请确认文件包含有效音轨。",
+    "zh-Hant": "無法解析所選音視頻檔案，請確認檔案包含有效音軌。",
     "en": "Unable to decode the selected file. Make sure it contains a valid audio track.",
     "ja": "選択したファイルを解析できませんでした。有効な音声トラックが含まれているか確認してください。",
     "ko": "선택한 파일을 디코딩할 수 없습니다. 유효한 오디오 트랙이 포함되어 있는지 확인하세요.",
@@ -1929,6 +2170,7 @@
   },
   "msg_mic_preview_failed": {
     "zh-Hans": "无法启动麦克风电平预览，请确认麦克风权限。",
+    "zh-Hant": "無法啓動麥克風電平預覽，請確認麥克風權限。",
     "en": "Unable to start microphone level preview. Check microphone permission.",
     "ja": "マイクレベルのプレビューを開始できませんでした。マイク権限を確認してください。",
     "ko": "마이크 레벨 미리보기를 시작할 수 없습니다. 마이크 권한을 확인하세요.",
@@ -1937,6 +2179,7 @@
   },
   "msg_service_not_ready": {
     "zh-Hans": "录音服务尚未就绪，请稍后再试。",
+    "zh-Hant": "錄音服務尚未就緒，請稍後再試。",
     "en": "Recording service is not ready yet. Please try again shortly.",
     "ja": "録音サービスの準備ができていません。しばらくしてから再試行してください。",
     "ko": "녹음 서비스가 아직 준비되지 않았습니다. 잠시 후 다시 시도하세요.",
@@ -1945,6 +2188,7 @@
   },
   "msg_need_bgm_before_record": {
     "zh-Hans": "请先导入一首伴奏音频或视频，再开始录制。",
+    "zh-Hant": "請先匯入一首伴奏音訊或視頻，再開始錄制。",
     "en": "Import a backing audio or video file before starting recording.",
     "ja": "録音を開始する前に伴奏の音声または動画ファイルをインポートしてください。",
     "ko": "녹음을 시작하기 전에 반주 오디오 또는 동영상 파일을 먼저 가져오세요.",
@@ -1953,6 +2197,7 @@
   },
   "msg_start_recording_failed": {
     "zh-Hans": "无法开始录音，请检查麦克风与系统内录权限。",
+    "zh-Hant": "無法開始錄音，請檢查麥克風與系統內錄權限。",
     "en": "Unable to start recording. Check microphone and system capture permissions.",
     "ja": "録音を開始できませんでした。マイクとシステム内部録音の権限を確認してください。",
     "ko": "녹음을 시작할 수 없습니다. 마이크 및 시스템 내부 녹음 권한을 확인하세요.",
@@ -1961,6 +2206,7 @@
   },
   "msg_recording_saved_split_fmt": {
     "zh-Hans": "分轨录制完成，初始对齐偏移 {0}。",
+    "zh-Hant": "分軌錄制完成，初始對齊偏移 {0}。",
     "en": "Split-track recording saved (initial alignment offset {0}).",
     "ja": "マルチトラック録音を保存しました（初期オフセット {0}）。",
     "ko": "멀티트랙 녹음 완료 (초기 싱크 오프셋 {0}).",
@@ -1969,6 +2215,7 @@
   },
   "msg_recording_saved_vocal": {
     "zh-Hans": "干声录制完成，已自动保存作品。",
+    "zh-Hant": "乾聲錄制完成，已自動儲存作品。",
     "en": "Dry vocal recording complete and saved automatically.",
     "ja": "ドライボーカルの録音が完了し、自動保存されました。",
     "ko": "드라이 보컬 녹음이 완료되어 자동 저장되었습니다.",
@@ -1977,6 +2224,7 @@
   },
   "msg_recording_save_failed": {
     "zh-Hans": "保存录音失败，请检查设备剩余空间。",
+    "zh-Hant": "儲存錄音失敗，請檢查設備剩餘空間。",
     "en": "Failed to save recording. Check available storage space.",
     "ja": "録音の保存に失敗しました。ストレージの空き容量を確認してください。",
     "ko": "녹음 저장에 실패했습니다. 기기 저장 공간을 확인하세요.",
@@ -1985,6 +2233,7 @@
   },
   "msg_load_projects_failed": {
     "zh-Hans": "读取作品列表失败。",
+    "zh-Hant": "讀取作品列表失敗。",
     "en": "Failed to load projects.",
     "ja": "プロジェクト一覧の読み込みに失敗しました。",
     "ko": "프로젝트 목록을 불러오지 못했습니다.",
@@ -1993,6 +2242,7 @@
   },
   "msg_playback_blocked_recording": {
     "zh-Hans": "录音中无法试听作品。",
+    "zh-Hant": "錄音中無法試聽作品。",
     "en": "Cannot preview projects while recording.",
     "ja": "録音中はプロジェクトを再生できません。",
     "ko": "녹음 중에는 프로젝트를 재생할 수 없습니다.",
@@ -2001,6 +2251,7 @@
   },
   "msg_ai_job_cancelled": {
     "zh-Hans": "已取消 AI 音频处理。",
+    "zh-Hant": "已取消 AI 音訊處理。",
     "en": "AI audio processing cancelled.",
     "ja": "AI 音声処理をキャンセルしました。",
     "ko": "AI 오디오 처리를 취소했습니다.",
@@ -2009,6 +2260,7 @@
   },
   "msg_stem_model_required": {
     "zh-Hans": "请先在「设置 → 离线 AI 模型」中下载或导入并启用 UVR MDX-Net 模型。",
+    "zh-Hant": "請先在「設定 → 離線 AI 模型」中下載或匯入並啓用 UVR MDX-Net 模型。",
     "en": "Please download or import and enable UVR MDX-Net under Settings → Offline AI Models first.",
     "ja": "先に「設定 → オフライン AI モデル」で UVR MDX-Net モデルをダウンロードまたはインポートして有効化してください。",
     "ko": "먼저 '설정 → 오프라인 AI 모델'에서 UVR MDX-Net 모델을 다운로드하거나 가져와 활성화하세요.",
@@ -2017,6 +2269,7 @@
   },
   "msg_ai_preparing_stem": {
     "zh-Hans": "准备分离伴奏原唱…",
+    "zh-Hant": "準備分離伴奏原唱…",
     "en": "Preparing backing track separation…",
     "ja": "伴奏の原曲ボーカル分離を準備中…",
     "ko": "반주 원곡 보컬 분리 준비 중…",
@@ -2025,6 +2278,7 @@
   },
   "msg_stem_separation_done": {
     "zh-Hans": "伴奏原唱分离完成，已自动切至纯伴奏。",
+    "zh-Hant": "伴奏原唱分離完成，已自動切至純伴奏。",
     "en": "Vocal removal complete. Switched automatically to pure instrumental.",
     "ja": "原曲ボーカルの分離が完了し、純伴奏に自動切り替えしました。",
     "ko": "원곡 보컬 분리가 완료되어 순수 반주로 자동 전환되었습니다.",
@@ -2033,6 +2287,7 @@
   },
   "msg_stem_separation_failed_fmt": {
     "zh-Hans": "伴奏分离失败：{0}",
+    "zh-Hant": "伴奏分離失敗：{0}",
     "en": "Stem separation failed: {0}",
     "ja": "伴奏分離に失敗しました：{0}",
     "ko": "반주 분리 실패: {0}",
@@ -2041,6 +2296,7 @@
   },
   "msg_denoise_model_required": {
     "zh-Hans": "纯干声深度净噪需先在「设置 → 离线 AI 模型」中启用 DeepFilterNet3。",
+    "zh-Hant": "純乾聲深度淨噪需先在「設定 → 離線 AI 模型」中啓用 DeepFilterNet3。",
     "en": "Enable DeepFilterNet3 under Settings → Offline AI Models to denoise dry-vocal-only recordings.",
     "ja": "ドライボーカルのみのノイズ除去には「設定 → オフライン AI モデル」で DeepFilterNet3 を有効にしてください。",
     "ko": "드라이 보컬 전용 녹음의 노이즈 제거를 위해 '설정 → 오프라인 AI 모델'에서 DeepFilterNet3를 활성화하세요.",
@@ -2049,6 +2305,7 @@
   },
   "msg_ai_preparing_clean_vocal": {
     "zh-Hans": "准备提取人声净声…",
+    "zh-Hant": "準備提取人聲淨聲…",
     "en": "Preparing clean vocal extraction…",
     "ja": "クリーンボーカル抽出を準備中…",
     "ko": "클린 보컬 추출 준비 중…",
@@ -2057,6 +2314,7 @@
   },
   "msg_clean_vocal_failed_fmt": {
     "zh-Hans": "人声净声失败：{0}",
+    "zh-Hant": "人聲淨聲失敗：{0}",
     "en": "Clean vocal extraction failed: {0}",
     "ja": "クリーンボーカル抽出に失敗しました：{0}",
     "ko": "클린 보컬 추출 실패: {0}",
@@ -2065,6 +2323,7 @@
   },
   "msg_ai_step1_stem": {
     "zh-Hans": "步骤 1/3：分离伴奏原唱…",
+    "zh-Hant": "步驟 1/3：分離伴奏原唱…",
     "en": "Step 1/3: Separating original vocals from backing track…",
     "ja": "ステップ 1/3：伴奏から原曲ボーカルを分離中…",
     "ko": "1/3단계: 반주에서 원곡 보컬 분리 중…",
@@ -2073,6 +2332,7 @@
   },
   "msg_ai_step2_clean": {
     "zh-Hans": "步骤 2/3：人声净声与去底噪…",
+    "zh-Hant": "步驟 2/3：人聲淨聲與去底噪…",
     "en": "Step 2/3: Cleaning & denoising vocal…",
     "ja": "ステップ 2/3：ボーカル浄音とノイズ除去中…",
     "ko": "2/3단계: 보컬 클리닝 및 노이즈 제거 중…",
@@ -2081,6 +2341,7 @@
   },
   "msg_ai_step3_polish": {
     "zh-Hans": "步骤 3/3：自动修音与伴奏融合…",
+    "zh-Hant": "步驟 3/3：自動修音與伴奏融合…",
     "en": "Step 3/3: Applying pitch correction & mix blend…",
     "ja": "ステップ 3/3：自動ピッチ補正と伴奏融合を適用中…",
     "ko": "3/3단계: 자동 음정 보정 및 반주 블렌딩 중…",
@@ -2089,6 +2350,7 @@
   },
   "msg_one_click_optimize_done": {
     "zh-Hans": "一键优化完成（净声 + 修音 + 音量平衡已应用）。",
+    "zh-Hant": "一鍵優化完成（淨聲 + 修音 + 音量平衡已應用）。",
     "en": "Smart Optimize complete (clean vocal + pitch correction + level balance applied).",
     "ja": "ワンタップ最適化が完了しました（浄音・ピッチ補正・音量バランス適用済み）。",
     "ko": "원탭 최적화 완료(클린 보컬 + 음정 보정 + 볼륨 밸런스 적용됨).",
@@ -2097,6 +2359,7 @@
   },
   "msg_one_click_optimize_failed_fmt": {
     "zh-Hans": "一键优化失败：{0}",
+    "zh-Hant": "一鍵優化失敗：{0}",
     "en": "Smart Optimize failed: {0}",
     "ja": "ワンタップ最適化に失敗しました：{0}",
     "ko": "원탭 최적화 실패: {0}",
@@ -2105,6 +2368,7 @@
   },
   "msg_enable_dfnet3_first": {
     "zh-Hans": "请先启用 DeepFilterNet3 模型。",
+    "zh-Hant": "請先啓用 DeepFilterNet3 模型。",
     "en": "Please enable the DeepFilterNet3 model first.",
     "ja": "先に DeepFilterNet3 モデルを有効にしてください。",
     "ko": "먼저 DeepFilterNet3 모델을 활성화하세요.",
@@ -2113,6 +2377,7 @@
   },
   "msg_clean_vocal_dfnet_done": {
     "zh-Hans": "已完成 DeepFilterNet3 48 kHz 人声净噪。",
+    "zh-Hant": "已完成 DeepFilterNet3 48 kHz 人聲淨噪。",
     "en": "DeepFilterNet3 48 kHz vocal denoising complete.",
     "ja": "DeepFilterNet3 48 kHz ボーカルノイズ除去が完了しました。",
     "ko": "DeepFilterNet3 48 kHz 보컬 노이즈 제거를 완료했습니다.",
@@ -2121,6 +2386,7 @@
   },
   "msg_clean_vocal_no_bleed_dfnet_done": {
     "zh-Hans": "未检测到外放串音，已完成 DeepFilterNet3 人声净噪。",
+    "zh-Hant": "未檢測到外放串音，已完成 DeepFilterNet3 人聲淨噪。",
     "en": "No speaker bleed detected; DeepFilterNet3 vocal denoising complete.",
     "ja": "スピーカー回り込みは検出されませんでした。DeepFilterNet3 ノイズ除去を完了しました。",
     "ko": "스피커 유입음이 감지되지 않아 DeepFilterNet3 보컬 노이즈 제거를 완료했습니다.",
@@ -2129,6 +2395,7 @@
   },
   "msg_clean_vocal_no_bleed_kept_fmt": {
     "zh-Hans": "未检测到明显外放串音（z={0}），保持原干声。",
+    "zh-Hant": "未檢測到明顯外放串音（z={0}），保持原乾聲。",
     "en": "No significant speaker bleed detected (z={0}); keeping original dry vocal.",
     "ja": "顕著なスピーカー回り込みは検出されませんでした（z={0}）。元のドライボーカルを維持します。",
     "ko": "뚜렷한 스피커 유입음이 감지되지 않아(z={0}) 원본 드라이 보컬을 유지합니다.",
@@ -2137,6 +2404,7 @@
   },
   "stage_aec": {
     "zh-Hans": "声学回声消除",
+    "zh-Hant": "聲學回聲消除",
     "en": "Acoustic Echo Cancellation",
     "ja": "音響エコーキャンセル",
     "ko": "음향 에코 제거",
@@ -2145,6 +2413,7 @@
   },
   "stage_mdx_residual": {
     "zh-Hans": "MDX 去残留伴奏",
+    "zh-Hant": "MDX 去殘留伴奏",
     "en": "MDX Residual Removal",
     "ja": "MDX 残留伴奏除去",
     "ko": "MDX 잔여 반주 제거",
@@ -2153,6 +2422,7 @@
   },
   "stage_dfnet3": {
     "zh-Hans": "DeepFilterNet3 净噪",
+    "zh-Hant": "DeepFilterNet3 淨噪",
     "en": "DeepFilterNet3 Denoise",
     "ja": "DeepFilterNet3 ノイズ除去",
     "ko": "DeepFilterNet3 노이즈 제거",
@@ -2161,6 +2431,7 @@
   },
   "msg_clean_vocal_stages_done_fmt": {
     "zh-Hans": "已完成净声处理：{0}。",
+    "zh-Hant": "已完成淨聲處理：{0}。",
     "en": "Clean vocal complete: {0}.",
     "ja": "クリーンボーカル処理が完了しました：{0}。",
     "ko": "클린 보컬 처리를 완료했습니다: {0}.",
@@ -2169,6 +2440,7 @@
   },
   "msg_mix_saved": {
     "zh-Hans": "混音参数已保存（原始干声与伴奏保持不变）。",
+    "zh-Hant": "混音參數已儲存（原始乾聲與伴奏保持不變）。",
     "en": "Mix settings saved (original dry vocal and backing track untouched).",
     "ja": "ミックス設定を保存しました（元のドライボーカルと伴奏は変更されません）。",
     "ko": "믹스 설정이 저장되었습니다(원본 드라이 보컬과 반주는 그대로 유지됩니다).",
@@ -2177,6 +2449,7 @@
   },
   "msg_mix_save_failed": {
     "zh-Hans": "保存混音参数失败。",
+    "zh-Hant": "儲存混音參數失敗。",
     "en": "Failed to save mix settings.",
     "ja": "ミックス設定の保存に失敗しました。",
     "ko": "믹스 설정 저장에 실패했습니다.",
@@ -2185,6 +2458,7 @@
   },
   "msg_rename_empty": {
     "zh-Hans": "作品名称不能为空。",
+    "zh-Hant": "作品名稱不能為空。",
     "en": "Project name cannot be empty.",
     "ja": "プロジェクト名を入力してください。",
     "ko": "프로젝트 이름은 비워 둘 수 없습니다.",
@@ -2193,6 +2467,7 @@
   },
   "msg_rename_done": {
     "zh-Hans": "作品已重命名。",
+    "zh-Hant": "作品已重命名。",
     "en": "Project renamed.",
     "ja": "プロジェクト名を変更しました。",
     "ko": "프로젝트 이름을 변경했습니다.",
@@ -2201,6 +2476,7 @@
   },
   "msg_rename_failed": {
     "zh-Hans": "重命名失败。",
+    "zh-Hant": "重命名失敗。",
     "en": "Failed to rename project.",
     "ja": "名前の変更に失敗しました。",
     "ko": "이름 변경에 실패했습니다.",
@@ -2209,6 +2485,7 @@
   },
   "msg_delete_done": {
     "zh-Hans": "作品已删除。",
+    "zh-Hant": "作品已刪除。",
     "en": "Project deleted.",
     "ja": "プロジェクトを削除しました。",
     "ko": "프로젝트를 삭제했습니다.",
@@ -2217,6 +2494,7 @@
   },
   "msg_delete_failed": {
     "zh-Hans": "删除作品失败。",
+    "zh-Hant": "刪除作品失敗。",
     "en": "Failed to delete project.",
     "ja": "プロジェクトの削除に失敗しました。",
     "ko": "프로젝트 삭제에 실패했습니다.",
@@ -2225,6 +2503,7 @@
   },
   "msg_auto_balance_applied_fmt": {
     "zh-Hans": "已应用一键平衡（人声 {0}）。",
+    "zh-Hant": "已應用一鍵平衡（人聲 {0}）。",
     "en": "Auto-balance applied (vocal {0}).",
     "ja": "自動バランスを適用しました（ボーカル {0}）。",
     "ko": "자동 밸런스를 적용했습니다 (보컬 {0}).",
@@ -2233,6 +2512,7 @@
   },
   "msg_polish_render_failed": {
     "zh-Hans": "修音渲染失败。",
+    "zh-Hant": "修音渲染失敗。",
     "en": "Pitch correction rendering failed.",
     "ja": "ピッチ補正のレンダリングに失敗しました。",
     "ko": "음정 보정 렌더링에 실패했습니다.",
@@ -2241,6 +2521,7 @@
   },
   "export_summary_wav_fmt": {
     "zh-Hans": "已导出无损 WAV · {0}",
+    "zh-Hant": "已匯出無損 WAV · {0}",
     "en": "Exported Lossless WAV · {0}",
     "ja": "ロスレス WAV 書き出し完了 · {0}",
     "ko": "무손실 WAV 내보내기 완료 · {0}",
@@ -2249,6 +2530,7 @@
   },
   "msg_export_wav_done": {
     "zh-Hans": "已导出 48 kHz 无损 WAV，可点击右上角分享。",
+    "zh-Hant": "已匯出 48 kHz 無損 WAV，可點選右上角分享。",
     "en": "Exported 48 kHz lossless WAV. Tap Share in the top bar to send.",
     "ja": "48 kHz ロスレス WAV を書き出しました。右上の共有ボタンから共有できます。",
     "ko": "48 kHz 무손실 WAV를 내보냈습니다. 오른쪽 위 공유 버튼으로 공유할 수 있습니다.",
@@ -2257,6 +2539,7 @@
   },
   "msg_export_failed": {
     "zh-Hans": "导出失败。",
+    "zh-Hant": "匯出失敗。",
     "en": "Export failed.",
     "ja": "書き出しに失敗しました。",
     "ko": "내보내기에 실패했습니다.",
@@ -2265,6 +2548,7 @@
   },
   "project_default_title_fmt": {
     "zh-Hans": "{0}月{1}日 {2}:{3} 录音",
+    "zh-Hant": "{0}月{1}日 {2}:{3} 錄音",
     "en": "Recording {0}/{1} {2}:{3}",
     "ja": "{0}月{1}日 {2}:{3} 録音",
     "ko": "{0}월 {1}일 {2}:{3} 녹음",
@@ -2273,6 +2557,7 @@
   },
   "bridge_err_invalid_argument": {
     "zh-Hans": "参数无效，请检查调整范围后重试。",
+    "zh-Hant": "參數無效，請檢查調整範圍後重試。",
     "en": "Invalid parameter. Check the value range and try again.",
     "ja": "無効なパラメーターです。調整範囲を確認して再試行してください。",
     "ko": "잘못된 매개변수입니다. 값 범위를 확인한 뒤 다시 시도하세요.",
@@ -2281,6 +2566,7 @@
   },
   "bridge_err_invalid_state": {
     "zh-Hans": "当前音频状态不允许此操作。",
+    "zh-Hant": "當前音訊狀態不允許此操作。",
     "en": "This action is not allowed in the current audio state.",
     "ja": "現在のオーディオ状態ではこの操作を実行できません。",
     "ko": "현재 오디오 상태에서는 이 작업을 수행할 수 없습니다.",
@@ -2289,6 +2575,7 @@
   },
   "bridge_err_unsupported_capability": {
     "zh-Hans": "当前设备不支持该伴奏模式。",
+    "zh-Hant": "當前設備不支援該伴奏模式。",
     "en": "This backing track mode is not supported on this device.",
     "ja": "この端末では選択した伴奏モードに対応していません。",
     "ko": "이 기기에서는 해당 반주 모드를 지원하지 않습니다.",
@@ -2297,6 +2584,7 @@
   },
   "bridge_err_self_exclusion_required": {
     "zh-Hans": "需要排除应用自身音频流。",
+    "zh-Hant": "需要排除應用自身音訊流。",
     "en": "App audio self-exclusion is required.",
     "ja": "アプリ自身の音声ストリームを除外する必要があります。",
     "ko": "앱 자체 오디오 스트림 제외가 필요합니다.",
@@ -2305,6 +2593,7 @@
   },
   "bridge_err_permission_denied": {
     "zh-Hans": "缺少必要的系统权限。",
+    "zh-Hant": "缺少必要的系統權限。",
     "en": "Required system permission is missing.",
     "ja": "必要なシステム権限がありません。",
     "ko": "필요한 시스템 권한이 없습니다.",
@@ -2313,6 +2602,7 @@
   },
   "bridge_err_io_failure": {
     "zh-Hans": "文件读写失败，请检查设备剩余空间。",
+    "zh-Hant": "檔案讀寫失敗，請檢查設備剩餘空間。",
     "en": "File read/write failed. Check available device storage.",
     "ja": "ファイルの読み書きに失敗しました。ストレージの空き容量を確認してください。",
     "ko": "파일 읽기/쓰기에 실패했습니다. 기기 저장 공간을 확인하세요.",
@@ -2321,6 +2611,7 @@
   },
   "bridge_err_schema_mismatch": {
     "zh-Hans": "该作品文件格式不受当前版本支持。",
+    "zh-Hant": "該作品檔案格式不受當前版本支援。",
     "en": "This project format is not supported by the current app version.",
     "ja": "このプロジェクト形式は現在のバージョンではサポートされていません。",
     "ko": "이 프로젝트 파일 형식은 현재 버전에서 지원되지 않습니다.",
@@ -2329,6 +2620,7 @@
   },
   "bridge_err_locked_while_recording": {
     "zh-Hans": "录音中已锁定模式切换，请先停止录制。",
+    "zh-Hant": "錄音中已鎖定模式切換，請先停止錄制。",
     "en": "Mode switching is locked while recording. Stop recording first.",
     "ja": "録音中はモードを切り替えられません。先に録音を停止してください。",
     "ko": "녹음 중에는 모드 전환이 잠겨 있습니다. 먼저 녹음을 중지하세요.",

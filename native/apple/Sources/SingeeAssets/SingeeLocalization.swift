@@ -4,11 +4,12 @@ import Foundation
 
 /// User-selectable display language for Singee across macOS and iOS.
 ///
-/// Raw values align with Apple `.lproj` identifiers (`zh-Hans`, `en`, `ja`, `ko`, `fr`, `de`)
+/// Raw values align with Apple `.lproj` identifiers (`zh-Hans`, `zh-Hant`, `en`, `ja`, `ko`, `fr`, `de`)
 /// plus `system` to follow the OS locale.
 public enum SingeeAppLanguage: String, CaseIterable, Identifiable, Sendable, Codable {
     case system = "system"
     case zhHans = "zh-Hans"
+    case zhHant = "zh-Hant"
     case en = "en"
     case ja = "ja"
     case ko = "ko"
@@ -16,7 +17,7 @@ public enum SingeeAppLanguage: String, CaseIterable, Identifiable, Sendable, Cod
     case de = "de"
 
     public static let storageKey = "singee.ui.appLanguage"
-    public static let supportedLanguageCodes: [String] = ["zh-Hans", "en", "ja", "ko", "fr", "de"]
+    public static let supportedLanguageCodes: [String] = ["zh-Hans", "zh-Hant", "en", "ja", "ko", "fr", "de"]
 
     public var id: String { rawValue }
 
@@ -27,6 +28,8 @@ public enum SingeeAppLanguage: String, CaseIterable, Identifiable, Sendable, Cod
             return SingeeL10n.tr("common.language.system")
         case .zhHans:
             return "简体中文"
+        case .zhHant:
+            return "繁體中文"
         case .en:
             return "English"
         case .ja:
@@ -59,6 +62,13 @@ public enum SingeeAppLanguage: String, CaseIterable, Identifiable, Sendable, Cod
         }
         let normalized = raw.replacingOccurrences(of: "_", with: "-").lowercased()
         if normalized == "system" { return .system }
+        if normalized.contains("hant")
+            || normalized.hasPrefix("zh-tw")
+            || normalized.hasPrefix("zh-hk")
+            || normalized.hasPrefix("zh-mo")
+        {
+            return .zhHant
+        }
         if normalized.hasPrefix("zh") { return .zhHans }
         if normalized.hasPrefix("en") { return .en }
         if normalized.hasPrefix("ja") { return .ja }
@@ -74,6 +84,13 @@ public enum SingeeAppLanguage: String, CaseIterable, Identifiable, Sendable, Cod
     ) -> String {
         for candidate in preferredLanguages {
             let normalized = candidate.replacingOccurrences(of: "_", with: "-").lowercased()
+            if normalized.contains("hant")
+                || normalized.hasPrefix("zh-tw")
+                || normalized.hasPrefix("zh-hk")
+                || normalized.hasPrefix("zh-mo")
+            {
+                return SingeeAppLanguage.zhHant.rawValue
+            }
             if normalized.hasPrefix("zh") { return SingeeAppLanguage.zhHans.rawValue }
             if normalized.hasPrefix("en") { return SingeeAppLanguage.en.rawValue }
             if normalized.hasPrefix("ja") { return SingeeAppLanguage.ja.rawValue }
@@ -143,7 +160,7 @@ public enum SingeeL10n {
         state.lock.unlock()
     }
 
-    /// The concrete language code currently active (`zh-Hans`, `en`, `ja`, `ko`, `fr`, or `de`).
+    /// The concrete language code currently active (`zh-Hans`, `zh-Hant`, `en`, `ja`, `ko`, `fr`, or `de`).
     public static var resolvedLanguageCode: String {
         let selected = currentLanguage
         return selected.lprojCode ?? SingeeAppLanguage.resolveSystemLanguageCode()
@@ -169,6 +186,11 @@ public enum SingeeL10n {
         let targetCode = languageCode ?? resolvedLanguageCode
         if let hit = lookup(key: key, languageCode: targetCode) {
             return hit
+        }
+        if targetCode == SingeeAppLanguage.zhHant.rawValue,
+           let fallbackZh = lookup(key: key, languageCode: SingeeAppLanguage.zhHans.rawValue)
+        {
+            return fallbackZh
         }
         if targetCode != SingeeAppLanguage.en.rawValue,
            let fallbackEn = lookup(key: key, languageCode: SingeeAppLanguage.en.rawValue)

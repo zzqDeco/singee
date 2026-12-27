@@ -1343,9 +1343,9 @@ mod tests {
         let len = SR as usize * 2; // 2.0 s -> 1 padded 10s window
         let mut vocal = sine_wave(440.0, -18.0, len, SR);
         // Inject a 7.2 kHz sibilant burst in the second half + non-finite sample guard
-        for i in (len / 2)..len {
+        for (i, sample) in vocal.iter_mut().enumerate().take(len).skip(len / 2) {
             let t = i as f64 / f64::from(SR);
-            vocal[i] = (0.18 * (TAU * 7_200.0 * t).sin()) as f32;
+            *sample = (0.18 * (TAU * 7_200.0 * t).sin()) as f32;
         }
         vocal[7] = f32::NAN;
         vocal[19] = f32::INFINITY;
@@ -1398,9 +1398,9 @@ mod tests {
     fn voxglue_v4_feature_extractor_matches_pytorch_reference() {
         let len = SR as usize * 2;
         let mut vocal = sine_wave(440.0, -18.0, len, SR);
-        for i in (len / 2)..len {
+        for (i, sample) in vocal.iter_mut().enumerate().take(len).skip(len / 2) {
             let t = i as f64 / f64::from(SR);
-            vocal[i] = (0.18 * (TAU * 7_200.0 * t).sin()) as f32;
+            *sample = (0.18 * (TAU * 7_200.0 * t).sin()) as f32;
         }
         let mut bgm = vec![0.0_f32; len * 2];
         for i in 0..len {

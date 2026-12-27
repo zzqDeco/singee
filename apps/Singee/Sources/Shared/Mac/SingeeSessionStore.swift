@@ -344,6 +344,7 @@ final class SingeeSessionStore {
     private var polishDebounceTask: Task<Void, Never>?
     private var polishTask: Task<Void, Never>?
     private var calibrationTask: Task<Void, Never>?
+    private var modelDownloadTask: Task<Void, Never>?
     private var activeStemJobID: UUID?
     private var activeEchoJobID: UUID?
     private var activePolishJobID: UUID?
@@ -1086,6 +1087,33 @@ final class SingeeSessionStore {
             }
         } catch {
             setError(Self.describeEngineError(error))
+        }
+    }
+
+    func loadDemoAccompaniment() {
+        guard !isRecording else {
+            setError(L10n.tr("mac.err.file_locked_while_recording"))
+            return
+        }
+        guard !isSeparatingLoadedFile else {
+            setError(L10n.tr("mac.err.file_locked_while_separating"))
+            return
+        }
+        do {
+            let url = try DemoAccompanimentGenerator.ensureDemoTrackURL()
+            let durationSec = try engine.loadAccompanimentFile(url: url)
+            loadedOriginalFileURL = url
+            loadedFileUsingInstrumental = false
+            loadedFileName = DemoAccompanimentGenerator.displayName
+            loadedFileDurationSec = durationSec
+            applyModeAndTarget(mode: .filePlayback, target: tapTarget)
+            if !bannerIsError {
+                setInfo(L10n.fmt("mac.info.demo_loaded", Self.formatDuration(seconds: durationSec)))
+            }
+        } catch let error as MacAudioEngineError {
+            setError(Self.describeEngineError(error))
+        } catch {
+            setError(error.localizedDescription)
         }
     }
 
@@ -2108,6 +2136,66 @@ final class SingeeSessionStore {
         } catch {
             modelPackErrorMessage = Self.describeModelPackError(error)
         }
+    }
+
+    private func setModelPackState(_ newState: ModelPackInstallState, for packID: String) {
+        switch packID {
+        case denoisePackEntry.id:
+            denoisePackState = newState
+        case voxglueGeneralPackEntry.id:
+            voxglueGeneralPackState = newState
+        case voxglueDfnet3PackEntry.id:
+            voxglueDfnet3PackState = newState
+        default:
+            stemPackState = newState
+        }
+    }
+
+    func downloadActiveModelPack() {
+        guard !isImportingModelPack else { return }
+        let entry = activeModelSheetEntry
+        guard entry.downloadURL != nil else {
+            modelPackErrorMessage = Self.describeModelPackError(ModelPackError.downloadUnavailable)
+            return
+        }
+
+        isImportingModelPack = true
+        modelPackErrorMessage = nil
+        setModelPackState(.downloading(progress: 0.02), for: entry.id)
+
+        let manager = modelPackManager
+        let packID = entry.id
+        modelDownloadTask?.cancel()
+        modelDownloadTask = Task { @MainActor [weak self] in
+            defer {
+                self?.isImportingModelPack = false
+                self?.modelDownloadTask = nil
+            }
+            do {
+                _ = try await manager.downloadModelPack(
+                    for: entry,
+                    acceptLicense: false
+                ) { [weak self] progress in
+                    Task { @MainActor [weak self] in
+                        guard let self, self.isImportingModelPack else { return }
+                        self.setModelPackState(.downloading(progress: progress), for: packID)
+                    }
+                }
+                self?.refreshModelPackState()
+            } catch is CancellationError {
+                self?.refreshModelPackState()
+            } catch {
+                self?.refreshModelPackState()
+                self?.modelPackErrorMessage = Self.describeModelPackError(error)
+            }
+        }
+    }
+
+    func cancelModelPackDownload() {
+        modelDownloadTask?.cancel()
+        modelDownloadTask = nil
+        isImportingModelPack = false
+        refreshModelPackState()
     }
 
     func importLocalStemPack() async {

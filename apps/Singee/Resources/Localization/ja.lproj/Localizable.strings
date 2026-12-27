@@ -151,6 +151,7 @@
 "ios.export.share_audio" = "書き出したオーディオを共有";
 "ios.export.title" = "書き出しと共有";
 "ios.export.wav_subtitle" = "48 kHz ロスレス";
+"ios.info.demo_loaded" = "デモ伴奏を読み込みました（{0}）。";
 "ios.mix.alignment_reset" = "リセット";
 "ios.mix.alignment_slider_a11y" = "ボーカルと伴奏の同期調整";
 "ios.mix.auto_aligned" = "ボーカル同期オフセットを {0} に自動調整しました。";
@@ -182,8 +183,10 @@
 "ios.mode.title.replaykit_broadcast" = "システム内部録音（アプリ音声）";
 "ios.model_pack.accept_and_enable" = "同意して有効化";
 "ios.model_pack.attribution" = "クレジット表示";
+"ios.model_pack.cancel_download" = "キャンセル";
 "ios.model_pack.core_independence_body" = "低遅延モニター（耳返し）、分トラック録音、ミックス、自動ピッチ補正、書き出しは完全内蔵です。モデルを削除しても保存済みプロジェクトには影響しません。";
 "ios.model_pack.core_independence_title" = "モデルパックなしでもコア機能をすべて利用可能";
+"ios.model_pack.download_button" = "ダウンロード";
 "ios.model_pack.import_button" = ".aimodel / フォルダを読み込む";
 "ios.model_pack.imported_pending_license" = "モデルを読み込みました。モデル管理でライセンスを確認し「同意して有効化」をタップしてください。";
 "ios.model_pack.importing" = "読み込み中…";
@@ -307,6 +310,7 @@
 "ios.record.stop_internal_capture" = "内録停止";
 "ios.record.stop_internal_capture_a11y" = "システム内録を停止";
 "ios.record.stop_recording_a11y" = "録音を停止";
+"ios.record.try_demo_button" = "内蔵デモ伴奏を試す";
 "ios.record.volume_clipping" = "入力音量が大きすぎます";
 "ios.route.bluetooth_headphones" = "Bluetooth ヘッドホン";
 "ios.route.builtin_speaker" = "内蔵スピーカー";
@@ -468,6 +472,7 @@
 "mac.info.calibration_cleared" = "このデバイス構成のローカル音響プロファイルを削除しました。";
 "mac.info.calibration_done" = "ローカル音響モデルの学習が完了しました：低減 {0} dB、遅延 {1} ms、ノイズフロア {2} dBFS。";
 "mac.info.clean_vocal_cache_cleared" = "抽出ボーカルキャッシュを消去し、元のドライボーカルに戻しました。";
+"mac.info.demo_loaded" = "内蔵デモ伴奏を読み込みました（{0}）。すぐに録音できます。";
 "mac.info.echo_cancelled" = "クリーンボーカル抽出をキャンセルしました。";
 "mac.info.echo_delay_applied" = "実測スピーカー遅延に基づきボーカル同期オフセットを適用しました（{0} ms）。";
 "mac.info.echo_denoised_no_bleed" = "スピーカー漏れは検出されず、DeepFilterNet3 48 kHz ボーカルノイズ除去を完了しました。";
@@ -518,6 +523,8 @@
 "mac.mode.replaykit_broadcast" = "システム収録";
 "mac.mode.vocal_only" = "ボーカルのみ";
 "mac.model.action.accept_license" = "ライセンスに同意して有効化";
+"mac.model.action.cancel_download" = "ダウンロードをキャンセル";
+"mac.model.action.download" = "モデルパックをダウンロード";
 "mac.model.action.import_local" = "ローカル .aimodel を読み込む";
 "mac.model.action.importing" = "読み込み中…";
 "mac.model.action.remove" = "モデルパックを削除";
@@ -531,6 +538,7 @@
 "mac.model.license.weights_license" = "重みライセンス";
 "mac.model.meta.sha256" = "正規 SHA-256";
 "mac.model.meta.size" = "モデルサイズ";
+"mac.model.not_installed.consumer_hint" = "このオプションのオンデバイス AI モデルパックは未インストールです。直接ダウンロード（SHA-256 検証済み・完全ローカル実行）するか、手元の .aimodel / .tar.gz パックをインポートできます。モデルパックなしでもモニター・録音・ミックス・書き出しはすべて利用できます。";
 "mac.model.not_installed.hint" = "ターミナルで以下のコマンドを実行して CoreAI 形式に変換・インストールするか、準備済みのローカル .aimodel を下から読み込んでください：";
 "mac.model.pending_license.notice" = "モデルファイルはローカルに読み込まれました。このオフライン AI モデルを有効にする前に、上記のライセンスと帰属条件を確認して同意してください。";
 "mac.model.remove_safe_note" = "削除しても保存済みのプロジェクトには影響しません";
@@ -683,6 +691,7 @@
 "mac.record.file.replace" = "変更";
 "mac.record.file.restore_original" = "原曲に戻す";
 "mac.record.file.separating_default" = "オフライン分離中…";
+"mac.record.file.try_demo" = "デモ伴奏を試す";
 "mac.record.hero.dropped_samples" = "ドロップ {0}";
 "mac.record.hero.monitoring_status" = "マイクテスト中 · 48 kHz";
 "mac.record.hero.ready_status" = "2トラック 48 kHz ロスレス待機中";
@@ -825,6 +834,7 @@
 "mac.tracks.vocal_source" = "ボーカルソース";
 "mac.tracks.vocal_volume" = "ボーカル音量";
 "mac.tracks.wide_alignment_range" = "広範囲 ±10s";
+"models.demo.display_name" = "Singee デモ伴奏（88 BPM・C メジャー）";
 "models.error.artifact_not_found" = "モデルファイルが存在しません。";
 "models.error.commit_pack_failed" = "一時配置したモデルパックを確定できませんでした。";
 "models.error.config_not_found" = "指定されたモデル設定ファイルが存在しません。";
@@ -835,6 +845,7 @@
 "models.error.file_size_changed_hashing" = "ハッシュ計算中にモデルファイルのサイズが変更されました。";
 "models.error.flush_metadata_failed" = "モデルパックのメタデータをディスクに書き込めませんでした。";
 "models.error.inspect_attributes_failed" = "モデルファイルの属性を取得できませんでした。";
+"models.error.invalid_gzip_or_tar" = "モデルアーカイブが無効か破損しています。もう一度ダウンロードしてください。";
 "models.error.open_hash_file_failed" = "ハッシュ計算のためにモデルファイルを開けませんでした。";
 "models.error.open_temp_metadata_failed" = "一時メタデータファイルを開けませんでした。";
 "models.error.read_hash_file_failed" = "ハッシュ計算中にモデルファイルを読み込めませんでした。";

@@ -151,6 +151,7 @@
 "ios.export.share_audio" = "Partager l'audio exporté";
 "ios.export.title" = "Exporter et partager";
 "ios.export.wav_subtitle" = "48 kHz sans perte";
+"ios.info.demo_loaded" = "Accompagnement démo chargé ({0}).";
 "ios.mix.alignment_reset" = "Zéro";
 "ios.mix.alignment_slider_a11y" = "Alignement voix et accompagnement";
 "ios.mix.auto_aligned" = "Décalage vocal aligné automatiquement sur {0}.";
@@ -182,8 +183,10 @@
 "ios.mode.title.replaykit_broadcast" = "Capture audio système (son d'app)";
 "ios.model_pack.accept_and_enable" = "Accepter la licence et activer";
 "ios.model_pack.attribution" = "Attribution";
+"ios.model_pack.cancel_download" = "Annuler";
 "ios.model_pack.core_independence_body" = "Le retour casque faible latence, l'enregistrement multipiste, le mixage, la correction de hauteur et l'export sont intégrés. Supprimer un pack n'affecte jamais vos projets.";
 "ios.model_pack.core_independence_title" = "Fonctions essentielles complètes sans pack de modèles";
+"ios.model_pack.download_button" = "Télécharger";
 "ios.model_pack.import_button" = "Importer .aimodel / dossier";
 "ios.model_pack.imported_pending_license" = "Modèle importé. Lisez la licence dans la gestion des modèles puis touchez Accepter la licence et activer.";
 "ios.model_pack.importing" = "Importation…";
@@ -307,6 +310,7 @@
 "ios.record.stop_internal_capture" = "Arrêter";
 "ios.record.stop_internal_capture_a11y" = "Arrêter la capture audio système";
 "ios.record.stop_recording_a11y" = "Arrêter l'enregistrement";
+"ios.record.try_demo_button" = "Essayer l’accompagnement démo";
 "ios.record.volume_clipping" = "Niveau trop élevé";
 "ios.route.bluetooth_headphones" = "Casque Bluetooth";
 "ios.route.builtin_speaker" = "Haut-parleur intégré";
@@ -468,6 +472,7 @@
 "mac.info.calibration_cleared" = "Profil acoustique effacé pour cette paire d'appareils.";
 "mac.info.calibration_done" = "Calibration acoustique terminée : atténuation {0} dB, délai {1} ms, bruit de fond {2} dBFS.";
 "mac.info.clean_vocal_cache_cleared" = "Cache voix propre effacé et voix sèche originale rétablie.";
+"mac.info.demo_loaded" = "Accompagnement démo chargé ({0}). Prêt pour l’enregistrement.";
 "mac.info.echo_cancelled" = "Extraction de la voix propre annulée.";
 "mac.info.echo_delay_applied" = "Décalage d'alignement vocal appliqué d'après le délai mesuré ({0} ms).";
 "mac.info.echo_denoised_no_bleed" = "Aucune fuite détectée ; débruitage vocal DeepFilterNet3 48 kHz terminé.";
@@ -518,6 +523,8 @@
 "mac.mode.replaykit_broadcast" = "Capture système";
 "mac.mode.vocal_only" = "Voix seule";
 "mac.model.action.accept_license" = "Accepter la licence et activer";
+"mac.model.action.cancel_download" = "Annuler le téléchargement";
+"mac.model.action.download" = "Télécharger le pack";
 "mac.model.action.import_local" = "Importer un .aimodel local";
 "mac.model.action.importing" = "Importation…";
 "mac.model.action.remove" = "Supprimer le pack";
@@ -531,6 +538,7 @@
 "mac.model.license.weights_license" = "Licence des poids";
 "mac.model.meta.sha256" = "SHA-256 canonique";
 "mac.model.meta.size" = "Taille du modèle";
+"mac.model.not_installed.consumer_hint" = "Ce pack de modèle IA local optionnel n’est pas encore installé. Téléchargez-le directement (vérifié par SHA-256, exécution 100 % locale) ou importez un pack .aimodel / .tar.gz local. Le monitoring, l’enregistrement, le mixage et l’export fonctionnent intégralement sans pack.";
 "mac.model.not_installed.hint" = "Exécutez la commande ci-dessous dans le Terminal pour convertir et installer le modèle pour CoreAI, ou importez un fichier .aimodel local :";
 "mac.model.pending_license.notice" = "Les fichiers du modèle sont importés. Veuillez lire et accepter la licence et l'attribution ci-dessus avant d'activer ce pack IA hors ligne.";
 "mac.model.remove_safe_note" = "La suppression n'affecte aucun projet enregistré";
@@ -683,6 +691,7 @@
 "mac.record.file.replace" = "Changer";
 "mac.record.file.restore_original" = "Rétablir l'original";
 "mac.record.file.separating_default" = "Séparation hors ligne…";
+"mac.record.file.try_demo" = "Essayer la démo";
 "mac.record.hero.dropped_samples" = "Pertes {0}";
 "mac.record.hero.monitoring_status" = "Test micro actif · 48 kHz";
 "mac.record.hero.ready_status" = "Prêt · Double piste 48 kHz sans perte";
@@ -825,6 +834,7 @@
 "mac.tracks.vocal_source" = "Source vocale";
 "mac.tracks.vocal_volume" = "Volume voix";
 "mac.tracks.wide_alignment_range" = "Large ±10 s";
+"models.demo.display_name" = "Accompagnement démo Singee (88 BPM · Do majeur)";
 "models.error.artifact_not_found" = "Le fichier du modèle est introuvable.";
 "models.error.commit_pack_failed" = "Impossible de finaliser l'installation du pack de modèles.";
 "models.error.config_not_found" = "Le fichier de configuration du modèle fourni est introuvable.";
@@ -835,6 +845,7 @@
 "models.error.file_size_changed_hashing" = "La taille du fichier du modèle a changé pendant le calcul de l'empreinte.";
 "models.error.flush_metadata_failed" = "Impossible d'écrire les métadonnées du pack de modèles sur le disque.";
 "models.error.inspect_attributes_failed" = "Impossible de lire les attributs du fichier du modèle.";
+"models.error.invalid_gzip_or_tar" = "L’archive du modèle est invalide ou corrompue. Veuillez la télécharger à nouveau.";
 "models.error.open_hash_file_failed" = "Impossible d'ouvrir le fichier du modèle pour le calcul de l'empreinte.";
 "models.error.open_temp_metadata_failed" = "Impossible d'ouvrir le fichier temporaire de métadonnées.";
 "models.error.read_hash_file_failed" = "Impossible de lire le fichier du modèle pendant le calcul de l'empreinte.";

@@ -1,6 +1,7 @@
 {
   "mac.common.done": {
     "zh-Hans": "完成",
+    "zh-Hant": "完成",
     "en": "Done",
     "ja": "完了",
     "ko": "완료",
@@ -9,6 +10,7 @@
   },
   "mac.common.cancel": {
     "zh-Hans": "取消",
+    "zh-Hant": "取消",
     "en": "Cancel",
     "ja": "キャンセル",
     "ko": "취소",
@@ -17,6 +19,7 @@
   },
   "mac.common.close": {
     "zh-Hans": "关闭",
+    "zh-Hant": "關閉",
     "en": "Close",
     "ja": "閉じる",
     "ko": "닫기",
@@ -25,6 +28,7 @@
   },
   "mac.common.save": {
     "zh-Hans": "保存",
+    "zh-Hant": "儲存",
     "en": "Save",
     "ja": "保存",
     "ko": "저장",
@@ -33,6 +37,7 @@
   },
   "mac.common.clear": {
     "zh-Hans": "清除",
+    "zh-Hant": "清除",
     "en": "Clear",
     "ja": "消去",
     "ko": "지우기",
@@ -41,6 +46,7 @@
   },
   "mac.common.reset": {
     "zh-Hans": "重置",
+    "zh-Hant": "重置",
     "en": "Reset",
     "ja": "リセット",
     "ko": "초기화",
@@ -49,6 +55,7 @@
   },
   "mac.common.copied": {
     "zh-Hans": "已复制",
+    "zh-Hant": "已複製",
     "en": "Copied",
     "ja": "コピー済み",
     "ko": "복사됨",
@@ -57,6 +64,7 @@
   },
   "mac.common.play": {
     "zh-Hans": "播放",
+    "zh-Hant": "播放",
     "en": "Play",
     "ja": "再生",
     "ko": "재생",
@@ -65,6 +73,7 @@
   },
   "mac.common.pause": {
     "zh-Hans": "暂停",
+    "zh-Hant": "暫停",
     "en": "Pause",
     "ja": "一時停止",
     "ko": "일시 정지",
@@ -73,6 +82,7 @@
   },
   "mac.common.stop": {
     "zh-Hans": "停止",
+    "zh-Hant": "停止",
     "en": "Stop",
     "ja": "停止",
     "ko": "정지",
@@ -81,6 +91,7 @@
   },
   "mac.common.undo": {
     "zh-Hans": "撤销",
+    "zh-Hant": "撤銷",
     "en": "Undo",
     "ja": "取り消す",
     "ko": "실행 취소",
@@ -89,6 +100,7 @@
   },
   "mac.common.redo": {
     "zh-Hans": "重做",
+    "zh-Hant": "重做",
     "en": "Redo",
     "ja": "やり直す",
     "ko": "다시 실행",
@@ -97,6 +109,7 @@
   },
   "mac.common.mute": {
     "zh-Hans": "静音",
+    "zh-Hant": "靜音",
     "en": "Mute",
     "ja": "ミュート",
     "ko": "음소거",
@@ -105,6 +118,7 @@
   },
   "mac.common.solo": {
     "zh-Hans": "独奏",
+    "zh-Hant": "獨奏",
     "en": "Solo",
     "ja": "ソロ",
     "ko": "솔로",
@@ -113,6 +127,7 @@
   },
   "mac.tab.record": {
     "zh-Hans": "录音",
+    "zh-Hant": "錄音",
     "en": "Record",
     "ja": "録音",
     "ko": "녹음",
@@ -121,6 +136,7 @@
   },
   "mac.tab.projects": {
     "zh-Hans": "作品",
+    "zh-Hant": "作品",
     "en": "Projects",
     "ja": "プロジェクト",
     "ko": "프로젝트",
@@ -129,6 +145,7 @@
   },
   "mac.tab.settings": {
     "zh-Hans": "设置",
+    "zh-Hant": "設定",
     "en": "Settings",
     "ja": "設定",
     "ko": "설정",
@@ -137,6 +154,7 @@
   },
   "mac.main.brand_subtitle": {
     "zh-Hans": "双轨无损录音棚",
+    "zh-Hant": "雙軌無損錄音棚",
     "en": "Split-Track Lossless Studio",
     "ja": "2トラック・ロスレススタジオ",
     "ko": "듀얼 트랙 무손실 스튜디오",
@@ -145,6 +163,7 @@
   },
   "mac.main.core_version": {
     "zh-Hans": "核心版本 {0}",
+    "zh-Hant": "核心版本 {0}",
     "en": "Core v{0}",
     "ja": "コアバージョン {0}",
     "ko": "코어 버전 {0}",
@@ -153,6 +172,7 @@
   },
   "mac.toast.dismiss": {
     "zh-Hans": "关闭提示",
+    "zh-Hant": "關閉提示",
     "en": "Dismiss notice",
     "ja": "通知を閉じる",
     "ko": "알림 닫기",
@@ -161,6 +181,7 @@
   },
   "mac.latency.pending": {
     "zh-Hans": "延迟待检测",
+    "zh-Hant": "延遲待檢測",
     "en": "Latency pending",
     "ja": "遅延未測定",
     "ko": "지연 측정 대기",
@@ -169,6 +190,7 @@
   },
   "mac.sidebar.latency.bluetooth": {
     "zh-Hans": "{0} ms · 蓝牙",
+    "zh-Hant": "{0} ms · 藍牙",
     "en": "{0} ms · Bluetooth",
     "ja": "{0} ms · Bluetooth",
     "ko": "{0} ms · 블루투스",
@@ -177,6 +199,7 @@
   },
   "mac.sidebar.latency.ultra_low": {
     "zh-Hans": "{0} ms · 极低",
+    "zh-Hant": "{0} ms · 極低",
     "en": "{0} ms · Ultra-Low",
     "ja": "{0} ms · 超低遅延",
     "ko": "{0} ms · 초저지연",
@@ -185,6 +208,7 @@
   },
   "mac.sidebar.latency.good": {
     "zh-Hans": "{0} ms · 良好",
+    "zh-Hant": "{0} ms · 良好",
     "en": "{0} ms · Good",
     "ja": "{0} ms · 良好",
     "ko": "{0} ms · 양호",
@@ -193,6 +217,7 @@
   },
   "mac.sidebar.latency.high": {
     "zh-Hans": "{0} ms · 偏高",
+    "zh-Hant": "{0} ms · 偏高",
     "en": "{0} ms · High",
     "ja": "{0} ms · やや高め",
     "ko": "{0} ms · 높음",
@@ -201,6 +226,7 @@
   },
   "mac.audio.vocal": {
     "zh-Hans": "人声",
+    "zh-Hant": "人聲",
     "en": "Vocal",
     "ja": "ボーカル",
     "ko": "보컬",
@@ -209,6 +235,7 @@
   },
   "mac.audio.dry_vocal": {
     "zh-Hans": "人声干声",
+    "zh-Hant": "人聲乾聲",
     "en": "Dry Vocal",
     "ja": "ドライボーカル",
     "ko": "드라이 보컬",
@@ -217,6 +244,7 @@
   },
   "mac.audio.bgm": {
     "zh-Hans": "伴奏",
+    "zh-Hant": "伴奏",
     "en": "Backing Track",
     "ja": "伴奏",
     "ko": "반주",
@@ -225,6 +253,7 @@
   },
   "mac.bgm.instrumental_badge": {
     "zh-Hans": "纯伴奏",
+    "zh-Hant": "純伴奏",
     "en": "Instrumental",
     "ja": "インスト",
     "ko": "MR 반주",
@@ -233,6 +262,7 @@
   },
   "mac.bgm.original_track": {
     "zh-Hans": "原曲",
+    "zh-Hant": "原曲",
     "en": "Original",
     "ja": "原曲",
     "ko": "원곡",
@@ -241,6 +271,7 @@
   },
   "mac.device.default_speaker": {
     "zh-Hans": "默认扬声器",
+    "zh-Hant": "預設揚聲器",
     "en": "Default Speaker",
     "ja": "デフォルトスピーカー",
     "ko": "기본 스피커",
@@ -249,6 +280,7 @@
   },
   "mac.device.default_mic": {
     "zh-Hans": "默认麦克风",
+    "zh-Hant": "預設麥克風",
     "en": "Default Microphone",
     "ja": "デフォルトマイク",
     "ko": "기본 마이크",
@@ -257,6 +289,7 @@
   },
   "mac.device.bluetooth_suffix": {
     "zh-Hans": "{0}（蓝牙）",
+    "zh-Hant": "{0}（藍牙）",
     "en": "{0} (Bluetooth)",
     "ja": "{0}（Bluetooth）",
     "ko": "{0} (블루투스)",
@@ -265,6 +298,7 @@
   },
   "mac.device.speaker_suffix": {
     "zh-Hans": "{0}（外放）",
+    "zh-Hant": "{0}（外放）",
     "en": "{0} (Speaker)",
     "ja": "{0}（スピーカー）",
     "ko": "{0} (스피커)",
@@ -273,6 +307,7 @@
   },
   "mac.mode.passthrough_short": {
     "zh-Hans": "直通",
+    "zh-Hant": "直通",
     "en": "Direct",
     "ja": "スルー",
     "ko": "직통",
@@ -281,6 +316,7 @@
   },
   "mac.mode.managed_mix_short": {
     "zh-Hans": "调音",
+    "zh-Hant": "調音",
     "en": "Mix",
     "ja": "ミックス",
     "ko": "믹스",
@@ -289,6 +325,7 @@
   },
   "mac.mode.file_playback_short": {
     "zh-Hans": "本地",
+    "zh-Hant": "本地",
     "en": "Local",
     "ja": "ファイル",
     "ko": "로컬",
@@ -297,6 +334,7 @@
   },
   "mac.mode.passthrough": {
     "zh-Hans": "系统直通",
+    "zh-Hant": "系統直通",
     "en": "System Passthrough",
     "ja": "システムスルー",
     "ko": "시스템 패스스루",
@@ -305,6 +343,7 @@
   },
   "mac.mode.managed_mix": {
     "zh-Hans": "接管调音",
+    "zh-Hant": "接管調音",
     "en": "Managed Mix",
     "ja": "管理ミックス",
     "ko": "제어 믹스",
@@ -313,6 +352,7 @@
   },
   "mac.mode.file_playback": {
     "zh-Hans": "本地伴奏",
+    "zh-Hant": "本地伴奏",
     "en": "Local Track",
     "ja": "ローカル伴奏",
     "ko": "로컬 반주",
@@ -321,6 +361,7 @@
   },
   "mac.mode.replaykit_broadcast": {
     "zh-Hans": "系统内录",
+    "zh-Hant": "系統內錄",
     "en": "System Broadcast",
     "ja": "システム収録",
     "ko": "시스템 녹음",
@@ -329,6 +370,7 @@
   },
   "mac.mode.vocal_only": {
     "zh-Hans": "仅人声",
+    "zh-Hant": "僅人聲",
     "en": "Vocal Only",
     "ja": "ボーカルのみ",
     "ko": "보컬 전용",
@@ -337,6 +379,7 @@
   },
   "mac.mode.passthrough_summary": {
     "zh-Hans": "零额外延迟，伴奏监听请在原播放器调节；录音时仍以推子前原声独立保存。",
+    "zh-Hant": "零額外延遲，伴奏監聽請在原播放器調節；錄音時仍以推子前原聲獨立儲存。",
     "en": "Zero extra latency. Adjust backing volume in your player; the backing track is still recorded pre-fader on its own stem.",
     "ja": "追加遅延なし。伴奏の音量は元のプレーヤーで調整し、録音時はフェーダー前の原音で独立保存されます。",
     "ko": "추가 지연 없이 원래 플레이어에서 반주 볼륨을 조절합니다. 반주는 프리페이더 원음으로 별도 저장됩니다.",
@@ -345,6 +388,7 @@
   },
   "mac.mode.managed_mix_summary": {
     "zh-Hans": "Singee 接管所选伴奏并自动排除自身，下方伴奏推子实时控制耳机音量，且仍以推子前原声落盘。",
+    "zh-Hant": "Singee 接管所選伴奏並自動排除自身，下方伴奏推子實時控制耳機音量，且仍以推子前原聲落盤。",
     "en": "Singee captures the selected backing audio while excluding itself. Control headphone level below while recording pre-fader to disk.",
     "ja": "Singee が選択した伴奏を取り込み（自身は自動除外）、下のフェーダーでヘッドホン音量を調整しながらフェーダー前原音で保存します。",
     "ko": "Singee가 선택한 반주를 캡처하며 자체 오디오는 자동 제외합니다. 아래 페이더로 모니터 볼륨을 조절하고 프리페이더 원음으로 저장합니다.",
@@ -353,6 +397,7 @@
   },
   "mac.mode.file_playback_summary": {
     "zh-Hans": "由 Singee 直接播放本地音频文件，支持独立监听音量与精准对齐。",
+    "zh-Hant": "由 Singee 直接播放本地音訊檔案，支援獨立監聽音量與精准對齊。",
     "en": "Singee plays a local audio file directly with independent monitor volume and sample-accurate alignment.",
     "ja": "ローカル音声ファイルを Singee で直接再生し、独立したモニター音量調整と高精度な同期に対応します。",
     "ko": "Singee가 로컬 오디오 파일을 직접 재생하며 독립 모니터 볼륨과 정밀한 싱크 정렬을 지원합니다.",
@@ -361,6 +406,7 @@
   },
   "mac.meter.clipping": {
     "zh-Hans": "信号削波（爆音）",
+    "zh-Hant": "信號削波（爆音）",
     "en": "Signal clipping",
     "ja": "信号クリッピング（音割れ）",
     "ko": "신호 클리핑(음 깨짐)",
@@ -369,6 +415,7 @@
   },
   "mac.meter.normal": {
     "zh-Hans": "电平正常",
+    "zh-Hant": "電平正常",
     "en": "Normal level",
     "ja": "適正レベル",
     "ko": "정상 레벨",
@@ -377,6 +424,7 @@
   },
   "mac.meter.accessibility_label": {
     "zh-Hans": "电平表",
+    "zh-Hant": "電平表",
     "en": "Level meter",
     "ja": "レベルメーター",
     "ko": "레벨 미터",
@@ -385,6 +433,7 @@
   },
   "mac.meter.clipped_short": {
     "zh-Hans": "爆音",
+    "zh-Hant": "爆音",
     "en": "Clipped",
     "ja": "クリップ",
     "ko": "클리핑",
@@ -393,6 +442,7 @@
   },
   "mac.meter.db_value": {
     "zh-Hans": "{0} dB",
+    "zh-Hant": "{0} dB",
     "en": "{0} dB",
     "ja": "{0} dB",
     "ko": "{0} dB",
@@ -401,6 +451,7 @@
   },
   "mac.playback.scrubber_label": {
     "zh-Hans": "播放进度",
+    "zh-Hant": "播放進度",
     "en": "Playback position",
     "ja": "再生位置",
     "ko": "재생 위치",
@@ -409,6 +460,7 @@
   },
   "mac.playback.stop_help": {
     "zh-Hans": "停止并回到开头",
+    "zh-Hant": "停止並回到開頭",
     "en": "Stop and return to start",
     "ja": "停止して先頭に戻る",
     "ko": "정지하고 처음으로 이동",
@@ -417,6 +469,7 @@
   },
   "mac.settings.preferences.title": {
     "zh-Hans": "外观与默认偏好",
+    "zh-Hant": "外觀與預設偏好",
     "en": "Appearance & Defaults",
     "ja": "外観とデフォルト設定",
     "ko": "화면 및 기본 설정",
@@ -425,6 +478,7 @@
   },
   "mac.settings.preferences.appearance": {
     "zh-Hans": "外观模式",
+    "zh-Hant": "外觀模式",
     "en": "Appearance",
     "ja": "外観モード",
     "ko": "화면 모드",
@@ -433,6 +487,7 @@
   },
   "mac.settings.preferences.language": {
     "zh-Hans": "界面语言",
+    "zh-Hant": "介面語言",
     "en": "Language",
     "ja": "表示言語",
     "ko": "언어",
@@ -441,6 +496,7 @@
   },
   "mac.settings.preferences.default_polish_preset": {
     "zh-Hans": "一键优化默认修音风格",
+    "zh-Hant": "一鍵優化預設修音風格",
     "en": "Default Pitch Correction Preset",
     "ja": "ワンタップ最適化の既定ピッチ補正",
     "ko": "원탭 최적화 기본 음정 보정 프리셋",
@@ -449,6 +505,7 @@
   },
   "mac.settings.preferences.default_export_format": {
     "zh-Hans": "默认导出格式",
+    "zh-Hant": "預設匯出格式",
     "en": "Default Export Format",
     "ja": "デフォルト書き出し形式",
     "ko": "기본 내보내기 형식",
@@ -457,6 +514,7 @@
   },
   "mac.settings.audio.title": {
     "zh-Hans": "音频设备与声学标定",
+    "zh-Hant": "音訊設備與聲學標定",
     "en": "Audio Devices & Acoustic Calibration",
     "ja": "オーディオデバイスと音響キャリブレーション",
     "ko": "오디오 장치 및 음향 보정",
@@ -465,6 +523,7 @@
   },
   "mac.settings.audio.refresh_devices": {
     "zh-Hans": "刷新设备",
+    "zh-Hant": "重新整理設備",
     "en": "Refresh Devices",
     "ja": "デバイスを更新",
     "ko": "장치 새로고침",
@@ -473,6 +532,7 @@
   },
   "mac.settings.audio.input_mic": {
     "zh-Hans": "输入麦克风",
+    "zh-Hant": "輸入麥克風",
     "en": "Input Microphone",
     "ja": "入力マイク",
     "ko": "입력 마이크",
@@ -481,6 +541,7 @@
   },
   "mac.settings.audio.no_mic": {
     "zh-Hans": "未检测到麦克风",
+    "zh-Hant": "未檢測到麥克風",
     "en": "No microphone detected",
     "ja": "マイクが検出されません",
     "ko": "감지된 마이크 없음",
@@ -489,6 +550,7 @@
   },
   "mac.settings.audio.monitor_output": {
     "zh-Hans": "监听输出",
+    "zh-Hant": "監聽輸出",
     "en": "Monitor Output",
     "ja": "モニター出力",
     "ko": "모니터 출력",
@@ -497,6 +559,7 @@
   },
   "mac.settings.audio.no_output": {
     "zh-Hans": "未检测到输出设备",
+    "zh-Hant": "未檢測到輸出設備",
     "en": "No output device detected",
     "ja": "出力デバイスが検出されません",
     "ko": "감지된 출력 장치 없음",
@@ -505,6 +568,7 @@
   },
   "mac.settings.calibration.title": {
     "zh-Hans": "本机外放声学标定",
+    "zh-Hant": "本機外放聲學標定",
     "en": "Speaker-to-Mic Acoustic Calibration",
     "ja": "スピーカー音響キャリブレーション",
     "ko": "스피커 음향 보정",
@@ -513,6 +577,7 @@
   },
   "mac.settings.calibration.badge_active": {
     "zh-Hans": "已启用本机模型",
+    "zh-Hant": "已啓用本機模型",
     "en": "Profile Active",
     "ja": "プロファイル有効",
     "ko": "프로필 활성화됨",
@@ -521,6 +586,7 @@
   },
   "mac.settings.calibration.badge_auto_learn": {
     "zh-Hans": "前奏自学习",
+    "zh-Hant": "前奏自學習",
     "en": "Intro Auto-Learn",
     "ja": "イントロ自動学習",
     "ko": "인트로 자동 학습",
@@ -529,6 +595,7 @@
   },
   "mac.settings.calibration.description": {
     "zh-Hans": "18 秒扫频采样建立扬声器到麦克风声学模型，外放唱歌提取人声更干净。",
+    "zh-Hant": "18 秒掃頻取樣建立揚聲器到麥克風聲學模型，外放唱歌提取人聲更乾淨。",
     "en": "An 18-second sweep models your speaker-to-mic path for cleaner vocal extraction when singing on speakers.",
     "ja": "18秒のスイープ測定でスピーカーからマイクまでの音響モデルを作成し、スピーカー歌唱時のボーカル抽出精度を高めます。",
     "ko": "18초 스윕 측정으로 스피커-마이크 음향 모델을 생성해 스피커 가창 시 보컬을 더 깔끔하게 추출합니다.",
@@ -537,6 +604,7 @@
   },
   "mac.settings.calibration.action": {
     "zh-Hans": "采样标定…",
+    "zh-Hant": "取樣標定…",
     "en": "Calibrate…",
     "ja": "キャリブレーション…",
     "ko": "보정하기…",
@@ -545,6 +613,7 @@
   },
   "mac.settings.models.title": {
     "zh-Hans": "离线 AI 模型",
+    "zh-Hant": "離線 AI 模型",
     "en": "Offline AI Models",
     "ja": "オフライン AI モデル",
     "ko": "오프라인 AI 모델",
@@ -553,6 +622,7 @@
   },
   "mac.settings.models.ready_count": {
     "zh-Hans": "已就绪 {0}/{1}",
+    "zh-Hant": "已就緒 {0}/{1}",
     "en": "{0}/{1} Ready",
     "ja": "準備完了 {0}/{1}",
     "ko": "준비됨 {0}/{1}",
@@ -561,6 +631,7 @@
   },
   "mac.settings.models.manage": {
     "zh-Hans": "管理模型包…",
+    "zh-Hant": "管理模型包…",
     "en": "Manage Packs…",
     "ja": "モデルパック管理…",
     "ko": "모델 팩 관리…",
@@ -569,6 +640,7 @@
   },
   "mac.settings.models.echo_ai_toggle_title": {
     "zh-Hans": "外放人声提取启用三级 AI 深度净声",
+    "zh-Hant": "外放人聲提取啓用三級 AI 深度淨聲",
     "en": "3-Stage AI Deep Cleanup for Speaker Bleed",
     "ja": "スピーカー漏れ除去に 3 段階 AI クリーンアップを使用",
     "ko": "스피커 보컬 추출 시 3단계 AI 정밀 클린업 사용",
@@ -577,6 +649,7 @@
   },
   "mac.settings.models.echo_ai_toggle_subtitle": {
     "zh-Hans": "串联声学回声消除 + MDX 伴奏抑制 + DeepFilterNet3 净噪，无模型时自动回退纯 DSP。",
+    "zh-Hant": "串聯聲學回聲消除 + MDX 伴奏抑制 + DeepFilterNet3 淨噪，無模型時自動回退純 DSP。",
     "en": "Chains acoustic echo cancellation, MDX backing suppression, and DeepFilterNet3 denoising. Falls back to pure DSP if models are absent.",
     "ja": "音響エコー除去 + MDX 伴奏抑制 + DeepFilterNet3 ノイズ除去を連携。モデル未導入時は純粋 DSP に自動フォールバックします。",
     "ko": "음향 에코 제거 + MDX 반주 억제 + DeepFilterNet3 노이즈 제거를 연계하며, 모델이 없으면 순수 DSP로 자동 전환됩니다.",
@@ -585,6 +658,7 @@
   },
   "mac.settings.storage.title": {
     "zh-Hans": "存储与关于",
+    "zh-Hant": "存儲與關於",
     "en": "Storage & About",
     "ja": "ストレージと情報",
     "ko": "저장 공간 및 정보",
@@ -593,6 +667,7 @@
   },
   "mac.settings.storage.projects_dir": {
     "zh-Hans": "本地作品目录",
+    "zh-Hant": "本地作品目錄",
     "en": "Local Projects Folder",
     "ja": "ローカルプロジェクトフォルダ",
     "ko": "로컬 프로젝트 폴더",
@@ -601,6 +676,7 @@
   },
   "mac.settings.storage.projects_summary": {
     "zh-Hans": "{0} 首 · 48 kHz 无损",
+    "zh-Hant": "{0} 首 · 48 kHz 無損",
     "en": "{0} projects · 48 kHz lossless",
     "ja": "{0} 件 · 48 kHz ロスレス",
     "ko": "{0}개 프로젝트 · 48 kHz 무손실",
@@ -609,6 +685,7 @@
   },
   "mac.settings.storage.open_in_finder": {
     "zh-Hans": "在访达中打开",
+    "zh-Hant": "在訪達中打開",
     "en": "Open in Finder",
     "ja": "Finder で開く",
     "ko": "Finder에서 열기",
@@ -617,6 +694,7 @@
   },
   "mac.settings.about.capabilities": {
     "zh-Hans": "平台与能力…",
+    "zh-Hant": "平台與能力…",
     "en": "Platform & Capabilities…",
     "ja": "プラットフォームと機能…",
     "ko": "플랫폼 및 기능…",
@@ -625,6 +703,7 @@
   },
   "mac.model.tab.stem": {
     "zh-Hans": "伴奏分离",
+    "zh-Hant": "伴奏分離",
     "en": "Stem Split",
     "ja": "伴奏分離",
     "ko": "반주 분리",
@@ -633,6 +712,7 @@
   },
   "mac.model.tab.denoise": {
     "zh-Hans": "人声净噪",
+    "zh-Hant": "人聲淨噪",
     "en": "Denoise",
     "ja": "ノイズ除去",
     "ko": "보컬 노이즈 제거",
@@ -641,6 +721,7 @@
   },
   "mac.model.tab.voxglue_general": {
     "zh-Hans": "混音通用",
+    "zh-Hant": "混音通用",
     "en": "Mix General",
     "ja": "ミックス汎用",
     "ko": "믹스 일반",
@@ -649,6 +730,7 @@
   },
   "mac.model.tab.voxglue_dfnet3": {
     "zh-Hans": "混音净噪",
+    "zh-Hant": "混音淨噪",
     "en": "Mix Clean",
     "ja": "ミックス浄化",
     "ko": "믹스 클린",
@@ -657,6 +739,7 @@
   },
   "mac.model.status.ready": {
     "zh-Hans": "已就绪",
+    "zh-Hant": "已就緒",
     "en": "Ready",
     "ja": "準備完了",
     "ko": "준비됨",
@@ -665,6 +748,7 @@
   },
   "mac.model.status.pending_license": {
     "zh-Hans": "待确认许可",
+    "zh-Hant": "待確認許可",
     "en": "License Pending",
     "ja": "ライセンス未同意",
     "ko": "라이선스 동의 필요",
@@ -673,6 +757,7 @@
   },
   "mac.model.status.not_installed": {
     "zh-Hans": "未安装",
+    "zh-Hant": "未安裝",
     "en": "Not Installed",
     "ja": "未インストール",
     "ko": "미설치",
@@ -681,6 +766,7 @@
   },
   "mac.model.status.importing": {
     "zh-Hans": "导入中",
+    "zh-Hant": "匯入中",
     "en": "Importing",
     "ja": "読み込み中",
     "ko": "가져오는 중",
@@ -689,6 +775,7 @@
   },
   "mac.model.status.downloading": {
     "zh-Hans": "下载中",
+    "zh-Hant": "下載中",
     "en": "Downloading",
     "ja": "ダウンロード中",
     "ko": "다운로드 중",
@@ -697,6 +784,7 @@
   },
   "mac.model.status.error_short": {
     "zh-Hans": "异常",
+    "zh-Hant": "異常",
     "en": "Error",
     "ja": "エラー",
     "ko": "오류",
@@ -705,6 +793,7 @@
   },
   "mac.model.status.failed": {
     "zh-Hans": "状态异常",
+    "zh-Hant": "狀態異常",
     "en": "Invalid State",
     "ja": "状態エラー",
     "ko": "상태 오류",
@@ -713,6 +802,7 @@
   },
   "mac.model.license.section_title": {
     "zh-Hans": "许可与署名",
+    "zh-Hant": "許可與署名",
     "en": "License & Attribution",
     "ja": "ライセンスと帰属表示",
     "ko": "라이선스 및 저작자 표시",
@@ -721,6 +811,7 @@
   },
   "mac.model.license.non_commercial": {
     "zh-Hans": "仅限非商业用途（保守标注）",
+    "zh-Hant": "僅限非商業用途（保守標注）",
     "en": "Non-Commercial Only",
     "ja": "非商用限定",
     "ko": "비상업적 용도 전용",
@@ -729,6 +820,7 @@
   },
   "mac.model.license.permissive": {
     "zh-Hans": "开源宽松许可（可商用）",
+    "zh-Hant": "開源寬松許可（可商用）",
     "en": "Permissive Open Source",
     "ja": "許容的オープンソース（商用可）",
     "ko": "허용적 오픈소스 (상업 이용 가능)",
@@ -737,6 +829,7 @@
   },
   "mac.model.license.weights_license": {
     "zh-Hans": "权重许可",
+    "zh-Hant": "權重許可",
     "en": "Weights License",
     "ja": "重みライセンス",
     "ko": "가중치 라이선스",
@@ -745,6 +838,7 @@
   },
   "mac.model.license.attribution": {
     "zh-Hans": "署名信息",
+    "zh-Hant": "署名資訊",
     "en": "Attribution",
     "ja": "クレジット",
     "ko": "저작자 표시",
@@ -753,6 +847,7 @@
   },
   "mac.model.meta.size": {
     "zh-Hans": "模型大小",
+    "zh-Hant": "模型大小",
     "en": "Model Size",
     "ja": "モデルサイズ",
     "ko": "모델 크기",
@@ -761,6 +856,7 @@
   },
   "mac.model.meta.sha256": {
     "zh-Hans": "规范 SHA-256",
+    "zh-Hant": "規範 SHA-256",
     "en": "Canonical SHA-256",
     "ja": "正規 SHA-256",
     "ko": "표준 SHA-256",
@@ -769,6 +865,7 @@
   },
   "mac.model.not_installed.hint": {
     "zh-Hans": "可先在终端运行以下命令将模型转换为 CoreAI 格式并自动安装，或直接点击下方导入已准备好的本地 .aimodel：",
+    "zh-Hant": "可先在終端運行以下命令將模型轉換為 CoreAI 格式並自動安裝，或直接點選下方匯入已準備好的本地 .aimodel：",
     "en": "Run the command below in Terminal to convert and install the model for CoreAI, or import a prepared local .aimodel below:",
     "ja": "ターミナルで以下のコマンドを実行して CoreAI 形式に変換・インストールするか、準備済みのローカル .aimodel を下から読み込んでください：",
     "ko": "터미널에서 아래 명령어를 실행해 CoreAI 형식으로 변환 및 설치하거나, 준비된 로컬 .aimodel 파일을 아래에서 가져오세요:",
@@ -777,6 +874,7 @@
   },
   "mac.model.copy_command": {
     "zh-Hans": "复制命令",
+    "zh-Hant": "複製命令",
     "en": "Copy Command",
     "ja": "コマンドをコピー",
     "ko": "명령어 복사",
@@ -785,6 +883,7 @@
   },
   "mac.model.pending_license.notice": {
     "zh-Hans": "模型文件已导入本地。启用该离线 AI 模型前，请阅读并确认同意上方许可与署名条款。",
+    "zh-Hant": "模型檔案已匯入本地。啓用該離線 AI 模型前，請閱讀並確認同意上方許可與署名條款。",
     "en": "Model files are imported locally. Review and accept the license and attribution terms above before enabling this offline AI pack.",
     "ja": "モデルファイルはローカルに読み込まれました。このオフライン AI モデルを有効にする前に、上記のライセンスと帰属条件を確認して同意してください。",
     "ko": "모델 파일을 로컬로 가져왔습니다. 이 오프라인 AI 모델을 활성화하기 전에 위의 라이선스 및 저작자 표시 조항에 동의해 주세요.",
@@ -793,6 +892,7 @@
   },
   "mac.model.downloading_progress": {
     "zh-Hans": "正在下载模型包（{0}%）…",
+    "zh-Hant": "正在下載模型包（{0}%）…",
     "en": "Downloading model pack ({0}%)…",
     "ja": "モデルパックをダウンロード中（{0}%）…",
     "ko": "모델 팩 다운로드 중 ({0}%)…",
@@ -801,6 +901,7 @@
   },
   "mac.model.failed.fallback": {
     "zh-Hans": "模型包状态异常，请尝试重新导入本地 .aimodel 或移除后重试。",
+    "zh-Hant": "模型包狀態異常，請嘗試重新匯入本地 .aimodel 或移除後重試。",
     "en": "Model pack is in an invalid state. Try re-importing the local .aimodel or removing and trying again.",
     "ja": "モデルパックの状態が異常です。ローカルの .aimodel を再読み込みするか、一度削除してやり直してください。",
     "ko": "모델 팩 상태에 오류가 있습니다. 로컬 .aimodel을 다시 가져오거나 삭제 후 재시도하세요.",
@@ -809,6 +910,7 @@
   },
   "mac.model.action.remove": {
     "zh-Hans": "移除模型包",
+    "zh-Hant": "移除模型包",
     "en": "Remove Pack",
     "ja": "モデルパックを削除",
     "ko": "모델 팩 제거",
@@ -817,6 +919,7 @@
   },
   "mac.model.action.accept_license": {
     "zh-Hans": "同意许可并启用",
+    "zh-Hant": "同意許可並啓用",
     "en": "Accept License & Enable",
     "ja": "ライセンスに同意して有効化",
     "ko": "라이선스 동의 및 활성화",
@@ -825,6 +928,7 @@
   },
   "mac.model.remove_safe_note": {
     "zh-Hans": "移除不会影响任何已保存的作品",
+    "zh-Hant": "移除不會影響任何已儲存的作品",
     "en": "Removing does not affect saved projects",
     "ja": "削除しても保存済みのプロジェクトには影響しません",
     "ko": "제거해도 저장된 프로젝트에는 영향을 주지 않습니다",
@@ -833,6 +937,7 @@
   },
   "mac.model.action.importing": {
     "zh-Hans": "正在导入…",
+    "zh-Hant": "正在匯入…",
     "en": "Importing…",
     "ja": "読み込み中…",
     "ko": "가져오는 중…",
@@ -841,6 +946,7 @@
   },
   "mac.model.action.import_local": {
     "zh-Hans": "导入本地 .aimodel",
+    "zh-Hant": "匯入本地 .aimodel",
     "en": "Import Local .aimodel",
     "ja": "ローカル .aimodel を読み込む",
     "ko": "로컬 .aimodel 가져오기",
@@ -849,6 +955,7 @@
   },
   "mac.calibration.title": {
     "zh-Hans": "本机外放声学采样训练",
+    "zh-Hant": "本機外放聲學取樣訓練",
     "en": "Local Speaker Acoustic Calibration",
     "ja": "スピーカー音響キャリブレーション測定",
     "ko": "로컬 스피커 음향 측정 및 학습",
@@ -857,6 +964,7 @@
   },
   "mac.calibration.subtitle": {
     "zh-Hans": "请将电脑音量调到平时外放唱歌的大小，按平时唱歌坐姿保持安静 18 秒。",
+    "zh-Hant": "請將電腦音量調到平時外放唱歌的大小，按平時唱歌坐姿保持安靜 18 秒。",
     "en": "Set your speaker volume to your normal singing level and stay quiet in your usual position for 18 seconds.",
     "ja": "スピーカー音量を普段の歌唱レベルに合わせ、いつもの姿勢のまま 18 秒間静かにしてください。",
     "ko": "스피커 볼륨을 평소 노래할 때 수준으로 맞추고 평소 자세로 18초간 조용히 유지해 주세요.",
@@ -865,6 +973,7 @@
   },
   "mac.calibration.status.sampling_default": {
     "zh-Hans": "正在采样…",
+    "zh-Hant": "正在取樣…",
     "en": "Sampling…",
     "ja": "測定中…",
     "ko": "샘플링 중…",
@@ -873,6 +982,7 @@
   },
   "mac.calibration.steps.title": {
     "zh-Hans": "采样内容（全离线，约 18 秒采样 + 1–2 秒本地训练）",
+    "zh-Hant": "取樣內容（全離線，約 18 秒取樣 + 1–2 秒本地訓練）",
     "en": "Calibration stages (100% offline: ~18 s sweep + 1–2 s local training)",
     "ja": "測定内容（完全オフライン：約 18 秒測定 + 1〜2 秒ローカル学習）",
     "ko": "측정 단계 (100% 오프라인: 약 18초 측정 + 1~2초 로컬 학습)",
@@ -881,6 +991,7 @@
   },
   "mac.calibration.steps.step1": {
     "zh-Hans": "0–2.5 秒：纯静音，采集本机麦克风固有底噪频谱",
+    "zh-Hant": "0–2.5 秒：純靜音，採集本機麥克風固有底噪頻譜",
     "en": "0–2.5 s: Silence to measure your microphone's baseline noise floor spectrum",
     "ja": "0〜2.5 秒：無音状態でマイク固有のノイズフロアを計測",
     "ko": "0–2.5초: 무음 상태에서 마이크 고유 노이즈 플로어 스펙트럼 측정",
@@ -889,6 +1000,7 @@
   },
   "mac.calibration.steps.step2": {
     "zh-Hans": "2.5–10 秒：三档音量扫频，测量延迟、时钟漂移与 213 ms 房间反射",
+    "zh-Hant": "2.5–10 秒：三檔音量掃頻，測量延遲、時鐘漂移與 213 ms 房間反射",
     "en": "2.5–10 s: 3-level frequency sweeps to measure delay, clock drift, and 213 ms room reflections",
     "ja": "2.5〜10 秒：3 段階の音圧スイープで遅延・クロックドリフト・213 ms 室内反射を計測",
     "ko": "2.5–10초: 3단계 볼륨 스윕으로 지연, 클럭 드리프트 및 213 ms 실내 반사 측정",
@@ -897,6 +1009,7 @@
   },
   "mac.calibration.steps.step3": {
     "zh-Hans": "10–18 秒：大动态多频段激励，拟合扬声器非线性压缩并训练本地残差网络",
+    "zh-Hant": "10–18 秒：大動態多頻段激勵，擬合揚聲器非線性壓縮並訓練本地殘差網路",
     "en": "10–18 s: Dynamic multi-band excitation to model speaker nonlinearity and train the local residual network",
     "ja": "10〜18 秒：広ダイナミック多帯域信号でスピーカー非線形特性を同定し、ローカル残差モデルを学習",
     "ko": "10–18초: 고다이내믹 다대역 신호로 스피커 비선형 압축을 모델링하고 로컬 잔차 네트워크 학습",
@@ -905,6 +1018,7 @@
   },
   "mac.calibration.action.clear_profile": {
     "zh-Hans": "清除当前设备模型",
+    "zh-Hant": "清除當前設備模型",
     "en": "Clear Device Profile",
     "ja": "現在のデバイスプロファイルを削除",
     "ko": "현재 장치 프로필 지우기",
@@ -913,6 +1027,7 @@
   },
   "mac.calibration.action.retrain": {
     "zh-Hans": "重新 18 秒采样训练",
+    "zh-Hant": "重新 18 秒取樣訓練",
     "en": "Re-run 18 s Calibration",
     "ja": "18 秒測定をやり直す",
     "ko": "18초 측정 다시 실행",
@@ -921,6 +1036,7 @@
   },
   "mac.calibration.action.start": {
     "zh-Hans": "开始 18 秒采样训练",
+    "zh-Hant": "開始 18 秒取樣訓練",
     "en": "Start 18 s Calibration",
     "ja": "18 秒測定を開始",
     "ko": "18초 측정 시작",
@@ -929,6 +1045,7 @@
   },
   "mac.calibration.device_pair": {
     "zh-Hans": "当前设备组合：{0} → {1}",
+    "zh-Hant": "當前設備組合：{0} → {1}",
     "en": "Device pair: {0} → {1}",
     "ja": "現在のデバイス構成：{0} → {1}",
     "ko": "현재 장치 조합: {0} → {1}",
@@ -937,6 +1054,7 @@
   },
   "mac.calibration.metric.erle": {
     "zh-Hans": "背景消除提升",
+    "zh-Hant": "背景消除提升",
     "en": "Bleed Suppression",
     "ja": "漏れ低減量",
     "ko": "배경 제거 향상",
@@ -945,6 +1063,7 @@
   },
   "mac.calibration.metric.delay": {
     "zh-Hans": "直达延迟",
+    "zh-Hant": "直達延遲",
     "en": "Direct Delay",
     "ja": "直接遅延",
     "ko": "직접 지연",
@@ -953,6 +1072,7 @@
   },
   "mac.calibration.metric.drift": {
     "zh-Hans": "时钟漂移",
+    "zh-Hant": "時鐘漂移",
     "en": "Clock Drift",
     "ja": "クロックドリフト",
     "ko": "클럭 드리프트",
@@ -961,6 +1081,7 @@
   },
   "mac.calibration.metric.noise_floor": {
     "zh-Hans": "麦克风底噪",
+    "zh-Hant": "麥克風底噪",
     "en": "Mic Noise Floor",
     "ja": "マイク底雑音",
     "ko": "마이크 노이즈 플로어",
@@ -969,6 +1090,7 @@
   },
   "mac.calibration.profile_bound": {
     "zh-Hans": "已按匿名设备指纹 {0} 绑定；更换音箱或麦克风后将自动切换对应档案。",
+    "zh-Hant": "已按匿名設備指紋 {0} 綁定；更換音箱或麥克風後將自動切換對應檔案。",
     "en": "Bound to anonymous device fingerprint {0}; switching speakers or microphones automatically loads the matching profile.",
     "ja": "匿名デバイス指紋 {0} に紐付け済み。スピーカーやマイクを切り替えると対応プロファイルへ自動切替されます。",
     "ko": "익명 장치 지문 {0}에 연결됨. 스피커나 마이크를 변경하면 해당 프로필로 자동 전환됩니다.",
@@ -977,6 +1099,7 @@
   },
   "mac.calibration.profile_missing": {
     "zh-Hans": "当前设备组合尚未采样标定。提取人声时会自动利用作品前奏/间奏自学习；完成一次 18 秒本机标定可进一步提升非线性与原唱消除精度。",
+    "zh-Hant": "當前設備組合尚未取樣標定。提取人聲時會自動利用作品前奏/間奏自學習；完成一次 18 秒本機標定可進一步提升非線性與原唱消除精度。",
     "en": "This device pair has not been calibrated yet. Vocal extraction will auto-learn from intros/interludes; running an 18-second calibration improves nonlinear and bleed suppression further.",
     "ja": "このデバイス構成はまだ未測定です。ボーカル抽出時はイントロ・間奏から自動学習しますが、18 秒測定を行うと非線形成分や漏れ除去の精度がさらに向上します。",
     "ko": "이 장치 조합은 아직 보정되지 않았습니다. 보컬 추출 시 전주/간주에서 자동 학습하지만, 18초 보정을 완료하면 비선형 및 원곡 제거 정밀도가 더 높아집니다.",
@@ -985,6 +1108,7 @@
   },
   "mac.notes.title": {
     "zh-Hans": "手动微调音符",
+    "zh-Hant": "手動微調音符",
     "en": "Manual Note Tuning",
     "ja": "手動ノート編集",
     "ko": "수동 음표 보정",
@@ -993,6 +1117,7 @@
   },
   "mac.notes.subtitle": {
     "zh-Hans": "上下拖动胶囊改半音 · 双击切换「自动修准 / 拉平稳音 / 保留原音」· 点击标尺试听",
+    "zh-Hant": "上下拖動膠囊改半音 · 雙擊切換「自動修准 / 拉平穩音 / 保留原音」· 點選標尺試聽",
     "en": "Drag capsules vertically to shift semitones · Double-click to cycle Auto / Flatten / Original · Click ruler to audition",
     "ja": "カプセルを上下ドラッグで半音変更 · ダブルクリックで「自動補正 / フラット / 原音維持」切替 · ルーラークリックで試聴",
     "ko": "캡슐을 위아래로 드래그해 반음 이동 · 더블 클릭으로 자동 보정 / 평탄화 / 원음 유지 전환 · 눈금자 클릭으로 미리듣기",
@@ -1001,6 +1126,7 @@
   },
   "mac.notes.stats_pill": {
     "zh-Hans": "{0} · 音准 {1}¢ → {2}¢ · {3} 个音符",
+    "zh-Hant": "{0} · 音准 {1}¢ → {2}¢ · {3} 個音符",
     "en": "{0} · Pitch {1}¢ → {2}¢ · {3} notes",
     "ja": "{0} · 音程 {1}¢ → {2}¢ · {3} ノート",
     "ko": "{0} · 음정 {1}¢ → {2}¢ · {3}개 음표",
@@ -1009,6 +1135,7 @@
   },
   "mac.notes.rendering": {
     "zh-Hans": "重渲染中…",
+    "zh-Hant": "重渲染中…",
     "en": "Rendering…",
     "ja": "再レンダリング中…",
     "ko": "다시 렌더링 중…",
@@ -1017,6 +1144,7 @@
   },
   "mac.notes.action.audition": {
     "zh-Hans": "试听",
+    "zh-Hant": "試聽",
     "en": "Audition",
     "ja": "試聴",
     "ko": "미리듣기",
@@ -1025,6 +1153,7 @@
   },
   "mac.notes.action.marquee": {
     "zh-Hans": "框选整句",
+    "zh-Hant": "框選整句",
     "en": "Select Phrase",
     "ja": "フレーズ選択",
     "ko": "구간 선택",
@@ -1033,6 +1162,7 @@
   },
   "mac.notes.action.marquee_help": {
     "zh-Hans": "开启后在画布上横向拖动，可一次选中一整句音符",
+    "zh-Hant": "開啓後在畫布上橫向拖動，可一次選中一整句音符",
     "en": "When enabled, drag horizontally on the canvas to select an entire phrase of notes",
     "ja": "オンにするとキャンバス上を横ドラッグしてフレーズ全体をまとめて選択できます",
     "ko": "활성화하면 캔버스에서 가로로 드래그해 한 소절의 음표를 한꺼번에 선택할 수 있습니다",
@@ -1041,6 +1171,7 @@
   },
   "mac.notes.action.set_bypass": {
     "zh-Hans": "设为保留原音（自由发挥）",
+    "zh-Hant": "設為保留原音（自由發揮）",
     "en": "Keep Original (Bypass Pitch)",
     "ja": "原音維持（ピッチ補正オフ）",
     "ko": "원음 유지 (자유 표현)",
@@ -1049,6 +1180,7 @@
   },
   "mac.notes.action.set_bypass_help": {
     "zh-Hans": "选中的音符不改音高，仅保留 EQ、压缩与混响润色",
+    "zh-Hant": "選中的音符不改音高，僅保留 EQ、壓縮與殘響潤色",
     "en": "Leaves pitch untouched on selected notes while keeping studio EQ, compression, and reverb",
     "ja": "選択ノートの音高を変更せず、EQ・コンプ・リバーブのみ適用します",
     "ko": "선택한 음표의 음정은 변경하지 않고 EQ, 컴프레션, 리버브만 유지합니다",
@@ -1057,6 +1189,7 @@
   },
   "mac.notes.action.set_auto": {
     "zh-Hans": "恢复自动修准",
+    "zh-Hant": "恢復自動修准",
     "en": "Restore Auto Pitch",
     "ja": "自動補正に戻す",
     "ko": "자동 보정 복원",
@@ -1065,6 +1198,7 @@
   },
   "mac.notes.selected_count": {
     "zh-Hans": "已选 {0} 个",
+    "zh-Hant": "已選 {0} 個",
     "en": "{0} selected",
     "ja": "{0} 件選択中",
     "ko": "{0}개 선택됨",
@@ -1073,6 +1207,7 @@
   },
   "mac.notes.action.clear_selection": {
     "zh-Hans": "清除选择",
+    "zh-Hant": "清除選擇",
     "en": "Clear Selection",
     "ja": "選択解除",
     "ko": "선택 해제",
@@ -1081,6 +1216,7 @@
   },
   "mac.notes.action.reset_all": {
     "zh-Hans": "重置全部",
+    "zh-Hant": "重置全部",
     "en": "Reset All",
     "ja": "すべてリセット",
     "ko": "모두 초기화",
@@ -1089,6 +1225,7 @@
   },
   "mac.notes.empty.title": {
     "zh-Hans": "当前未检测到明显人声旋律音符",
+    "zh-Hant": "當前未檢測到明顯人聲旋律音符",
     "en": "No clear vocal melody notes detected",
     "ja": "明瞭なボーカル音符が検出されませんでした",
     "ko": "뚜렷한 보컬 멜로디 음표가 감지되지 않았습니다",
@@ -1097,6 +1234,7 @@
   },
   "mac.notes.empty.subtitle": {
     "zh-Hans": "请确认该录音包含清晰人声，或先关闭静音后重试。",
+    "zh-Hant": "請確認該錄音包含清晰人聲，或先關閉靜音後重試。",
     "en": "Make sure the recording contains a clear vocal take and try again.",
     "ja": "明瞭なボーカルが含まれていることを確認してから再試行してください。",
     "ko": "녹음에 선명한 보컬이 포함되어 있는지 확인한 후 다시 시도하세요.",
@@ -1105,6 +1243,7 @@
   },
   "mac.notes.loading.title": {
     "zh-Hans": "正在分析音高与音符切片…",
+    "zh-Hant": "正在分析音高與音符切片…",
     "en": "Analyzing pitch and note segments…",
     "ja": "ピッチとノート区間を解析中…",
     "ko": "음정 및 음표 구간 분석 중…",
@@ -1113,6 +1252,7 @@
   },
   "mac.notes.loading.subtitle": {
     "zh-Hans": "自动检测人声调性并保留自由发挥半音与自然颤音",
+    "zh-Hant": "自動檢測人聲調性並保留自由發揮半音與自然顫音",
     "en": "Detecting vocal key while preserving intentional accidentals and natural vibrato",
     "ja": "ボーカルのキーを自動検出し、意図的な半音や自然なビブラートを保護します",
     "ko": "보컬 조성을 자동 감지하며 의도적인 반음과 자연스러운 비브라토를 보존합니다",
@@ -1121,6 +1261,7 @@
   },
   "mac.notes.axis.header": {
     "zh-Hans": "简谱/音",
+    "zh-Hant": "簡譜/音",
     "en": "Deg/Note",
     "ja": "度数/音",
     "ko": "음계/음",
@@ -1129,6 +1270,7 @@
   },
   "mac.notes.capsule.bypass_label": {
     "zh-Hans": "原 {0}",
+    "zh-Hant": "原 {0}",
     "en": "Orig {0}",
     "ja": "原 {0}",
     "ko": "원 {0}",
@@ -1137,6 +1279,7 @@
   },
   "mac.notes.legend.auto": {
     "zh-Hans": "自动修准",
+    "zh-Hant": "自動修准",
     "en": "Auto Pitch",
     "ja": "自動補正",
     "ko": "자동 보정",
@@ -1145,6 +1288,7 @@
   },
   "mac.notes.legend.flatten": {
     "zh-Hans": "拉平稳音",
+    "zh-Hant": "拉平穩音",
     "en": "Flatten",
     "ja": "フラット化",
     "ko": "평탄화",
@@ -1153,6 +1297,7 @@
   },
   "mac.notes.legend.chromatic_preserved": {
     "zh-Hans": "半音即兴保护",
+    "zh-Hant": "半音即興保護",
     "en": "Chromatic Protected",
     "ja": "半音表現保護",
     "ko": "반음 즉흥 보호",
@@ -1161,6 +1306,7 @@
   },
   "mac.notes.legend.bypass": {
     "zh-Hans": "保留原音（仅混响润色）",
+    "zh-Hant": "保留原音（僅殘響潤色）",
     "en": "Original (FX only)",
     "ja": "原音維持（FX のみ）",
     "ko": "원음 유지 (이펙트만)",
@@ -1169,6 +1315,7 @@
   },
   "mac.notes.legend.raw_pitch": {
     "zh-Hans": "原始音高",
+    "zh-Hant": "原始音高",
     "en": "Raw Pitch",
     "ja": "原音ピッチ",
     "ko": "원본 음정",
@@ -1177,6 +1324,7 @@
   },
   "mac.notes.legend.tuned_curve": {
     "zh-Hans": "修后曲线",
+    "zh-Hant": "修後曲線",
     "en": "Tuned Curve",
     "ja": "補正カーブ",
     "ko": "보정 곡선",
@@ -1185,6 +1333,7 @@
   },
   "mac.notes.legend.reference": {
     "zh-Hans": "原唱参考",
+    "zh-Hant": "原唱參考",
     "en": "Lead Reference",
     "ja": "原曲リファレンス",
     "ko": "원곡 참조",
@@ -1193,6 +1342,7 @@
   },
   "mac.notes.mode.auto_chromatic": {
     "zh-Hans": "自动修准（已保护故意半音）",
+    "zh-Hant": "自動修准（已保護故意半音）",
     "en": "Auto Pitch (chromatic protected)",
     "ja": "自動補正（意図的半音を保護）",
     "ko": "자동 보정 (의도적 반음 보호됨)",
@@ -1201,6 +1351,7 @@
   },
   "mac.notes.mode.bypass_tooltip": {
     "zh-Hans": "保留原音（不改音高）",
+    "zh-Hant": "保留原音（不改音高）",
     "en": "Keep Original (no pitch change)",
     "ja": "原音維持（音高変更なし）",
     "ko": "원음 유지 (음정 변경 없음)",
@@ -1209,6 +1360,7 @@
   },
   "mac.notes.tooltip.base": {
     "zh-Hans": "{0} · {1} · 偏移 {2}¢",
+    "zh-Hant": "{0} · {1} · 偏移 {2}¢",
     "en": "{0} · {1} · Offset {2}¢",
     "ja": "{0} · {1} · 偏差 {2}¢",
     "ko": "{0} · {1} · 편차 {2}¢",
@@ -1217,6 +1369,7 @@
   },
   "mac.notes.tooltip.with_ref": {
     "zh-Hans": "{0} · {1} · 偏移 {2}¢ · 原唱参考 {3}",
+    "zh-Hant": "{0} · {1} · 偏移 {2}¢ · 原唱參考 {3}",
     "en": "{0} · {1} · Offset {2}¢ · Ref {3}",
     "ja": "{0} · {1} · 偏差 {2}¢ · 原曲参考 {3}",
     "ko": "{0} · {1} · 편차 {2}¢ · 원곡 참조 {3}",
@@ -1225,6 +1378,7 @@
   },
   "mac.record.clipping_badge": {
     "zh-Hans": "音量偏大",
+    "zh-Hant": "音量偏大",
     "en": "Clipping",
     "ja": "入力過大",
     "ko": "입력 과다",
@@ -1233,6 +1387,7 @@
   },
   "mac.record.mode_picker": {
     "zh-Hans": "伴奏模式",
+    "zh-Hant": "伴奏模式",
     "en": "Backing Mode",
     "ja": "伴奏モード",
     "ko": "반주 모드",
@@ -1241,6 +1396,7 @@
   },
   "mac.record.mode_picker_help": {
     "zh-Hans": "直通：零额外延迟，在原播放器调音量\n调音：接管伴奏并在右下角实时调监听音量（原声落盘）\n本地：直接播放本地音频文件",
+    "zh-Hant": "直通：零額外延遲，在原播放器調音量\n調音：接管伴奏並在右下角實時調監聽音量（原聲落盤）\n本地：直接播放本地音訊檔案",
     "en": "Direct: zero extra latency; adjust volume in your player\nMix: capture backing and control monitor volume in the bottom-right (pre-fader recording)\nLocal: play a local audio file directly",
     "ja": "スルー：追加遅延なし、元のプレーヤーで音量調整\nミックス：伴奏を取り込み右下でモニター音量調整（原音保存）\nファイル：ローカル音声ファイルを直接再生",
     "ko": "직통: 추가 지연 없이 원래 플레이어에서 볼륨 조절\n믹스: 반주를 캡처하고 우측 하단에서 모니터 볼륨 조절 (원음 저장)\n로컬: 로컬 오디오 파일 직접 재생",
@@ -1249,6 +1405,7 @@
   },
   "mac.record.no_mic_available": {
     "zh-Hans": "未检测到可用麦克风",
+    "zh-Hant": "未檢測到可用麥克風",
     "en": "No available microphone detected",
     "ja": "使用可能なマイクが見つかりません",
     "ko": "사용 가능한 마이크가 없습니다",
@@ -1257,6 +1414,7 @@
   },
   "mac.record.no_output_available": {
     "zh-Hans": "未检测到可用输出设备",
+    "zh-Hant": "未檢測到可用輸出設備",
     "en": "No available output device detected",
     "ja": "使用可能な出力デバイスが見つかりません",
     "ko": "사용 가능한 출력 장치가 없습니다",
@@ -1265,6 +1423,7 @@
   },
   "mac.record.refresh_audio_devices": {
     "zh-Hans": "刷新音频设备",
+    "zh-Hant": "重新整理音訊設備",
     "en": "Refresh Audio Devices",
     "ja": "オーディオデバイスを更新",
     "ko": "오디오 장치 새로고침",
@@ -1273,6 +1432,7 @@
   },
   "mac.record.switch_input_help": {
     "zh-Hans": "切换输入麦克风",
+    "zh-Hant": "切換輸入麥克風",
     "en": "Switch input microphone",
     "ja": "入力マイクを切り替え",
     "ko": "입력 마이크 변경",
@@ -1281,6 +1441,7 @@
   },
   "mac.record.switch_output_help": {
     "zh-Hans": "切换监听输出设备",
+    "zh-Hant": "切換監聽輸出設備",
     "en": "Switch monitor output device",
     "ja": "モニター出力デバイスを切り替え",
     "ko": "모니터 출력 장치 변경",
@@ -1289,6 +1450,7 @@
   },
   "mac.record.latency.bluetooth": {
     "zh-Hans": "{0} ms · 蓝牙高延迟",
+    "zh-Hant": "{0} ms · 藍牙高延遲",
     "en": "{0} ms · High Bluetooth Latency",
     "ja": "{0} ms · Bluetooth 高遅延",
     "ko": "{0} ms · 블루투스 고지연",
@@ -1297,6 +1459,7 @@
   },
   "mac.record.latency.ultra_low": {
     "zh-Hans": "{0} ms · 极低延迟",
+    "zh-Hant": "{0} ms · 極低延遲",
     "en": "{0} ms · Ultra-Low Latency",
     "ja": "{0} ms · 超低遅延",
     "ko": "{0} ms · 초저지연",
@@ -1305,6 +1468,7 @@
   },
   "mac.record.latency.low": {
     "zh-Hans": "{0} ms · 低延迟",
+    "zh-Hant": "{0} ms · 低延遲",
     "en": "{0} ms · Low Latency",
     "ja": "{0} ms · 低遅延",
     "ko": "{0} ms · 저지연",
@@ -1313,6 +1477,7 @@
   },
   "mac.record.latency.high": {
     "zh-Hans": "{0} ms · 延迟偏高",
+    "zh-Hant": "{0} ms · 延遲偏高",
     "en": "{0} ms · Elevated Latency",
     "ja": "{0} ms · 遅延やや高め",
     "ko": "{0} ms · 지연 높음",
@@ -1321,6 +1486,7 @@
   },
   "mac.record.latency.help_managed": {
     "zh-Hans": "往返监听约 {0} ms，伴奏采集混音额外延迟约 {1} ms",
+    "zh-Hant": "往返監聽約 {0} ms，伴奏採集混音額外延遲約 {1} ms",
     "en": "Round-trip monitoring ~{0} ms; managed backing capture adds ~{1} ms",
     "ja": "往復モニター遅延 約 {0} ms、伴奏取り込みミックスの追加遅延 約 {1} ms",
     "ko": "왕복 모니터링 지연 약 {0} ms, 반주 캡처 믹스 추가 지연 약 {1} ms",
@@ -1329,6 +1495,7 @@
   },
   "mac.record.latency.help_default": {
     "zh-Hans": "估算往返音频延迟约 {0} ms",
+    "zh-Hant": "估算往返音訊延遲約 {0} ms",
     "en": "Estimated round-trip audio latency ~{0} ms",
     "ja": "推定往復オーディオ遅延 約 {0} ms",
     "ko": "예상 왕복 오디오 지연 약 {0} ms",
@@ -1337,6 +1504,7 @@
   },
   "mac.record.tap.all_system": {
     "zh-Hans": "全部电脑声音",
+    "zh-Hant": "全部電腦聲音",
     "en": "All System Audio",
     "ja": "すべてのシステム音声",
     "ko": "모든 시스템 오디오",
@@ -1345,6 +1513,7 @@
   },
   "mac.record.tap.source_label": {
     "zh-Hans": "伴奏来源",
+    "zh-Hant": "伴奏來源",
     "en": "Backing Source",
     "ja": "伴奏ソース",
     "ko": "반주 소스",
@@ -1353,6 +1522,7 @@
   },
   "mac.record.tap.all_system_excluding_self": {
     "zh-Hans": "全部电脑声音（自动排除 Singee）",
+    "zh-Hant": "全部電腦聲音（自動排除 Singee）",
     "en": "All System Audio (excluding Singee)",
     "ja": "すべてのシステム音声（Singee を自動除外）",
     "ko": "모든 시스템 오디오 (Singee 자동 제외)",
@@ -1361,6 +1531,7 @@
   },
   "mac.record.tap.refresh_apps": {
     "zh-Hans": "刷新正在运行的应用",
+    "zh-Hant": "重新整理正在運行的應用",
     "en": "Refresh Running Apps",
     "ja": "実行中のアプリを更新",
     "ko": "실행 중인 앱 새로고침",
@@ -1369,6 +1540,7 @@
   },
   "mac.record.tap.locked": {
     "zh-Hans": "已锁定",
+    "zh-Hant": "已鎖定",
     "en": "Locked",
     "ja": "ロック中",
     "ko": "잠금됨",
@@ -1377,6 +1549,7 @@
   },
   "mac.record.tap.hint_managed": {
     "zh-Hans": "右下角可调伴奏监听，原声独立落盘",
+    "zh-Hant": "右下角可調伴奏監聽，原聲獨立落盤",
     "en": "Adjust monitor level bottom-right · Pre-fader stem recorded",
     "ja": "右下で伴奏モニター調整可 · 原音は独立保存",
     "ko": "우측 하단에서 반주 모니터 조절 · 원음 별도 저장",
@@ -1385,6 +1558,7 @@
   },
   "mac.record.tap.hint_passthrough": {
     "zh-Hans": "在原播放器调音量，原声独立落盘",
+    "zh-Hant": "在原播放器調音量，原聲獨立落盤",
     "en": "Control volume in your player · Pre-fader stem recorded",
     "ja": "元のプレーヤーで音量調整 · 原音は独立保存",
     "ko": "원래 플레이어에서 볼륨 조절 · 원음 별도 저장",
@@ -1393,6 +1567,7 @@
   },
   "mac.record.file.restore_original": {
     "zh-Hans": "恢复原曲",
+    "zh-Hant": "恢復原曲",
     "en": "Restore Original",
     "ja": "原曲に戻す",
     "ko": "원곡 복원",
@@ -1401,6 +1576,7 @@
   },
   "mac.record.file.ai_remove_vocals": {
     "zh-Hans": "AI 去原唱",
+    "zh-Hant": "AI 去原唱",
     "en": "AI Remove Vocals",
     "ja": "AI ボーカル除去",
     "ko": "AI 원곡 보컬 제거",
@@ -1409,6 +1585,7 @@
   },
   "mac.record.file.ai_remove_vocals_help": {
     "zh-Hans": "离线生成纯伴奏，不改动原文件",
+    "zh-Hant": "離線生成純伴奏，不改動原檔案",
     "en": "Generates an offline instrumental without modifying the original file",
     "ja": "元ファイルを変更せずオフラインでインストを生成します",
     "ko": "원본 파일을 변경하지 않고 오프라인으로 MR 반주를 생성합니다",
@@ -1417,6 +1594,7 @@
   },
   "mac.record.file.replace": {
     "zh-Hans": "更换",
+    "zh-Hant": "更換",
     "en": "Change",
     "ja": "変更",
     "ko": "변경",
@@ -1425,6 +1603,7 @@
   },
   "mac.record.file.separating_default": {
     "zh-Hans": "正在离线分离…",
+    "zh-Hant": "正在離線分離…",
     "en": "Separating offline…",
     "ja": "オフライン分離中…",
     "ko": "오프라인 분리 중…",
@@ -1433,6 +1612,7 @@
   },
   "mac.record.file.choose": {
     "zh-Hans": "选择本地伴奏文件（WAV / MP3 / M4A / FLAC）",
+    "zh-Hant": "選擇本地伴奏檔案（WAV / MP3 / M4A / FLAC）",
     "en": "Choose Local Backing Track (WAV / MP3 / M4A / FLAC)",
     "ja": "ローカル伴奏ファイルを選択（WAV / MP3 / M4A / FLAC）",
     "ko": "로컬 반주 파일 선택 (WAV / MP3 / M4A / FLAC)",
@@ -1441,6 +1621,7 @@
   },
   "mac.record.notice.feedback": {
     "zh-Hans": "检测到疑似啸叫，已自动静音耳返。",
+    "zh-Hant": "檢測到疑似嘯叫，已自動靜音耳返。",
     "en": "Possible acoustic feedback detected; live monitor was muted automatically.",
     "ja": "ハウリングの兆候を検出したため、モニター（耳返し）を自動ミュートしました。",
     "ko": "하울링 징후가 감지되어 실시간 모니터가 자동 음소거되었습니다.",
@@ -1449,6 +1630,7 @@
   },
   "mac.record.notice.unmute_emergency": {
     "zh-Hans": "解除静音",
+    "zh-Hant": "解除靜音",
     "en": "Unmute",
     "ja": "ミュート解除",
     "ko": "음소거 해제",
@@ -1457,6 +1639,7 @@
   },
   "mac.record.notice.no_mic": {
     "zh-Hans": "未检测到可用麦克风，请在顶部切换输入设备。",
+    "zh-Hant": "未檢測到可用麥克風，請在頂部切換輸入設備。",
     "en": "No microphone detected. Choose an input device at the top.",
     "ja": "使用可能なマイクが見つかりません。上部から入力デバイスを選択してください。",
     "ko": "사용 가능한 마이크가 없습니다. 상단에서 입력 장치를 선택하세요.",
@@ -1465,6 +1648,7 @@
   },
   "mac.record.notice.no_output": {
     "zh-Hans": "未检测到可用输出设备，请在顶部切换监听输出。",
+    "zh-Hant": "未檢測到可用輸出設備，請在頂部切換監聽輸出。",
     "en": "No output device detected. Choose a monitor output at the top.",
     "ja": "使用可能な出力デバイスが見つかりません。上部からモニター出力を選択してください。",
     "ko": "사용 가능한 출력 장치가 없습니다. 상단에서 모니터 출력을 선택하세요.",
@@ -1473,6 +1657,7 @@
   },
   "mac.record.notice.tap_silent": {
     "zh-Hans": "暂未收到系统伴奏声音，若已播放请检查系统音频录制权限。",
+    "zh-Hant": "暫未收到系統伴奏聲音，若已播放請檢查系統音訊錄制權限。",
     "en": "No system backing audio received yet. If audio is playing, check System Audio Recording permission.",
     "ja": "システム伴奏がまだ受信されていません。再生中の場合はシステム音声収録の権限を確認してください。",
     "ko": "시스템 반주 오디오가 아직 수신되지 않았습니다. 재생 중이라면 시스템 오디오 녹음 권한을 확인하세요.",
@@ -1481,6 +1666,7 @@
   },
   "mac.record.notice.open_system_settings": {
     "zh-Hans": "打开系统设置",
+    "zh-Hant": "打開系統設定",
     "en": "Open System Settings",
     "ja": "システム設定を開く",
     "ko": "시스템 설정 열기",
@@ -1489,6 +1675,7 @@
   },
   "mac.record.notice.speaker_locked": {
     "zh-Hans": "当前为内置扬声器，已锁定关闭耳返防啸叫；录完可在「作品」中提取干净人声。",
+    "zh-Hant": "當前為內置揚聲器，已鎖定關閉耳返防嘯叫；錄完可在「作品」中提取乾淨人聲。",
     "en": "Built-in speakers active: live monitor is locked off to prevent feedback. Extract clean vocals in Projects afterward.",
     "ja": "内蔵スピーカー使用中のためハウリング防止でモニターをロック中です。録音後に「プロジェクト」でクリーンなボーカルを抽出できます。",
     "ko": "내장 스피커 사용 중 하울링 방지를 위해 실시간 모니터가 잠겨 있습니다. 녹음 후 '프로젝트'에서 깨끗한 보컬을 추출할 수 있습니다.",
@@ -1497,6 +1684,7 @@
   },
   "mac.record.notice.calibrated": {
     "zh-Hans": "已标定本机模型",
+    "zh-Hant": "已標定本機模型",
     "en": "Calibrated",
     "ja": "キャリブレーション済み",
     "ko": "보정 완료",
@@ -1505,6 +1693,7 @@
   },
   "mac.record.notice.calibrate_action": {
     "zh-Hans": "声学标定…",
+    "zh-Hant": "聲學標定…",
     "en": "Calibrate…",
     "ja": "音響測定…",
     "ko": "음향 보정…",
@@ -1513,6 +1702,7 @@
   },
   "mac.record.notice.bt_both": {
     "zh-Hans": "蓝牙高延迟已自动关闭耳返，且蓝牙麦会降为通话音质。",
+    "zh-Hant": "藍牙高延遲已自動關閉耳返，且藍牙麥會降為通話音質。",
     "en": "Live monitor was disabled due to Bluetooth latency, and Bluetooth mics drop to call quality.",
     "ja": "Bluetooth 高遅延のためモニターを自動オフにしました。また Bluetooth マイクは通話音質に低下します。",
     "ko": "블루투스 고지연으로 실시간 모니터가 자동 해제되었으며, 블루투스 마이크는 통화 음질로 저하됩니다.",
@@ -1521,6 +1711,7 @@
   },
   "mac.record.notice.bt_output": {
     "zh-Hans": "蓝牙高延迟已自动关闭耳返，建议开启耳机通透模式。",
+    "zh-Hant": "藍牙高延遲已自動關閉耳返，建議開啓耳機通透模式。",
     "en": "Live monitor was disabled due to Bluetooth latency. Transparency mode is recommended.",
     "ja": "Bluetooth 高遅延のためモニターを自動オフにしました。外音取り込みモードの利用をおすすめします。",
     "ko": "블루투스 고지연으로 실시간 모니터가 자동 해제되었습니다. 이어폰 주변음 허용 모드를 권장합니다.",
@@ -1529,6 +1720,7 @@
   },
   "mac.record.notice.bt_input": {
     "zh-Hans": "蓝牙麦克风会降质为通话音质，建议改用内置或有线麦克风。",
+    "zh-Hant": "藍牙麥克風會降質為通話音質，建議改用內置或有線麥克風。",
     "en": "Bluetooth microphones drop to call quality. Switch to a built-in or wired microphone.",
     "ja": "Bluetooth マイクは通話音質に低下します。内蔵または有線マイクへの切り替えをおすすめします。",
     "ko": "블루투스 마이크는 통화 음질로 저하됩니다. 내장 또는 유선 마이크 사용을 권장합니다.",
@@ -1537,6 +1729,7 @@
   },
   "mac.record.notice.switch_non_bt_mic": {
     "zh-Hans": "改用内置/有线麦",
+    "zh-Hant": "改用內置/有線麥",
     "en": "Use Built-In / Wired Mic",
     "ja": "内蔵/有線マイクに切替",
     "ko": "내장/유선 마이크 사용",
@@ -1545,6 +1738,7 @@
   },
   "mac.record.hero.dropped_samples": {
     "zh-Hans": "丢帧 {0}",
+    "zh-Hant": "丟幀 {0}",
     "en": "Dropped {0}",
     "ja": "ドロップ {0}",
     "ko": "드롭 {0}",
@@ -1553,6 +1747,7 @@
   },
   "mac.record.hero.recording_status": {
     "zh-Hans": "正在录制 · 双轨 48 kHz",
+    "zh-Hant": "正在錄制 · 雙軌 48 kHz",
     "en": "Recording · Split-Track 48 kHz",
     "ja": "録音中 · 2トラック 48 kHz",
     "ko": "녹음 중 · 듀얼 트랙 48 kHz",
@@ -1561,6 +1756,7 @@
   },
   "mac.record.hero.monitoring_status": {
     "zh-Hans": "试麦监听中 · 48 kHz",
+    "zh-Hant": "試麥監聽中 · 48 kHz",
     "en": "Mic Check Active · 48 kHz",
     "ja": "マイクテスト中 · 48 kHz",
     "ko": "마이크 테스트 중 · 48 kHz",
@@ -1569,6 +1765,7 @@
   },
   "mac.record.hero.ready_status": {
     "zh-Hans": "双轨 48 kHz 无损就绪",
+    "zh-Hant": "雙軌 48 kHz 無損就緒",
     "en": "Split-Track 48 kHz Lossless Ready",
     "ja": "2トラック 48 kHz ロスレス待機中",
     "ko": "듀얼 트랙 48 kHz 무손실 준비됨",
@@ -1577,6 +1774,7 @@
   },
   "mac.record.waveform_accessibility": {
     "zh-Hans": "双轨实时波形",
+    "zh-Hant": "雙軌實時波形",
     "en": "Dual-track live waveform",
     "ja": "2トラックリアルタイム波形",
     "ko": "듀얼 트랙 실시간 파형",
@@ -1585,6 +1783,7 @@
   },
   "mac.record.transport.monitor_toggle": {
     "zh-Hans": "耳返监听",
+    "zh-Hant": "耳返監聽",
     "en": "Live Monitor",
     "ja": "モニター（耳返し）",
     "ko": "실시간 모니터",
@@ -1593,6 +1792,7 @@
   },
   "mac.record.transport.monitor_tuning": {
     "zh-Hans": "耳返调音",
+    "zh-Hant": "耳返調音",
     "en": "Monitor FX",
     "ja": "モニター調整",
     "ko": "모니터 조정",
@@ -1601,6 +1801,7 @@
   },
   "mac.record.transport.monitor_tuning_help": {
     "zh-Hans": "调节耳返监听音量与轻混响（不影响录制干声）",
+    "zh-Hant": "調節耳返監聽音量與輕殘響（不影響錄制乾聲）",
     "en": "Adjust live monitor volume and light reverb (dry vocal recording stays untouched)",
     "ja": "モニター音量と軽リバーブを調整します（録音するドライボーカルには影響しません）",
     "ko": "실시간 모니터 볼륨과 가벼운 리버브를 조절합니다 (녹음되는 드라이 보컬에는 영향 없음)",
@@ -1609,6 +1810,7 @@
   },
   "mac.record.transport.stop_mic_test": {
     "zh-Hans": "停止试麦",
+    "zh-Hant": "停止試麥",
     "en": "Stop Check",
     "ja": "テスト停止",
     "ko": "테스트 중지",
@@ -1617,6 +1819,7 @@
   },
   "mac.record.transport.mic_test": {
     "zh-Hans": "试麦",
+    "zh-Hant": "試麥",
     "en": "Mic Check",
     "ja": "マイクテスト",
     "ko": "마이크 테스트",
@@ -1625,6 +1828,7 @@
   },
   "mac.record.transport.saving": {
     "zh-Hans": "正在保存…",
+    "zh-Hant": "正在儲存…",
     "en": "Saving…",
     "ja": "保存中…",
     "ko": "저장 중…",
@@ -1633,6 +1837,7 @@
   },
   "mac.record.transport.stop_recording": {
     "zh-Hans": "停止录制",
+    "zh-Hant": "停止錄制",
     "en": "Stop Recording",
     "ja": "録音停止",
     "ko": "녹음 중지",
@@ -1641,6 +1846,7 @@
   },
   "mac.record.transport.start_recording": {
     "zh-Hans": "开始录制",
+    "zh-Hant": "開始錄制",
     "en": "Start Recording",
     "ja": "録音開始",
     "ko": "녹음 시작",
@@ -1649,6 +1855,7 @@
   },
   "mac.record.transport.bgm_monitor_volume": {
     "zh-Hans": "伴奏监听音量",
+    "zh-Hant": "伴奏監聽音量",
     "en": "Backing monitor volume",
     "ja": "伴奏モニター音量",
     "ko": "반주 모니터 볼륨",
@@ -1657,6 +1864,7 @@
   },
   "mac.record.transport.bgm_monitor_help": {
     "zh-Hans": "仅调节耳机中的伴奏监听音量，录制伴奏保持原声电平",
+    "zh-Hant": "僅調節耳機中的伴奏監聽音量，錄制伴奏保持原聲電平",
     "en": "Adjusts backing track loudness in your headphones only; the recorded backing stem stays pre-fader",
     "ja": "ヘッドホン内の伴奏音量のみを調整し、録音される伴奏は原音レベルのまま保存されます",
     "ko": "헤드폰의 반주 모니터 볼륨만 조절하며 녹음되는 반주는 원음 레벨을 유지합니다",
@@ -1665,6 +1873,7 @@
   },
   "mac.record.transport.passthrough_note": {
     "zh-Hans": "原播放器控音 · 原声落盘",
+    "zh-Hant": "原播放器控音 · 原聲落盤",
     "en": "Player volume · Pre-fader capture",
     "ja": "元プレーヤー音量 · 原音保存",
     "ko": "원래 플레이어 볼륨 · 원음 저장",
@@ -1673,6 +1882,7 @@
   },
   "mac.record.monitor_popover.title": {
     "zh-Hans": "耳返监听调音",
+    "zh-Hant": "耳返監聽調音",
     "en": "Live Monitor Tuning",
     "ja": "モニター（耳返し）調整",
     "ko": "실시간 모니터 조정",
@@ -1681,6 +1891,7 @@
   },
   "mac.record.monitor_popover.volume": {
     "zh-Hans": "耳返音量",
+    "zh-Hant": "耳返音量",
     "en": "Monitor Volume",
     "ja": "モニター音量",
     "ko": "모니터 볼륨",
@@ -1689,6 +1900,7 @@
   },
   "mac.record.monitor_popover.reverb": {
     "zh-Hans": "监听轻混响",
+    "zh-Hant": "監聽輕殘響",
     "en": "Monitor Reverb",
     "ja": "モニター用リバーブ",
     "ko": "모니터 리버브",
@@ -1697,6 +1909,7 @@
   },
   "mac.record.monitor_popover.reverb_wet": {
     "zh-Hans": "轻混响比例",
+    "zh-Hant": "輕殘響比例",
     "en": "Reverb wet mix",
     "ja": "リバーブ量",
     "ko": "리버브 비율",
@@ -1705,6 +1918,7 @@
   },
   "mac.record.monitor_popover.dry_note": {
     "zh-Hans": "仅作用于实时耳返，录制的人声干轨始终纯净。",
+    "zh-Hant": "僅作用於實時耳返，錄制的人聲乾軌始終純淨。",
     "en": "Applies to live monitoring only. Your recorded dry vocal track always stays pure.",
     "ja": "リアルタイムモニターのみに適用されます。録音されるドライボーカルは常に無加工です。",
     "ko": "실시간 모니터에만 적용되며 녹음되는 드라이 보컬 트랙은 항상 원본 그대로 유지됩니다.",
@@ -1713,6 +1927,7 @@
   },
   "mac.projects.nav_title": {
     "zh-Hans": "作品与导出",
+    "zh-Hant": "作品與匯出",
     "en": "Projects & Export",
     "ja": "プロジェクトと書き出し",
     "ko": "프로젝트 및 내보내기",
@@ -1721,6 +1936,7 @@
   },
   "mac.projects.delete_alert.title": {
     "zh-Hans": "将作品移至废纸篓？",
+    "zh-Hant": "將作品移至廢紙簍？",
     "en": "Move Project to Trash?",
     "ja": "プロジェクトをゴミ箱に入れますか？",
     "ko": "프로젝트를 휴지통으로 이동할까요?",
@@ -1729,6 +1945,7 @@
   },
   "mac.projects.delete_alert.message": {
     "zh-Hans": "「{0}」的原始干声与伴奏将被移至废纸篓，可随时从废纸篓恢复。",
+    "zh-Hant": "「{0}」的原始乾聲與伴奏將被移至廢紙簍，可隨時從廢紙簍恢復。",
     "en": "The raw dry vocal and backing track of \"{0}\" will be moved to Trash and can be restored anytime.",
     "ja": "「{0}」のドライボーカルと伴奏がゴミ箱に移動されます。ゴミ箱からいつでも復元できます。",
     "ko": "'{0}'의 원본 드라이 보컬과 반주가 휴지통으로 이동되며 언제든 복원할 수 있습니다.",
@@ -1737,6 +1954,7 @@
   },
   "mac.projects.rename_alert.title": {
     "zh-Hans": "重命名作品",
+    "zh-Hant": "重命名作品",
     "en": "Rename Project",
     "ja": "プロジェクト名を変更",
     "ko": "프로젝트 이름 변경",
@@ -1745,6 +1963,7 @@
   },
   "mac.projects.rename_alert.placeholder": {
     "zh-Hans": "输入新名称",
+    "zh-Hant": "輸入新名稱",
     "en": "Enter a new name",
     "ja": "新しい名前を入力",
     "ko": "새 이름 입력",
@@ -1753,6 +1972,7 @@
   },
   "mac.projects.rename_alert.message": {
     "zh-Hans": "仅修改显示名称，不会改动原始录音文件。",
+    "zh-Hant": "僅修改顯示名稱，不會改動原始錄音檔案。",
     "en": "Updates the display name only; original audio files are never modified.",
     "ja": "表示名のみを変更します。元の録音ファイルは変更されません。",
     "ko": "표시 이름만 변경되며 원본 녹음 파일은 수정되지 않습니다.",
@@ -1761,6 +1981,7 @@
   },
   "mac.projects.list.refresh_help": {
     "zh-Hans": "刷新作品列表",
+    "zh-Hant": "重新整理作品列表",
     "en": "Refresh project list",
     "ja": "プロジェクト一覧を更新",
     "ko": "프로젝트 목록 새로고침",
@@ -1769,6 +1990,7 @@
   },
   "mac.projects.list.search_placeholder": {
     "zh-Hans": "搜索作品…",
+    "zh-Hant": "搜索作品…",
     "en": "Search projects…",
     "ja": "プロジェクトを検索…",
     "ko": "프로젝트 검색…",
@@ -1777,6 +1999,7 @@
   },
   "mac.projects.list.clear_search": {
     "zh-Hans": "清空搜索",
+    "zh-Hant": "清空搜索",
     "en": "Clear Search",
     "ja": "検索をクリア",
     "ko": "검색 지우기",
@@ -1785,6 +2008,7 @@
   },
   "mac.projects.empty.title": {
     "zh-Hans": "暂无作品",
+    "zh-Hant": "暫無作品",
     "en": "No Projects Yet",
     "ja": "プロジェクトはまだありません",
     "ko": "프로젝트가 없습니다",
@@ -1793,6 +2017,7 @@
   },
   "mac.projects.empty.description": {
     "zh-Hans": "完成一次录制后，作品会自动保存在这里。",
+    "zh-Hant": "完成一次錄制後，作品會自動儲存在這裡。",
     "en": "Finish a recording and your project will automatically appear here.",
     "ja": "録音を完了すると、プロジェクトが自動的にここへ保存されます。",
     "ko": "녹음을 완료하면 프로젝트가 자동으로 여기에 저장됩니다.",
@@ -1801,6 +2026,7 @@
   },
   "mac.projects.empty.go_record": {
     "zh-Hans": "前往录音",
+    "zh-Hant": "前往錄音",
     "en": "Go to Record",
     "ja": "録音へ移動",
     "ko": "녹음으로 이동",
@@ -1809,6 +2035,7 @@
   },
   "mac.projects.search_empty.title": {
     "zh-Hans": "没有找到匹配的作品",
+    "zh-Hant": "沒有找到匹配的作品",
     "en": "No matching projects",
     "ja": "一致するプロジェクトがありません",
     "ko": "일치하는 프로젝트가 없습니다",
@@ -1817,6 +2044,7 @@
   },
   "mac.projects.row.more_actions": {
     "zh-Hans": "更多操作",
+    "zh-Hant": "更多操作",
     "en": "More actions",
     "ja": "その他の操作",
     "ko": "더 보기",
@@ -1825,6 +2053,7 @@
   },
   "mac.projects.action.rename": {
     "zh-Hans": "重命名…",
+    "zh-Hant": "重命名…",
     "en": "Rename…",
     "ja": "名前を変更…",
     "ko": "이름 변경…",
@@ -1833,6 +2062,7 @@
   },
   "mac.projects.action.reveal_in_finder": {
     "zh-Hans": "在访达中显示",
+    "zh-Hant": "在訪達中顯示",
     "en": "Reveal in Finder",
     "ja": "Finder で表示",
     "ko": "Finder에서 보기",
@@ -1841,6 +2071,7 @@
   },
   "mac.projects.action.move_to_trash": {
     "zh-Hans": "移至废纸篓",
+    "zh-Hant": "移至廢紙簍",
     "en": "Move to Trash",
     "ja": "ゴミ箱に入れる",
     "ko": "휴지통으로 이동",
@@ -1849,6 +2080,7 @@
   },
   "mac.projects.badge.polished": {
     "zh-Hans": "已修音",
+    "zh-Hant": "已修音",
     "en": "Tuned",
     "ja": "補正済み",
     "ko": "보정됨",
@@ -1857,6 +2089,7 @@
   },
   "mac.projects.badge.cleaned": {
     "zh-Hans": "已净声",
+    "zh-Hant": "已淨聲",
     "en": "Cleaned",
     "ja": "浄化済み",
     "ko": "클린업됨",
@@ -1865,6 +2098,7 @@
   },
   "mac.projects.select_empty.title": {
     "zh-Hans": "选择一个作品",
+    "zh-Hant": "選擇一個作品",
     "en": "Select a Project",
     "ja": "プロジェクトを選択",
     "ko": "프로젝트 선택",
@@ -1873,6 +2107,7 @@
   },
   "mac.projects.select_empty.description": {
     "zh-Hans": "从左侧列表选择已录制的作品，即可试听、修音、调混音并导出。",
+    "zh-Hant": "從左側列表選擇已錄制的作品，即可試聽、修音、調混音並匯出。",
     "en": "Select a recorded project from the left to audition, tune pitch, adjust mix, and export.",
     "ja": "左のリストから録音済みプロジェクトを選ぶと、試聴・ピッチ補正・ミックス・書き出しができます。",
     "ko": "왼쪽 목록에서 녹음된 프로젝트를 선택하면 미리듣기, 음정 보정, 믹싱 및 내보내기를 할 수 있습니다.",
@@ -1881,6 +2116,7 @@
   },
   "mac.projects.header.double_click_rename": {
     "zh-Hans": "双击重命名",
+    "zh-Hant": "雙擊重命名",
     "en": "Double-click to rename",
     "ja": "ダブルクリックで名前を変更",
     "ko": "더블 클릭하여 이름 변경",
@@ -1889,6 +2125,7 @@
   },
   "mac.projects.header.reveal_bundle_help": {
     "zh-Hans": "在访达中显示原始作品包",
+    "zh-Hant": "在訪達中顯示原始作品包",
     "en": "Reveal original project bundle in Finder",
     "ja": "元のプロジェクトパッケージを Finder で表示",
     "ko": "원본 프로젝트 패키지를 Finder에서 보기",
@@ -1897,6 +2134,7 @@
   },
   "mac.projects.header.delete_busy_help": {
     "zh-Hans": "该作品正在处理中，请先取消后再删除",
+    "zh-Hant": "該作品正在處理中，請先取消後再刪除",
     "en": "This project is currently processing. Cancel the task before deleting.",
     "ja": "このプロジェクトは処理中です。削除する前に処理をキャンセルしてください。",
     "ko": "이 프로젝트는 처리 중입니다. 삭제하기 전에 작업을 취소하세요.",
@@ -1905,6 +2143,7 @@
   },
   "mac.projects.header.delete_help": {
     "zh-Hans": "将此作品移至废纸篓",
+    "zh-Hant": "將此作品移至廢紙簍",
     "en": "Move this project to Trash",
     "ja": "このプロジェクトをゴミ箱に入れる",
     "ko": "이 프로젝트를 휴지통으로 이동",
@@ -1913,6 +2152,7 @@
   },
   "mac.projects.export.format_picker": {
     "zh-Hans": "导出格式",
+    "zh-Hant": "匯出格式",
     "en": "Export format",
     "ja": "書き出し形式",
     "ko": "내보내기 형식",
@@ -1921,6 +2161,7 @@
   },
   "mac.projects.export.exporting": {
     "zh-Hans": "导出中…",
+    "zh-Hant": "匯出中…",
     "en": "Exporting…",
     "ja": "書き出し中…",
     "ko": "내보내는 중…",
@@ -1929,6 +2170,7 @@
   },
   "mac.projects.export.action": {
     "zh-Hans": "导出作品",
+    "zh-Hant": "匯出作品",
     "en": "Export",
     "ja": "書き出し",
     "ko": "내보내기",
@@ -1937,6 +2179,7 @@
   },
   "mac.projects.ab.comparing": {
     "zh-Hans": "原声中",
+    "zh-Hant": "原聲中",
     "en": "Dry Active",
     "ja": "原音比較中",
     "ko": "원음 비교 중",
@@ -1945,6 +2188,7 @@
   },
   "mac.projects.ab.compare": {
     "zh-Hans": "对比原声",
+    "zh-Hant": "對比原聲",
     "en": "Compare Dry",
     "ja": "原音と比較",
     "ko": "원음 비교",
@@ -1953,6 +2197,7 @@
   },
   "mac.projects.ab.help": {
     "zh-Hans": "即时切换试听未修音原声，零延迟不中断播放",
+    "zh-Hant": "即時切換試聽未修音原聲，零延遲不中斷播放",
     "en": "Instantly toggle unpolished dry vocal audition without interrupting playback",
     "ja": "再生を止めずに未補正の原音を即座に切り替えて比較できます",
     "ko": "재생을 중단하지 않고 보정 전 원음을 즉시 전환해 비교합니다",
@@ -1961,6 +2206,7 @@
   },
   "mac.projects.ai.both_progress": {
     "zh-Hans": "去原唱 {0}% · 提取人声 {1}%",
+    "zh-Hant": "去原唱 {0}% · 提取人聲 {1}%",
     "en": "Remove vocals {0}% · Extract vocal {1}%",
     "ja": "ボーカル除去 {0}% · ボーカル抽出 {1}%",
     "ko": "원곡 보컬 제거 {0}% · 보컬 추출 {1}%",
@@ -1969,6 +2215,7 @@
   },
   "mac.projects.ai.separating_default": {
     "zh-Hans": "正在去除原唱…",
+    "zh-Hant": "正在去除原唱…",
     "en": "Removing original vocals…",
     "ja": "原曲ボーカルを除去中…",
     "ko": "원곡 보컬 제거 중…",
@@ -1977,6 +2224,7 @@
   },
   "mac.projects.ai.extracting_default": {
     "zh-Hans": "正在提取干净人声…",
+    "zh-Hant": "正在提取乾淨人聲…",
     "en": "Extracting clean vocal…",
     "ja": "クリーンボーカルを抽出中…",
     "ko": "깨끗한 보컬 추출 중…",
@@ -1985,6 +2233,7 @@
   },
   "mac.projects.ai.polishing_default": {
     "zh-Hans": "正在自动修音与人声润色…",
+    "zh-Hant": "正在自動修音與人聲潤色…",
     "en": "Running pitch correction and vocal polish…",
     "ja": "自動ピッチ補正とボーカル仕上げを実行中…",
     "ko": "자동 음정 보정 및 보컬 다듬기 진행 중…",
@@ -1993,6 +2242,7 @@
   },
   "mac.projects.ai.title": {
     "zh-Hans": "智能优化",
+    "zh-Hant": "智能優化",
     "en": "Smart Optimize",
     "ja": "スマート最適化",
     "ko": "스마트 최적화",
@@ -2001,6 +2251,7 @@
   },
   "mac.projects.ai.subtitle_coreai": {
     "zh-Hans": "一键去原唱 · 净噪 · 自动修音配平",
+    "zh-Hant": "一鍵去原唱 · 淨噪 · 自動修音配平",
     "en": "One-tap vocal removal · Denoise · Pitch correction & level balance",
     "ja": "ワンタップでボーカル除去 · ノイズ除去 · ピッチ補正・音量バランス",
     "ko": "원탭 원곡 보컬 제거 · 노이즈 제거 · 자동 음정 보정 및 볼륨 밸런스",
@@ -2009,6 +2260,7 @@
   },
   "mac.projects.ai.subtitle_dsp": {
     "zh-Hans": "一键提取净声 · 自动修音配平",
+    "zh-Hant": "一鍵提取淨聲 · 自動修音配平",
     "en": "One-tap vocal cleanup · Pitch correction & level balance",
     "ja": "ワンタップでクリーン抽出 · ピッチ補正・音量バランス",
     "ko": "원탭 클린 보컬 추출 · 자동 음정 보정 및 볼륨 밸런스",
@@ -2017,6 +2269,7 @@
   },
   "mac.projects.ai.reoptimize": {
     "zh-Hans": "重新优化",
+    "zh-Hant": "重新優化",
     "en": "Re-Optimize",
     "ja": "再最適化",
     "ko": "다시 최적화",
@@ -2025,6 +2278,7 @@
   },
   "mac.projects.ai.optimize": {
     "zh-Hans": "一键优化",
+    "zh-Hant": "一鍵優化",
     "en": "One-Tap Optimize",
     "ja": "ワンタップ最適化",
     "ko": "원탭 최적화",
@@ -2033,6 +2287,7 @@
   },
   "mac.projects.ai.other_busy_help": {
     "zh-Hans": "其他作品正在处理中，请稍候",
+    "zh-Hant": "其他作品正在處理中，請稍候",
     "en": "Another project is currently processing. Please wait.",
     "ja": "別のプロジェクトを処理中です。しばらくお待ちください。",
     "ko": "다른 프로젝트가 처리 중입니다. 잠시 기다려 주세요.",
@@ -2041,6 +2296,7 @@
   },
   "mac.projects.ai.optimize_help": {
     "zh-Hans": "一键去原唱、提取干净人声并自动修音配平",
+    "zh-Hant": "一鍵去原唱、提取乾淨人聲並自動修音配平",
     "en": "Remove original vocals, extract clean vocal, apply pitch correction, and balance loudness",
     "ja": "原曲ボーカル除去・クリーンボーカル抽出・自動ピッチ補正と音量バランスを一括実行します",
     "ko": "원곡 보컬 제거, 깨끗한 보컬 추출, 자동 음정 보정 및 볼륨 밸런스를 한 번에 실행합니다",
@@ -2049,6 +2305,7 @@
   },
   "mac.polish.title": {
     "zh-Hans": "修音风格",
+    "zh-Hant": "修音風格",
     "en": "Pitch Correction",
     "ja": "ピッチ補正スタイル",
     "ko": "음정 보정 스타일",
@@ -2057,6 +2314,7 @@
   },
   "mac.polish.custom_badge": {
     "zh-Hans": "自定义",
+    "zh-Hant": "自定義",
     "en": "Custom",
     "ja": "カスタム",
     "ko": "사용자 지정",
@@ -2065,6 +2323,7 @@
   },
   "mac.polish.pitch_stats": {
     "zh-Hans": "音准 {0}¢ → {1}¢",
+    "zh-Hant": "音准 {0}¢ → {1}¢",
     "en": "Pitch {0}¢ → {1}¢",
     "ja": "音程 {0}¢ → {1}¢",
     "ko": "음정 {0}¢ → {1}¢",
@@ -2073,6 +2332,7 @@
   },
   "mac.polish.preset.off": {
     "zh-Hans": "原声",
+    "zh-Hant": "原聲",
     "en": "Off",
     "ja": "原音",
     "ko": "원음",
@@ -2081,6 +2341,7 @@
   },
   "mac.polish.preset.natural": {
     "zh-Hans": "自然微修",
+    "zh-Hant": "自然微修",
     "en": "Natural",
     "ja": "ナチュラル微補正",
     "ko": "자연스러운 보정",
@@ -2089,6 +2350,7 @@
   },
   "mac.polish.preset.pop_ktv": {
     "zh-Hans": "流行 KTV",
+    "zh-Hant": "流行 KTV",
     "en": "Pop KTV",
     "ja": "ポップ KTV",
     "ko": "팝 KTV",
@@ -2097,6 +2359,7 @@
   },
   "mac.polish.preset.studio": {
     "zh-Hans": "录音棚",
+    "zh-Hant": "錄音棚",
     "en": "Studio",
     "ja": "スタジオ",
     "ko": "스튜디오",
@@ -2105,6 +2368,7 @@
   },
   "mac.polish.preset.warm_folk": {
     "zh-Hans": "温暖民谣",
+    "zh-Hant": "溫暖民謠",
     "en": "Warm Folk",
     "ja": "ウォームフォーク",
     "ko": "따뜻한 포크",
@@ -2113,6 +2377,7 @@
   },
   "mac.polish.preset.light_electro": {
     "zh-Hans": "轻电音",
+    "zh-Hant": "輕電音",
     "en": "Light Electro",
     "ja": "ライトエレクトロ",
     "ko": "라이트 일렉트로",
@@ -2121,6 +2386,7 @@
   },
   "mac.polish.key.auto": {
     "zh-Hans": "自动识别",
+    "zh-Hant": "自動識別",
     "en": "Auto Detect",
     "ja": "自動検出",
     "ko": "자동 감지",
@@ -2129,6 +2395,7 @@
   },
   "mac.polish.key.auto_detect_short": {
     "zh-Hans": "自动识调",
+    "zh-Hant": "自動識調",
     "en": "Auto Key",
     "ja": "キー自動検出",
     "ko": "자동 조성",
@@ -2137,6 +2404,7 @@
   },
   "mac.polish.key.auto_prefix": {
     "zh-Hans": "自动 · {0}",
+    "zh-Hant": "自動 · {0}",
     "en": "Auto · {0}",
     "ja": "自動 · {0}",
     "ko": "자동 · {0}",
@@ -2145,6 +2413,7 @@
   },
   "mac.polish.key.auto_detect": {
     "zh-Hans": "自动识别调性",
+    "zh-Hant": "自動識別調性",
     "en": "Auto-Detect Key",
     "ja": "キーを自動検出",
     "ko": "조성 자동 감지",
@@ -2153,6 +2422,7 @@
   },
   "mac.polish.key.chromatic": {
     "zh-Hans": "半音阶",
+    "zh-Hant": "半音階",
     "en": "Chromatic",
     "ja": "クロマチック",
     "ko": "반음계",
@@ -2161,6 +2431,7 @@
   },
   "mac.polish.key.chromatic_unlimited": {
     "zh-Hans": "半音阶（不限调）",
+    "zh-Hant": "半音階（不限調）",
     "en": "Chromatic (Any Key)",
     "ja": "クロマチック（キー制限なし）",
     "ko": "반음계 (조성 제한 없음)",
@@ -2169,6 +2440,7 @@
   },
   "mac.polish.key.major_menu": {
     "zh-Hans": "大调",
+    "zh-Hant": "大調",
     "en": "Major",
     "ja": "メジャー",
     "ko": "장조",
@@ -2177,6 +2449,7 @@
   },
   "mac.polish.key.minor_menu": {
     "zh-Hans": "小调",
+    "zh-Hant": "小調",
     "en": "Minor",
     "ja": "マイナー",
     "ko": "단조",
@@ -2185,6 +2458,7 @@
   },
   "mac.polish.key.major_name": {
     "zh-Hans": "{0} 大调",
+    "zh-Hant": "{0} 大調",
     "en": "{0} Major",
     "ja": "{0} メジャー",
     "ko": "{0} 장조",
@@ -2193,6 +2467,7 @@
   },
   "mac.polish.key.minor_name": {
     "zh-Hans": "{0} 小调",
+    "zh-Hant": "{0} 小調",
     "en": "{0} Minor",
     "ja": "{0} マイナー",
     "ko": "{0} 단조",
@@ -2201,6 +2476,7 @@
   },
   "mac.polish.key.help": {
     "zh-Hans": "调性仅用于微调音准，不会强行拉回原唱旋律",
+    "zh-Hant": "調性僅用於微調音准，不會強行拉回原唱旋律",
     "en": "Key guides pitch correction gently without forcing your melody onto the original lead",
     "ja": "キーは音程の微調整にのみ使われ、原曲メロディへ無理に引き戻すことはありません",
     "ko": "조성은 음정 미세 보정에만 사용되며 원곡 멜로디로 강제 교정하지 않습니다",
@@ -2209,6 +2485,7 @@
   },
   "mac.polish.fine_tune": {
     "zh-Hans": "精调参数",
+    "zh-Hant": "精調參數",
     "en": "Fine-Tune",
     "ja": "詳細パラメータ",
     "ko": "세부 조정",
@@ -2217,6 +2494,7 @@
   },
   "mac.polish.edit_notes": {
     "zh-Hans": "微调音符",
+    "zh-Hant": "微調音符",
     "en": "Edit Notes",
     "ja": "ノート編集",
     "ko": "음표 편집",
@@ -2225,6 +2503,7 @@
   },
   "mac.polish.edit_notes_count": {
     "zh-Hans": "微调音符 ({0})",
+    "zh-Hant": "微調音符 ({0})",
     "en": "Edit Notes ({0})",
     "ja": "ノート編集 ({0})",
     "ko": "음표 편집 ({0})",
@@ -2233,6 +2512,7 @@
   },
   "mac.polish.auto_balance": {
     "zh-Hans": "智能配平音量",
+    "zh-Hant": "智能配平音量",
     "en": "Auto-Balance Levels",
     "ja": "音量自動バランス",
     "ko": "자동 볼륨 밸런스",
@@ -2241,6 +2521,7 @@
   },
   "mac.polish.auto_balance_help": {
     "zh-Hans": "按伴奏响度自动将人声配平到 +2.5 dB 领先位置",
+    "zh-Hant": "按伴奏響度自動將人聲配平到 +2.5 dB 領先位置",
     "en": "Automatically balances vocal loudness to sit +2.5 dB ahead of the backing track",
     "ja": "伴奏のラウドネスに合わせてボーカルを +2.5 dB 前面に自動調整します",
     "ko": "반주 라우드니스에 맞춰 보컬을 +2.5 dB 앞선 위치로 자동 밸런싱합니다",
@@ -2249,6 +2530,7 @@
   },
   "mac.polish.slider.pitch_amount": {
     "zh-Hans": "修音强度",
+    "zh-Hant": "修音強度",
     "en": "Pitch Strength",
     "ja": "補正強度",
     "ko": "보정 강도",
@@ -2257,6 +2539,7 @@
   },
   "mac.polish.slider.pitch_speed": {
     "zh-Hans": "过渡速度",
+    "zh-Hant": "過渡速度",
     "en": "Retune Speed",
     "ja": "追従スピード",
     "ko": "전환 속도",
@@ -2265,6 +2548,7 @@
   },
   "mac.polish.slider.high_note_support": {
     "zh-Hans": "高音支撑",
+    "zh-Hant": "高音支撐",
     "en": "High-Note Support",
     "ja": "高音サポート",
     "ko": "고음 서포트",
@@ -2273,6 +2557,7 @@
   },
   "mac.polish.slider.high_note_support_help": {
     "zh-Hans": "高音发虚或响度不够时自动托举音量并补充胸声厚度",
+    "zh-Hant": "高音發虛或響度不夠時自動托舉音量並補充胸聲厚度",
     "en": "Gently lifts thin high notes and reinforces chest resonance",
     "ja": "高音が細くなったり音量不足の際に自動で持ち上げ、芯の太さを補います",
     "ko": "고음이 얇거나 볼륨이 부족할 때 자동으로 끌어올리고 흉성의 두께감을 보강합니다",
@@ -2281,6 +2566,7 @@
   },
   "mac.polish.slider.room_clarity": {
     "zh-Hans": "房间除闷",
+    "zh-Hant": "房間除悶",
     "en": "De-Boxiness",
     "ja": "ルームこもり除去",
     "ko": "실내 먹먹함 제거",
@@ -2289,6 +2575,7 @@
   },
   "mac.polish.slider.room_clarity_help": {
     "zh-Hans": "剥离卧室/桌面反射并动态消除 200–700 Hz 闷罐驻波",
+    "zh-Hant": "剝離臥室/桌面反射並動態消除 200–700 Hz 悶罐駐波",
     "en": "Reduces desk/bedroom reflections and tames boxy 200–700 Hz resonances",
     "ja": "デスクや部屋の反射を抑え、200〜700 Hz のこもりを動的に除去します",
     "ko": "방/책상 반사음을 줄이고 200–700 Hz 대역의 먹먹한 공진을 동적으로 제거합니다",
@@ -2297,6 +2584,7 @@
   },
   "mac.polish.slider.clarity": {
     "zh-Hans": "清晰通透",
+    "zh-Hant": "清晰通透",
     "en": "Clarity & Air",
     "ja": "クリアさ・抜け感",
     "ko": "선명함",
@@ -2305,6 +2593,7 @@
   },
   "mac.polish.slider.reverb": {
     "zh-Hans": "空间混响",
+    "zh-Hant": "空間殘響",
     "en": "Reverb",
     "ja": "リバーブ",
     "ko": "리버브",
@@ -2313,6 +2602,7 @@
   },
   "mac.polish.slider.mix_glue": {
     "zh-Hans": "伴奏融合度",
+    "zh-Hant": "伴奏融合度",
     "en": "Mix Glue",
     "ja": "伴奏なじみ（ミックスグルー）",
     "ko": "반주 믹스 융합도",
@@ -2321,6 +2611,7 @@
   },
   "mac.polish.slider.mix_glue_help": {
     "zh-Hans": "伴奏中置频段动态让位、音色冷暖匹配、段落响度跟随与总线胶水融合强度。",
+    "zh-Hant": "伴奏中置頻段動態讓位、音色冷暖匹配、段落響度跟隨與總線膠水融合強度。",
     "en": "Dynamic mid-pocket carving, tonal matching, phrase-level riding, and bus glue between vocal and backing.",
     "ja": "伴奏センター帯域のダイナミック処理、音色マッチング、セクション音量追従、バスグルーの強度を調整します。",
     "ko": "반주 중앙 대역 다이나믹 확보, 음색 매칭, 구간별 볼륨 추종 및 버스 글루 강도를 조절합니다.",
@@ -2329,6 +2620,7 @@
   },
   "mac.tracks.title": {
     "zh-Hans": "音量与对齐",
+    "zh-Hant": "音量與對齊",
     "en": "Levels & Alignment",
     "ja": "音量とタイミング調整",
     "ko": "볼륨 및 싱크 정렬",
@@ -2337,6 +2629,7 @@
   },
   "mac.tracks.solo_active_badge": {
     "zh-Hans": "独奏中（仅影响试听）",
+    "zh-Hant": "獨奏中（僅影響試聽）",
     "en": "Solo Active (Audition Only)",
     "ja": "ソロ有効（試聴のみ）",
     "ko": "솔로 활성화 (미리듣기 전용)",
@@ -2345,6 +2638,7 @@
   },
   "mac.tracks.cancel_solo": {
     "zh-Hans": "取消独奏",
+    "zh-Hant": "取消獨奏",
     "en": "Clear Solo",
     "ja": "ソロ解除",
     "ko": "솔로 해제",
@@ -2353,6 +2647,7 @@
   },
   "mac.tracks.clean_vocal_badge": {
     "zh-Hans": "净声",
+    "zh-Hant": "淨聲",
     "en": "Clean",
     "ja": "クリーン",
     "ko": "클린",
@@ -2361,6 +2656,7 @@
   },
   "mac.tracks.mute_vocal": {
     "zh-Hans": "静音人声",
+    "zh-Hant": "靜音人聲",
     "en": "Mute Vocal",
     "ja": "ボーカルをミュート",
     "ko": "보컬 음소거",
@@ -2369,6 +2665,7 @@
   },
   "mac.tracks.unmute_vocal": {
     "zh-Hans": "取消静音人声",
+    "zh-Hant": "取消靜音人聲",
     "en": "Unmute Vocal",
     "ja": "ボーカルのミュートを解除",
     "ko": "보컬 음소거 해제",
@@ -2377,6 +2674,7 @@
   },
   "mac.tracks.solo_vocal": {
     "zh-Hans": "独奏人声",
+    "zh-Hant": "獨奏人聲",
     "en": "Solo Vocal",
     "ja": "ボーカルをソロ",
     "ko": "보컬 솔로",
@@ -2385,6 +2683,7 @@
   },
   "mac.tracks.unsolo_vocal": {
     "zh-Hans": "取消独奏人声",
+    "zh-Hant": "取消獨奏人聲",
     "en": "Unsolo Vocal",
     "ja": "ボーカルのソロを解除",
     "ko": "보컬 솔로 해제",
@@ -2393,6 +2692,7 @@
   },
   "mac.tracks.vocal_volume": {
     "zh-Hans": "人声音量",
+    "zh-Hant": "人聲音量",
     "en": "Vocal volume",
     "ja": "ボーカル音量",
     "ko": "보컬 볼륨",
@@ -2401,6 +2701,7 @@
   },
   "mac.tracks.double_click_reset_db": {
     "zh-Hans": "双击归零",
+    "zh-Hant": "雙擊歸零",
     "en": "Double-click to reset to 0 dB",
     "ja": "ダブルクリックで 0 dB にリセット",
     "ko": "더블 클릭하여 0 dB로 초기화",
@@ -2409,6 +2710,7 @@
   },
   "mac.tracks.collapse_vocal_details": {
     "zh-Hans": "收起人声与对齐设置",
+    "zh-Hant": "收起人聲與對齊設定",
     "en": "Hide vocal & alignment options",
     "ja": "ボーカル・同期設定を閉じる",
     "ko": "보컬 및 정렬 설정 접기",
@@ -2417,6 +2719,7 @@
   },
   "mac.tracks.expand_vocal_details": {
     "zh-Hans": "展开人声与对齐设置",
+    "zh-Hant": "展開人聲與對齊設定",
     "en": "Show vocal & alignment options",
     "ja": "ボーカル・同期設定を開く",
     "ko": "보컬 및 정렬 설정 펼치기",
@@ -2425,6 +2728,7 @@
   },
   "mac.tracks.duration_mismatch": {
     "zh-Hans": "人声与伴奏时长差 {0} 秒",
+    "zh-Hant": "人聲與伴奏時長差 {0} 秒",
     "en": "Vocal and backing lengths differ by {0} s",
     "ja": "ボーカルと伴奏の長さに {0} 秒の差があります",
     "ko": "보컬과 반주 길이 차이 {0}초",
@@ -2433,6 +2737,7 @@
   },
   "mac.tracks.estimate_alignment": {
     "zh-Hans": "一键估算对齐",
+    "zh-Hant": "一鍵估算對齊",
     "en": "Estimate Alignment",
     "ja": "自動推定して揃える",
     "ko": "자동 정렬 추정",
@@ -2441,6 +2746,7 @@
   },
   "mac.tracks.echo_delay_notice": {
     "zh-Hans": "实测外放延迟 {0} ms（串音 -{1} dB）",
+    "zh-Hant": "實測外放延遲 {0} ms（串音 -{1} dB）",
     "en": "Measured speaker delay {0} ms (bleed -{1} dB)",
     "ja": "実測スピーカー遅延 {0} ms（漏れ -{1} dB）",
     "ko": "실측 스피커 지연 {0} ms (유입 -{1} dB)",
@@ -2449,6 +2755,7 @@
   },
   "mac.tracks.apply_alignment": {
     "zh-Hans": "应用对齐",
+    "zh-Hant": "應用對齊",
     "en": "Apply Alignment",
     "ja": "同期を適用",
     "ko": "정렬 적용",
@@ -2457,6 +2764,7 @@
   },
   "mac.tracks.vocal_source": {
     "zh-Hans": "人声音源",
+    "zh-Hant": "人聲音源",
     "en": "Vocal Source",
     "ja": "ボーカルソース",
     "ko": "보컬 소스",
@@ -2465,6 +2773,7 @@
   },
   "mac.tracks.source_raw": {
     "zh-Hans": "原始干声",
+    "zh-Hant": "原始乾聲",
     "en": "Dry Vocal",
     "ja": "ドライボーカル",
     "ko": "원본 드라이 보컬",
@@ -2473,6 +2782,7 @@
   },
   "mac.tracks.source_clean": {
     "zh-Hans": "AI 净声",
+    "zh-Hant": "AI 淨聲",
     "en": "AI Clean",
     "ja": "AI クリーン",
     "ko": "AI 클린",
@@ -2481,6 +2791,7 @@
   },
   "mac.tracks.alignment": {
     "zh-Hans": "双轨对齐",
+    "zh-Hant": "雙軌對齊",
     "en": "Track Alignment",
     "ja": "トラック同期",
     "ko": "트랙 싱크 정렬",
@@ -2489,6 +2800,7 @@
   },
   "mac.tracks.alignment_offset": {
     "zh-Hans": "人声对齐偏移",
+    "zh-Hant": "人聲對齊偏移",
     "en": "Vocal alignment offset",
     "ja": "ボーカル同期オフセット",
     "ko": "보컬 정렬 오프셋",
@@ -2497,6 +2809,7 @@
   },
   "mac.tracks.wide_alignment_range": {
     "zh-Hans": "大范围 ±10s",
+    "zh-Hant": "大範圍 ±10s",
     "en": "Wide ±10s",
     "ja": "広範囲 ±10s",
     "ko": "광범위 ±10s",
@@ -2505,6 +2818,7 @@
   },
   "mac.tracks.speaker_cleanup": {
     "zh-Hans": "外放人声净声",
+    "zh-Hant": "外放人聲淨聲",
     "en": "Speaker Bleed Cleanup",
     "ja": "スピーカー漏れ除去",
     "ko": "스피커 보컬 클린업",
@@ -2513,6 +2827,7 @@
   },
   "mac.tracks.acoustic_profile_badge": {
     "zh-Hans": "已启用本机声学模型",
+    "zh-Hant": "已啓用本機聲學模型",
     "en": "Acoustic Profile Active",
     "ja": "ローカル音響モデル有効",
     "ko": "로컬 음향 모델 활성",
@@ -2521,6 +2836,7 @@
   },
   "mac.tracks.reextract_vocal": {
     "zh-Hans": "重新提取人声",
+    "zh-Hant": "重新提取人聲",
     "en": "Re-Extract Vocal",
     "ja": "ボーカル再抽出",
     "ko": "보컬 다시 추출",
@@ -2529,6 +2845,7 @@
   },
   "mac.tracks.extract_vocal_only": {
     "zh-Hans": "仅提取干净人声",
+    "zh-Hant": "僅提取乾淨人聲",
     "en": "Extract Clean Vocal",
     "ja": "クリーンボーカル抽出",
     "ko": "깨끗한 보컬만 추출",
@@ -2537,6 +2854,7 @@
   },
   "mac.tracks.extract_busy_help": {
     "zh-Hans": "其他作品正在提取人声，请稍候",
+    "zh-Hant": "其他作品正在提取人聲，請稍候",
     "en": "Another project is extracting vocals. Please wait.",
     "ja": "別のプロジェクトでボーカル抽出中です。しばらくお待ちください。",
     "ko": "다른 프로젝트에서 보컬을 추출 중입니다. 잠시 기다려 주세요.",
@@ -2545,6 +2863,7 @@
   },
   "mac.tracks.extract_help": {
     "zh-Hans": "利用伴奏参考消除外放串音",
+    "zh-Hant": "利用伴奏參考消除外放串音",
     "en": "Uses the backing track as reference to cancel speaker bleed",
     "ja": "伴奏を参照してスピーカーからの音漏れを除去します",
     "ko": "반주를 참조하여 스피커 유입음을 제거합니다",
@@ -2553,6 +2872,7 @@
   },
   "mac.tracks.echo_result_triple_ai": {
     "zh-Hans": "串音降低约 {0} dB · 实测外放延迟 {1} ms · 三级 AI 净声",
+    "zh-Hant": "串音降低約 {0} dB · 實測外放延遲 {1} ms · 三級 AI 淨聲",
     "en": "Bleed reduced ~{0} dB · Measured delay {1} ms · 3-Stage AI Cleanup",
     "ja": "漏れ低減 約 {0} dB · 実測遅延 {1} ms · 3 段階 AI クリーンアップ",
     "ko": "유입음 약 {0} dB 감소 · 실측 지연 {1} ms · 3단계 AI 클린업",
@@ -2561,6 +2881,7 @@
   },
   "mac.tracks.echo_result_dfnet3": {
     "zh-Hans": "串音降低约 {0} dB · 实测外放延迟 {1} ms · 含 DFNet3 48 kHz 净噪",
+    "zh-Hant": "串音降低約 {0} dB · 實測外放延遲 {1} ms · 含 DFNet3 48 kHz 淨噪",
     "en": "Bleed reduced ~{0} dB · Measured delay {1} ms · DeepFilterNet3 48 kHz",
     "ja": "漏れ低減 約 {0} dB · 実測遅延 {1} ms · DFNet3 48 kHz 浄化済み",
     "ko": "유입음 약 {0} dB 감소 · 실측 지연 {1} ms · DFNet3 48 kHz 노이즈 제거 포함",
@@ -2569,6 +2890,7 @@
   },
   "mac.tracks.echo_result_ai": {
     "zh-Hans": "串音降低约 {0} dB · 实测外放延迟 {1} ms · 含 AI 清理",
+    "zh-Hant": "串音降低約 {0} dB · 實測外放延遲 {1} ms · 含 AI 清理",
     "en": "Bleed reduced ~{0} dB · Measured delay {1} ms · With AI cleanup",
     "ja": "漏れ低減 約 {0} dB · 実測遅延 {1} ms · AI クリーンアップ済み",
     "ko": "유입음 약 {0} dB 감소 · 실측 지연 {1} ms · AI 잔여물 정리 포함",
@@ -2577,6 +2899,7 @@
   },
   "mac.tracks.echo_result_dsp": {
     "zh-Hans": "串音降低约 {0} dB · 实测外放延迟 {1} ms",
+    "zh-Hant": "串音降低約 {0} dB · 實測外放延遲 {1} ms",
     "en": "Bleed reduced ~{0} dB · Measured delay {1} ms",
     "ja": "漏れ低減 約 {0} dB · 実測遅延 {1} ms",
     "ko": "유입음 약 {0} dB 감소 · 실측 지연 {1} ms",
@@ -2585,6 +2908,7 @@
   },
   "mac.tracks.echo_no_bleed_dfnet3": {
     "zh-Hans": "未检测到外放串音 · 已完成 DeepFilterNet3 48 kHz 人声净噪",
+    "zh-Hant": "未檢測到外放串音 · 已完成 DeepFilterNet3 48 kHz 人聲淨噪",
     "en": "No speaker bleed detected · DeepFilterNet3 48 kHz denoise applied",
     "ja": "スピーカー漏れ未検出 · DeepFilterNet3 48 kHz ノイズ除去完了",
     "ko": "스피커 유입음 없음 · DeepFilterNet3 48 kHz 보컬 노이즈 제거 완료",
@@ -2593,6 +2917,7 @@
   },
   "mac.tracks.echo_no_bleed": {
     "zh-Hans": "未检测到明显外放串音",
+    "zh-Hant": "未檢測到明顯外放串音",
     "en": "No significant speaker bleed detected",
     "ja": "目立ったスピーカー漏れは検出されませんでした",
     "ko": "뚜렷한 스피커 유입음이 감지되지 않았습니다",
@@ -2601,6 +2926,7 @@
   },
   "mac.tracks.mute_bgm": {
     "zh-Hans": "静音伴奏",
+    "zh-Hant": "靜音伴奏",
     "en": "Mute Backing Track",
     "ja": "伴奏をミュート",
     "ko": "반주 음소거",
@@ -2609,6 +2935,7 @@
   },
   "mac.tracks.unmute_bgm": {
     "zh-Hans": "取消静音伴奏",
+    "zh-Hant": "取消靜音伴奏",
     "en": "Unmute Backing Track",
     "ja": "伴奏のミュートを解除",
     "ko": "반주 음소거 해제",
@@ -2617,6 +2944,7 @@
   },
   "mac.tracks.solo_bgm": {
     "zh-Hans": "独奏伴奏",
+    "zh-Hant": "獨奏伴奏",
     "en": "Solo Backing Track",
     "ja": "伴奏をソロ",
     "ko": "반주 솔로",
@@ -2625,6 +2953,7 @@
   },
   "mac.tracks.unsolo_bgm": {
     "zh-Hans": "取消独奏伴奏",
+    "zh-Hant": "取消獨奏伴奏",
     "en": "Unsolo Backing Track",
     "ja": "伴奏のソロを解除",
     "ko": "반주 솔로 해제",
@@ -2633,6 +2962,7 @@
   },
   "mac.tracks.bgm_volume": {
     "zh-Hans": "伴奏音量",
+    "zh-Hant": "伴奏音量",
     "en": "Backing track volume",
     "ja": "伴奏音量",
     "ko": "반주 볼륨",
@@ -2641,6 +2971,7 @@
   },
   "mac.tracks.collapse_bgm_details": {
     "zh-Hans": "收起伴奏与原唱设置",
+    "zh-Hant": "收起伴奏與原唱設定",
     "en": "Hide backing & lead options",
     "ja": "伴奏・原曲設定を閉じる",
     "ko": "반주 및 원곡 설정 접기",
@@ -2649,6 +2980,7 @@
   },
   "mac.tracks.expand_bgm_details": {
     "zh-Hans": "展开伴奏与原唱设置",
+    "zh-Hant": "展開伴奏與原唱設定",
     "en": "Show backing & lead options",
     "ja": "伴奏・原曲設定を開く",
     "ko": "반주 및 원곡 설정 펼치기",
@@ -2657,6 +2989,7 @@
   },
   "mac.tracks.bgm_separating_default": {
     "zh-Hans": "正在离线分离伴奏…",
+    "zh-Hant": "正在離線分離伴奏…",
     "en": "Separating backing track offline…",
     "ja": "伴奏をオフライン分離中…",
     "ko": "반주를 오프라인 분리 중…",
@@ -2665,6 +2998,7 @@
   },
   "mac.tracks.orig_vocal_mix_zero": {
     "zh-Hans": "0%（纯伴奏）",
+    "zh-Hant": "0%（純伴奏）",
     "en": "0% (Instrumental)",
     "ja": "0%（インスト）",
     "ko": "0% (MR 반주)",
@@ -2673,6 +3007,7 @@
   },
   "mac.tracks.orig_vocal_mix_full": {
     "zh-Hans": "100%（原曲）",
+    "zh-Hant": "100%（原曲）",
     "en": "100% (Original)",
     "ja": "100%（原曲）",
     "ko": "100% (원곡)",
@@ -2681,6 +3016,7 @@
   },
   "mac.tracks.orig_vocal_retain": {
     "zh-Hans": "原唱保留",
+    "zh-Hant": "原唱保留",
     "en": "Original Lead",
     "ja": "原曲ボーカル量",
     "ko": "원곡 보컬 비율",
@@ -2689,6 +3025,7 @@
   },
   "mac.tracks.orig_vocal_slider": {
     "zh-Hans": "原唱保留比例",
+    "zh-Hant": "原唱保留比例",
     "en": "Original lead vocal level",
     "ja": "原曲ボーカル残存量",
     "ko": "원곡 보컬 유지 비율",
@@ -2697,6 +3034,7 @@
   },
   "mac.tracks.reseparate_bgm": {
     "zh-Hans": "重新去原唱",
+    "zh-Hant": "重新去原唱",
     "en": "Re-Split Vocals",
     "ja": "再分離",
     "ko": "다시 분리",
@@ -2705,6 +3043,7 @@
   },
   "mac.tracks.offline_ai_separate": {
     "zh-Hans": "离线 AI 去原唱",
+    "zh-Hant": "離線 AI 去原唱",
     "en": "Offline AI Vocal Removal",
     "ja": "オフライン AI ボーカル除去",
     "ko": "오프라인 AI 원곡 보컬 제거",
@@ -2713,6 +3052,7 @@
   },
   "mac.tracks.needs_model_badge": {
     "zh-Hans": "需安装模型",
+    "zh-Hant": "需安裝模型",
     "en": "Model Required",
     "ja": "モデル未導入",
     "ko": "모델 필요",
@@ -2721,6 +3061,7 @@
   },
   "mac.tracks.model_error_badge": {
     "zh-Hans": "模型异常",
+    "zh-Hant": "模型異常",
     "en": "Model Error",
     "ja": "モデルエラー",
     "ko": "모델 오류",
@@ -2729,6 +3070,7 @@
   },
   "mac.tracks.separate_bgm_only": {
     "zh-Hans": "仅去除原唱",
+    "zh-Hant": "僅去除原唱",
     "en": "Remove Vocals Only",
     "ja": "ボーカル除去のみ",
     "ko": "원곡 보컬만 제거",
@@ -2737,6 +3079,7 @@
   },
   "mac.tracks.separate_busy_help": {
     "zh-Hans": "其他作品正在去原唱，请稍候",
+    "zh-Hant": "其他作品正在去原唱，請稍候",
     "en": "Another project is removing vocals. Please wait.",
     "ja": "別のプロジェクトでボーカル除去中です。しばらくお待ちください。",
     "ko": "다른 프로젝트에서 원곡 보컬을 제거 중입니다. 잠시 기다려 주세요.",
@@ -2745,6 +3088,7 @@
   },
   "mac.tracks.separate_help": {
     "zh-Hans": "离线提取纯伴奏，原始伴奏始终保留",
+    "zh-Hant": "離線提取純伴奏，原始伴奏始終保留",
     "en": "Extracts an offline instrumental while preserving the original backing track",
     "ja": "元の伴奏を保持したままオフラインでインストを抽出します",
     "ko": "원본 반주를 유지한 채 오프라인으로 순수 반주를 추출합니다",
@@ -2753,6 +3097,7 @@
   },
   "mac.tracks.coreai_unsupported": {
     "zh-Hans": "当前设备不支持离线 AI 去原唱。",
+    "zh-Hant": "當前設備不支援離線 AI 去原唱。",
     "en": "Offline AI vocal removal is not supported on this device.",
     "ja": "このデバイスではオフライン AI ボーカル除去に対応していません。",
     "ko": "현재 기기에서는 오프라인 AI 원곡 보컬 제거를 지원하지 않습니다.",
@@ -2761,6 +3106,7 @@
   },
   "mac.export.format.m4a": {
     "zh-Hans": "M4A (AAC · 推荐分享)",
+    "zh-Hant": "M4A (AAC · 推薦分享)",
     "en": "M4A (AAC · Best for Sharing)",
     "ja": "M4A (AAC · 共有におすすめ)",
     "ko": "M4A (AAC · 공유 권장)",
@@ -2769,6 +3115,7 @@
   },
   "mac.export.format.wav": {
     "zh-Hans": "WAV (48 kHz 无损)",
+    "zh-Hant": "WAV (48 kHz 無損)",
     "en": "WAV (48 kHz Lossless)",
     "ja": "WAV (48 kHz ロスレス)",
     "ko": "WAV (48 kHz 무손실)",
@@ -2777,6 +3124,7 @@
   },
   "mac.export.notice_summary": {
     "zh-Hans": "导出完成 · {0} · {1} · {2} kHz · 峰值 {3}",
+    "zh-Hant": "匯出完成 · {0} · {1} · {2} kHz · 峰值 {3}",
     "en": "Exported · {0} · {1} · {2} kHz · Peak {3}",
     "ja": "書き出し完了 · {0} · {1} · {2} kHz · ピーク {3}",
     "ko": "내보내기 완료 · {0} · {1} · {2} kHz · 피크 {3}",
@@ -2785,6 +3133,7 @@
   },
   "mac.panel.choose_accompaniment": {
     "zh-Hans": "选择本地伴奏文件",
+    "zh-Hant": "選擇本地伴奏檔案",
     "en": "Choose Local Backing Track",
     "ja": "ローカル伴奏ファイルを選択",
     "ko": "로컬 반주 파일 선택",
@@ -2793,6 +3142,7 @@
   },
   "mac.panel.import_model_pack": {
     "zh-Hans": "导入本地 .aimodel 模型包",
+    "zh-Hant": "匯入本地 .aimodel 模型包",
     "en": "Import Local .aimodel Pack",
     "ja": "ローカル .aimodel モデルパックを読み込む",
     "ko": "로컬 .aimodel 모델 팩 가져오기",
@@ -2801,6 +3151,7 @@
   },
   "mac.progress.waiting_model": {
     "zh-Hans": "等待模型就绪…",
+    "zh-Hant": "等待模型就緒…",
     "en": "Waiting for model…",
     "ja": "モデルの準備を待機中…",
     "ko": "모델 준비 대기 중…",
@@ -2809,6 +3160,7 @@
   },
   "mac.progress.waiting_coreai": {
     "zh-Hans": "等待 CoreAI 模型就绪…",
+    "zh-Hant": "等待 CoreAI 模型就緒…",
     "en": "Waiting for CoreAI model…",
     "ja": "CoreAI モデルの準備を待機中…",
     "ko": "CoreAI 모델 준비 대기 중…",
@@ -2817,6 +3169,7 @@
   },
   "mac.progress.stem.loading": {
     "zh-Hans": "正在加载 CoreAI 模型…",
+    "zh-Hant": "正在載入 CoreAI 模型…",
     "en": "Loading CoreAI model…",
     "ja": "CoreAI モデルを読み込み中…",
     "ko": "CoreAI 모델 로딩 중…",
@@ -2825,6 +3178,7 @@
   },
   "mac.progress.stem.running": {
     "zh-Hans": "正在离线分离伴奏（{0}%）…",
+    "zh-Hant": "正在離線分離伴奏（{0}%）…",
     "en": "Separating backing track offline ({0}%)…",
     "ja": "伴奏をオフライン分離中（{0}%）…",
     "ko": "반주 오프라인 분리 중 ({0}%)…",
@@ -2833,6 +3187,7 @@
   },
   "mac.progress.stem.writing": {
     "zh-Hans": "正在写入纯伴奏缓存…",
+    "zh-Hant": "正在寫入純伴奏快取…",
     "en": "Writing instrumental cache…",
     "ja": "インストキャッシュを書き込み中…",
     "ko": "순수 반주 캐시 저장 중…",
@@ -2841,6 +3196,7 @@
   },
   "mac.progress.echo.reading_tracks": {
     "zh-Hans": "正在读取人声与伴奏轨…",
+    "zh-Hant": "正在讀取人聲與伴奏軌…",
     "en": "Reading vocal and backing tracks…",
     "ja": "ボーカルと伴奏トラックを読み込み中…",
     "ko": "보컬 및 반주 트랙 읽는 중…",
@@ -2849,6 +3205,7 @@
   },
   "mac.progress.echo.detecting_delay": {
     "zh-Hans": "正在检测外放串音延迟…",
+    "zh-Hant": "正在檢測外放串音延遲…",
     "en": "Detecting speaker bleed delay…",
     "ja": "スピーカー漏れの遅延を検出中…",
     "ko": "스피커 유입 지연 감지 중…",
@@ -2857,6 +3214,7 @@
   },
   "mac.progress.echo.cancelling": {
     "zh-Hans": "正在消除外放伴奏串音（{0}%）…",
+    "zh-Hant": "正在消除外放伴奏串音（{0}%）…",
     "en": "Cancelling speaker backing bleed ({0}%)…",
     "ja": "スピーカー伴奏漏れを除去中（{0}%）…",
     "ko": "스피커 반주 유입 제거 중 ({0}%)…",
@@ -2865,6 +3223,7 @@
   },
   "mac.progress.echo.saving_stage1": {
     "zh-Hans": "正在保存人声提取结果…",
+    "zh-Hant": "正在儲存人聲提取結果…",
     "en": "Saving extracted vocal…",
     "ja": "抽出ボーカルを保存中…",
     "ko": "추출된 보컬 저장 중…",
@@ -2873,6 +3232,7 @@
   },
   "mac.progress.echo.loading_stem": {
     "zh-Hans": "正在加载 CoreAI 伴奏分离模型…",
+    "zh-Hant": "正在載入 CoreAI 伴奏分離模型…",
     "en": "Loading CoreAI stem separation model…",
     "ja": "CoreAI 伴奏分離モデルを読み込み中…",
     "ko": "CoreAI 반주 분리 모델 로딩 중…",
@@ -2881,6 +3241,7 @@
   },
   "mac.progress.echo.removing_residual": {
     "zh-Hans": "正在分离残留伴奏乐器（{0}%）…",
+    "zh-Hant": "正在分離殘留伴奏樂器（{0}%）…",
     "en": "Removing residual backing instruments ({0}%)…",
     "ja": "残留伴奏を分離中（{0}%）…",
     "ko": "잔여 반주 악기 분리 중 ({0}%)…",
@@ -2889,6 +3250,7 @@
   },
   "mac.progress.echo.handoff": {
     "zh-Hans": "正在交接下一净声阶段…",
+    "zh-Hant": "正在交接下一淨聲階段…",
     "en": "Preparing next cleanup stage…",
     "ja": "次のクリーンアップ工程へ引き継ぎ中…",
     "ko": "다음 클린업 단계로 전달 중…",
@@ -2897,6 +3259,7 @@
   },
   "mac.progress.echo.loading_dfnet3": {
     "zh-Hans": "正在加载 DeepFilterNet3 48 kHz 净噪模型…",
+    "zh-Hant": "正在載入 DeepFilterNet3 48 kHz 淨噪模型…",
     "en": "Loading DeepFilterNet3 48 kHz denoise model…",
     "ja": "DeepFilterNet3 48 kHz ノイズ除去モデルを読み込み中…",
     "ko": "DeepFilterNet3 48 kHz 노이즈 제거 모델 로딩 중…",
@@ -2905,6 +3268,7 @@
   },
   "mac.progress.echo.running_dfnet3": {
     "zh-Hans": "正在进行 48 kHz 神经网络深度净噪（{0}%）…",
+    "zh-Hant": "正在進行 48 kHz 神經網路深度淨噪（{0}%）…",
     "en": "Running 48 kHz neural vocal denoise ({0}%)…",
     "ja": "48 kHz ニューラルノイズ除去を実行中（{0}%）…",
     "ko": "48 kHz 뉴럴 보컬 노이즈 제거 중 ({0}%)…",
@@ -2913,6 +3277,7 @@
   },
   "mac.progress.echo.writing_cache": {
     "zh-Hans": "正在写入提取人声缓存…",
+    "zh-Hant": "正在寫入提取人聲快取…",
     "en": "Writing clean vocal cache…",
     "ja": "クリーンボーカルキャッシュを書き込み中…",
     "ko": "클린 보컬 캐시 저장 중…",
@@ -2921,6 +3286,7 @@
   },
   "mac.progress.calibration.preparing": {
     "zh-Hans": "正在准备 18 秒标定信号…",
+    "zh-Hant": "正在準備 18 秒標定信號…",
     "en": "Preparing 18-second calibration signal…",
     "ja": "18 秒キャリブレーション信号を準備中…",
     "ko": "18초 보정 신호 준비 중…",
@@ -2929,6 +3295,7 @@
   },
   "mac.progress.calibration.noise_floor": {
     "zh-Hans": "正在采集本机麦克风环境底噪（请保持安静）…",
+    "zh-Hant": "正在採集本機麥克風環境底噪（請保持安靜）…",
     "en": "Measuring microphone noise floor (please stay quiet)…",
     "ja": "マイクの環境ノイズを計測中（静かにしてください）…",
     "ko": "마이크 주변 노이즈 플로어 측정 중 (조용히 유지해 주세요)…",
@@ -2937,6 +3304,7 @@
   },
   "mac.progress.calibration.sweep": {
     "zh-Hans": "正在扫描扬声器频响与桌面房间混响…",
+    "zh-Hant": "正在掃描揚聲器頻響與桌面房間殘響…",
     "en": "Sweeping speaker response and room reflections…",
     "ja": "スピーカー周波数特性と室内残響をスキャン中…",
     "ko": "스피커 주파수 응답 및 실내 반사 스캔 중…",
@@ -2945,6 +3313,7 @@
   },
   "mac.progress.calibration.nonlinear": {
     "zh-Hans": "正在采样扬声器大动态非线性特征…",
+    "zh-Hant": "正在取樣揚聲器大動態非線性特徵…",
     "en": "Sampling speaker high-dynamic nonlinearities…",
     "ja": "スピーカーの高ダイナミック非線形特性を計測中…",
     "ko": "스피커 고다이내믹 비선형 특성 샘플링 중…",
@@ -2953,6 +3322,7 @@
   },
   "mac.progress.calibration.training": {
     "zh-Hans": "正在本地训练双分支去背景声学模型…",
+    "zh-Hant": "正在本地訓練雙分支去背景聲學模型…",
     "en": "Training local dual-branch acoustic cancellation model…",
     "ja": "ローカルのデュアルブランチ音響除去モデルを学習中…",
     "ko": "로컬 듀얼 브랜치 배경 제거 음향 모델 학습 중…",
@@ -2961,6 +3331,7 @@
   },
   "mac.info.managed_mix_deferred": {
     "zh-Hans": "已选择接管调音；开启监听或录制时将自动启动输出流并校验本进程排除。",
+    "zh-Hant": "已選擇接管調音；開啓監聽或錄制時將自動啓動輸出流並校驗本進程排除。",
     "en": "Managed Mix selected; self-process exclusion will be verified automatically when monitoring or recording starts.",
     "ja": "管理ミックスを選択しました。モニターまたは録音開始時に出力ストリームを起動し、自身のプロセス除外を自動検証します。",
     "ko": "제어 믹스를 선택했습니다. 모니터링 또는 녹음 시작 시 출력 스트림을 시작하고 자체 프로세스 제외를 자동 검증합니다.",
@@ -2969,6 +3340,7 @@
   },
   "mac.info.file_loaded": {
     "zh-Hans": "已载入伴奏文件，时长 {0}。",
+    "zh-Hant": "已載入伴奏檔案，時長 {0}。",
     "en": "Loaded backing track ({0}).",
     "ja": "伴奏ファイルを読み込みました（長さ {0}）。",
     "ko": "반주 파일을 불러왔습니다 (길이 {0}).",
@@ -2977,6 +3349,7 @@
   },
   "mac.info.monitor_locked_speaker": {
     "zh-Hans": "当前正在使用内置扬声器，为防止啸叫已锁定关闭耳返。请佩戴耳机后再开启。",
+    "zh-Hant": "當前正在使用內置揚聲器，為防止嘯叫已鎖定關閉耳返。請佩戴耳機後再開啓。",
     "en": "Built-in speakers are active; live monitor is locked off to prevent feedback. Connect headphones to enable it.",
     "ja": "内蔵スピーカー使用中のため、ハウリング防止でモニターをオフに固定しています。ヘッドホン接続後に有効にしてください。",
     "ko": "내장 스피커 사용 중 하울링 방지를 위해 실시간 모니터가 꺼짐으로 고정되어 있습니다. 헤드폰 연결 후 켜주세요.",
@@ -2985,6 +3358,7 @@
   },
   "mac.info.emergency_mute_cleared": {
     "zh-Hans": "已解除啸叫应急静音，建议适当降低耳返音量或改用有线耳机。",
+    "zh-Hant": "已解除嘯叫應急靜音，建議適當降低耳返音量或改用有線耳機。",
     "en": "Emergency feedback mute cleared. Consider lowering monitor volume or using wired headphones.",
     "ja": "ハウリング緊急ミュートを解除しました。モニター音量を下げるか有線ヘッドホンの使用をおすすめします。",
     "ko": "하울링 긴급 음소거를 해제했습니다. 모니터 볼륨을 낮추거나 유선 헤드폰 사용을 권장합니다.",
@@ -2993,6 +3367,7 @@
   },
   "mac.info.recording_saved_vocal_only": {
     "zh-Hans": "录制完成，但本次未捕获到伴奏声音（仅保存了人声干声）。",
+    "zh-Hant": "錄制完成，但本次未捕獲到伴奏聲音（僅儲存了人聲乾聲）。",
     "en": "Recording saved, though no backing audio was captured (dry vocal saved only).",
     "ja": "録音を保存しましたが、伴奏音声は収録されませんでした（ドライボーカルのみ保存）。",
     "ko": "녹음이 완료되었으나 반주 소리가 캡처되지 않았습니다 (드라이 보컬만 저장됨).",
@@ -3001,6 +3376,7 @@
   },
   "mac.info.recording_saved_aligned": {
     "zh-Hans": "录制完成，已自动保存并估算人声对齐偏移 {0}。",
+    "zh-Hant": "錄制完成，已自動儲存並估算人聲對齊偏移 {0}。",
     "en": "Recording saved with estimated vocal alignment offset {0}.",
     "ja": "録音が完了し保存されました（推定ボーカル同期オフセット {0}）。",
     "ko": "녹음이 자동 저장되었으며 보컬 정렬 오프셋이 {0}로 추정되었습니다.",
@@ -3009,6 +3385,7 @@
   },
   "mac.info.mix_saved": {
     "zh-Hans": "混音参数已保存（原始干声与伴奏保持不变）。",
+    "zh-Hant": "混音參數已儲存（原始乾聲與伴奏保持不變）。",
     "en": "Mix settings saved (original dry vocal and backing track remain untouched).",
     "ja": "ミックス設定を保存しました（元のドライボーカルと伴奏は変更されません）。",
     "ko": "믹스 설정이 저장되었습니다 (원본 드라이 보컬과 반주는 그대로 유지됩니다).",
@@ -3017,6 +3394,7 @@
   },
   "mac.info.export_success": {
     "zh-Hans": "作品导出成功。",
+    "zh-Hant": "作品匯出成功。",
     "en": "Project exported successfully.",
     "ja": "プロジェクトを書き出しました。",
     "ko": "프로젝트를 성공적으로 내보냈습니다.",
@@ -3025,6 +3403,7 @@
   },
   "mac.info.project_trashed": {
     "zh-Hans": "已将作品移至废纸篓。",
+    "zh-Hant": "已將作品移至廢紙簍。",
     "en": "Moved project to Trash.",
     "ja": "プロジェクトをゴミ箱に入れました。",
     "ko": "프로젝트를 휴지통으로 이동했습니다.",
@@ -3033,6 +3412,7 @@
   },
   "mac.info.project_renamed": {
     "zh-Hans": "作品已重命名。",
+    "zh-Hant": "作品已重命名。",
     "en": "Project renamed.",
     "ja": "プロジェクト名を変更しました。",
     "ko": "프로젝트 이름을 변경했습니다.",
@@ -3041,6 +3421,7 @@
   },
   "mac.info.model_license_accepted": {
     "zh-Hans": "已同意模型许可并启用「{0}」。",
+    "zh-Hant": "已同意模型許可並啓用「{0}」。",
     "en": "License accepted and \"{0}\" enabled.",
     "ja": "ライセンスに同意し、「{0}」を有効化しました。",
     "ko": "라이선스에 동의하고 '{0}'을(를) 활성화했습니다.",
@@ -3049,6 +3430,7 @@
   },
   "mac.info.model_removed": {
     "zh-Hans": "已移除「{0}」，已保存的作品与原始录音不受影响。",
+    "zh-Hant": "已移除「{0}」，已儲存的作品與原始錄音不受影響。",
     "en": "Removed \"{0}\". Saved projects and original recordings are unaffected.",
     "ja": "「{0}」を削除しました。保存済みプロジェクトや元録音には影響ありません。",
     "ko": "'{0}'을(를) 제거했습니다. 저장된 프로젝트와 원본 녹음은 영향을 받지 않습니다.",
@@ -3057,6 +3439,7 @@
   },
   "mac.info.stem_done_project": {
     "zh-Hans": "AI 去原唱完成（耗时 {0} 秒），已切换为纯伴奏，原始伴奏始终完整保留。",
+    "zh-Hant": "AI 去原唱完成（耗時 {0} 秒），已切換為純伴奏，原始伴奏始終完整保留。",
     "en": "AI vocal removal finished in {0} s. Switched to instrumental; original backing track is preserved.",
     "ja": "AI ボーカル除去が完了しました（{0} 秒）。インストに切り替えました（元の伴奏はそのまま保持されます）。",
     "ko": "AI 원곡 보컬 제거 완료 ({0}초). 순수 반주로 전환되었으며 원본 반주는 그대로 보존됩니다.",
@@ -3065,6 +3448,7 @@
   },
   "mac.info.stem_cancelled": {
     "zh-Hans": "已取消 AI 去原唱。",
+    "zh-Hant": "已取消 AI 去原唱。",
     "en": "Cancelled AI vocal removal.",
     "ja": "AI ボーカル除去をキャンセルしました。",
     "ko": "AI 원곡 보컬 제거를 취소했습니다.",
@@ -3073,6 +3457,7 @@
   },
   "mac.info.stem_cache_cleared": {
     "zh-Hans": "已清除纯伴奏缓存并恢复原曲伴奏。",
+    "zh-Hant": "已清除純伴奏快取並恢復原曲伴奏。",
     "en": "Cleared instrumental cache and restored the original backing track.",
     "ja": "インストキャッシュを消去し、元の伴奏に戻しました。",
     "ko": "순수 반주 캐시를 지우고 원본 반주로 복원했습니다.",
@@ -3081,6 +3466,7 @@
   },
   "mac.info.loaded_file_cached_inst": {
     "zh-Hans": "已切换为缓存的 AI 纯伴奏。",
+    "zh-Hant": "已切換為快取的 AI 純伴奏。",
     "en": "Switched to cached AI instrumental.",
     "ja": "キャッシュ済みの AI インストに切り替えました。",
     "ko": "캐시된 AI 순수 반주로 전환했습니다.",
@@ -3089,6 +3475,7 @@
   },
   "mac.info.stem_done_file": {
     "zh-Hans": "本地伴奏 AI 去原唱完成（耗时 {0} 秒），可直接开唱。",
+    "zh-Hant": "本地伴奏 AI 去原唱完成（耗時 {0} 秒），可直接開唱。",
     "en": "Local track vocal removal finished in {0} s — ready to sing.",
     "ja": "ローカル伴奏の AI ボーカル除去が完了しました（{0} 秒）。すぐ歌えます。",
     "ko": "로컬 반주 AI 원곡 보컬 제거 완료 ({0}초). 바로 노래할 수 있습니다.",
@@ -3097,6 +3484,7 @@
   },
   "mac.info.stem_file_cancelled": {
     "zh-Hans": "已取消本地伴奏 AI 去原唱。",
+    "zh-Hant": "已取消本地伴奏 AI 去原唱。",
     "en": "Cancelled local backing vocal removal.",
     "ja": "ローカル伴奏の AI ボーカル除去をキャンセルしました。",
     "ko": "로컬 반주 AI 원곡 보컬 제거를 취소했습니다.",
@@ -3105,6 +3493,7 @@
   },
   "mac.info.loaded_file_restored": {
     "zh-Hans": "已恢复原始伴奏文件。",
+    "zh-Hant": "已恢復原始伴奏檔案。",
     "en": "Restored original backing file.",
     "ja": "元の伴奏ファイルを復元しました。",
     "ko": "원본 반주 파일을 복원했습니다.",
@@ -3113,6 +3502,7 @@
   },
   "mac.info.echo_no_bleed": {
     "zh-Hans": "未检测到明显外放串音（峰值 z={0}），可能已佩戴耳机，未修改人声。",
+    "zh-Hant": "未檢測到明顯外放串音（峰值 z={0}），可能已佩戴耳機，未修改人聲。",
     "en": "No significant speaker bleed detected (peak z={0}). Headphones were likely used; vocal left untouched.",
     "ja": "目立ったスピーカー漏れは検出されませんでした（ピーク z={0}）。ヘッドホン使用とみられるためボーカルは変更していません。",
     "ko": "뚜렷한 스피커 유입음이 감지되지 않아(피크 z={0}) 보컬을 수정하지 않았습니다. 헤드폰을 사용했을 가능성이 높습니다.",
@@ -3121,6 +3511,7 @@
   },
   "mac.info.echo_denoised_no_bleed": {
     "zh-Hans": "未检测到外放串音，已直接完成 DeepFilterNet3 48 kHz 人声净噪。",
+    "zh-Hant": "未檢測到外放串音，已直接完成 DeepFilterNet3 48 kHz 人聲淨噪。",
     "en": "No speaker bleed detected; completed DeepFilterNet3 48 kHz vocal denoising.",
     "ja": "スピーカー漏れは検出されず、DeepFilterNet3 48 kHz ボーカルノイズ除去を完了しました。",
     "ko": "스피커 유입음이 없어 DeepFilterNet3 48 kHz 보컬 노이즈 제거를 바로 완료했습니다.",
@@ -3129,6 +3520,7 @@
   },
   "mac.info.echo_done_triple_ai": {
     "zh-Hans": "人声提取完成：串音降低约 {0} dB，实测外放延迟 {1} ms（三级净声：声学消除 + MDX 去乐器 + DFNet3 48 kHz 净噪）。",
+    "zh-Hant": "人聲提取完成：串音降低約 {0} dB，實測外放延遲 {1} ms（三級淨聲：聲學消除 + MDX 去樂器 + DFNet3 48 kHz 淨噪）。",
     "en": "Vocal extracted: bleed reduced ~{0} dB, measured delay {1} ms (3-stage: AEC + MDX + DFNet3 48 kHz).",
     "ja": "ボーカル抽出完了：漏れ低減 約 {0} dB、実測遅延 {1} ms（3 段階：音響除去 + MDX + DFNet3 48 kHz）。",
     "ko": "보컬 추출 완료: 유입음 약 {0} dB 감소, 실측 지연 {1} ms (3단계: 음향 제거 + MDX + DFNet3 48 kHz).",
@@ -3137,6 +3529,7 @@
   },
   "mac.info.echo_done_dfnet3": {
     "zh-Hans": "人声提取完成：串音降低约 {0} dB，实测外放延迟 {1} ms（含 DeepFilterNet3 48 kHz 净噪）。",
+    "zh-Hant": "人聲提取完成：串音降低約 {0} dB，實測外放延遲 {1} ms（含 DeepFilterNet3 48 kHz 淨噪）。",
     "en": "Vocal extracted: bleed reduced ~{0} dB, measured delay {1} ms (with DeepFilterNet3 48 kHz denoise).",
     "ja": "ボーカル抽出完了：漏れ低減 約 {0} dB、実測遅延 {1} ms（DeepFilterNet3 48 kHz 浄化込み）。",
     "ko": "보컬 추출 완료: 유입음 약 {0} dB 감소, 실측 지연 {1} ms (DeepFilterNet3 48 kHz 노이즈 제거 포함).",
@@ -3145,6 +3538,7 @@
   },
   "mac.info.echo_done_mdx": {
     "zh-Hans": "人声提取完成：串音降低约 {0} dB，实测外放延迟 {1} ms（含 AI 残留乐器清理）。",
+    "zh-Hant": "人聲提取完成：串音降低約 {0} dB，實測外放延遲 {1} ms（含 AI 殘留樂器清理）。",
     "en": "Vocal extracted: bleed reduced ~{0} dB, measured delay {1} ms (with AI residual instrument cleanup).",
     "ja": "ボーカル抽出完了：漏れ低減 約 {0} dB、実測遅延 {1} ms（AI 残留楽器クリーンアップ込み）。",
     "ko": "보컬 추출 완료: 유입음 약 {0} dB 감소, 실측 지연 {1} ms (AI 잔여 악기 정리 포함).",
@@ -3153,6 +3547,7 @@
   },
   "mac.info.echo_done_ai_skipped": {
     "zh-Hans": "人声提取完成：串音降低约 {0} dB，实测外放延迟 {1} ms（AI 残留清理失败已跳过，已保留基础消除结果）。",
+    "zh-Hant": "人聲提取完成：串音降低約 {0} dB，實測外放延遲 {1} ms（AI 殘留清理失敗已跳過，已保留基礎消除結果）。",
     "en": "Vocal extracted: bleed reduced ~{0} dB, measured delay {1} ms (AI residual pass skipped; acoustic cleanup kept).",
     "ja": "ボーカル抽出完了：漏れ低減 約 {0} dB、実測遅延 {1} ms（AI 残留処理をスキップし、基本除去結果を保持しました）。",
     "ko": "보컬 추출 완료: 유입음 약 {0} dB 감소, 실측 지연 {1} ms (AI 잔여 정리 실패로 건너뛰고 기본 제거 결과를 유지함).",
@@ -3161,6 +3556,7 @@
   },
   "mac.info.echo_done_dsp": {
     "zh-Hans": "人声提取完成：串音降低约 {0} dB，实测外放延迟 {1} ms。",
+    "zh-Hant": "人聲提取完成：串音降低約 {0} dB，實測外放延遲 {1} ms。",
     "en": "Vocal extracted: bleed reduced ~{0} dB, measured delay {1} ms.",
     "ja": "ボーカル抽出完了：漏れ低減 約 {0} dB、実測遅延 {1} ms。",
     "ko": "보컬 추출 완료: 유입음 약 {0} dB 감소, 실측 지연 {1} ms.",
@@ -3169,6 +3565,7 @@
   },
   "mac.info.echo_cancelled": {
     "zh-Hans": "已取消外放人声提取。",
+    "zh-Hant": "已取消外放人聲提取。",
     "en": "Cancelled clean vocal extraction.",
     "ja": "クリーンボーカル抽出をキャンセルしました。",
     "ko": "보컬 추출을 취소했습니다.",
@@ -3177,6 +3574,7 @@
   },
   "mac.info.clean_vocal_cache_cleared": {
     "zh-Hans": "已清除提取人声缓存并恢复原始干声。",
+    "zh-Hant": "已清除提取人聲快取並恢復原始乾聲。",
     "en": "Cleared extracted vocal cache and restored raw dry vocal.",
     "ja": "抽出ボーカルキャッシュを消去し、元のドライボーカルに戻しました。",
     "ko": "추출된 보컬 캐시를 지우고 원본 드라이 보컬로 복원했습니다.",
@@ -3185,6 +3583,7 @@
   },
   "mac.info.echo_delay_applied": {
     "zh-Hans": "已按实测外放延迟应用人声对齐偏移（{0} ms）。",
+    "zh-Hant": "已按實測外放延遲應用人聲對齊偏移（{0} ms）。",
     "en": "Applied measured speaker delay as vocal alignment offset ({0} ms).",
     "ja": "実測スピーカー遅延に基づきボーカル同期オフセットを適用しました（{0} ms）。",
     "ko": "실측 스피커 지연을 보컬 정렬 오프셋({0} ms)으로 적용했습니다.",
@@ -3193,6 +3592,7 @@
   },
   "mac.info.calibration_cleared": {
     "zh-Hans": "已清除当前设备组合的本机声学模型。",
+    "zh-Hant": "已清除當前設備組合的本機聲學模型。",
     "en": "Cleared local acoustic profile for this device pair.",
     "ja": "このデバイス構成のローカル音響プロファイルを削除しました。",
     "ko": "현재 장치 조합의 로컬 음향 모델을 지웠습니다.",
@@ -3201,6 +3601,7 @@
   },
   "mac.info.calibration_done": {
     "zh-Hans": "本机外放声学模型训练完成：背景消除 {0} dB，延迟 {1} ms，底噪 {2} dBFS。",
+    "zh-Hant": "本機外放聲學模型訓練完成：背景消除 {0} dB，延遲 {1} ms，底噪 {2} dBFS。",
     "en": "Acoustic calibration complete: suppression {0} dB, delay {1} ms, noise floor {2} dBFS.",
     "ja": "ローカル音響モデルの学習が完了しました：低減 {0} dB、遅延 {1} ms、ノイズフロア {2} dBFS。",
     "ko": "로컬 음향 모델 학습 완료: 배경 제거 {0} dB, 지연 {1} ms, 노이즈 플로어 {2} dBFS.",
@@ -3209,6 +3610,7 @@
   },
   "mac.info.calibration_cancelled": {
     "zh-Hans": "已取消本机声学采样。",
+    "zh-Hant": "已取消本機聲學取樣。",
     "en": "Cancelled acoustic calibration.",
     "ja": "音響キャリブレーションをキャンセルしました。",
     "ko": "음향 보정을 취소했습니다.",
@@ -3217,6 +3619,7 @@
   },
   "mac.info.auto_balance_done": {
     "zh-Hans": "已智能配平音量：人声 {0}，伴奏 {1}。",
+    "zh-Hant": "已智能配平音量：人聲 {0}，伴奏 {1}。",
     "en": "Auto-balanced levels: Vocal {0}, Backing {1}.",
     "ja": "音量を自動バランスしました：ボーカル {0}、伴奏 {1}。",
     "ko": "볼륨을 자동 밸런싱했습니다: 보컬 {0}, 반주 {1}.",
@@ -3225,6 +3628,7 @@
   },
   "mac.info.polish_done_voxglue": {
     "zh-Hans": "修音与润色完成（VoxGlue v4 · {0}，音准 {1}¢ → {2}¢，耗时 {3} 秒）。",
+    "zh-Hant": "修音與潤色完成（VoxGlue v4 · {0}，音准 {1}¢ → {2}¢，耗時 {3} 秒）。",
     "en": "Pitch correction & polish complete (VoxGlue v4 · {0}, pitch {1}¢ → {2}¢, {3} s).",
     "ja": "ピッチ補正と仕上げが完了しました（VoxGlue v4 · {0}、音程 {1}¢ → {2}¢、{3} 秒）。",
     "ko": "음정 보정 및 다듬기 완료 (VoxGlue v4 · {0}, 음정 {1}¢ → {2}¢, {3}초).",
@@ -3233,6 +3637,7 @@
   },
   "mac.info.polish_done": {
     "zh-Hans": "修音与润色完成（{0}，音准 {1}¢ → {2}¢，耗时 {3} 秒）。",
+    "zh-Hant": "修音與潤色完成（{0}，音准 {1}¢ → {2}¢，耗時 {3} 秒）。",
     "en": "Pitch correction & polish complete ({0}, pitch {1}¢ → {2}¢, {3} s).",
     "ja": "ピッチ補正と仕上げが完了しました（{0}、音程 {1}¢ → {2}¢、{3} 秒）。",
     "ko": "음정 보정 및 다듬기 완료 ({0}, 음정 {1}¢ → {2}¢, {3}초).",
@@ -3241,6 +3646,7 @@
   },
   "mac.err.device_locked_while_recording": {
     "zh-Hans": "录音中无法切换音频设备，请先停止录制。",
+    "zh-Hant": "錄音中無法切換音訊設備，請先停止錄制。",
     "en": "Cannot switch audio devices while recording. Stop recording first.",
     "ja": "録音中はオーディオデバイスを切り替えられません。先に録音を停止してください。",
     "ko": "녹음 중에는 오디오 장치를 변경할 수 없습니다. 먼저 녹음을 중지하세요.",
@@ -3249,6 +3655,7 @@
   },
   "mac.err.no_non_bt_mic": {
     "zh-Hans": "未检测到可用的内置或有线麦克风。",
+    "zh-Hant": "未檢測到可用的內置或有線麥克風。",
     "en": "No built-in or wired microphone detected.",
     "ja": "使用可能な内蔵または有線マイクが見つかりません。",
     "ko": "사용 가능한 내장 또는 유선 마이크를 찾지 못했습니다.",
@@ -3257,6 +3664,7 @@
   },
   "mac.err.mode_locked_while_recording": {
     "zh-Hans": "录音中已锁定模式切换，请先停止录制。",
+    "zh-Hant": "錄音中已鎖定模式切換，請先停止錄制。",
     "en": "Mode switching is locked while recording. Stop recording first.",
     "ja": "録音中はモード切替がロックされています。先に録音を停止してください。",
     "ko": "녹음 중에는 모드 전환이 잠겨 있습니다. 먼저 녹음을 중지하세요.",
@@ -3265,6 +3673,7 @@
   },
   "mac.err.mode_unsupported": {
     "zh-Hans": "当前设备不支持该伴奏模式。",
+    "zh-Hant": "當前設備不支援該伴奏模式。",
     "en": "This backing mode is not supported on the current device.",
     "ja": "この伴奏モードは現在のデバイスではサポートされていません。",
     "ko": "현재 기기에서는 이 반주 모드를 지원하지 않습니다.",
@@ -3273,6 +3682,7 @@
   },
   "mac.err.tap_target_locked_while_recording": {
     "zh-Hans": "录音中无法更换伴奏来源，请先停止录制。",
+    "zh-Hant": "錄音中無法更換伴奏來源，請先停止錄制。",
     "en": "Cannot change the backing source while recording. Stop recording first.",
     "ja": "録音中は伴奏ソースを変更できません。先に録音を停止してください。",
     "ko": "녹음 중에는 반주 소스를 변경할 수 없습니다. 먼저 녹음을 중지하세요.",
@@ -3281,6 +3691,7 @@
   },
   "mac.err.mode_switch_failed": {
     "zh-Hans": "切换模式失败，请稍后重试。",
+    "zh-Hant": "切換模式失敗，請稍後重試。",
     "en": "Failed to switch mode. Please try again.",
     "ja": "モードの切り替えに失敗しました。しばらくしてから再試行してください。",
     "ko": "모드 전환에 실패했습니다. 잠시 후 다시 시도하세요.",
@@ -3289,6 +3700,7 @@
   },
   "mac.err.file_locked_while_recording": {
     "zh-Hans": "录音中无法更换本地伴奏文件，请先停止录制。",
+    "zh-Hant": "錄音中無法更換本地伴奏檔案，請先停止錄制。",
     "en": "Cannot change the local backing track while recording. Stop recording first.",
     "ja": "録音中はローカル伴奏ファイルを変更できません。先に録音を停止してください。",
     "ko": "녹음 중에는 로컬 반주 파일을 변경할 수 없습니다. 먼저 녹음을 중지하세요.",
@@ -3297,6 +3709,7 @@
   },
   "mac.err.file_locked_while_separating": {
     "zh-Hans": "正在进行本地伴奏 AI 去原唱，请等待完成或取消后再更换伴奏文件。",
+    "zh-Hant": "正在進行本地伴奏 AI 去原唱，請等待完成或取消後再更換伴奏檔案。",
     "en": "AI vocal removal is running on the local track. Wait for completion or cancel before changing files.",
     "ja": "ローカル伴奏の AI ボーカル除去を実行中です。完了を待つかキャンセルしてからファイルを変更してください。",
     "ko": "로컬 반주 AI 원곡 보컬 제거가 진행 중입니다. 완료되거나 취소한 후 파일을 변경하세요.",
@@ -3305,6 +3718,7 @@
   },
   "mac.err.stop_recording_before_monitor_off": {
     "zh-Hans": "请先停止录制，再关闭监听。",
+    "zh-Hant": "請先停止錄制，再關閉監聽。",
     "en": "Stop recording before turning off monitoring.",
     "ja": "モニターをオフにする前に録音を停止してください。",
     "ko": "모니터링을 끄기 전에 먼저 녹음을 중지하세요.",
@@ -3313,6 +3727,7 @@
   },
   "mac.err.mic_permission_denied": {
     "zh-Hans": "未获得麦克风权限，请在「系统设置 → 隐私与安全性 → 麦克风」中允许 Singee 访问。",
+    "zh-Hant": "未獲得麥克風權限，請在「系統設定 → 隱私與安全性 → 麥克風」中允許 Singee 訪問。",
     "en": "Microphone permission denied. Enable Singee in System Settings → Privacy & Security → Microphone.",
     "ja": "マイクへのアクセスが許可されていません。「システム設定 → プライバシーとセキュリティ → マイク」で Singee を許可してください。",
     "ko": "마이크 권한이 거부되었습니다. '시스템 설정 → 개인정보 보호 및 보안 → 마이크'에서 Singee를 허용해 주세요.",
@@ -3321,6 +3736,7 @@
   },
   "mac.err.record_blocked_while_separating": {
     "zh-Hans": "正在进行本地伴奏 AI 去原唱，请等待完成或取消后再开始录制。",
+    "zh-Hant": "正在進行本地伴奏 AI 去原唱，請等待完成或取消後再開始錄制。",
     "en": "AI vocal removal is running on the local track. Wait for completion or cancel before recording.",
     "ja": "ローカル伴奏の AI ボーカル除去を実行中です。完了を待つかキャンセルしてから録音を開始してください。",
     "ko": "로컬 반주 AI 원곡 보컬 제거가 진행 중입니다. 완료되거나 취소한 후 녹음을 시작하세요.",
@@ -3329,6 +3745,7 @@
   },
   "mac.err.record_needs_file": {
     "zh-Hans": "请先选择一个本地伴奏文件，再开始录制。",
+    "zh-Hant": "請先選擇一個本地伴奏檔案，再開始錄制。",
     "en": "Choose a local backing track before starting a recording.",
     "ja": "録音を開始する前にローカル伴奏ファイルを選択してください。",
     "ko": "녹음을 시작하기 전에 로컬 반주 파일을 먼저 선택하세요.",
@@ -3337,6 +3754,7 @@
   },
   "mac.err.projects_dir_create_failed": {
     "zh-Hans": "无法创建作品存储目录，请检查磁盘空间与访问权限。",
+    "zh-Hant": "無法建立作品存儲目錄，請檢查磁盤空間與訪問權限。",
     "en": "Could not create the projects directory. Check available disk space and permissions.",
     "ja": "プロジェクト保存フォルダを作成できませんでした。空き容量とアクセス権を確認してください。",
     "ko": "프로젝트 저장 폴더를 만들 수 없습니다. 디스크 공간과 접근 권한을 확인하세요.",
@@ -3345,6 +3763,7 @@
   },
   "mac.err.recorder_init_failed": {
     "zh-Hans": "初始化录音文件失败，请检查磁盘空间或重试。",
+    "zh-Hant": "初始化錄音檔案失敗，請檢查磁盤空間或重試。",
     "en": "Failed to initialize recording files. Check disk space and try again.",
     "ja": "録音ファイルの初期化に失敗しました。ディスク空き容量を確認して再試行してください。",
     "ko": "녹음 파일 초기화에 실패했습니다. 디스크 공간을 확인하고 다시 시도하세요.",
@@ -3353,6 +3772,7 @@
   },
   "mac.err.recording_saved_with_write_error": {
     "zh-Hans": "录音已保存，但写入过程中出现局部错误，请试听确认完整度。",
+    "zh-Hant": "錄音已儲存，但寫入過程中出現局部錯誤，請試聽確認完整度。",
     "en": "Recording saved, but a partial write error occurred. Please audition to verify integrity.",
     "ja": "録音は保存されましたが、書き込み中に一部エラーが発生しました。試聴して内容を確認してください。",
     "ko": "녹음이 저장되었으나 쓰기 중 일부 오류가 발생했습니다. 미리듣기로 완전성을 확인해 주세요.",
@@ -3361,6 +3781,7 @@
   },
   "mac.err.recording_save_failed_reason": {
     "zh-Hans": "保存录音失败：{0}",
+    "zh-Hant": "儲存錄音失敗：{0}",
     "en": "Failed to save recording: {0}",
     "ja": "録音の保存に失敗しました：{0}",
     "ko": "녹음 저장 실패: {0}",
@@ -3369,6 +3790,7 @@
   },
   "mac.err.recording_save_failed": {
     "zh-Hans": "保存录音失败，请检查磁盘空间或权限。",
+    "zh-Hant": "儲存錄音失敗，請檢查磁盤空間或權限。",
     "en": "Failed to save recording. Check disk space and permissions.",
     "ja": "録音の保存に失敗しました。ディスク空き容量とアクセス権を確認してください。",
     "ko": "녹음 저장에 실패했습니다. 디스크 공간이나 권한을 확인하세요.",
@@ -3377,6 +3799,7 @@
   },
   "mac.err.projects_load_failed_reason": {
     "zh-Hans": "读取作品列表失败：{0}",
+    "zh-Hant": "讀取作品列表失敗：{0}",
     "en": "Failed to load projects: {0}",
     "ja": "プロジェクト一覧の読み込みに失敗しました：{0}",
     "ko": "프로젝트 목록 불러오기 실패: {0}",
@@ -3385,6 +3808,7 @@
   },
   "mac.err.projects_load_failed": {
     "zh-Hans": "读取作品列表失败，请检查存储目录权限。",
+    "zh-Hant": "讀取作品列表失敗，請檢查存儲目錄權限。",
     "en": "Failed to load projects. Check folder permissions.",
     "ja": "プロジェクト一覧の読み込みに失敗しました。フォルダのアクセス権を確認してください。",
     "ko": "프로젝트 목록을 불러오지 못했습니다. 폴더 권한을 확인하세요.",
@@ -3393,6 +3817,7 @@
   },
   "mac.err.player_load_failed": {
     "zh-Hans": "无法载入该作品的试听音轨，请确认原始音频文件未被移动。",
+    "zh-Hant": "無法載入該作品的試聽音軌，請確認原始音訊檔案未被移動。",
     "en": "Could not load playback tracks for this project. Make sure the original audio files were not moved.",
     "ja": "このプロジェクトの試聴トラックを読み込めませんでした。元の音声ファイルが移動されていないか確認してください。",
     "ko": "이 프로젝트의 재생 트랙을 불러올 수 없습니다. 원본 오디오 파일이 이동되지 않았는지 확인하세요.",
@@ -3401,6 +3826,7 @@
   },
   "mac.err.mix_save_failed_reason": {
     "zh-Hans": "保存混音参数失败：{0}",
+    "zh-Hant": "儲存混音參數失敗：{0}",
     "en": "Failed to save mix settings: {0}",
     "ja": "ミックス設定の保存に失敗しました：{0}",
     "ko": "믹스 설정 저장 실패: {0}",
@@ -3409,6 +3835,7 @@
   },
   "mac.err.mix_save_failed": {
     "zh-Hans": "保存混音参数失败，请稍后重试。",
+    "zh-Hant": "儲存混音參數失敗，請稍後重試。",
     "en": "Failed to save mix settings. Please try again.",
     "ja": "ミックス設定の保存に失敗しました。しばらくしてから再試行してください。",
     "ko": "믹스 설정 저장에 실패했습니다. 잠시 후 다시 시도하세요.",
@@ -3417,6 +3844,7 @@
   },
   "mac.err.playback_blocked_while_recording": {
     "zh-Hans": "录音中无法试听其他作品，请先停止录制。",
+    "zh-Hant": "錄音中無法試聽其他作品，請先停止錄制。",
     "en": "Cannot audition other projects while recording. Stop recording first.",
     "ja": "録音中は他のプロジェクトを試聴できません。先に録音を停止してください。",
     "ko": "녹음 중에는 다른 프로젝트를 재생할 수 없습니다. 먼저 녹음을 중지하세요.",
@@ -3425,6 +3853,7 @@
   },
   "mac.err.export_failed_reason": {
     "zh-Hans": "导出失败：{0}",
+    "zh-Hant": "匯出失敗：{0}",
     "en": "Export failed: {0}",
     "ja": "書き出しに失敗しました：{0}",
     "ko": "내보내기 실패: {0}",
@@ -3433,6 +3862,7 @@
   },
   "mac.err.export_failed": {
     "zh-Hans": "导出失败，请检查目标目录权限与磁盘空间。",
+    "zh-Hant": "匯出失敗，請檢查目標目錄權限與磁盤空間。",
     "en": "Export failed. Check destination folder permissions and disk space.",
     "ja": "書き出しに失敗しました。保存先フォルダの権限と空き容量を確認してください。",
     "ko": "내보내기에 실패했습니다. 대상 폴더 권한과 디스크 공간을 확인하세요.",
@@ -3441,6 +3871,7 @@
   },
   "mac.err.project_trash_failed": {
     "zh-Hans": "无法将作品移至废纸篓，请检查权限（也可在访达中手动删除）。",
+    "zh-Hant": "無法將作品移至廢紙簍，請檢查權限（也可在訪達中手動刪除）。",
     "en": "Could not move project to Trash. Check permissions or delete it manually in Finder.",
     "ja": "プロジェクトをゴミ箱に入れられませんでした。権限を確認するか Finder で手動削除してください。",
     "ko": "프로젝트를 휴지통으로 이동할 수 없습니다. 권한을 확인하거나 Finder에서 직접 삭제하세요.",
@@ -3449,6 +3880,7 @@
   },
   "mac.err.rename_blocked_while_exporting": {
     "zh-Hans": "该作品正在导出，请等待完成后再重命名。",
+    "zh-Hant": "該作品正在匯出，請等待完成後再重命名。",
     "en": "This project is currently exporting. Wait for export to finish before renaming.",
     "ja": "このプロジェクトは書き出し中です。完了してから名前を変更してください。",
     "ko": "이 프로젝트를 내보내는 중입니다. 완료된 후 이름을 변경하세요.",
@@ -3457,6 +3889,7 @@
   },
   "mac.err.rename_empty": {
     "zh-Hans": "作品名称不能为空。",
+    "zh-Hant": "作品名稱不能為空。",
     "en": "Project name cannot be empty.",
     "ja": "プロジェクト名を入力してください。",
     "ko": "프로젝트 이름은 비워 둘 수 없습니다.",
@@ -3465,6 +3898,7 @@
   },
   "mac.err.rename_failed_reason": {
     "zh-Hans": "重命名失败：{0}",
+    "zh-Hant": "重命名失敗：{0}",
     "en": "Rename failed: {0}",
     "ja": "名前の変更に失敗しました：{0}",
     "ko": "이름 변경 실패: {0}",
@@ -3473,6 +3907,7 @@
   },
   "mac.err.rename_failed": {
     "zh-Hans": "重命名失败，请稍后重试。",
+    "zh-Hant": "重命名失敗，請稍後重試。",
     "en": "Rename failed. Please try again.",
     "ja": "名前の変更に失敗しました。しばらくしてから再試行してください。",
     "ko": "이름 변경에 실패했습니다. 잠시 후 다시 시도하세요.",
@@ -3481,6 +3916,7 @@
   },
   "mac.err.model_remove_busy": {
     "zh-Hans": "当前正在处理音频或导入模型，请稍后再移除。",
+    "zh-Hant": "當前正在處理音訊或匯入模型，請稍後再移除。",
     "en": "Audio processing or model import is currently active. Try removing again once finished.",
     "ja": "音声処理またはモデル読み込みが進行中です。完了後に削除してください。",
     "ko": "오디오 처리 또는 모델 가져오기가 진행 중입니다. 완료 후 제거해 주세요.",
@@ -3489,6 +3925,7 @@
   },
   "mac.err.stem_failed_reason": {
     "zh-Hans": "AI 去原唱失败：{0}",
+    "zh-Hant": "AI 去原唱失敗：{0}",
     "en": "AI vocal removal failed: {0}",
     "ja": "AI ボーカル除去に失敗しました：{0}",
     "ko": "AI 원곡 보컬 제거 실패: {0}",
@@ -3497,6 +3934,7 @@
   },
   "mac.err.stem_cache_clear_failed": {
     "zh-Hans": "清除纯伴奏缓存失败，请检查文件权限后重试。",
+    "zh-Hant": "清除純伴奏快取失敗，請檢查檔案權限後重試。",
     "en": "Failed to clear instrumental cache. Check file permissions and try again.",
     "ja": "インストキャッシュの消去に失敗しました。ファイル権限を確認して再試行してください。",
     "ko": "순수 반주 캐시 삭제에 실패했습니다. 파일 권한을 확인 후 다시 시도하세요.",
@@ -3505,6 +3943,7 @@
   },
   "mac.err.stem_file_load_failed_reason": {
     "zh-Hans": "AI 去原唱完成，但载入纯伴奏失败：{0}",
+    "zh-Hant": "AI 去原唱完成，但載入純伴奏失敗：{0}",
     "en": "AI vocal removal finished, but loading the instrumental failed: {0}",
     "ja": "AI ボーカル除去は完了しましたが、インストの読み込みに失敗しました：{0}",
     "ko": "AI 원곡 보컬 제거는 완료되었으나 순수 반주 로드에 실패했습니다: {0}",
@@ -3513,6 +3952,7 @@
   },
   "mac.err.stem_file_failed_reason": {
     "zh-Hans": "本地伴奏 AI 去原唱失败：{0}",
+    "zh-Hant": "本地伴奏 AI 去原唱失敗：{0}",
     "en": "Local track AI vocal removal failed: {0}",
     "ja": "ローカル伴奏の AI ボーカル除去に失敗しました：{0}",
     "ko": "로컬 반주 AI 원곡 보컬 제거 실패: {0}",
@@ -3521,6 +3961,7 @@
   },
   "mac.err.echo_failed_reason": {
     "zh-Hans": "外放人声提取失败：{0}",
+    "zh-Hant": "外放人聲提取失敗：{0}",
     "en": "Clean vocal extraction failed: {0}",
     "ja": "クリーンボーカル抽出に失敗しました：{0}",
     "ko": "스피커 보컬 추출 실패: {0}",
@@ -3529,6 +3970,7 @@
   },
   "mac.err.clean_vocal_cache_clear_failed": {
     "zh-Hans": "清除提取人声缓存失败，请检查文件权限后重试。",
+    "zh-Hant": "清除提取人聲快取失敗，請檢查檔案權限後重試。",
     "en": "Failed to clear clean vocal cache. Check file permissions and try again.",
     "ja": "抽出ボーカルキャッシュの消去に失敗しました。ファイル権限を確認して再試行してください。",
     "ko": "추출된 보컬 캐시 삭제에 실패했습니다. 파일 권한을 확인 후 다시 시도하세요.",
@@ -3537,6 +3979,7 @@
   },
   "mac.err.calibration_no_devices": {
     "zh-Hans": "未检测到有效的输出扬声器或麦克风设备。",
+    "zh-Hant": "未檢測到有效的輸出揚聲器或麥克風設備。",
     "en": "No valid speaker output or microphone input detected.",
     "ja": "有効な出力スピーカーまたはマイクが検出されませんでした。",
     "ko": "유효한 출력 스피커 또는 마이크 장치가 감지되지 않았습니다.",
@@ -3545,6 +3988,7 @@
   },
   "mac.err.calibration_mic_denied": {
     "zh-Hans": "未获得麦克风权限，请在系统设置中允许 Singee 访问麦克风。",
+    "zh-Hant": "未獲得麥克風權限，請在系統設定中允許 Singee 訪問麥克風。",
     "en": "Microphone permission denied. Allow Singee microphone access in System Settings.",
     "ja": "マイク権限がありません。システム設定で Singee のマイクアクセスを許可してください。",
     "ko": "마이크 권한이 없습니다. 시스템 설정에서 Singee의 마이크 접근을 허용해 주세요.",
@@ -3553,6 +3997,7 @@
   },
   "mac.err.calibration_failed_reason": {
     "zh-Hans": "采样训练失败：{0}（请确认外放音量未静音并保持安静）",
+    "zh-Hant": "取樣訓練失敗：{0}（請確認外放音量未靜音並保持安靜）",
     "en": "Calibration failed: {0} (make sure speaker volume is unmuted and the room is quiet).",
     "ja": "キャリブレーションに失敗しました：{0}（スピーカーがミュートされていないことと静かな環境を確認してください）",
     "ko": "보정 학습 실패: {0} (스피커가 음소거되지 않았는지 확인하고 조용한 환경을 유지해 주세요)",
@@ -3561,6 +4006,7 @@
   },
   "mac.err.calibration_failed": {
     "zh-Hans": "采样训练失败，请确认扬声器未静音后重试。",
+    "zh-Hant": "取樣訓練失敗，請確認揚聲器未靜音後重試。",
     "en": "Calibration failed. Make sure your speakers are unmuted and try again.",
     "ja": "キャリブレーションに失敗しました。スピーカーがミュートされていないことを確認して再試行してください。",
     "ko": "보정 학습에 실패했습니다. 스피커 음소거를 해제한 후 다시 시도하세요.",
@@ -3569,6 +4015,7 @@
   },
   "mac.err.hot_swap_vocal_failed": {
     "zh-Hans": "切换人声音轨失败，请确认音轨文件完整后重试。",
+    "zh-Hant": "切換人聲音軌失敗，請確認音軌檔案完整後重試。",
     "en": "Failed to switch vocal track. Verify the audio files are intact and try again.",
     "ja": "ボーカルトラックの切り替えに失敗しました。音声ファイルが破損していないか確認して再試行してください。",
     "ko": "보컬 트랙 전환에 실패했습니다. 오디오 파일이 정상인지 확인 후 다시 시도하세요.",
@@ -3577,6 +4024,7 @@
   },
   "mac.err.polish_disable_failed_reason": {
     "zh-Hans": "关闭修音失败：{0}",
+    "zh-Hant": "關閉修音失敗：{0}",
     "en": "Failed to disable pitch correction: {0}",
     "ja": "ピッチ補正のオフに失敗しました：{0}",
     "ko": "음정 보정 해제 실패: {0}",
@@ -3585,6 +4033,7 @@
   },
   "mac.err.polish_disable_failed": {
     "zh-Hans": "关闭修音失败，请稍后重试。",
+    "zh-Hant": "關閉修音失敗，請稍後重試。",
     "en": "Failed to disable pitch correction. Please try again.",
     "ja": "ピッチ補正のオフに失敗しました。しばらくしてから再試行してください。",
     "ko": "음정 보정 해제에 실패했습니다. 잠시 후 다시 시도하세요.",
@@ -3593,6 +4042,7 @@
   },
   "mac.err.polish_render_failed_reason": {
     "zh-Hans": "修音渲染失败：{0}",
+    "zh-Hant": "修音渲染失敗：{0}",
     "en": "Pitch correction render failed: {0}",
     "ja": "ピッチ補正のレンダリングに失敗しました：{0}",
     "ko": "음정 보정 렌더링 실패: {0}",
@@ -3601,6 +4051,7 @@
   },
   "mac.err.polish_render_failed": {
     "zh-Hans": "修音渲染失败，请稍后重试。",
+    "zh-Hant": "修音渲染失敗，請稍後重試。",
     "en": "Pitch correction render failed. Please try again.",
     "ja": "ピッチ補正のレンダリングに失敗しました。しばらくしてから再試行してください。",
     "ko": "음정 보정 렌더링에 실패했습니다. 잠시 후 다시 시도하세요.",
@@ -3609,6 +4060,7 @@
   },
   "mac.err.engine.no_input": {
     "zh-Hans": "未检测到可用的麦克风设备，请连接后刷新。",
+    "zh-Hant": "未檢測到可用的麥克風設備，請連接後重新整理。",
     "en": "No available microphone detected. Connect one and refresh.",
     "ja": "使用可能なマイクが見つかりません。接続してから更新してください。",
     "ko": "사용 가능한 마이크 장치가 없습니다. 연결 후 새로고침하세요.",
@@ -3617,6 +4069,7 @@
   },
   "mac.err.engine.no_output": {
     "zh-Hans": "未检测到可用的耳机或扬声器设备，请连接后刷新。",
+    "zh-Hant": "未檢測到可用的耳機或揚聲器設備，請連接後重新整理。",
     "en": "No available headphones or speakers detected. Connect one and refresh.",
     "ja": "使用可能なヘッドホンまたはスピーカーが見つかりません。接続してから更新してください。",
     "ko": "사용 가능한 헤드폰이나 스피커가 없습니다. 연결 후 새로고침하세요.",
@@ -3625,6 +4078,7 @@
   },
   "mac.err.engine.tap_self_unavailable": {
     "zh-Hans": "未能安全排除本软件自身音频流，为防止啸叫已拒绝开启接管调音，请保持系统直通模式。",
+    "zh-Hant": "未能安全排除本軟體自身音訊流，為防止嘯叫已拒絕開啓接管調音，請保持系統直通模式。",
     "en": "Could not safely exclude Singee's own audio stream. Managed Mix was blocked to prevent feedback; stay in System Passthrough.",
     "ja": "Singee 自身の音声ストリームを安全に除外できなかったため、ハウリング防止のため管理ミックスを拒否しました。システムスルーのままご利用ください。",
     "ko": "Singee 자체 오디오 스트림을 안전하게 제외하지 못해 하울링 방지를 위해 제어 믹스가 차단되었습니다. 시스템 패스스루 모드를 유지해 주세요.",
@@ -3633,6 +4087,7 @@
   },
   "mac.err.engine.tap_self_in_target": {
     "zh-Hans": "不能选择 Singee 自身作为伴奏来源，请选择其他播放器或「全部电脑声音」。",
+    "zh-Hant": "不能選擇 Singee 自身作為伴奏來源，請選擇其他播放器或「全部電腦聲音」。",
     "en": "Singee cannot capture itself as the backing source. Choose another player or All System Audio.",
     "ja": "Singee 自身を伴奏ソースに選択できません。別のプレーヤーまたは「すべてのシステム音声」を選択してください。",
     "ko": "Singee 자체를 반주 소스로 선택할 수 없습니다. 다른 플레이어나 '모든 시스템 오디오'를 선택하세요.",
@@ -3641,6 +4096,7 @@
   },
   "mac.err.engine.tap_permission": {
     "zh-Hans": "未能采集系统音频，请检查系统音频录制权限后重试。",
+    "zh-Hant": "未能採集系統音訊，請檢查系統音訊錄制權限後重試。",
     "en": "Could not capture system audio. Check System Audio Recording permission and try again.",
     "ja": "システム音声を収録できませんでした。システム音声収録の権限を確認して再試行してください。",
     "ko": "시스템 오디오를 캡처할 수 없습니다. 시스템 오디오 녹음 권한을 확인 후 다시 시도하세요.",
@@ -3649,6 +4105,7 @@
   },
   "mac.err.engine.coreaudio_failure": {
     "zh-Hans": "系统音频引擎返回错误（代码 {0}），请尝试刷新或重新选择音频设备。",
+    "zh-Hant": "系統音訊引擎返回錯誤（代碼 {0}），請嘗試重新整理或重新選擇音訊設備。",
     "en": "Core Audio returned an error (code {0}). Try refreshing or re-selecting your audio devices.",
     "ja": "システムオーディオエンジンでエラーが発生しました（コード {0}）。デバイスを更新または再選択してください。",
     "ko": "시스템 오디오 엔진 오류(코드 {0})가 발생했습니다. 오디오 장치를 새로고침하거나 다시 선택해 주세요.",
@@ -3657,6 +4114,7 @@
   },
   "mac.err.engine.invalid_state": {
     "zh-Hans": "当前音频状态不允许此操作，请先停止监听或录制后再试。",
+    "zh-Hant": "當前音訊狀態不允許此操作，請先停止監聽或錄制後再試。",
     "en": "This action is not allowed in the current audio state. Stop monitoring or recording first.",
     "ja": "現在のオーディオ状態ではこの操作を実行できません。モニターまたは録音を停止してから再試行してください。",
     "ko": "현재 오디오 상태에서는 이 작업을 수행할 수 없습니다. 모니터링 또는 녹음을 먼저 중지하세요.",
@@ -3665,6 +4123,7 @@
   },
   "mac.err.engine.file_load_failed": {
     "zh-Hans": "无法读取该伴奏文件，请确认文件格式受支持且未被损坏。",
+    "zh-Hant": "無法讀取該伴奏檔案，請確認檔案格式受支援且未被損壞。",
     "en": "Could not read this backing file. Verify the format is supported and the file is not damaged.",
     "ja": "この伴奏ファイルを読み込めませんでした。対応形式であることと破損していないことを確認してください。",
     "ko": "이 반주 파일을 읽을 수 없습니다. 지원되는 형식인지, 파일이 손상되지 않았는지 확인하세요.",
@@ -3673,6 +4132,7 @@
   },
   "mac.err.bridge.invalid_argument": {
     "zh-Hans": "参数无效，请检查调整范围后重试。",
+    "zh-Hant": "參數無效，請檢查調整範圍後重試。",
     "en": "Invalid argument. Check value ranges and try again.",
     "ja": "パラメータが無効です。設定範囲を確認して再試行してください。",
     "ko": "잘못된 매개변수입니다. 조정 범위를 확인 후 다시 시도하세요.",
@@ -3681,6 +4141,7 @@
   },
   "mac.err.bridge.invalid_state": {
     "zh-Hans": "当前录音状态不允许此操作。",
+    "zh-Hant": "當前錄音狀態不允許此操作。",
     "en": "This operation is not allowed in the current recording state.",
     "ja": "現在の録音状態ではこの操作を実行できません。",
     "ko": "현재 녹음 상태에서는 이 작업을 수행할 수 없습니다.",
@@ -3689,6 +4150,7 @@
   },
   "mac.err.bridge.unsupported_capability": {
     "zh-Hans": "当前平台不支持该能力。",
+    "zh-Hant": "當前平台不支援該能力。",
     "en": "This capability is not supported on the current platform.",
     "ja": "この機能は現在のプラットフォームではサポートされていません。",
     "ko": "현재 플랫폼에서는 이 기능을 지원하지 않습니다.",
@@ -3697,6 +4159,7 @@
   },
   "mac.err.bridge.self_exclusion_required": {
     "zh-Hans": "开启接管调音前必须排除本软件自身音频流。",
+    "zh-Hant": "開啓接管調音前必須排除本軟體自身音訊流。",
     "en": "Singee's own audio stream must be excluded before enabling Managed Mix.",
     "ja": "管理ミックスを有効にする前に、Singee 自身の音声ストリームを除外する必要があります。",
     "ko": "제어 믹스를 활성화하기 전에 Singee 자체 오디오 스트림을 제외해야 합니다.",
@@ -3705,6 +4168,7 @@
   },
   "mac.err.bridge.permission_denied": {
     "zh-Hans": "缺少必要的系统访问权限。",
+    "zh-Hant": "缺少必要的系統訪問權限。",
     "en": "Missing required system permission.",
     "ja": "必要なシステムアクセス権限が不足しています。",
     "ko": "필요한 시스템 접근 권한이 부족합니다.",
@@ -3713,6 +4177,7 @@
   },
   "mac.err.bridge.io_failure": {
     "zh-Hans": "文件读写失败，请检查磁盘空间或目录权限。",
+    "zh-Hant": "檔案讀寫失敗，請檢查磁盤空間或目錄權限。",
     "en": "File I/O failed. Check available disk space and directory permissions.",
     "ja": "ファイルの読み書きに失敗しました。ディスク空き容量とフォルダ権限を確認してください。",
     "ko": "파일 읽기/쓰기에 실패했습니다. 디스크 공간이나 폴더 권한을 확인하세요.",
@@ -3721,6 +4186,7 @@
   },
   "mac.err.bridge.schema_mismatch": {
     "zh-Hans": "该作品文件格式版本不受当前版本支持。",
+    "zh-Hant": "該作品檔案格式版本不受當前版本支援。",
     "en": "This project's file format version is not supported by the current build.",
     "ja": "このプロジェクトのファイル形式バージョンは現在のバージョンでサポートされていません。",
     "ko": "이 프로젝트의 파일 형식 버전은 현재 버전에서 지원되지 않습니다.",
@@ -3729,6 +4195,7 @@
   },
   "mac.err.pack.generic": {
     "zh-Hans": "模型包操作失败，请确认文件完整且目录可写后重试。",
+    "zh-Hant": "模型包操作失敗，請確認檔案完整且目錄可寫後重試。",
     "en": "Model pack operation failed. Verify file integrity and folder write permissions.",
     "ja": "モデルパック操作に失敗しました。ファイルの整合性とフォルダの書き込み権限を確認してください。",
     "ko": "모델 팩 작업에 실패했습니다. 파일 무결성과 폴더 쓰기 권한을 확인 후 다시 시도하세요.",
@@ -3737,6 +4204,7 @@
   },
   "mac.err.pack.unknown": {
     "zh-Hans": "未找到对应的模型包条目。",
+    "zh-Hant": "未找到對應的模型包條目。",
     "en": "Model pack catalog entry not found.",
     "ja": "該当するモデルパック項目が見つかりません。",
     "ko": "해당 모델 팩 항목을 찾을 수 없습니다.",
@@ -3745,6 +4213,7 @@
   },
   "mac.err.pack.invalid_bundle": {
     "zh-Hans": "所选项目不是有效的 .aimodel 模型包，请选择 .aimodel 文件或包含 model.aimodel 的文件夹。",
+    "zh-Hant": "所選專案不是有效的 .aimodel 模型包，請選擇 .aimodel 檔案或包含 model.aimodel 的資料夾。",
     "en": "Selected item is not a valid .aimodel pack. Choose an .aimodel file or a folder containing model.aimodel.",
     "ja": "選択した項目は有効な .aimodel パックではありません。.aimodel ファイルまたは model.aimodel を含むフォルダを選択してください。",
     "ko": "선택한 항목은 유효한 .aimodel 모델 팩이 아닙니다. .aimodel 파일이나 model.aimodel이 포함된 폴더를 선택하세요.",
@@ -3753,6 +4222,7 @@
   },
   "mac.err.pack.checksum_mismatch": {
     "zh-Hans": "模型包校验和不匹配，文件可能已损坏或不完整。",
+    "zh-Hant": "模型包校驗和不匹配，檔案可能已損壞或不完整。",
     "en": "Model pack checksum mismatch. The file may be corrupted or incomplete.",
     "ja": "モデルパックのチェックサムが一致しません。ファイルが破損または不完全な可能性があります。",
     "ko": "모델 팩 체크섬이 일치하지 않습니다. 파일이 손상되었거나 불완전할 수 있습니다.",
@@ -3761,6 +4231,7 @@
   },
   "mac.err.pack.download_unavailable": {
     "zh-Hans": "当前版本暂不支持在线下载模型包，请导入本地 .aimodel。",
+    "zh-Hant": "當前版本暫不支援線上下載模型包，請匯入本地 .aimodel。",
     "en": "Online model downloads are not yet available in this build. Please import a local .aimodel.",
     "ja": "現在のバージョンではオンラインダウンロードに未対応です。ローカルの .aimodel を読み込んでください。",
     "ko": "현재 버전에서는 온라인 모델 다운로드를 지원하지 않습니다. 로컬 .aimodel을 가져와 주세요.",
@@ -3769,6 +4240,7 @@
   },
   "mac.err.pack.download_failed": {
     "zh-Hans": "模型包下载失败，请稍后重试。",
+    "zh-Hant": "模型包下載失敗，請稍後重試。",
     "en": "Model pack download failed. Please try again later.",
     "ja": "モデルパックのダウンロードに失敗しました。しばらくしてから再試行してください。",
     "ko": "모델 팩 다운로드에 실패했습니다. 잠시 후 다시 시도하세요.",
@@ -3777,6 +4249,7 @@
   },
   "mac.err.pack.io_failure": {
     "zh-Hans": "读写模型包文件失败，请检查磁盘空间与目录权限。",
+    "zh-Hant": "讀寫模型包檔案失敗，請檢查磁盤空間與目錄權限。",
     "en": "Failed to read or write model pack files. Check disk space and folder permissions.",
     "ja": "モデルパックファイルの読み書きに失敗しました。空き容量とフォルダ権限を確認してください。",
     "ko": "모델 팩 파일 읽기/쓰기에 실패했습니다. 디스크 공간과 폴더 권한을 확인하세요.",
@@ -3785,6 +4258,7 @@
   },
   "mac.err.stem.unsupported_simulator": {
     "zh-Hans": "当前运行环境不支持 CoreAI 离线推理。",
+    "zh-Hant": "當前運行環境不支援 CoreAI 離線推理。",
     "en": "Offline CoreAI inference is not supported in the current runtime environment.",
     "ja": "現在の実行環境では CoreAI オフライン推論に対応していません。",
     "ko": "현재 실행 환경에서는 CoreAI 오프라인 추론을 지원하지 않습니다.",
@@ -3793,6 +4267,7 @@
   },
   "mac.err.stem.model_load_failed": {
     "zh-Hans": "无法加载 CoreAI 模型，请确认模型包完整或尝试重新导入。",
+    "zh-Hant": "無法載入 CoreAI 模型，請確認模型包完整或嘗試重新匯入。",
     "en": "Failed to load the CoreAI model. Verify the model pack or re-import it.",
     "ja": "CoreAI モデルを読み込めませんでした。モデルパックを確認するか再読み込みしてください。",
     "ko": "CoreAI 모델을 불러올 수 없습니다. 모델 팩 상태를 확인하거나 다시 가져와 주세요.",
@@ -3801,6 +4276,7 @@
   },
   "mac.err.stem.invalid_audio": {
     "zh-Hans": "无法读取伴奏音频，请确认音频文件完整且格式受支持。",
+    "zh-Hant": "無法讀取伴奏音訊，請確認音訊檔案完整且格式受支援。",
     "en": "Could not read backing audio. Verify the file is intact and in a supported format.",
     "ja": "伴奏音声を読み込めませんでした。ファイルが破損しておらず対応形式であることを確認してください。",
     "ko": "반주 오디오를 읽을 수 없습니다. 파일이 손상되지 않았고 지원되는 형식인지 확인하세요.",
@@ -3809,6 +4285,7 @@
   },
   "mac.err.stem.invalid_config": {
     "zh-Hans": "模型配置文件无效，请重新导入模型包。",
+    "zh-Hant": "模型配置檔案無效，請重新匯入模型包。",
     "en": "Model configuration file is invalid. Please re-import the model pack.",
     "ja": "モデル設定ファイルが無効です。モデルパックを再読み込みしてください。",
     "ko": "모델 구성 파일이 잘못되었습니다. 모델 팩을 다시 가져와 주세요.",
@@ -3817,6 +4294,7 @@
   },
   "mac.err.stem.inference_failed": {
     "zh-Hans": "CoreAI 推理过程出现异常，请稍后重试。",
+    "zh-Hant": "CoreAI 推理過程出現異常，請稍後重試。",
     "en": "CoreAI inference encountered an error. Please try again.",
     "ja": "CoreAI 推論中にエラーが発生しました。しばらくしてから再試行してください。",
     "ko": "CoreAI 추론 중 오류가 발생했습니다. 잠시 후 다시 시도하세요.",
@@ -3825,6 +4303,7 @@
   },
   "mac.err.stem.io_failure": {
     "zh-Hans": "读写纯伴奏缓存失败，请检查磁盘空间与目录权限。",
+    "zh-Hant": "讀寫純伴奏快取失敗，請檢查磁盤空間與目錄權限。",
     "en": "Failed to read or write instrumental cache. Check disk space and folder permissions.",
     "ja": "インストキャッシュの読み書きに失敗しました。空き容量とフォルダ権限を確認してください。",
     "ko": "순수 반주 캐시 읽기/쓰기에 실패했습니다. 디스크 공간과 폴더 권한을 확인하세요.",
@@ -3833,6 +4312,7 @@
   },
   "mac.err.stem.generic": {
     "zh-Hans": "离线分离未能完成，请检查磁盘空间或稍后重试。",
+    "zh-Hant": "離線分離未能完成，請檢查磁盤空間或稍後重試。",
     "en": "Offline separation did not complete. Check disk space or try again later.",
     "ja": "オフライン分離を完了できませんでした。空き容量を確認するか再試行してください。",
     "ko": "오프라인 분리를 완료하지 못했습니다. 디스크 공간을 확인하거나 잠시 후 다시 시도하세요.",
@@ -3841,6 +4321,7 @@
   },
   "mac.err.echo.invalid_audio": {
     "zh-Hans": "无法读取人声或伴奏轨，请确认原始音频有效且长度足够。",
+    "zh-Hant": "無法讀取人聲或伴奏軌，請確認原始音訊有效且長度足夠。",
     "en": "Could not read vocal or backing track. Ensure original audio files are valid and long enough.",
     "ja": "ボーカルまたは伴奏トラックを読み込めませんでした。元の音声ファイルが有効で十分な長さがあるか確認してください。",
     "ko": "보컬 또는 반주 트랙을 읽을 수 없습니다. 원본 오디오가 유효하고 길이가 충분한지 확인하세요.",
@@ -3849,6 +4330,7 @@
   },
   "mac.err.echo.io_failure": {
     "zh-Hans": "读写人声缓存失败，请检查磁盘空间与目录权限。",
+    "zh-Hant": "讀寫人聲快取失敗，請檢查磁盤空間與目錄權限。",
     "en": "Failed to read or write vocal cache. Check disk space and folder permissions.",
     "ja": "ボーカルキャッシュの読み書きに失敗しました。空き容量とフォルダ権限を確認してください。",
     "ko": "보컬 캐시 읽기/쓰기에 실패했습니다. 디스크 공간과 폴더 권한을 확인하세요.",
@@ -3857,10 +4339,56 @@
   },
   "mac.err.echo.generic": {
     "zh-Hans": "外放人声提取未能完成，请检查磁盘空间或稍后重试。",
+    "zh-Hant": "外放人聲提取未能完成，請檢查磁盤空間或稍後重試。",
     "en": "Clean vocal extraction did not complete. Check disk space or try again later.",
     "ja": "クリーンボーカル抽出を完了できませんでした。空き容量を確認するか再試行してください。",
     "ko": "스피커 보컬 추출을 완료하지 못했습니다. 디스크 공간을 확인하거나 잠시 후 다시 시도하세요.",
     "fr": "L'extraction de la voix propre n'a pas pu aboutir. Vérifiez l'espace disque ou réessayez.",
     "de": "Die Stimmenextraktion konnte nicht abgeschlossen werden. Prüfen Sie den Speicherplatz oder versuchen Sie es erneut."
+  },
+  "mac.model.action.download": {
+    "zh-Hans": "在线下载模型包",
+    "zh-Hant": "線上下載模型包",
+    "en": "Download Model Pack",
+    "ja": "モデルパックをダウンロード",
+    "ko": "모델 팩 다운로드",
+    "fr": "Télécharger le pack",
+    "de": "Modellpaket laden"
+  },
+  "mac.model.action.cancel_download": {
+    "zh-Hans": "取消下载",
+    "zh-Hant": "取消下載",
+    "en": "Cancel Download",
+    "ja": "ダウンロードをキャンセル",
+    "ko": "다운로드 취소",
+    "fr": "Annuler le téléchargement",
+    "de": "Download abbrechen"
+  },
+  "mac.model.not_installed.consumer_hint": {
+    "zh-Hans": "此可选离线 AI 模型包尚未安装。可直接在线下载（校验 SHA-256 后本地运行），或导入已获取的 .aimodel / .tar.gz 模型包。不安装任何模型包时，Singee 核心耳返、录音、混音与导出仍可完整使用。",
+    "zh-Hant": "此可選離線 AI 模型包尚未安裝。可直接線上下載（驗證 SHA-256 後於本機執行），或匯入已取得的 .aimodel / .tar.gz 模型包。未安裝任何模型包時，Singee 核心耳返、錄音、混音與匯出仍可完整使用。",
+    "en": "This optional on-device AI model pack is not installed yet. Download it directly (SHA-256 verified, runs 100% locally) or import a local .aimodel / .tar.gz pack. Singee's core monitoring, recording, mixing, and export work completely without model packs.",
+    "ja": "このオプションのオンデバイス AI モデルパックは未インストールです。直接ダウンロード（SHA-256 検証済み・完全ローカル実行）するか、手元の .aimodel / .tar.gz パックをインポートできます。モデルパックなしでもモニター・録音・ミックス・書き出しはすべて利用できます。",
+    "ko": "이 선택형 온디바이스 AI 모델 팩은 아직 설치되지 않았습니다. 직접 다운로드(SHA-256 검증 후 100% 로컬 실행)하거나 로컬 .aimodel / .tar.gz 팩을 가져올 수 있습니다. 모델 팩 없이도 핵심 모니터링, 녹음, 믹싱, 내보내기 기능을 모두 사용할 수 있습니다.",
+    "fr": "Ce pack de modèle IA local optionnel n’est pas encore installé. Téléchargez-le directement (vérifié par SHA-256, exécution 100 % locale) ou importez un pack .aimodel / .tar.gz local. Le monitoring, l’enregistrement, le mixage et l’export fonctionnent intégralement sans pack.",
+    "de": "Dieses optionale lokale KI-Modellpaket ist noch nicht installiert. Lade es direkt herunter (SHA-256-geprüft, 100 % lokal) oder importiere ein lokales .aimodel- / .tar.gz-Paket. Monitoring, Aufnahme, Mix und Export funktionieren vollständig ohne Modellpakete."
+  },
+  "mac.record.file.try_demo": {
+    "zh-Hans": "加载示例伴奏",
+    "zh-Hant": "載入範例伴奏",
+    "en": "Try Demo Backing",
+    "ja": "デモ伴奏を試す",
+    "ko": "데모 반주 불러오기",
+    "fr": "Essayer la démo",
+    "de": "Demo-Playback laden"
+  },
+  "mac.info.demo_loaded": {
+    "zh-Hans": "已加载内置示例伴奏（{0}），可直接开始录音测试。",
+    "zh-Hant": "已載入內建範例伴奏（{0}），可直接開始錄音測試。",
+    "en": "Demo backing track loaded ({0}). Ready to record.",
+    "ja": "内蔵デモ伴奏を読み込みました（{0}）。すぐに録音できます。",
+    "ko": "내장 데모 반주를 불러왔습니다({0}). 바로 녹음할 수 있습니다.",
+    "fr": "Accompagnement démo chargé ({0}). Prêt pour l’enregistrement.",
+    "de": "Demo-Playback geladen ({0}). Bereit für die Aufnahme."
   }
 }

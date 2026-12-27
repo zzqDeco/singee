@@ -36,7 +36,7 @@ APPLE_CATALOG_FILES = (
 )
 ANDROID_CATALOG_FILE = CATALOG_DIR / "android.json"
 
-REQUIRED_LANGS = ("zh-Hans", "en", "ja", "ko", "fr", "de")
+REQUIRED_LANGS = ("zh-Hans", "zh-Hant", "en", "ja", "ko", "fr", "de")
 
 APPLE_APP_L10N_DIR = ROOT_DIR / "apps" / "Singee" / "Resources" / "Localization"
 APPLE_SPM_L10N_DIR = (
@@ -47,6 +47,7 @@ ANDROID_RES_DIR = ROOT_DIR / "apps" / "SingeeAndroid" / "app" / "src" / "main" /
 ANDROID_DIR_MAP: dict[str, tuple[str, ...]] = {
     "en": ("values", "values-en"),
     "zh-Hans": ("values-zh", "values-zh-rCN"),
+    "zh-Hant": ("values-zh-rTW", "values-zh-rHK"),
     "ja": ("values-ja",),
     "ko": ("values-ko",),
     "fr": ("values-fr",),

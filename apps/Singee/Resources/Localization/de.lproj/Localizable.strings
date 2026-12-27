@@ -151,6 +151,7 @@
 "ios.export.share_audio" = "Exportiertes Audio teilen";
 "ios.export.title" = "Exportieren & Teilen";
 "ios.export.wav_subtitle" = "48 kHz verlustfrei";
+"ios.info.demo_loaded" = "Demo-Playback geladen ({0}).";
 "ios.mix.alignment_reset" = "Zurücksetzen";
 "ios.mix.alignment_slider_a11y" = "Ausrichtung von Gesang und Begleitung";
 "ios.mix.auto_aligned" = "Gesangsversatz automatisch auf {0} ausgerichtet.";
@@ -182,8 +183,10 @@
 "ios.mode.title.replaykit_broadcast" = "System-Audioaufnahme (App-Ton)";
 "ios.model_pack.accept_and_enable" = "Lizenz akzeptieren & aktivieren";
 "ios.model_pack.attribution" = "Namensnennung";
+"ios.model_pack.cancel_download" = "Abbrechen";
 "ios.model_pack.core_independence_body" = "Latenzarmes Live-Monitoring, Mehrspuraufnahme, Mixing, Tonhöhenkorrektur und Export sind fest integriert. Das Entfernen von Paketen beeinträchtigt niemals gespeicherte Projekte.";
 "ios.model_pack.core_independence_title" = "Volle Kernfunktionen auch ohne Modellpakete";
+"ios.model_pack.download_button" = "Laden";
 "ios.model_pack.import_button" = ".aimodel / Ordner importieren";
 "ios.model_pack.imported_pending_license" = "Modell importiert. Prüfe die Lizenz in der Modellverwaltung und tippe auf „Lizenz akzeptieren & aktivieren“.";
 "ios.model_pack.importing" = "Wird importiert…";
@@ -307,6 +310,7 @@
 "ios.record.stop_internal_capture" = "Stoppen";
 "ios.record.stop_internal_capture_a11y" = "System-Audioaufnahme stoppen";
 "ios.record.stop_recording_a11y" = "Aufnahme stoppen";
+"ios.record.try_demo_button" = "Demo-Playback testen";
 "ios.record.volume_clipping" = "Pegel zu hoch";
 "ios.route.bluetooth_headphones" = "Bluetooth-Kopfhörer";
 "ios.route.builtin_speaker" = "Integrierter Lautsprecher";
@@ -468,6 +472,7 @@
 "mac.info.calibration_cleared" = "Lokales Akustikprofil für dieses Gerätepaar gelöscht.";
 "mac.info.calibration_done" = "Akustik-Kalibrierung abgeschlossen: Dämpfung {0} dB, Verzögerung {1} ms, Grundrauschen {2} dBFS.";
 "mac.info.clean_vocal_cache_cleared" = "Clean-Vocal-Cache gelöscht und trockene Originalstimme wiederhergestellt.";
+"mac.info.demo_loaded" = "Demo-Playback geladen ({0}). Bereit für die Aufnahme.";
 "mac.info.echo_cancelled" = "Stimmenextraktion abgebrochen.";
 "mac.info.echo_delay_applied" = "Gemessene Lautsprecherverzögerung als Stimmversatz angewendet ({0} ms).";
 "mac.info.echo_denoised_no_bleed" = "Kein Übersprechen erkannt; DeepFilterNet3-48-kHz-Stimmenentrauschung abgeschlossen.";
@@ -518,6 +523,8 @@
 "mac.mode.replaykit_broadcast" = "Systemaufnahme";
 "mac.mode.vocal_only" = "Nur Stimme";
 "mac.model.action.accept_license" = "Lizenz akzeptieren & aktivieren";
+"mac.model.action.cancel_download" = "Download abbrechen";
+"mac.model.action.download" = "Modellpaket laden";
 "mac.model.action.import_local" = "Lokale .aimodel importieren";
 "mac.model.action.importing" = "Wird importiert…";
 "mac.model.action.remove" = "Paket entfernen";
@@ -531,6 +538,7 @@
 "mac.model.license.weights_license" = "Gewichte-Lizenz";
 "mac.model.meta.sha256" = "Kanonische SHA-256";
 "mac.model.meta.size" = "Modellgröße";
+"mac.model.not_installed.consumer_hint" = "Dieses optionale lokale KI-Modellpaket ist noch nicht installiert. Lade es direkt herunter (SHA-256-geprüft, 100 % lokal) oder importiere ein lokales .aimodel- / .tar.gz-Paket. Monitoring, Aufnahme, Mix und Export funktionieren vollständig ohne Modellpakete.";
 "mac.model.not_installed.hint" = "Führen Sie den folgenden Befehl im Terminal aus, um das Modell für CoreAI zu konvertieren und zu installieren, oder importieren Sie eine lokale .aimodel-Datei:";
 "mac.model.pending_license.notice" = "Die Modelldateien wurden lokal importiert. Bitte prüfen und akzeptieren Sie oben die Lizenz- und Namensnennungsbedingungen, bevor Sie das Paket aktivieren.";
 "mac.model.remove_safe_note" = "Das Entfernen beeinträchtigt keine gespeicherten Projekte";
@@ -683,6 +691,7 @@
 "mac.record.file.replace" = "Ändern";
 "mac.record.file.restore_original" = "Original wiederherstellen";
 "mac.record.file.separating_default" = "Offline-Trennung läuft…";
+"mac.record.file.try_demo" = "Demo-Playback laden";
 "mac.record.hero.dropped_samples" = "Aussetzer {0}";
 "mac.record.hero.monitoring_status" = "Mikrofontest aktiv · 48 kHz";
 "mac.record.hero.ready_status" = "Bereit · Zweispur 48 kHz Lossless";
@@ -825,6 +834,7 @@
 "mac.tracks.vocal_source" = "Stimmquelle";
 "mac.tracks.vocal_volume" = "Stimmlautstärke";
 "mac.tracks.wide_alignment_range" = "Groß ±10 s";
+"models.demo.display_name" = "Singee Demo-Playback (88 BPM · C-Dur)";
 "models.error.artifact_not_found" = "Modelldatei existiert nicht.";
 "models.error.commit_pack_failed" = "Bereitgestelltes Modellpaket konnte nicht übernommen werden.";
 "models.error.config_not_found" = "Die angegebene Modellkonfigurationsdatei existiert nicht.";
@@ -835,6 +845,7 @@
 "models.error.file_size_changed_hashing" = "Die Größe der Modelldatei hat sich während der Prüfsummenberechnung geändert.";
 "models.error.flush_metadata_failed" = "Metadaten des Modellpakets konnten nicht gespeichert werden.";
 "models.error.inspect_attributes_failed" = "Attribute der Modelldatei konnten nicht gelesen werden.";
+"models.error.invalid_gzip_or_tar" = "Das Modellarchiv ist ungültig oder beschädigt. Bitte lade es erneut herunter.";
 "models.error.open_hash_file_failed" = "Modelldatei konnte zur Prüfsummenberechnung nicht geöffnet werden.";
 "models.error.open_temp_metadata_failed" = "Temporäre Metadatendatei konnte nicht geöffnet werden.";
 "models.error.read_hash_file_failed" = "Modelldatei konnte während der Prüfsummenberechnung nicht gelesen werden.";

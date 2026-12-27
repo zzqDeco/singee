@@ -22,6 +22,9 @@ class SingeeI18nTest {
         assertEquals(AppLanguage.ZH_HANS, AppLanguage.fromCode("zh-Hans"))
         assertEquals(AppLanguage.ZH_HANS, AppLanguage.fromCode("zh-CN"))
         assertEquals(AppLanguage.ZH_HANS, AppLanguage.fromCode("zh_SG"))
+        assertEquals(AppLanguage.ZH_HANT, AppLanguage.fromCode("zh-Hant"))
+        assertEquals(AppLanguage.ZH_HANT, AppLanguage.fromCode("zh-TW"))
+        assertEquals(AppLanguage.ZH_HANT, AppLanguage.fromCode("zh_HK"))
         assertEquals(AppLanguage.EN, AppLanguage.fromCode("en-US"))
         assertEquals(AppLanguage.JA, AppLanguage.fromCode("ja-JP"))
         assertEquals(AppLanguage.KO, AppLanguage.fromCode("ko-KR"))
@@ -33,7 +36,7 @@ class SingeeI18nTest {
     @Test
     fun resolveSystemLanguageMapsSupportedAndFallsBackToEnglish() {
         assertEquals(AppLanguage.ZH_HANS, AppLanguage.resolveSystemLanguage(Locale.SIMPLIFIED_CHINESE))
-        assertEquals(AppLanguage.ZH_HANS, AppLanguage.resolveSystemLanguage(Locale.TRADITIONAL_CHINESE))
+        assertEquals(AppLanguage.ZH_HANT, AppLanguage.resolveSystemLanguage(Locale.TRADITIONAL_CHINESE))
         assertEquals(AppLanguage.EN, AppLanguage.resolveSystemLanguage(Locale.US))
         assertEquals(AppLanguage.JA, AppLanguage.resolveSystemLanguage(Locale.JAPAN))
         assertEquals(AppLanguage.KO, AppLanguage.resolveSystemLanguage(Locale.KOREA))
@@ -46,7 +49,7 @@ class SingeeI18nTest {
     fun concreteLanguagesExposeAutonymsAndLocales() {
         assertNull(AppLanguage.SYSTEM.toLocale())
         val concrete = AppLanguage.entries.filter { it != AppLanguage.SYSTEM }
-        assertEquals(6, concrete.size)
+        assertEquals(7, concrete.size)
         for (lang in concrete) {
             assertFalse("Autonym empty for $lang", lang.autonym.isBlank())
             assertNotNull("Locale missing for $lang", lang.toLocale())
@@ -66,6 +69,8 @@ class SingeeI18nTest {
             "values-en",
             "values-zh",
             "values-zh-rCN",
+            "values-zh-rTW",
+            "values-zh-rHK",
             "values-ja",
             "values-ko",
             "values-fr",

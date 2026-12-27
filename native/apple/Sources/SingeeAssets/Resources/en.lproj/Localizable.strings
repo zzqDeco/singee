@@ -151,6 +151,7 @@
 "ios.export.share_audio" = "Share Exported Audio";
 "ios.export.title" = "Export & Share";
 "ios.export.wav_subtitle" = "48 kHz Lossless";
+"ios.info.demo_loaded" = "Demo backing track loaded ({0}).";
 "ios.mix.alignment_reset" = "Reset";
 "ios.mix.alignment_slider_a11y" = "Vocal and backing track alignment";
 "ios.mix.auto_aligned" = "Auto-aligned vocal offset to {0}.";
@@ -182,8 +183,10 @@
 "ios.mode.title.replaykit_broadcast" = "System Audio Capture (App Audio)";
 "ios.model_pack.accept_and_enable" = "Accept License & Enable";
 "ios.model_pack.attribution" = "Attribution";
+"ios.model_pack.cancel_download" = "Cancel";
 "ios.model_pack.core_independence_body" = "Low-latency monitoring, split-track recording, mixing, auto pitch correction, and export are built in. Removing any pack never hides or damages saved projects.";
 "ios.model_pack.core_independence_title" = "Full Core Studio Without Any Model Packs";
+"ios.model_pack.download_button" = "Download";
 "ios.model_pack.import_button" = "Import .aimodel / Folder";
 "ios.model_pack.imported_pending_license" = "Model imported. Review the license in Model Packs and tap Accept License & Enable.";
 "ios.model_pack.importing" = "Importing…";
@@ -307,6 +310,7 @@
 "ios.record.stop_internal_capture" = "Stop Capture";
 "ios.record.stop_internal_capture_a11y" = "Stop system audio capture";
 "ios.record.stop_recording_a11y" = "Stop recording";
+"ios.record.try_demo_button" = "Try Demo Backing Track";
 "ios.record.volume_clipping" = "Input Too Loud";
 "ios.route.bluetooth_headphones" = "Bluetooth Headphones";
 "ios.route.builtin_speaker" = "Built-in Speaker";
@@ -468,6 +472,7 @@
 "mac.info.calibration_cleared" = "Cleared local acoustic profile for this device pair.";
 "mac.info.calibration_done" = "Acoustic calibration complete: suppression {0} dB, delay {1} ms, noise floor {2} dBFS.";
 "mac.info.clean_vocal_cache_cleared" = "Cleared extracted vocal cache and restored raw dry vocal.";
+"mac.info.demo_loaded" = "Demo backing track loaded ({0}). Ready to record.";
 "mac.info.echo_cancelled" = "Cancelled clean vocal extraction.";
 "mac.info.echo_delay_applied" = "Applied measured speaker delay as vocal alignment offset ({0} ms).";
 "mac.info.echo_denoised_no_bleed" = "No speaker bleed detected; completed DeepFilterNet3 48 kHz vocal denoising.";
@@ -518,6 +523,8 @@
 "mac.mode.replaykit_broadcast" = "System Broadcast";
 "mac.mode.vocal_only" = "Vocal Only";
 "mac.model.action.accept_license" = "Accept License & Enable";
+"mac.model.action.cancel_download" = "Cancel Download";
+"mac.model.action.download" = "Download Model Pack";
 "mac.model.action.import_local" = "Import Local .aimodel";
 "mac.model.action.importing" = "Importing…";
 "mac.model.action.remove" = "Remove Pack";
@@ -531,6 +538,7 @@
 "mac.model.license.weights_license" = "Weights License";
 "mac.model.meta.sha256" = "Canonical SHA-256";
 "mac.model.meta.size" = "Model Size";
+"mac.model.not_installed.consumer_hint" = "This optional on-device AI model pack is not installed yet. Download it directly (SHA-256 verified, runs 100% locally) or import a local .aimodel / .tar.gz pack. Singee's core monitoring, recording, mixing, and export work completely without model packs.";
 "mac.model.not_installed.hint" = "Run the command below in Terminal to convert and install the model for CoreAI, or import a prepared local .aimodel below:";
 "mac.model.pending_license.notice" = "Model files are imported locally. Review and accept the license and attribution terms above before enabling this offline AI pack.";
 "mac.model.remove_safe_note" = "Removing does not affect saved projects";
@@ -683,6 +691,7 @@
 "mac.record.file.replace" = "Change";
 "mac.record.file.restore_original" = "Restore Original";
 "mac.record.file.separating_default" = "Separating offline…";
+"mac.record.file.try_demo" = "Try Demo Backing";
 "mac.record.hero.dropped_samples" = "Dropped {0}";
 "mac.record.hero.monitoring_status" = "Mic Check Active · 48 kHz";
 "mac.record.hero.ready_status" = "Split-Track 48 kHz Lossless Ready";
@@ -825,6 +834,7 @@
 "mac.tracks.vocal_source" = "Vocal Source";
 "mac.tracks.vocal_volume" = "Vocal volume";
 "mac.tracks.wide_alignment_range" = "Wide ±10s";
+"models.demo.display_name" = "Singee Demo Backing (88 BPM · C Major)";
 "models.error.artifact_not_found" = "Model artifact does not exist.";
 "models.error.commit_pack_failed" = "Failed to commit staged model pack.";
 "models.error.config_not_found" = "Provided model config file does not exist.";
@@ -835,6 +845,7 @@
 "models.error.file_size_changed_hashing" = "Model file size changed while hashing.";
 "models.error.flush_metadata_failed" = "Failed to flush model pack metadata.";
 "models.error.inspect_attributes_failed" = "Failed to inspect model file attributes.";
+"models.error.invalid_gzip_or_tar" = "The model archive is invalid or corrupted. Please download it again.";
 "models.error.open_hash_file_failed" = "Failed to open model file for hashing.";
 "models.error.open_temp_metadata_failed" = "Failed to open temporary metadata file.";
 "models.error.read_hash_file_failed" = "Failed to read model file during hashing.";

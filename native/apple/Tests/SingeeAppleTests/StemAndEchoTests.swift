@@ -729,7 +729,10 @@ final class StemAndEchoTests: XCTestCase {
         let entry = try XCTUnwrap(ModelPackCatalog.entry(for: ModelPackCatalog.stemVocalRemovalID))
         XCTAssertEqual(entry.descriptor.format, .aimodel)
         XCTAssertTrue(entry.descriptor.nonCommercialOnly)
-        XCTAssertNil(entry.downloadURL)
+        XCTAssertEqual(
+            entry.downloadURL?.lastPathComponent,
+            "stem-mdx-inst-hq-3-1.1.0-coreai.tar.gz"
+        )
 
         let initialState = manager.status(for: entry.id)
         XCTAssertEqual(initialState, .notInstalled)

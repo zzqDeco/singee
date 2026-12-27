@@ -12,7 +12,6 @@ struct ModelPackSheet: View {
     let store: SingeeSessionStore
 
     @Environment(\.colorScheme) private var colorScheme
-    @State private var didCopyCommand = false
 
     private var entry: ModelPackCatalogEntry {
         store.activeModelSheetEntry
@@ -32,7 +31,6 @@ struct ModelPackSheet: View {
             set: { newID in
                 store.activeModelSheetPackID = newID
                 store.modelPackErrorMessage = nil
-                didCopyCommand = false
             }
         )
     }
@@ -95,13 +93,6 @@ struct ModelPackSheet: View {
         .fixedSize(horizontal: false, vertical: true)
         .background(SingeePalette.canvasBackground(colorScheme))
         .interactiveDismissDisabled(store.isImportingModelPack)
-        .task(id: didCopyCommand) {
-            guard didCopyCommand else { return }
-            try? await Task.sleep(for: .seconds(1.5))
-            if !Task.isCancelled {
-                didCopyCommand = false
-            }
-        }
     }
 
     // MARK: - Sections
@@ -248,30 +239,11 @@ struct ModelPackSheet: View {
     private var stateSpecificBody: some View {
         switch packState {
         case .notInstalled:
-            VStack(alignment: .leading, spacing: 6) {
-                Text(L10n.tr("mac.model.not_installed.hint"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                HStack(spacing: 8) {
-                    Text(entry.convertHintCommand)
-                        .font(.caption2.monospaced())
-                        .foregroundStyle(.primary)
-                        .textSelection(.enabled)
-                        .lineLimit(2)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-
-                    Button(didCopyCommand ? L10n.tr("mac.common.copied") : L10n.tr("mac.model.copy_command")) {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(entry.convertHintCommand, forType: .string)
-                        didCopyCommand = true
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                }
+            Text(L10n.tr("mac.model.not_installed.consumer_hint"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
                 .studioInset(cornerRadius: 10, padding: 10)
-            }
 
         case .installedPendingLicense:
             Text(L10n.tr("mac.model.pending_license.notice"))
@@ -310,7 +282,10 @@ struct ModelPackSheet: View {
         switch packState {
         case .notInstalled:
             HStack(spacing: 8) {
-                importButton
+                if entry.downloadURL != nil {
+                    downloadButton
+                }
+                importButton(prominent: entry.downloadURL == nil)
                 Spacer()
                 Button(L10n.tr("mac.common.close")) {
                     store.dismissModelPackSheet()
@@ -369,18 +344,21 @@ struct ModelPackSheet: View {
             }
 
         case .downloading:
-            HStack {
-                Spacer()
-                Button(L10n.tr("mac.common.close")) {
-                    store.dismissModelPackSheet()
+            HStack(spacing: 8) {
+                Button(L10n.tr("mac.model.action.cancel_download"), role: .destructive) {
+                    store.cancelModelPackDownload()
                 }
-                .keyboardShortcut(.cancelAction)
-                .accessibilityIdentifier("btn-close-model-sheet")
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("btn-cancel-model-download")
+                Spacer()
             }
 
         case .failed:
             HStack(spacing: 8) {
-                importButton
+                if entry.downloadURL != nil {
+                    downloadButton
+                }
+                importButton(prominent: entry.downloadURL == nil)
                 Button(L10n.tr("mac.model.action.remove"), role: .destructive) {
                     store.removeActiveModelPack()
                 }
@@ -396,8 +374,21 @@ struct ModelPackSheet: View {
         }
     }
 
-    private var importButton: some View {
+    private var downloadButton: some View {
         Button {
+            store.downloadActiveModelPack()
+        } label: {
+            Label(L10n.tr("mac.model.action.download"), systemImage: "icloud.and.arrow.down")
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(SingeePalette.vocalAccent)
+        .disabled(store.isImportingModelPack)
+        .accessibilityIdentifier("btn-download-model-pack")
+    }
+
+    @ViewBuilder
+    private func importButton(prominent: Bool) -> some View {
+        let button = Button {
             Task { await store.importLocalActiveModelPack() }
         } label: {
             HStack(spacing: 6) {
@@ -412,10 +403,17 @@ struct ModelPackSheet: View {
                 )
             }
         }
-        .buttonStyle(.borderedProminent)
-        .tint(SingeePalette.vocalAccent)
         .disabled(store.isImportingModelPack)
         .accessibilityIdentifier("btn-import-model-pack")
+
+        if prominent {
+            button
+                .buttonStyle(.borderedProminent)
+                .tint(SingeePalette.vocalAccent)
+        } else {
+            button
+                .buttonStyle(.bordered)
+        }
     }
 }
 #endif
