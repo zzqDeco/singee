@@ -728,7 +728,7 @@ fn apply_bgm_macro_vocal_rider(
     let last_hop = num_hops - 1;
     let mut state = hop_gain[0];
 
-    for n in 0..buf.len() {
+    for (n, sample) in buf.iter_mut().enumerate() {
         let m = (n / hop).min(last_hop);
         let next_m = (m + 1).min(last_hop);
         let frac = (n % hop) as f64 * inv_hop;
@@ -737,7 +737,7 @@ fn apply_bgm_macro_vocal_rider(
         state = coeff * state + (1.0 - coeff) * target;
         let vg = vad_gain.get(n).copied().unwrap_or(1.0).clamp(0.0, 1.0);
         let effective = 1.0 + (state - 1.0) * vg;
-        buf[n] *= effective;
+        *sample *= effective;
     }
 }
 

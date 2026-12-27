@@ -1044,14 +1044,14 @@ fn causal_exp_smooth(x: &[f64], tau_ms: f64) -> Vec<f64> {
     }
 
     let mut out = vec![0.0_f64; t_len];
-    for t in 0..t_len {
+    for (t, slot) in out.iter_mut().enumerate() {
         let mut acc = 0.0_f64;
         for (i, &w) in kernel.iter().enumerate() {
             let offset = (K_LEN - 1) - i;
             let src = t.saturating_sub(offset);
             acc += x[src] * w;
         }
-        out[t] = acc;
+        *slot = acc;
     }
     out
 }
@@ -1148,7 +1148,7 @@ fn apply_compressor_v4(
     }
     let t_env = n.div_ceil(ENV_HOP);
     let mut rms = vec![0.0_f64; t_env];
-    for e in 0..t_env {
+    for (e, slot) in rms.iter_mut().enumerate() {
         let start = e * ENV_HOP;
         let mut sq = 0.0_f64;
         for j in 0..ENV_HOP {
@@ -1157,7 +1157,7 @@ fn apply_compressor_v4(
                 sq += mono[idx] * mono[idx];
             }
         }
-        rms[e] = (sq / (ENV_HOP as f64)).max(EPS).sqrt();
+        *slot = (sq / (ENV_HOP as f64)).max(EPS).sqrt();
     }
 
     let fast_rms = causal_exp_smooth(&rms, attack_ms);

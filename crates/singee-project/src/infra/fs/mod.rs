@@ -2986,8 +2986,10 @@ mod tests {
         }
 
         // Export with mix_glue = 0.0 vs mix_glue = 1.0 and compare Mid vs Side 1950/2050 Hz ratio.
-        let mut s_off = VocalPolishSettings::default();
-        s_off.mix_glue = 0.0;
+        let s_off = VocalPolishSettings {
+            mix_glue: 0.0,
+            ..Default::default()
+        };
         save_project_polish(bundle, true, &s_off).unwrap();
         let out_off = dir.path().join("mix_off.wav");
         export_mix_wav(
@@ -3005,8 +3007,10 @@ mod tests {
         )
         .unwrap();
 
-        let mut s_on = VocalPolishSettings::default();
-        s_on.mix_glue = 1.0;
+        let s_on = VocalPolishSettings {
+            mix_glue: 1.0,
+            ..Default::default()
+        };
         save_project_polish(bundle, true, &s_on).unwrap();
         let out_on = dir.path().join("mix_on.wav");
         let stats_on = export_mix_wav(
