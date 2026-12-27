@@ -23,6 +23,7 @@ enum class AppLanguage(
 ) {
     SYSTEM("system", null, ""),
     ZH_HANS("zh-Hans", "zh-CN", "简体中文"),
+    ZH_HANT("zh-Hant", "zh-TW", "繁體中文"),
     EN("en", "en", "English"),
     JA("ja", "ja", "日本語"),
     KO("ko", "ko", "한국어"),
@@ -43,6 +44,7 @@ enum class AppLanguage(
             }
             val lower = cleaned.lowercase(Locale.ROOT)
             return when {
+                lower.contains("hant") || lower.startsWith("zh-tw") || lower.startsWith("zh-hk") || lower.startsWith("zh-mo") -> ZH_HANT
                 lower.startsWith("zh") -> ZH_HANS
                 lower.startsWith("en") -> EN
                 lower.startsWith("ja") -> JA
@@ -55,7 +57,10 @@ enum class AppLanguage(
 
         fun resolveSystemLanguage(locale: Locale = Locale.getDefault()): AppLanguage {
             val lang = locale.language.lowercase(Locale.ROOT)
+            val script = locale.script.lowercase(Locale.ROOT)
+            val country = locale.country.uppercase(Locale.ROOT)
             return when {
+                lang.startsWith("zh") && (script == "hant" || country == "TW" || country == "HK" || country == "MO") -> ZH_HANT
                 lang.startsWith("zh") -> ZH_HANS
                 lang.startsWith("ja") -> JA
                 lang.startsWith("ko") -> KO

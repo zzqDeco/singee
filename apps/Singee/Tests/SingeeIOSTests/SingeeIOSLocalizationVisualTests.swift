@@ -80,7 +80,7 @@ final class SingeeIOSLocalizationVisualTests: XCTestCase {
         window.frame = viewport
         window.backgroundColor = .systemBackground
 
-        let languages: [SingeeAppLanguage] = [.zhHans, .en, .ja, .ko, .fr, .de]
+        let languages: [SingeeAppLanguage] = [.zhHans, .zhHant, .en, .ja, .ko, .fr, .de]
 
         let screens: [(name: String, makeView: @MainActor () -> AnyView)] = [
             ("record", {

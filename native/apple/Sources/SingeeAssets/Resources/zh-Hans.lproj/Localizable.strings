@@ -151,6 +151,7 @@
 "ios.export.share_audio" = "分享导出的音频";
 "ios.export.title" = "导出与分享";
 "ios.export.wav_subtitle" = "48 kHz 无损";
+"ios.info.demo_loaded" = "已加载示例伴奏（{0}），可直接点击录音。";
 "ios.mix.alignment_reset" = "归零";
 "ios.mix.alignment_slider_a11y" = "人声与伴奏对齐";
 "ios.mix.auto_aligned" = "已智能校准人声对齐偏移为 {0}。";
@@ -182,8 +183,10 @@
 "ios.mode.title.replaykit_broadcast" = "系统内录伴奏（App 背景音）";
 "ios.model_pack.accept_and_enable" = "同意协议并启用";
 "ios.model_pack.attribution" = "署名信息";
+"ios.model_pack.cancel_download" = "取消下载";
 "ios.model_pack.core_independence_body" = "低延迟耳返、分轨录音、混音、自动修音与导出完全内置，移除任何模型包均不会隐藏或损坏已保存作品。";
 "ios.model_pack.core_independence_title" = "零模型包也可完整使用核心功能";
+"ios.model_pack.download_button" = "下载";
 "ios.model_pack.import_button" = "导入 .aimodel / 文件夹";
 "ios.model_pack.imported_pending_license" = "模型已导入，请在模型管理中阅读并点击「同意协议并启用」。";
 "ios.model_pack.importing" = "正在导入…";
@@ -307,6 +310,7 @@
 "ios.record.stop_internal_capture" = "停止内录";
 "ios.record.stop_internal_capture_a11y" = "停止系统内录";
 "ios.record.stop_recording_a11y" = "停止录音";
+"ios.record.try_demo_button" = "试用内置示例伴奏";
 "ios.record.volume_clipping" = "音量偏大";
 "ios.route.bluetooth_headphones" = "蓝牙耳机";
 "ios.route.builtin_speaker" = "内置扬声器";
@@ -468,6 +472,7 @@
 "mac.info.calibration_cleared" = "已清除当前设备组合的本机声学模型。";
 "mac.info.calibration_done" = "本机外放声学模型训练完成：背景消除 {0} dB，延迟 {1} ms，底噪 {2} dBFS。";
 "mac.info.clean_vocal_cache_cleared" = "已清除提取人声缓存并恢复原始干声。";
+"mac.info.demo_loaded" = "已加载内置示例伴奏（{0}），可直接开始录音测试。";
 "mac.info.echo_cancelled" = "已取消外放人声提取。";
 "mac.info.echo_delay_applied" = "已按实测外放延迟应用人声对齐偏移（{0} ms）。";
 "mac.info.echo_denoised_no_bleed" = "未检测到外放串音，已直接完成 DeepFilterNet3 48 kHz 人声净噪。";
@@ -518,6 +523,8 @@
 "mac.mode.replaykit_broadcast" = "系统内录";
 "mac.mode.vocal_only" = "仅人声";
 "mac.model.action.accept_license" = "同意许可并启用";
+"mac.model.action.cancel_download" = "取消下载";
+"mac.model.action.download" = "在线下载模型包";
 "mac.model.action.import_local" = "导入本地 .aimodel";
 "mac.model.action.importing" = "正在导入…";
 "mac.model.action.remove" = "移除模型包";
@@ -531,6 +538,7 @@
 "mac.model.license.weights_license" = "权重许可";
 "mac.model.meta.sha256" = "规范 SHA-256";
 "mac.model.meta.size" = "模型大小";
+"mac.model.not_installed.consumer_hint" = "此可选离线 AI 模型包尚未安装。可直接在线下载（校验 SHA-256 后本地运行），或导入已获取的 .aimodel / .tar.gz 模型包。不安装任何模型包时，Singee 核心耳返、录音、混音与导出仍可完整使用。";
 "mac.model.not_installed.hint" = "可先在终端运行以下命令将模型转换为 CoreAI 格式并自动安装，或直接点击下方导入已准备好的本地 .aimodel：";
 "mac.model.pending_license.notice" = "模型文件已导入本地。启用该离线 AI 模型前，请阅读并确认同意上方许可与署名条款。";
 "mac.model.remove_safe_note" = "移除不会影响任何已保存的作品";
@@ -683,6 +691,7 @@
 "mac.record.file.replace" = "更换";
 "mac.record.file.restore_original" = "恢复原曲";
 "mac.record.file.separating_default" = "正在离线分离…";
+"mac.record.file.try_demo" = "加载示例伴奏";
 "mac.record.hero.dropped_samples" = "丢帧 {0}";
 "mac.record.hero.monitoring_status" = "试麦监听中 · 48 kHz";
 "mac.record.hero.ready_status" = "双轨 48 kHz 无损就绪";
@@ -825,6 +834,7 @@
 "mac.tracks.vocal_source" = "人声音源";
 "mac.tracks.vocal_volume" = "人声音量";
 "mac.tracks.wide_alignment_range" = "大范围 ±10s";
+"models.demo.display_name" = "Singee 示例伴奏（88 BPM · C 大调）";
 "models.error.artifact_not_found" = "模型文件不存在。";
 "models.error.commit_pack_failed" = "无法提交已暂存的模型包。";
 "models.error.config_not_found" = "指定的模型配置文件不存在。";
@@ -835,6 +845,7 @@
 "models.error.file_size_changed_hashing" = "计算校验和期间模型文件大小发生变化。";
 "models.error.flush_metadata_failed" = "无法将模型包元数据写入磁盘。";
 "models.error.inspect_attributes_failed" = "无法读取模型文件属性。";
+"models.error.invalid_gzip_or_tar" = "模型压缩包格式无效或已损坏，请重新下载后重试。";
 "models.error.open_hash_file_failed" = "无法打开模型文件以计算校验和。";
 "models.error.open_temp_metadata_failed" = "无法打开临时元数据文件。";
 "models.error.read_hash_file_failed" = "计算校验和时读取模型文件失败。";

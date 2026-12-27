@@ -11,9 +11,9 @@ final class SingeeLocalizationTests: XCTestCase {
         super.tearDown()
     }
 
-    func testAllSixLocalesPresentWithIdenticalKeySets() {
+    func testAllSevenLocalesPresentWithIdenticalKeySets() {
         let codes = SingeeAppLanguage.supportedLanguageCodes
-        XCTAssertEqual(codes, ["zh-Hans", "en", "ja", "ko", "fr", "de"])
+        XCTAssertEqual(codes, ["zh-Hans", "zh-Hant", "en", "ja", "ko", "fr", "de"])
 
         let englishKeys = SingeeL10n.allKeys(for: "en")
         XCTAssertFalse(englishKeys.isEmpty, "Expected non-empty English Localizable.strings")
@@ -36,8 +36,9 @@ final class SingeeLocalizationTests: XCTestCase {
         }
     }
 
-    func testSystemLanguageAutonymAcrossAllSixLanguages() {
+    func testSystemLanguageAutonymAcrossAllSevenLanguages() {
         XCTAssertEqual(SingeeL10n.tr("common.language.system", languageCode: "zh-Hans"), "跟随系统")
+        XCTAssertEqual(SingeeL10n.tr("common.language.system", languageCode: "zh-Hant"), "跟隨系統")
         XCTAssertEqual(SingeeL10n.tr("common.language.system", languageCode: "en"), "System Default")
         XCTAssertEqual(SingeeL10n.tr("common.language.system", languageCode: "ja"), "システム設定に従う")
         XCTAssertEqual(SingeeL10n.tr("common.language.system", languageCode: "ko"), "시스템 기본값")
@@ -101,7 +102,9 @@ final class SingeeLocalizationTests: XCTestCase {
     }
 
     func testSystemLocaleResolution() {
-        XCTAssertEqual(SingeeAppLanguage.resolveSystemLanguageCode(preferredLanguages: ["zh-Hant-TW", "en-US"]), "zh-Hans")
+        XCTAssertEqual(SingeeAppLanguage.resolveSystemLanguageCode(preferredLanguages: ["zh-Hant-TW", "en-US"]), "zh-Hant")
+        XCTAssertEqual(SingeeAppLanguage.resolveSystemLanguageCode(preferredLanguages: ["zh-HK", "en-US"]), "zh-Hant")
+        XCTAssertEqual(SingeeAppLanguage.resolveSystemLanguageCode(preferredLanguages: ["zh-Hans-SG", "en-US"]), "zh-Hans")
         XCTAssertEqual(SingeeAppLanguage.resolveSystemLanguageCode(preferredLanguages: ["ja-JP"]), "ja")
         XCTAssertEqual(SingeeAppLanguage.resolveSystemLanguageCode(preferredLanguages: ["ko-KR"]), "ko")
         XCTAssertEqual(SingeeAppLanguage.resolveSystemLanguageCode(preferredLanguages: ["fr-CA"]), "fr")

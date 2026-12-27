@@ -151,6 +151,7 @@
 "ios.export.share_audio" = "내보낸 오디오 공유";
 "ios.export.title" = "내보내기 및 공유";
 "ios.export.wav_subtitle" = "48 kHz 무손실";
+"ios.info.demo_loaded" = "데모 반주를 불러왔습니다({0}).";
 "ios.mix.alignment_reset" = "초기화";
 "ios.mix.alignment_slider_a11y" = "보컬 및 반주 정렬";
 "ios.mix.auto_aligned" = "보컬 정렬 오프셋을 {0}(으)로 자동 보정했습니다.";
@@ -182,8 +183,10 @@
 "ios.mode.title.replaykit_broadcast" = "시스템 내부 녹음 (앱 오디오)";
 "ios.model_pack.accept_and_enable" = "동의하고 활성화";
 "ios.model_pack.attribution" = "저작자 표시";
+"ios.model_pack.cancel_download" = "취소";
 "ios.model_pack.core_independence_body" = "저지연 실시간 모니터, 분리 트랙 녹음, 믹싱, 자동 음정 보정 및 내보내기는 기본 내장되어 있으며, 모델 팩을 제거해도 저장된 프로젝트에 영향을 주지 않습니다.";
 "ios.model_pack.core_independence_title" = "모델 팩 없이도 모든 핵심 기능 사용 가능";
+"ios.model_pack.download_button" = "다운로드";
 "ios.model_pack.import_button" = ".aimodel / 폴더 가져오기";
 "ios.model_pack.imported_pending_license" = "모델을 가져왔습니다. 모델 관리에서 약관을 확인하고 「동의하고 활성화」를 눌러 주세요.";
 "ios.model_pack.importing" = "가져오는 중…";
@@ -307,6 +310,7 @@
 "ios.record.stop_internal_capture" = "내녹음 중지";
 "ios.record.stop_internal_capture_a11y" = "시스템 내부 녹음 중지";
 "ios.record.stop_recording_a11y" = "녹음 중지";
+"ios.record.try_demo_button" = "내장 데모 반주 체험";
 "ios.record.volume_clipping" = "입력 음량 과다";
 "ios.route.bluetooth_headphones" = "블루투스 이어폰";
 "ios.route.builtin_speaker" = "내장 스피커";
@@ -468,6 +472,7 @@
 "mac.info.calibration_cleared" = "현재 장치 조합의 로컬 음향 모델을 지웠습니다.";
 "mac.info.calibration_done" = "로컬 음향 모델 학습 완료: 배경 제거 {0} dB, 지연 {1} ms, 노이즈 플로어 {2} dBFS.";
 "mac.info.clean_vocal_cache_cleared" = "추출된 보컬 캐시를 지우고 원본 드라이 보컬로 복원했습니다.";
+"mac.info.demo_loaded" = "내장 데모 반주를 불러왔습니다({0}). 바로 녹음할 수 있습니다.";
 "mac.info.echo_cancelled" = "보컬 추출을 취소했습니다.";
 "mac.info.echo_delay_applied" = "실측 스피커 지연을 보컬 정렬 오프셋({0} ms)으로 적용했습니다.";
 "mac.info.echo_denoised_no_bleed" = "스피커 유입음이 없어 DeepFilterNet3 48 kHz 보컬 노이즈 제거를 바로 완료했습니다.";
@@ -518,6 +523,8 @@
 "mac.mode.replaykit_broadcast" = "시스템 녹음";
 "mac.mode.vocal_only" = "보컬 전용";
 "mac.model.action.accept_license" = "라이선스 동의 및 활성화";
+"mac.model.action.cancel_download" = "다운로드 취소";
+"mac.model.action.download" = "모델 팩 다운로드";
 "mac.model.action.import_local" = "로컬 .aimodel 가져오기";
 "mac.model.action.importing" = "가져오는 중…";
 "mac.model.action.remove" = "모델 팩 제거";
@@ -531,6 +538,7 @@
 "mac.model.license.weights_license" = "가중치 라이선스";
 "mac.model.meta.sha256" = "표준 SHA-256";
 "mac.model.meta.size" = "모델 크기";
+"mac.model.not_installed.consumer_hint" = "이 선택형 온디바이스 AI 모델 팩은 아직 설치되지 않았습니다. 직접 다운로드(SHA-256 검증 후 100% 로컬 실행)하거나 로컬 .aimodel / .tar.gz 팩을 가져올 수 있습니다. 모델 팩 없이도 핵심 모니터링, 녹음, 믹싱, 내보내기 기능을 모두 사용할 수 있습니다.";
 "mac.model.not_installed.hint" = "터미널에서 아래 명령어를 실행해 CoreAI 형식으로 변환 및 설치하거나, 준비된 로컬 .aimodel 파일을 아래에서 가져오세요:";
 "mac.model.pending_license.notice" = "모델 파일을 로컬로 가져왔습니다. 이 오프라인 AI 모델을 활성화하기 전에 위의 라이선스 및 저작자 표시 조항에 동의해 주세요.";
 "mac.model.remove_safe_note" = "제거해도 저장된 프로젝트에는 영향을 주지 않습니다";
@@ -683,6 +691,7 @@
 "mac.record.file.replace" = "변경";
 "mac.record.file.restore_original" = "원곡 복원";
 "mac.record.file.separating_default" = "오프라인 분리 중…";
+"mac.record.file.try_demo" = "데모 반주 불러오기";
 "mac.record.hero.dropped_samples" = "드롭 {0}";
 "mac.record.hero.monitoring_status" = "마이크 테스트 중 · 48 kHz";
 "mac.record.hero.ready_status" = "듀얼 트랙 48 kHz 무손실 준비됨";
@@ -825,6 +834,7 @@
 "mac.tracks.vocal_source" = "보컬 소스";
 "mac.tracks.vocal_volume" = "보컬 볼륨";
 "mac.tracks.wide_alignment_range" = "광범위 ±10s";
+"models.demo.display_name" = "Singee 데모 반주 (88 BPM · C 장조)";
 "models.error.artifact_not_found" = "모델 파일이 존재하지 않습니다.";
 "models.error.commit_pack_failed" = "준비된 모델 팩을 적용하지 못했습니다.";
 "models.error.config_not_found" = "지정한 모델 구성 파일이 존재하지 않습니다.";
@@ -835,6 +845,7 @@
 "models.error.file_size_changed_hashing" = "해시 계산 중 모델 파일 크기가 변경되었습니다.";
 "models.error.flush_metadata_failed" = "모델 팩 메타데이터를 디스크에 기록하지 못했습니다.";
 "models.error.inspect_attributes_failed" = "모델 파일 속성을 확인하지 못했습니다.";
+"models.error.invalid_gzip_or_tar" = "모델 압축 파일이 올바르지 않거나 손상되었습니다. 다시 다운로드해 주세요.";
 "models.error.open_hash_file_failed" = "해시 계산을 위해 모델 파일을 열지 못했습니다.";
 "models.error.open_temp_metadata_failed" = "임시 메타데이터 파일을 열지 못했습니다.";
 "models.error.read_hash_file_failed" = "해시 계산 중 모델 파일을 읽지 못했습니다.";
