@@ -8,7 +8,10 @@ pub mod voxglue;
 pub use biquad::Biquad;
 pub use room_purify::SpectralRoomPurifier;
 pub use vocal_chain::StudioVocalChainProcessor;
-pub use voxglue::VoxGlueV4ConsoleProcessor;
+pub use voxglue::{
+    VOXGLUE_V4_PRE_ANCHOR_TARGET_DB, VoxGlueV4ConsoleProcessor, apply_vocal_pre_anchor_48k,
+    compute_vocal_pre_anchor_gain_48k,
+};
 
 use crate::domain::{DenoiserPort, MixError};
 

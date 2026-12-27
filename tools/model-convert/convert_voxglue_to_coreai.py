@@ -64,14 +64,14 @@ WEIGHTS_ATTRIBUTION = (
 
 PRESETS: dict[str, dict[str, Any]] = {
     "mix-voxglue-v4": {
-        "version": "0.4.0",
+        "version": "0.4.2",
         "vocal_profile": "general",
         "weights_license": WEIGHTS_LICENSE,
         "attribution": WEIGHTS_ATTRIBUTION,
         "non_commercial_only": True,
     },
     "mix-voxglue-dfnet3-v4": {
-        "version": "0.4.0",
+        "version": "0.4.2",
         "vocal_profile": "dfnet3",
         "weights_license": WEIGHTS_LICENSE,
         "attribution": WEIGHTS_ATTRIBUTION,
@@ -131,7 +131,7 @@ def build_runtime_config(
 ) -> dict[str, Any]:
     """Builds the runtime `voxglue_config.json` consumed by Apple CoreAI and Android ONNX engines."""
     base: dict[str, Any] = dict(raw_cfg) if raw_cfg else {}
-    return {
+    out_cfg: dict[str, Any] = {
         "schemaVersion": int(base.get("schemaVersion", 1)),
         "packId": pack_id,
         "version": str(base.get("version", preset["version"])),
@@ -139,6 +139,12 @@ def build_runtime_config(
         "featureSet": str(base.get("featureSet", "v4")),
         "consoleVersion": int(base.get("consoleVersion", 4)),
         "inferMoeTau": float(base.get("inferMoeTau", 0.12)),
+        "preAnchorVocalLufs": bool(base.get("preAnchorVocalLufs", False)),
+        "preAnchorTargetDb": float(base.get("preAnchorTargetDb", -1.5)),
+        "expertDynamicsSkip": bool(base.get("expertDynamicsSkip", False)),
+        "globalMaskingSkip": bool(base.get("globalMaskingSkip", False)),
+        "voicedGatedRider": bool(base.get("voicedGatedRider", False)),
+        "softplusBgmCarver": bool(base.get("softplusBgmCarver", False)),
         "useRefStream": bool(base.get("useRefStream", False)),
         "numExperts": int(base.get("numExperts", 4)),
         "vocalProfile": str(base.get("vocalProfile", preset["vocal_profile"])),
@@ -164,6 +170,9 @@ def build_runtime_config(
         "vocalEqCentersHz": list(base.get("vocalEqCentersHz", DEFAULT_VOCAL_EQ_CENTERS_HZ)),
         "bgmMidCutCentersHz": list(base.get("bgmMidCutCentersHz", DEFAULT_BGM_MID_CUT_CENTERS_HZ)),
     }
+    if "outputRanges" in base:
+        out_cfg["outputRanges"] = base["outputRanges"]
+    return out_cfg
 
 
 def _load_pytorch_model_from_checkpoint(

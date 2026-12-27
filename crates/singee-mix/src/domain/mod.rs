@@ -424,7 +424,7 @@ impl VoxGlueRenderControls {
 pub struct VoxGlueConsoleOutput {
     /// Interleaved stereo 48 kHz processed vocal (`2 * vocal_mono.len()` samples).
     pub vocal_wet_stereo: Vec<f32>,
-    /// Track-locked neural vocal gain hint in dB (`[-12, +12]`).
+    /// Track-locked neural vocal gain hint in dB (`[-6.5, +6.5]`).
     pub locked_vocal_gain_db: f32,
     /// Track-locked neural BGM gain hint in dB (`[-12, +12]`).
     pub locked_bgm_gain_db: f32,
