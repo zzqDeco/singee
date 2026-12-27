@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Singee — On-Device Split-Track Vocal Studio</title>
+  <style>
+    :root { color-scheme: light dark; --bg: #0f1115; --card: #181c24; --fg: #f3f5f8; --muted: #a2aab8; --accent: #ff5c7c; --border: #2a3140; }
+    @media (prefers-color-scheme: light) {
+      :root { --bg: #f8f9fc; --card: #ffffff; --fg: #12161f; --muted: #5a6475; --accent: #e03d62; --border: #e3e7ef; }
+    }
+    body { margin: 0; font: 16px/1.65 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; background: var(--bg); color: var(--fg); }
+    main { max-width: 780px; margin: 0 auto; padding: 48px 20px 72px; }
+    h1 { font-size: 2.1rem; letter-spacing: -0.02em; margin: 0 0 8px; }
+    p.lead { color: var(--muted); font-size: 1.08rem; margin: 0 0 28px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 22px 24px; margin-bottom: 18px; }
+    .links { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 20px; }
+    a.btn { display: inline-block; padding: 10px 18px; border-radius: 999px; text-decoration: none; font-weight: 600; border: 1px solid var(--border); color: var(--fg); }
+    a.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    footer { margin-top: 40px; font-size: 0.9rem; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Singee</h1>
+    <p class="lead">Free, open-source, 100% on-device split-track vocal studio for macOS 27 and iOS 27.</p>
+
+    <div class="card">
+      <h2>Highlights</h2>
+      <ul>
+        <li><strong>Non-destructive split-track recording</strong>: captures clean dry vocal (<code>vocal_raw.wav</code>) and accompaniment (<code>bgm_raw.wav</code>) separately at 48 kHz.</li>
+        <li><strong>Zero cloud lock-in</strong>: monitoring, pitch refinement, mixing, and optional CoreAI neural processing run entirely on your Apple Silicon Mac, iPhone, or iPad.</li>
+        <li><strong>7 Languages</strong>: English, 简体中文, 繁體中文, 日本語, 한국어, Français, Deutsch.</li>
+        <li><strong>Free &amp; Apache-2.0</strong>: no subscription, no ads, no tracking, and no account required.</li>
+      </ul>
+      <div class="links">
+        <a class="btn primary" href="./privacy.html">Privacy Policy</a>
+        <a class="btn" href="./support.html">Support &amp; FAQ</a>
+        <a class="btn" href="https://github.com/zzqDeco/singee">GitHub Repository</a>
+      </div>
+    </div>
+
+    <footer>Copyright © 2026 Ziqian Zhao · Core software licensed under Apache-2.0.</footer>
+  </main>
+</body>
+</html>

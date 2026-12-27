@@ -279,6 +279,7 @@ final class IOSSessionStore {
     private var echoTask: Task<Void, Never>?
     private var polishDebounceTask: Task<Void, Never>?
     private var polishTask: Task<Void, Never>?
+    private var modelDownloadTask: Task<Void, Never>?
     private var activeStemJobID: UUID?
     private var activeEchoJobID: UUID?
     private var activePolishJobID: UUID?
@@ -926,6 +927,48 @@ final class IOSSessionStore {
             }
             if !bannerIsError {
                 setInfo(L10n.fmt("ios.record.bgm_loaded", url.lastPathComponent, Self.formatDuration(seconds: durationSec)))
+            }
+        } catch let error as IOSAudioEngineError {
+            setError(Self.describeEngineError(error))
+        } catch {
+            setError(L10n.tr("ios.error.bgm_read_failed"))
+        }
+    }
+
+    func loadDemoAccompaniment() async {
+        guard !isRecording else {
+            setError(L10n.tr("ios.error.bgm_change_locked"))
+            return
+        }
+        guard !isSeparatingLoadedFile else {
+            setError(L10n.tr("ios.error.bgm_change_while_separating"))
+            return
+        }
+
+        isLoadingAccompaniment = true
+        defer { isLoadingAccompaniment = false }
+
+        do {
+            let demoURL = try await Task.detached(priority: .userInitiated) {
+                try DemoAccompanimentGenerator.ensureDemoTrackURL()
+            }.value
+            let durationSec = try await engine.loadAccompanimentAsset(url: demoURL)
+            let cacheWavURL = makeImportedBgmWavURL(for: demoURL)
+            let eng = engine
+            try await Task.detached(priority: .userInitiated) {
+                try eng.writeLoadedAccompanimentWav(to: cacheWavURL)
+            }.value
+
+            loadedLocalWavURL = cacheWavURL
+            loadedFileName = DemoAccompanimentGenerator.displayName
+            loadedFileDurationSec = durationSec
+            loadedFileUsingInstrumental = false
+            engine.resetAccompanimentPosition(toSeconds: 0)
+            if selectedMode != .filePlayback && availableModes.contains(.filePlayback) {
+                switchMode(.filePlayback)
+            }
+            if !bannerIsError {
+                setInfo(L10n.fmt("ios.info.demo_loaded", Self.formatDuration(seconds: durationSec)))
             }
         } catch let error as IOSAudioEngineError {
             setError(Self.describeEngineError(error))
@@ -2057,6 +2100,69 @@ final class IOSSessionStore {
         } catch {
             modelPackErrorMessage = Self.describeModelPackError(error)
         }
+    }
+
+    private func setModelPackState(_ newState: ModelPackInstallState, for packID: String) {
+        switch packID {
+        case denoisePackEntry.id:
+            denoisePackState = newState
+        case voxglueGeneralPackEntry.id:
+            voxglueGeneralPackState = newState
+        case voxglueDfnet3PackEntry.id:
+            voxglueDfnet3PackState = newState
+        default:
+            stemPackState = newState
+        }
+    }
+
+    func downloadModelPack(packID: String) {
+        guard !isImportingModelPack else { return }
+        let targetEntry = entry(for: packID)
+        guard targetEntry.downloadURL != nil else {
+            modelPackErrorMessage = Self.describeModelPackError(ModelPackError.downloadUnavailable)
+            return
+        }
+
+        isImportingModelPack = true
+        importingPackID = packID
+        modelPackErrorMessage = nil
+        setModelPackState(.downloading(progress: 0.02), for: packID)
+
+        let manager = modelPackManager
+        modelDownloadTask?.cancel()
+        modelDownloadTask = Task { @MainActor [weak self] in
+            defer {
+                self?.isImportingModelPack = false
+                self?.importingPackID = nil
+                self?.modelDownloadTask = nil
+            }
+            do {
+                _ = try await manager.downloadModelPack(
+                    for: targetEntry,
+                    acceptLicense: false
+                ) { [weak self] progress in
+                    Task { @MainActor [weak self] in
+                        guard let self, self.isImportingModelPack else { return }
+                        self.setModelPackState(.downloading(progress: progress), for: packID)
+                    }
+                }
+                self?.refreshModelPackState()
+                self?.setInfo(L10n.tr("ios.model_pack.imported_pending_license"))
+            } catch is CancellationError {
+                self?.refreshModelPackState()
+            } catch {
+                self?.refreshModelPackState()
+                self?.modelPackErrorMessage = Self.describeModelPackError(error)
+            }
+        }
+    }
+
+    func cancelModelPackDownload() {
+        modelDownloadTask?.cancel()
+        modelDownloadTask = nil
+        isImportingModelPack = false
+        importingPackID = nil
+        refreshModelPackState()
     }
 
     func importModelPack(packID: String, from url: URL) async {

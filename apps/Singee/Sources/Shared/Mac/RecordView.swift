@@ -441,16 +441,29 @@ struct RecordView: View {
                     .frame(maxWidth: 640)
                 }
             } else {
-                Button {
-                    store.importAccompanimentFile()
-                } label: {
-                    Label(L10n.tr("mac.record.file.choose"), systemImage: "plus.circle.fill")
-                        .font(.callout.weight(.medium))
+                HStack(spacing: 10) {
+                    Button {
+                        store.importAccompanimentFile()
+                    } label: {
+                        Label(L10n.tr("mac.record.file.choose"), systemImage: "plus.circle.fill")
+                            .font(.callout.weight(.medium))
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(SingeePalette.vocalAccent)
+                    .controlSize(.regular)
+                    .disabled(store.isRecording)
+
+                    Button {
+                        store.loadDemoAccompaniment()
+                    } label: {
+                        Label(L10n.tr("mac.record.file.try_demo"), systemImage: "waveform.badge.plus")
+                            .font(.callout.weight(.medium))
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.regular)
+                    .disabled(store.isRecording)
+                    .accessibilityIdentifier("btn-try-demo-bgm")
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(SingeePalette.vocalAccent)
-                .controlSize(.regular)
-                .disabled(store.isRecording)
             }
         }
     }

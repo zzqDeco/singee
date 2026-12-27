@@ -292,25 +292,41 @@ struct IOSRecordView: View {
                     .padding(.horizontal, 4)
                 }
             } else {
-                Button {
-                    showAccompanimentImporter = true
-                } label: {
-                    HStack(spacing: 8) {
-                        if store.isLoadingAccompaniment {
-                            ProgressView().controlSize(.small)
-                            Text(L10n.tr("ios.record.parsing_audio"))
-                        } else {
-                            Image(systemName: "plus.circle.fill")
-                            Text(L10n.tr("ios.record.import_bgm_button"))
+                VStack(spacing: 8) {
+                    Button {
+                        showAccompanimentImporter = true
+                    } label: {
+                        HStack(spacing: 8) {
+                            if store.isLoadingAccompaniment {
+                                ProgressView().controlSize(.small)
+                                Text(L10n.tr("ios.record.parsing_audio"))
+                            } else {
+                                Image(systemName: "plus.circle.fill")
+                                Text(L10n.tr("ios.record.import_bgm_button"))
+                            }
                         }
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
                     }
-                    .font(.subheadline.weight(.semibold))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
+                    .buttonStyle(.borderedProminent)
+                    .tint(SingeePalette.vocalAccent)
+                    .disabled(store.isRecording || store.isLoadingAccompaniment)
+
+                    Button {
+                        Task {
+                            await store.loadDemoAccompaniment()
+                        }
+                    } label: {
+                        Label(L10n.tr("ios.record.try_demo_button"), systemImage: "waveform.badge.plus")
+                            .font(.caption.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 4)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(store.isRecording || store.isLoadingAccompaniment)
+                    .accessibilityIdentifier("ios-btn-try-demo-bgm")
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(SingeePalette.vocalAccent)
-                .disabled(store.isRecording || store.isLoadingAccompaniment)
             }
         }
     }

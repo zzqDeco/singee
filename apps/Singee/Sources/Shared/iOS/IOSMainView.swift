@@ -392,6 +392,22 @@ struct IOSModelPackSheet: View {
         switch state {
         case .notInstalled, .failed:
             HStack(spacing: 10) {
+                if entry.downloadURL != nil {
+                    Button {
+                        store.downloadModelPack(packID: entry.id)
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "icloud.and.arrow.down")
+                            Text(L10n.tr("ios.model_pack.download_button"))
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(SingeePalette.vocalAccent)
+                    .disabled(store.isImportingModelPack)
+                }
+
                 Button {
                     importTargetPackID = entry.id
                     showFileImporter = true
@@ -405,10 +421,9 @@ struct IOSModelPackSheet: View {
                         Text(isImportingThis ? L10n.tr("ios.model_pack.importing") : L10n.tr("ios.model_pack.import_button"))
                     }
                     .font(.subheadline.weight(.semibold))
-                    .frame(maxWidth: .infinity)
+                    .frame(maxWidth: entry.downloadURL == nil ? .infinity : nil)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(SingeePalette.vocalAccent)
+                .buttonStyle(.bordered)
                 .disabled(store.isImportingModelPack)
 
                 if case .failed = state {
@@ -461,8 +476,15 @@ struct IOSModelPackSheet: View {
             }
 
         case let .downloading(progress):
-            ProgressView(value: min(max(progress, 0), 1), total: 1.0)
-                .tint(SingeePalette.bgmAccent)
+            HStack(spacing: 10) {
+                ProgressView(value: min(max(progress, 0), 1), total: 1.0)
+                    .tint(SingeePalette.bgmAccent)
+                Button(L10n.tr("ios.model_pack.cancel_download"), role: .destructive) {
+                    store.cancelModelPackDownload()
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
         }
     }
 
