@@ -18,11 +18,12 @@ final class SingeeMacAppDelegate: NSObject, NSApplicationDelegate {
 }
 
 private struct SingeeMacWindowRoot: View {
+    let store: SingeeSessionStore
     @Environment(\.openWindow) private var openWindow
     let onBindOpenWindow: (@escaping @MainActor () -> Void) -> Void
 
     var body: some View {
-        MacMainView()
+        MacMainView(store: store)
             .onAppear {
                 let action = openWindow
                 onBindOpenWindow {
@@ -47,6 +48,7 @@ private struct SingeeLocaleRoot<Content: View>: View {
 struct SingeeApp: App {
     #if os(macOS)
     @NSApplicationDelegateAdaptor(SingeeMacAppDelegate.self) private var appDelegate
+    @State private var macStore = SingeeSessionStore()
     #endif
 
     init() {
@@ -57,13 +59,19 @@ struct SingeeApp: App {
         #if os(macOS)
         Window("Singee", id: "main") {
             SingeeLocaleRoot {
-                SingeeMacWindowRoot { handler in
+                SingeeMacWindowRoot(store: macStore) { handler in
                     appDelegate.openMainWindow = handler
                 }
             }
         }
         .defaultSize(width: 1080, height: 780)
         .windowResizability(.contentMinSize)
+
+        Settings {
+            SingeeLocaleRoot {
+                MacSettingsView(store: macStore)
+            }
+        }
         #else
         WindowGroup {
             SingeeLocaleRoot {

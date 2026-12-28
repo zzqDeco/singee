@@ -102,6 +102,8 @@ data class SingeeUiState(
     val modelPacks: List<AndroidModelPackUiItem> = emptyList(),
     val pendingLicensePackCount: Int = 0,
     val echoUseAiResidualCleanup: Boolean = true,
+    val projectsStorageBytes: Long = 0L,
+    val modelsStorageBytes: Long = 0L,
     val availableModes: List<AccompanimentMode> = listOf(
         AccompanimentMode.SYSTEM_PASSTHROUGH,
         AccompanimentMode.FILE_PLAYBACK,
@@ -157,6 +159,15 @@ data class SingeeUiState(
 
     val denoisePackReady: Boolean
         get() = modelPacks.firstOrNull { it.entry.id == AndroidModelPackCatalog.VOCAL_DENOISE_ID }?.state?.isReady == true
+
+    val readyCapabilityCount: Int
+        get() {
+            val stem = if (stemPackReady) 1 else 0
+            val denoise = if (denoisePackReady) 1 else 0
+            val vgGen = modelPacks.firstOrNull { it.entry.id == AndroidModelPackCatalog.VOXGLUE_GENERAL_ID }?.state?.isReady == true
+            val vgDf = modelPacks.firstOrNull { it.entry.id == AndroidModelPackCatalog.VOXGLUE_DFNET3_ID }?.state?.isReady == true
+            return stem + denoise + (if (vgGen && vgDf) 1 else 0)
+        }
 }
 
 internal fun supportedAndroidModes(caps: PlatformCapabilities): List<AccompanimentMode> {
@@ -172,6 +183,7 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
     private val prefs = application.getSharedPreferences("singee_prefs", Context.MODE_PRIVATE)
     private val projectsDir = File(application.filesDir, "projects").apply { mkdirs() }
     private val exportsDir = File(application.filesDir, "exports").apply { mkdirs() }
+    private val modelsDir = File(application.filesDir, "models").apply { mkdirs() }
     private val mixPlayer = AndroidMixPlayer()
     private val modelPackManager = AndroidModelPackManager(application, i18n)
     private val inferenceMutex = Mutex()
@@ -185,6 +197,7 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
     private var polishDebounceJob: Job? = null
     private var aiJob: Job? = null
     private var bannerDismissJob: Job? = null
+    private var storageUsageJob: Job? = null
 
     private val _uiState = MutableStateFlow(SingeeUiState())
     val uiState: StateFlow<SingeeUiState> = _uiState.asStateFlow()
@@ -228,6 +241,7 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
         reloadProjects()
+        refreshStorageUsage()
     }
 
     override fun onCleared() {
@@ -240,6 +254,7 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
         downloadJobs.values.forEach { it.cancel() }
         downloadJobs.clear()
         bannerDismissJob?.cancel()
+        storageUsageJob?.cancel()
         mixPlayer.release()
         super.onCleared()
     }
@@ -332,6 +347,75 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
         }
         val pending = items.count { it.state is AndroidModelPackState.InstalledPendingLicense }
         _uiState.update { it.copy(modelPacks = items, pendingLicensePackCount = pending) }
+        refreshStorageUsage()
+    }
+
+    fun refreshStorageUsage() {
+        storageUsageJob?.cancel()
+        storageUsageJob = viewModelScope.launch {
+            val (projBytes, modBytes) = withContext(Dispatchers.IO) {
+                directoryBytes(projectsDir) to directoryBytes(modelsDir)
+            }
+            _uiState.update {
+                it.copy(
+                    projectsStorageBytes = projBytes,
+                    modelsStorageBytes = modBytes,
+                )
+            }
+        }
+    }
+
+    private fun directoryBytes(root: File): Long {
+        if (!root.exists()) return 0L
+        return runCatching {
+            root.walkTopDown().filter { it.isFile }.sumOf { it.length().coerceAtLeast(0L) }
+        }.getOrDefault(0L)
+    }
+
+    fun downloadAllAvailableModelPacks() {
+        val current = _uiState.value.modelPacks
+        for (item in current) {
+            if (item.entry.downloadUrl != null && !item.state.isInstalled) {
+                downloadModelPack(item.entry.id)
+            }
+        }
+    }
+
+    fun acceptModelPackLicenses(packIds: List<String>) {
+        val pendingIds = packIds.filter { id ->
+            _uiState.value.modelPacks.firstOrNull { it.entry.id == id }?.state is AndroidModelPackState.InstalledPendingLicense
+        }
+        if (pendingIds.isEmpty()) return
+        runCatching {
+            for (id in pendingIds) {
+                modelPackManager.acceptLicense(id)
+            }
+        }.onSuccess {
+            refreshModelPackStates()
+            val label = if (pendingIds.size == 1) {
+                AndroidModelPackCatalog.entry(pendingIds.first())?.displayName(i18n) ?: pendingIds.first()
+            } else if (pendingIds.all { it == AndroidModelPackCatalog.VOXGLUE_GENERAL_ID || it == AndroidModelPackCatalog.VOXGLUE_DFNET3_ID }) {
+                i18n.str(R.string.settings_voxglue_bundle_name)
+            } else {
+                i18n.str(R.string.settings_section_offline_ai)
+            }
+            setInfo(i18n.str(R.string.msg_model_enabled_fmt, label))
+        }.onFailure { err ->
+            val detail = err.message ?: i18n.str(R.string.msg_retry)
+            setError(i18n.str(R.string.msg_model_enable_failed_fmt, detail))
+        }
+    }
+
+    fun removeModelPacks(packIds: List<String>) {
+        if (_uiState.value.isSeparatingStem || _uiState.value.isExtractingCleanVocal) {
+            setError(i18n.str(R.string.msg_model_busy_remove))
+            return
+        }
+        for (id in packIds) {
+            modelPackManager.removePack(id)
+        }
+        refreshModelPackStates()
+        setInfo(i18n.str(R.string.msg_model_removed))
     }
 
     fun rescanStagingModels() {
@@ -439,6 +523,7 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
         }
         if (tab == AndroidWorkspaceTab.SETTINGS) {
             refreshModelPackStates()
+            refreshStorageUsage()
             viewModelScope.launch {
                 val imported = modelPackManager.scanExternalStaging()
                 if (imported > 0) {

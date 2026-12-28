@@ -24,7 +24,7 @@ let rawAppPath = args.count > 1
     : (FileManager.default.fileExists(atPath: defaultReleasePath) ? defaultReleasePath : defaultDebugPath)
 let appPath = URL(fileURLWithPath: rawAppPath).standardizedFileURL.path
 let outDir = args.count > 2 ? args[2] : ".runtime/regression"
-let bundleID = "dev.singee.mac"
+let bundleID = Bundle(path: appPath)?.bundleIdentifier ?? "dev.singee.app"
 
 try? FileManager.default.createDirectory(atPath: outDir, withIntermediateDirectories: true)
 
@@ -191,8 +191,10 @@ func waitForWindow(axApp: AXUIElement, timeoutSec: TimeInterval = 6.0) -> AXUIEl
 }
 
 // Terminate any prior Singee instance so we start cleanly.
-for existing in NSRunningApplication.runningApplications(withBundleIdentifier: bundleID) {
-    existing.forceTerminate()
+for bid in Set([bundleID, "dev.singee.app", "dev.singee.mac"]) {
+    for existing in NSRunningApplication.runningApplications(withBundleIdentifier: bid) {
+        existing.forceTerminate()
+    }
 }
 Thread.sleep(forTimeInterval: 0.5)
 
@@ -597,27 +599,102 @@ if let projTab = findByIdentifier(win, "sidebar-tab-projects") {
     record("switch-to-projects-tab", false, "sidebar-tab-projects not found")
 }
 
-// 2g. Switch to Settings tab and verify global preferences, speaker calibration sheet, and model pack sheet.
-if let settingsTab = findByIdentifier(win, "sidebar-tab-settings") {
-    let pressed = press(settingsTab)
-    Thread.sleep(forTimeInterval: 0.5)
-    let settingsTitle = stringAttr(win, kAXTitleAttribute)
-    let appearancePicker = findByIdentifier(win, "menu-appearance-mode")
+// 2g. Verify sidebar keeps only Record + Projects (Decision 1A) and open the native Settings window.
+let hasLegacySettingsTab = findByIdentifier(win, "sidebar-tab-settings") != nil
+record(
+    "sidebar-has-no-settings-tab",
+    !hasLegacySettingsTab,
+    hasLegacySettingsTab ? "unexpected sidebar-tab-settings found" : "clean 2-tab sidebar"
+)
+
+func openSettingsWindow() -> AXUIElement? {
+    if let settingsBtn = findByIdentifier(win, "btn-open-settings") {
+        _ = press(settingsBtn)
+    }
+    let deadline = Date().addingTimeInterval(3.0)
+    while Date() < deadline {
+        if let wins = attr(axApp, kAXWindowsAttribute) as? [AXUIElement] {
+            for candidate in wins where !CFEqual(candidate, win) {
+                if frameOf(candidate).height > 200 {
+                    return candidate
+                }
+            }
+        }
+        Thread.sleep(forTimeInterval: 0.15)
+    }
+    return nil
+}
+
+func captureSpecificWindow(pid: pid_t, frame: CGRect, to path: String) -> Bool {
+    guard let list = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] else {
+        return false
+    }
+    var bestWid: UInt32?
+    var bestDist = Double.greatestFiniteMagnitude
+    for w in list {
+        guard (w[kCGWindowOwnerPID as String] as? Int32) == pid,
+              (w[kCGWindowLayer as String] as? Int) == 0,
+              let bounds = w[kCGWindowBounds as String] as? [String: Any],
+              let wid = w[kCGWindowNumber as String] as? UInt32 else {
+            continue
+        }
+        let bw = bounds["Width"] as? Double ?? 0
+        let bh = bounds["Height"] as? Double ?? 0
+        guard bh > 200 else { continue }
+        let dist = abs(bw - Double(frame.width)) + abs(bh - Double(frame.height))
+        if dist < bestDist {
+            bestDist = dist
+            bestWid = wid
+        }
+    }
+    guard let wid = bestWid else { return false }
+    let proc = Process()
+    proc.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+    proc.arguments = ["-l", "\(wid)", "-x", "-o", path]
+    try? proc.run()
+    proc.waitUntilExit()
+    return proc.terminationStatus == 0 && FileManager.default.fileExists(atPath: path)
+}
+
+func selectSettingsTab(_ settingsWin: AXUIElement, titles: [String]) -> Bool {
+    let candidates = findAllMatching(settingsWin) { el in
+        let role = stringAttr(el, kAXRoleAttribute)
+        guard role == "AXButton" || role == "AXRadioButton" else { return false }
+        let title = stringAttr(el, kAXTitleAttribute)
+        let desc = stringAttr(el, kAXDescriptionAttribute)
+        return titles.contains(title) || titles.contains(desc)
+    }
+    if let target = candidates.first {
+        let ok = press(target)
+        Thread.sleep(forTimeInterval: 0.35)
+        return ok
+    }
+    return false
+}
+
+if let settingsWin = openSettingsWindow() {
+    Thread.sleep(forTimeInterval: 0.4)
+    let appearancePicker = findByIdentifier(settingsWin, "menu-appearance-mode")
+    let langPicker = findByIdentifier(settingsWin, "picker-app-language")
     let settingsShot = "\(outDir)/settings.png"
-    _ = captureWindow(pid: app.processIdentifier, to: settingsShot)
+    _ = captureSpecificWindow(pid: app.processIdentifier, frame: frameOf(settingsWin), to: settingsShot)
     record(
-        "switch-to-settings-tab",
-        pressed && (settingsTitle == "设置" || settingsTitle == "Settings") && appearancePicker != nil,
-        "pressed=\(pressed) title=\(settingsTitle) appearance=\(appearancePicker != nil)"
+        "native-settings-window-opens-general",
+        appearancePicker != nil && langPicker != nil,
+        "appearance=\(appearancePicker != nil) language=\(langPicker != nil) shot=\(settingsShot)"
     )
 
-    if let calBtn = findByIdentifier(win, "btn-open-speaker-calibration") {
+    // Studio & Audio tab: verify speaker calibration sheet attaches to Settings window and closes cleanly.
+    let switchedStudio = selectSettingsTab(settingsWin, titles: ["录音室", "錄音室", "Studio", "スタジオ", "스튜디오"])
+    let studioShot = "\(outDir)/settings_studio.png"
+    _ = captureSpecificWindow(pid: app.processIdentifier, frame: frameOf(settingsWin), to: studioShot)
+    if let calBtn = findByIdentifier(settingsWin, "btn-open-speaker-calibration") {
         let opened = press(calBtn)
         Thread.sleep(forTimeInterval: 0.45)
-        let startCal = findInSheetsOrModals(win, axApp) {
+        let startCal = findInSheetsOrModals(settingsWin, axApp) {
             stringAttr($0, kAXIdentifierAttribute) == "btn-start-speaker-calibration"
         } ?? findByIdentifier(axApp, "btn-start-speaker-calibration")
-        let closeCal = findInSheetsOrModals(win, axApp) {
+        let closeCal = findInSheetsOrModals(settingsWin, axApp) {
             stringAttr($0, kAXIdentifierAttribute) == "btn-close-calibration-sheet"
         } ?? findByIdentifier(axApp, "btn-close-calibration-sheet")
         var closed = false
@@ -627,51 +704,54 @@ if let settingsTab = findByIdentifier(win, "sidebar-tab-settings") {
         }
         record(
             "speaker-calibration-sheet-opens-and-closes",
-            opened && startCal != nil && closeCal != nil && closed,
-            "opened=\(opened) hasStart=\(startCal != nil) hasClose=\(closeCal != nil) closed=\(closed)"
+            switchedStudio && opened && startCal != nil && closeCal != nil && closed,
+            "switched=\(switchedStudio) opened=\(opened) hasStart=\(startCal != nil) hasClose=\(closeCal != nil) closed=\(closed)"
         )
     } else {
-        record("speaker-calibration-sheet-opens-and-closes", false, "btn-open-speaker-calibration not found on settings tab")
+        record("speaker-calibration-sheet-opens-and-closes", false, "btn-open-speaker-calibration not found (switchedStudio=\(switchedStudio))")
     }
 
-    if let modelPackBtn = findByIdentifier(win, "btn-model-pack") {
-        let opened = press(modelPackBtn)
+    // Offline AI tab: verify unified VoxGlue v4 capability (Decision 2A).
+    let switchedAI = selectSettingsTab(settingsWin, titles: ["离线 AI", "離線 AI", "Offline AI", "オフライン AI", "오프라인 AI", "IA hors ligne", "Offline-KI"])
+    let voxglueRow = findByIdentifier(settingsWin, "row-capability-voxglue")
+    let aiShot = "\(outDir)/settings_offline_ai.png"
+    let capturedAI = captureSpecificWindow(pid: app.processIdentifier, frame: frameOf(settingsWin), to: aiShot)
+    record(
+        "offline-ai-tab-shows-unified-voxglue",
+        switchedAI && voxglueRow != nil,
+        "switched=\(switchedAI) hasVoxGlueBundle=\(voxglueRow != nil) shot=\(capturedAI ? aiShot : "none")"
+    )
+
+    // Storage & About tab: verify purified RootView status sheet opens and closes.
+    let switchedStorage = selectSettingsTab(settingsWin, titles: ["存储与关于", "儲存與關於", "Storage & About", "ストレージと情報", "저장 및 정보", "Stockage et à propos", "Speicher & Über"])
+    let storageShot = "\(outDir)/settings_storage.png"
+    _ = captureSpecificWindow(pid: app.processIdentifier, frame: frameOf(settingsWin), to: storageShot)
+    if let statusBtn = findByIdentifier(settingsWin, "btn-open-status-sheet") {
+        let opened = press(statusBtn)
         Thread.sleep(forTimeInterval: 0.4)
-        var closeBtn: AXUIElement?
-        if let sheets = attr(win, "AXSheets") as? [AXUIElement] {
-            for sheet in sheets where closeBtn == nil {
-                closeBtn = findByIdentifier(sheet, "btn-close-model-sheet")
-            }
-        }
-        if closeBtn == nil {
-            closeBtn = findByIdentifier(win, "btn-close-model-sheet")
-        }
-        if closeBtn == nil, let wins = attr(axApp, kAXWindowsAttribute) as? [AXUIElement] {
-            for candidate in wins where closeBtn == nil {
-                closeBtn = findByIdentifier(candidate, "btn-close-model-sheet")
-            }
-        }
-        if closeBtn == nil {
-            closeBtn = findByIdentifier(axApp, "btn-close-model-sheet")
-        }
-        let sheetShot = "\(outDir)/model_sheet.png"
-        var captured = false
+        let closeStatus = findInSheetsOrModals(settingsWin, axApp) {
+            stringAttr($0, kAXIdentifierAttribute) == "btn-close-status-sheet"
+        } ?? findByIdentifier(axApp, "btn-close-status-sheet")
         var closed = false
-        if let cb = closeBtn {
-            captured = captureWindow(pid: app.processIdentifier, to: sheetShot)
+        if let cb = closeStatus {
             closed = press(cb)
             Thread.sleep(forTimeInterval: 0.3)
         }
         record(
-            "model-pack-sheet-opens-and-closes",
-            opened && closeBtn != nil && closed,
-            "opened=\(opened) foundClose=\(closeBtn != nil) closed=\(closed) shot=\(captured ? sheetShot : "none")"
+            "capabilities-diagnostics-sheet-opens-and-closes",
+            switchedStorage && opened && closeStatus != nil && closed,
+            "switched=\(switchedStorage) opened=\(opened) hasClose=\(closeStatus != nil) closed=\(closed)"
         )
     } else {
-        record("model-pack-sheet-opens-and-closes", false, "btn-model-pack not found on settings tab")
+        record("capabilities-diagnostics-sheet-opens-and-closes", false, "btn-open-status-sheet not found (switchedStorage=\(switchedStorage))")
+    }
+
+    if let closeSettings = attr(settingsWin, kAXCloseButtonAttribute) {
+        _ = press(closeSettings as! AXUIElement)
+        Thread.sleep(forTimeInterval: 0.35)
     }
 } else {
-    record("switch-to-settings-tab", false, "sidebar-tab-settings not found")
+    record("native-settings-window-opens-general", false, "Settings window did not open via btn-open-settings")
 }
 
 // 3. Switch back to Record tab.

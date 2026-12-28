@@ -574,10 +574,11 @@ private fun SingeeAppScaffold(
                         onSelectLanguage = { viewModel.setAppLanguage(it) },
                         onSelectDefaultPolishPreset = { viewModel.setDefaultPolishPreset(it) },
                         onDownloadModelPack = { viewModel.downloadModelPack(it) },
+                        onDownloadAllAvailableModels = { viewModel.downloadAllAvailableModelPacks() },
                         onCancelModelDownload = { viewModel.cancelModelPackDownload(it) },
                         onPickModelOnnx = onPickModelOnnx,
-                        onAcceptModelLicense = { viewModel.acceptModelPackLicense(it) },
-                        onRemoveModelPack = { viewModel.removeModelPack(it) },
+                        onAcceptModelLicenses = { viewModel.acceptModelPackLicenses(it) },
+                        onRemoveModelPacks = { viewModel.removeModelPacks(it) },
                         onRescanStagingModels = { viewModel.rescanStagingModels() },
                         onToggleEchoUseAi = { viewModel.setEchoUseAiResidualCleanup(it) },
                     )

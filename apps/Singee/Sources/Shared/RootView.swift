@@ -18,16 +18,23 @@ struct RootView: View {
         self.mlCapabilities = mlCapabilities
     }
 
+    private var activeAdapters: [AppleMLAdapterDescriptor] {
+        mlCapabilities.adapters.filter { $0.readiness == .frameworkLinked }
+    }
+
     var body: some View {
         NavigationStack {
             List {
                 overviewSection
                 accompanimentModesSection
-                appleMLSection
+                if !activeAdapters.isEmpty {
+                    appleMLSection
+                }
             }
-            .navigationTitle("Singee")
+            .navigationTitle(L10n.tr("shared.settings.diagnostics.title"))
             #if os(iOS)
             .listStyle(.insetGrouped)
+            .navigationBarTitleDisplayMode(.inline)
             #else
             .listStyle(.inset)
             #endif
@@ -38,19 +45,19 @@ struct RootView: View {
         Section(L10n.tr("root.section.platform_core")) {
             LabeledContent(L10n.tr("root.label.platform"), value: capabilities.platform.displayName)
             LabeledContent(L10n.tr("root.label.core_version"), value: coreVersion)
-            LabeledContent(L10n.tr("root.label.core_bridge")) {
-                statusBadge(
-                    capabilities.bridgeBacking == .uniffi
-                        ? L10n.tr("root.badge.uniffi_linked")
-                        : L10n.tr("root.badge.phase0_stub"),
-                    tint: capabilities.bridgeBacking == .uniffi ? .green : .orange
-                )
+            if capabilities.bridgeBacking == .uniffi {
+                LabeledContent(L10n.tr("root.label.core_bridge")) {
+                    statusBadge(L10n.tr("root.badge.uniffi_linked"), tint: .green)
+                }
             }
             LabeledContent(L10n.tr("root.label.adapter_package"), value: SingeeAppleAdapterInfo.version)
             LabeledContent(
                 L10n.tr("root.label.internal_format"),
                 value: L10n.fmt("root.value.internal_format", capabilities.internalSampleRateHz / 1_000)
             )
+            #if os(iOS)
+            LabeledContent(L10n.tr("ios.settings.internal_capture_label"), value: "iOS 27 ScreenCaptureKit")
+            #endif
             LabeledContent(L10n.tr("root.label.core_recording")) {
                 statusBadge(
                     capabilities.supportsCoreRecordingWithoutModelPacks
@@ -100,7 +107,7 @@ struct RootView: View {
 
     private var appleMLSection: some View {
         Section {
-            ForEach(mlCapabilities.adapters) { adapter in
+            ForEach(activeAdapters) { adapter in
                 HStack(alignment: .top, spacing: 12) {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 6) {
@@ -118,7 +125,7 @@ struct RootView: View {
                             .foregroundStyle(.tertiary)
                     }
                     Spacer(minLength: 8)
-                    readinessBadge(for: adapter.readiness)
+                    statusBadge(L10n.tr("root.ml.readiness.sdk_linked"), tint: .green)
                 }
                 .padding(.vertical, 2)
             }
@@ -135,33 +142,15 @@ struct RootView: View {
             L10n.tr("root.ml.role.music_understanding")
         case "core-ai-offline":
             L10n.tr("root.ml.role.core_ai_offline")
-        case "bnns-graph-rt":
-            L10n.tr("root.ml.role.bnns_graph_rt")
-        case "speech-lyrics":
-            L10n.tr("root.ml.role.speech_lyrics")
-        case "foundation-models-presets":
-            L10n.tr("root.ml.role.foundation_models_presets")
         default:
             adapter.role
         }
     }
 
     private func adapterFootnote(_ adapter: AppleMLAdapterDescriptor) -> String {
-        let packNote = adapter.requiresModelPack
+        adapter.requiresModelPack
             ? L10n.tr("root.ml.pack_optional")
             : L10n.tr("root.ml.built_into_os")
-        return L10n.fmt("root.ml.target_phase_footnote", adapter.targetPhase, packNote)
-    }
-
-    private func readinessBadge(for readiness: AppleMLReadiness) -> some View {
-        switch readiness {
-        case .frameworkLinked:
-            statusBadge(L10n.tr("root.ml.readiness.sdk_linked"), tint: .green)
-        case .planned:
-            statusBadge(L10n.tr("root.ml.readiness.planned"), tint: .secondary)
-        case .unavailableInSimulator:
-            statusBadge(L10n.tr("root.ml.readiness.device_only"), tint: .orange)
-        }
     }
 
     private func statusBadge(_ text: String, tint: Color) -> some View {

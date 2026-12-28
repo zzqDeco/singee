@@ -963,5 +963,266 @@
     "ko": "Singee 데모 반주 (88 BPM · C 장조)",
     "fr": "Accompagnement démo Singee (88 BPM · Do majeur)",
     "de": "Singee Demo-Playback (88 BPM · C-Dur)"
+  },
+  "shared.settings.section.general": {
+    "zh-Hans": "通用",
+    "zh-Hant": "一般",
+    "en": "General",
+    "ja": "一般",
+    "ko": "일반",
+    "fr": "Général",
+    "de": "Allgemein"
+  },
+  "shared.settings.section.studio_audio": {
+    "zh-Hans": "录音室与音频",
+    "zh-Hant": "錄音室與音訊",
+    "en": "Studio & Audio",
+    "ja": "スタジオとオーディオ",
+    "ko": "스튜디오 및 오디오",
+    "fr": "Studio et audio",
+    "de": "Studio & Audio"
+  },
+  "shared.settings.section.offline_ai": {
+    "zh-Hans": "离线工作室 AI",
+    "zh-Hant": "離線工作室 AI",
+    "en": "Offline Studio AI",
+    "ja": "オフラインスタジオ AI",
+    "ko": "오프라인 스튜디오 AI",
+    "fr": "IA de studio hors ligne",
+    "de": "Offline-Studio-KI"
+  },
+  "shared.settings.section.storage_about": {
+    "zh-Hans": "存储、支持与关于",
+    "zh-Hant": "儲存、支援與關於",
+    "en": "Storage, Support & About",
+    "ja": "ストレージ・サポート・情報",
+    "ko": "저장 공간, 지원 및 정보",
+    "fr": "Stockage, assistance et à propos",
+    "de": "Speicher, Support & Über"
+  },
+  "shared.settings.storage.title": {
+    "zh-Hans": "存储空间",
+    "zh-Hant": "儲存空間",
+    "en": "Storage",
+    "ja": "ストレージ",
+    "ko": "저장 공간",
+    "fr": "Stockage",
+    "de": "Speicher"
+  },
+  "shared.settings.storage.projects_detail": {
+    "zh-Hans": "{0} 个工程 · {1}",
+    "zh-Hant": "{0} 個專案 · {1}",
+    "en": "{0} projects · {1}",
+    "ja": "{0} 件のプロジェクト・{1}",
+    "ko": "프로젝트 {0}개 · {1}",
+    "fr": "{0} projets · {1}",
+    "de": "{0} Projekte · {1}"
+  },
+  "shared.settings.storage.models_label": {
+    "zh-Hans": "离线 AI 模型",
+    "zh-Hant": "離線 AI 模型",
+    "en": "Offline AI Models",
+    "ja": "オフライン AI モデル",
+    "ko": "오프라인 AI 모델",
+    "fr": "Modèles IA hors ligne",
+    "de": "Offline-KI-Modelle"
+  },
+  "shared.settings.storage.breakdown": {
+    "zh-Hans": "工程 {0} · 模型 {1}",
+    "zh-Hant": "專案 {0} · 模型 {1}",
+    "en": "Projects {0} · AI {1}",
+    "ja": "プロジェクト {0}・AI {1}",
+    "ko": "프로젝트 {0} · AI {1}",
+    "fr": "Projets {0} · IA {1}",
+    "de": "Projekte {0} · KI {1}"
+  },
+  "shared.settings.support.privacy_policy": {
+    "zh-Hans": "隐私政策",
+    "zh-Hant": "隱私權政策",
+    "en": "Privacy Policy",
+    "ja": "プライバシーポリシー",
+    "ko": "개인정보 처리방침",
+    "fr": "Politique de confidentialité",
+    "de": "Datenschutzerklärung"
+  },
+  "shared.settings.support.help_faq": {
+    "zh-Hans": "技术支持与常见问题",
+    "zh-Hant": "技術支援與常見問題",
+    "en": "Support & FAQ",
+    "ja": "サポートと FAQ",
+    "ko": "지원 및 FAQ",
+    "fr": "Assistance et FAQ",
+    "de": "Support & FAQ"
+  },
+  "shared.settings.diagnostics.title": {
+    "zh-Hans": "系统能力与音频诊断",
+    "zh-Hant": "系統能力與音訊診斷",
+    "en": "Capabilities & Audio Diagnostics",
+    "ja": "機能とオーディオ診断",
+    "ko": "기능 및 오디오 진단",
+    "fr": "Capacités et diagnostic audio",
+    "de": "Funktionen & Audio-Diagnose"
+  },
+  "shared.models.voxglue_bundle.name": {
+    "zh-Hans": "VoxGlue v4 智能混音",
+    "zh-Hant": "VoxGlue v4 智慧混音",
+    "en": "VoxGlue v4 Smart Mix",
+    "ja": "VoxGlue v4 スマートミックス",
+    "ko": "VoxGlue v4 스마트 믹스",
+    "fr": "Mixage intelligent VoxGlue v4",
+    "de": "VoxGlue v4 Smart-Mix"
+  },
+  "shared.models.voxglue_bundle.summary": {
+    "zh-Hans": "离线神经响度平衡与频段贴合，同时覆盖原生干声与降噪后人声。",
+    "zh-Hant": "離線神經響度平衡與頻段貼合，同時涵蓋原生乾聲與降噪後人聲。",
+    "en": "Offline neural loudness balance and spectral glue for both raw and denoised dry vocals.",
+    "ja": "生ドライボーカルとノイズ除去後ボーカルの両方に対応するオフライン神経ラウドネス＆帯域馴染ませ処理。",
+    "ko": "원본 드라이 보컬과 노이즈 제거 보컬 모두를 지원하는 오프라인 신경망 라우드니스 및 대역 블렌딩.",
+    "fr": "Équilibrage de volume et cohésion spectrale neuronale hors ligne pour voix brutes et débruitées.",
+    "de": "Lokales neuronales Lautheits- und Spektral-Glue für rohe und entrauschte Gesangsspuren."
+  },
+  "shared.models.voxglue_bundle.subweights": {
+    "zh-Hans": "子权重明细（General + DFNet3）",
+    "zh-Hant": "子權重明細（General + DFNet3）",
+    "en": "Sub-weights (General + DFNet3)",
+    "ja": "サブウェイト詳細（General + DFNet3）",
+    "ko": "하위 가중치 상세 (General + DFNet3)",
+    "fr": "Sous-poids (General + DFNet3)",
+    "de": "Teilgewichte (General + DFNet3)"
+  },
+  "shared.models.voxglue_bundle.general_label": {
+    "zh-Hans": "通用干声权重（General）",
+    "zh-Hant": "通用乾聲權重（General）",
+    "en": "General (Raw Dry Vocal)",
+    "ja": "General（標準ドライボーカル）",
+    "ko": "General (일반 드라이 보컬)",
+    "fr": "General (Voix sèche brute)",
+    "de": "General (Rohe Stimmspur)"
+  },
+  "shared.models.voxglue_bundle.dfnet3_label": {
+    "zh-Hans": "降噪人声权重（DFNet3）",
+    "zh-Hant": "降噪人聲權重（DFNet3）",
+    "en": "DFNet3 (Denoised Vocal)",
+    "ja": "DFNet3（ノイズ除去ボーカル）",
+    "ko": "DFNet3 (노이즈 제거 보컬)",
+    "fr": "DFNet3 (Voix débruitée)",
+    "de": "DFNet3 (Entrauschte Stimme)"
+  },
+  "shared.models.voxglue_bundle.partial_status": {
+    "zh-Hans": "已就绪 {0}/2",
+    "zh-Hant": "已就緒 {0}/2",
+    "en": "{0}/2 Ready",
+    "ja": "{0}/2 準備完了",
+    "ko": "{0}/2 준비됨",
+    "fr": "{0}/2 prêts",
+    "de": "{0}/2 bereit"
+  },
+  "shared.models.summary.ready_count": {
+    "zh-Hans": "已就绪 {0}/{1}",
+    "zh-Hant": "已就緒 {0}/{1}",
+    "en": "{0}/{1} ready",
+    "ja": "{0}/{1} 準備完了",
+    "ko": "{0}/{1} 준비됨",
+    "fr": "{0}/{1} prêts",
+    "de": "{0}/{1} bereit"
+  },
+  "shared.models.summary.ready_with_size": {
+    "zh-Hans": "已就绪 {0}/{1} · {2}",
+    "zh-Hant": "已就緒 {0}/{1} · {2}",
+    "en": "{0}/{1} ready · {2}",
+    "ja": "{0}/{1} 準備完了・{2}",
+    "ko": "{0}/{1} 준비됨 · {2}",
+    "fr": "{0}/{1} prêts · {2}",
+    "de": "{0}/{1} bereit · {2}"
+  },
+  "shared.models.summary.pending_license": {
+    "zh-Hans": "{0} 项待确认许可",
+    "zh-Hant": "{0} 項待確認授權",
+    "en": "{0} pending license",
+    "ja": "{0} 件のライセンス確認待ち",
+    "ko": "{0}개 라이선스 확인 대기",
+    "fr": "{0} licence(s) en attente",
+    "de": "{0} Lizenz(en) ausstehend"
+  },
+  "shared.models.action.download_all": {
+    "zh-Hans": "一键下载全部",
+    "zh-Hant": "一鍵下載全部",
+    "en": "Download All",
+    "ja": "すべてダウンロード",
+    "ko": "모두 다운로드",
+    "fr": "Tout télécharger",
+    "de": "Alle laden"
+  },
+  "shared.models.action.review_all_licenses": {
+    "zh-Hans": "统一确认许可并启用",
+    "zh-Hant": "統一確認授權並啟用",
+    "en": "Review & Accept Licenses",
+    "ja": "ライセンスを一括確認して有効化",
+    "ko": "라이선스 일괄 확인 및 활성화",
+    "fr": "Vérifier et accepter les licences",
+    "de": "Lizenzen prüfen & aktivieren"
+  },
+  "shared.models.action.review_license": {
+    "zh-Hans": "确认许可",
+    "zh-Hant": "確認授權",
+    "en": "Review License",
+    "ja": "ライセンス確認",
+    "ko": "라이선스 확인",
+    "fr": "Vérifier la licence",
+    "de": "Lizenz prüfen"
+  },
+  "shared.models.action.accept_all_enable": {
+    "zh-Hans": "同意许可并启用",
+    "zh-Hant": "同意授權並啟用",
+    "en": "Accept & Enable",
+    "ja": "同意して有効化",
+    "ko": "동의 및 활성화",
+    "fr": "Accepter et activer",
+    "de": "Akzeptieren & aktivieren"
+  },
+  "shared.models.action.advanced_import_checksums": {
+    "zh-Hans": "高级：本地导入与完整性校验",
+    "zh-Hant": "進階：本機匯入與完整性校驗",
+    "en": "Advanced: Local Import & Checksums",
+    "ja": "詳細：ローカルインポートとチェックサム",
+    "ko": "고급: 로컬 가져오기 및 체크섬",
+    "fr": "Avancé : import local et sommes de contrôle",
+    "de": "Erweitert: Lokaler Import & Prüfsummen"
+  },
+  "shared.models.license.sheet_title": {
+    "zh-Hans": "模型权重许可与署名确认",
+    "zh-Hant": "模型權重授權與署名確認",
+    "en": "Model License & Attribution",
+    "ja": "モデルライセンスとクレジット確認",
+    "ko": "모델 라이선스 및 출처 확인",
+    "fr": "Licence et attribution des modèles",
+    "de": "Modelllizenz & Namensnennung"
+  },
+  "shared.models.license.sheet_intro": {
+    "zh-Hans": "请阅读以下模型权重的开源/非商业许可与署名信息，确认后即启用本地离线推理。",
+    "zh-Hant": "請閱讀以下模型權重的開源／非商業授權與署名資訊，確認後即啟用本機離線推論。",
+    "en": "Review the license and attribution terms below to enable on-device offline inference.",
+    "ja": "オンデバイス推論を有効にする前に、以下のライセンスとクレジット表記をご確認ください。",
+    "ko": "온디바이스 오프라인 추론을 활성화하기 전에 아래 라이선스 및 출처 표기를 확인해 주세요.",
+    "fr": "Consultez la licence et les mentions d’attribution ci-dessous pour activer l’inférence hors ligne.",
+    "de": "Prüfe die untenstehenden Lizenz- und Urheberrechtsangaben, um die lokale Offline-Inferenz zu aktivieren."
+  },
+  "shared.models.license.non_commercial_warning": {
+    "zh-Hans": "包含非商业权重（仅限个人或非商业用途）。",
+    "zh-Hant": "包含非商業權重（僅限個人或非商業用途）。",
+    "en": "Includes non-commercial weights (personal / non-commercial use only).",
+    "ja": "非商用限定ウェイトが含まれます（個人・非商用利用のみ）。",
+    "ko": "비상업적 가중치가 포함되어 있습니다(개인 및 비상업적 용도 전용).",
+    "fr": "Inclut des poids non commerciaux (usage personnel ou non commercial uniquement).",
+    "de": "Enthält nicht-kommerzielle Gewichte (nur für private/nicht-kommerzielle Nutzung)."
+  },
+  "shared.models.core_independent_short": {
+    "zh-Hans": "不安装任何模型包时，录音、监听、修音、混音与导出依然完整可用。",
+    "zh-Hant": "未安裝任何模型包時，錄音、監聽、修音、混音與匯出依然完整可用。",
+    "en": "Core recording, monitoring, pitch refinement, mixing, and export work completely without model packs.",
+    "ja": "モデルパックなしでも録音・モニター・音程補正・ミックス・書き出しはすべて利用できます。",
+    "ko": "모델 팩 없이도 녹음, 모니터링, 음정 보정, 믹싱 및 내보내기를 모두 사용할 수 있습니다.",
+    "fr": "L’enregistrement, le monitoring, la correction de justesse, le mixage et l’export fonctionnent sans pack.",
+    "de": "Aufnahme, Monitoring, Tonhöhenkorrektur, Mix und Export funktionieren vollständig ohne Modellpakete."
   }
 }

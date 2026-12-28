@@ -2626,5 +2626,221 @@
     "ko": "녹음 중에는 모드 전환이 잠겨 있습니다. 먼저 녹음을 중지하세요.",
     "fr": "Le changement de mode est verrouillé pendant l'enregistrement. Arrêtez-le d'abord.",
     "de": "Moduswechsel ist während der Aufnahme gesperrt. Erst Aufnahme stoppen."
+  },
+  "settings_section_general": {
+    "zh-Hans": "通用",
+    "zh-Hant": "一般",
+    "en": "General",
+    "ja": "一般",
+    "ko": "일반",
+    "fr": "Général",
+    "de": "Allgemein"
+  },
+  "settings_section_studio_audio": {
+    "zh-Hans": "录音室与音频",
+    "zh-Hant": "錄音室與音訊",
+    "en": "Studio & Audio",
+    "ja": "スタジオとオーディオ",
+    "ko": "스튜디오 및 오디오",
+    "fr": "Studio et audio",
+    "de": "Studio & Audio"
+  },
+  "settings_section_storage_about": {
+    "zh-Hans": "存储、支持与关于",
+    "zh-Hant": "儲存、支援與關於",
+    "en": "Storage, Support & About",
+    "ja": "ストレージ・サポート・情報",
+    "ko": "저장 공간, 지원 및 정보",
+    "fr": "Stockage, assistance et à propos",
+    "de": "Speicher, Support & Über"
+  },
+  "settings_offline_ai_subtitle": {
+    "zh-Hans": "可选分离、降噪与智能混音；不装模型也可完整使用核心功能",
+    "zh-Hant": "可選分離、降噪與智慧混音；未裝模型也可完整使用核心功能",
+    "en": "Optional separation, denoise & smart mix; core studio works without packs",
+    "ja": "任意の分離・ノイズ除去・スマートミックス（パックなしでも基本機能は利用可能）",
+    "ko": "선택형 분리·노이즈 제거·스마트 믹스(팩 없이도 핵심 기능 모두 사용 가능)",
+    "fr": "Séparation, débruitage et mixage IA optionnels ; le studio fonctionne sans pack",
+    "de": "Optionale Trennung, Entrauschung & Smart-Mix; Kernfunktionen laufen auch ohne Pakete"
+  },
+  "settings_models_pending_fmt": {
+    "zh-Hans": "{0} 项待确认",
+    "zh-Hant": "{0} 項待確認",
+    "en": "{0} pending",
+    "ja": "{0} 件確認待ち",
+    "ko": "{0}개 대기",
+    "fr": "{0} en attente",
+    "de": "{0} ausstehend"
+  },
+  "settings_storage_title": {
+    "zh-Hans": "存储空间",
+    "zh-Hant": "儲存空間",
+    "en": "Storage",
+    "ja": "ストレージ",
+    "ko": "저장 공간",
+    "fr": "Stockage",
+    "de": "Speicher"
+  },
+  "settings_storage_summary_fmt": {
+    "zh-Hans": "{0} 个工程（{1}）· 模型 {2}",
+    "zh-Hant": "{0} 個專案（{1}）· 模型 {2}",
+    "en": "{0} projects ({1}) · AI {2}",
+    "ja": "{0} 件（{1}）・AI {2}",
+    "ko": "프로젝트 {0}개 ({1}) · AI {2}",
+    "fr": "{0} projets ({1}) · IA {2}",
+    "de": "{0} Projekte ({1}) · KI {2}"
+  },
+  "settings_privacy_policy": {
+    "zh-Hans": "隐私政策",
+    "zh-Hant": "隱私權政策",
+    "en": "Privacy Policy",
+    "ja": "プライバシーポリシー",
+    "ko": "개인정보 처리방침",
+    "fr": "Politique de confidentialité",
+    "de": "Datenschutzerklärung"
+  },
+  "settings_support_faq": {
+    "zh-Hans": "技术支持与常见问题",
+    "zh-Hant": "技術支援與常見問題",
+    "en": "Support & FAQ",
+    "ja": "サポートと FAQ",
+    "ko": "지원 및 FAQ",
+    "fr": "Assistance et FAQ",
+    "de": "Support & FAQ"
+  },
+  "settings_diagnostics_title": {
+    "zh-Hans": "系统能力与音频引擎诊断",
+    "zh-Hant": "系統能力與音訊引擎診斷",
+    "en": "Capabilities & Audio Diagnostics",
+    "ja": "機能とオーディオエンジン診断",
+    "ko": "기능 및 오디오 엔진 진단",
+    "fr": "Capacités et diagnostic audio",
+    "de": "Funktionen & Audio-Diagnose"
+  },
+  "settings_diagnostics_subtitle_fmt": {
+    "zh-Hans": "Singee Core v{0} · Apache-2.0",
+    "zh-Hant": "Singee Core v{0} · Apache-2.0",
+    "en": "Singee Core v{0} · Apache-2.0",
+    "ja": "Singee Core v{0} · Apache-2.0",
+    "ko": "Singee Core v{0} · Apache-2.0",
+    "fr": "Singee Core v{0} · Apache-2.0",
+    "de": "Singee Core v{0} · Apache-2.0"
+  },
+  "settings_voxglue_bundle_name": {
+    "zh-Hans": "VoxGlue v4 智能混音",
+    "zh-Hant": "VoxGlue v4 智慧混音",
+    "en": "VoxGlue v4 Smart Mix",
+    "ja": "VoxGlue v4 スマートミックス",
+    "ko": "VoxGlue v4 스마트 믹스",
+    "fr": "Mixage intelligent VoxGlue v4",
+    "de": "VoxGlue v4 Smart-Mix"
+  },
+  "settings_voxglue_bundle_summary": {
+    "zh-Hans": "离线神经响度平衡与频段贴合，同时覆盖原生干声与降噪后人声。",
+    "zh-Hant": "離線神經響度平衡與頻段貼合，同時涵蓋原生乾聲與降噪後人聲。",
+    "en": "Offline neural loudness balance and spectral glue for both raw and denoised vocals.",
+    "ja": "生ドライボーカルとノイズ除去後ボーカルの両方に対応するオフライン神経ラウドネス＆帯域馴染ませ。",
+    "ko": "원본 드라이 보컬과 노이즈 제거 보컬 모두를 지원하는 오프라인 신경망 라우드니스 및 대역 블렌딩.",
+    "fr": "Équilibrage de volume et cohésion spectrale neuronale hors ligne pour voix brutes et débruitées.",
+    "de": "Lokales neuronales Lautheits- und Spektral-Glue für rohe und entrauschte Gesangsspuren."
+  },
+  "settings_voxglue_subweights": {
+    "zh-Hans": "子权重明细（General + DFNet3）",
+    "zh-Hant": "子權重明細（General + DFNet3）",
+    "en": "Sub-weights (General + DFNet3)",
+    "ja": "サブウェイト詳細（General + DFNet3）",
+    "ko": "하위 가중치 상세 (General + DFNet3)",
+    "fr": "Sous-poids (General + DFNet3)",
+    "de": "Teilgewichte (General + DFNet3)"
+  },
+  "settings_voxglue_general_short": {
+    "zh-Hans": "通用干声（General .onnx）",
+    "zh-Hant": "通用乾聲（General .onnx）",
+    "en": "General (.onnx)",
+    "ja": "General（.onnx）",
+    "ko": "General (.onnx)",
+    "fr": "General (.onnx)",
+    "de": "General (.onnx)"
+  },
+  "settings_voxglue_dfnet3_short": {
+    "zh-Hans": "降噪人声（DFNet3 .onnx）",
+    "zh-Hant": "降噪人聲（DFNet3 .onnx）",
+    "en": "DFNet3 (.onnx)",
+    "ja": "DFNet3（.onnx）",
+    "ko": "DFNet3 (.onnx)",
+    "fr": "DFNet3 (.onnx)",
+    "de": "DFNet3 (.onnx)"
+  },
+  "settings_voxglue_partial_fmt": {
+    "zh-Hans": "已就绪 {0}/2",
+    "zh-Hant": "已就緒 {0}/2",
+    "en": "{0}/2 ready",
+    "ja": "{0}/2 準備完了",
+    "ko": "{0}/2 준비됨",
+    "fr": "{0}/2 prêts",
+    "de": "{0}/2 bereit"
+  },
+  "settings_models_download_available": {
+    "zh-Hans": "下载在线模型",
+    "zh-Hant": "下載線上模型",
+    "en": "Download Available",
+    "ja": "オンラインモデルを取得",
+    "ko": "온라인 모델 다운로드",
+    "fr": "Télécharger les modèles disponibles",
+    "de": "Verfügbare Modelle laden"
+  },
+  "settings_models_accept_all_pending": {
+    "zh-Hans": "统一确认待生效许可",
+    "zh-Hant": "統一確認待生效授權",
+    "en": "Review & Accept Licenses",
+    "ja": "保留中のライセンスを一括確認",
+    "ko": "대기 라이선스 일괄 확인",
+    "fr": "Vérifier et accepter les licences",
+    "de": "Ausstehende Lizenzen prüfen"
+  },
+  "settings_models_more_options": {
+    "zh-Hans": "高级选项",
+    "zh-Hant": "進階選項",
+    "en": "Advanced Options",
+    "ja": "詳細オプション",
+    "ko": "고급 옵션",
+    "fr": "Options avancées",
+    "de": "Erweiterte Optionen"
+  },
+  "settings_models_import_general": {
+    "zh-Hans": "导入 General .onnx",
+    "zh-Hant": "匯入 General .onnx",
+    "en": "Import General .onnx",
+    "ja": "General .onnx を読込",
+    "ko": "General .onnx 가져오기",
+    "fr": "Importer General .onnx",
+    "de": "General .onnx importieren"
+  },
+  "settings_models_import_dfnet3": {
+    "zh-Hans": "导入 DFNet3 .onnx",
+    "zh-Hant": "匯入 DFNet3 .onnx",
+    "en": "Import DFNet3 .onnx",
+    "ja": "DFNet3 .onnx を読込",
+    "ko": "DFNet3 .onnx 가져오기",
+    "fr": "Importer DFNet3 .onnx",
+    "de": "DFNet3 .onnx importieren"
+  },
+  "settings_license_batch_intro": {
+    "zh-Hans": "请阅读以下待启用离线模型权重的许可与署名声明，确认后全部启用。",
+    "zh-Hant": "請閱讀以下待啟用離線模型權重的授權與署名聲明，確認後全部啟用。",
+    "en": "Review the license and attribution terms below to enable all pending offline AI packs.",
+    "ja": "保留中のオフライン AI パックを有効にする前に、以下のライセンスとクレジットをご確認ください。",
+    "ko": "대기 중인 오프라인 AI 팩을 모두 활성화하기 전에 아래 라이선스와 출처를 확인해 주세요.",
+    "fr": "Consultez la licence et l’attribution ci-dessous pour activer tous les packs IA en attente.",
+    "de": "Prüfe die Lizenz- und Urheberrechtsangaben unten, um alle ausstehenden Offline-KI-Pakete zu aktivieren."
+  },
+  "settings_core_independent_short": {
+    "zh-Hans": "不安装任何模型包时，录音、混音、修音与导出仍完整可用。",
+    "zh-Hant": "未安裝任何模型包時，錄音、混音、修音與匯出仍完整可用。",
+    "en": "Core recording, mixing, pitch refinement, and export work completely without model packs.",
+    "ja": "モデルパックなしでも録音・ミックス・音程補正・書き出しはすべて利用できます。",
+    "ko": "모델 팩 없이도 녹음, 믹싱, 음정 보정 및 내보내기를 모두 사용할 수 있습니다.",
+    "fr": "L’enregistrement, le mixage, la correction de justesse et l’export fonctionnent sans pack.",
+    "de": "Aufnahme, Mix, Tonhöhenkorrektur und Export funktionieren vollständig ohne Modellpakete."
   }
 }
