@@ -6,7 +6,7 @@ pub use crate::domain::{
     DenoiserPort, GainSettings, MixError, RoomPurifierPort, VOXGLUE_V4_BGM_CUT_BANDS,
     VOXGLUE_V4_FEATURE_DIM, VOXGLUE_V4_GLOBAL_PARAMS, VOXGLUE_V4_HOP_LENGTH,
     VOXGLUE_V4_OVERLAP_FRAMES, VOXGLUE_V4_SAMPLE_RATE_HZ, VOXGLUE_V4_VOCAL_EQ_BANDS,
-    VOXGLUE_V4_VOCAL_EQ_FRAMES, VOXGLUE_V4_WINDOW_FRAMES, VocalChainPreset, VocalChainV2Params,
+    VOXGLUE_V4_VOCAL_EQ_FRAMES, VOXGLUE_V4_WINDOW_FRAMES, VOXGLUE_V5_GLOBAL_PARAMS, VocalChainPreset, VocalChainV2Params,
     VocalPitchTelemetry, VocalPolishChainParams, VocalPolishPort, VocalPolishV2Port,
     VoxGlueConsoleOutput, VoxGlueConsolePort, VoxGlueCurvePredictions, VoxGlueRenderControls,
     VoxGlueWindowBatch, compute_active_rms, compute_auto_balance, compute_glued_auto_balance,

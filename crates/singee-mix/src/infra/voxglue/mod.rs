@@ -11,8 +11,8 @@ use crate::domain::{
     MixError, VOXGLUE_V4_BGM_CUT_BANDS, VOXGLUE_V4_FEATURE_DIM, VOXGLUE_V4_GLOBAL_PARAMS,
     VOXGLUE_V4_HOP_LENGTH, VOXGLUE_V4_OVERLAP_FRAMES, VOXGLUE_V4_SAMPLE_RATE_HZ,
     VOXGLUE_V4_VOCAL_EQ_BANDS, VOXGLUE_V4_VOCAL_EQ_FRAMES, VOXGLUE_V4_WINDOW_FRAMES,
-    VoxGlueConsoleOutput, VoxGlueConsolePort, VoxGlueCurvePredictions, VoxGlueRenderControls,
-    VoxGlueWindowBatch,
+    VOXGLUE_V5_GLOBAL_PARAMS, VoxGlueConsoleOutput, VoxGlueConsolePort, VoxGlueCurvePredictions,
+    VoxGlueRenderControls, VoxGlueWindowBatch,
 };
 
 const N_FFT: usize = 2048;
@@ -729,6 +729,7 @@ fn compute_track_loudness_anchors(vocal_mono: &[f64], bgm_mid: &[f64]) -> (f64, 
     let mut v_rms = Vec::with_capacity(n_frames);
     let mut b_rms = Vec::with_capacity(n_frames);
     let mut active_v = Vec::new();
+    let mut v_max = 0.0_f64;
     for f in 0..n_frames {
         let start = f * HOP_LENGTH;
         let mut v_sq = 0.0_f64;
@@ -742,9 +743,15 @@ fn compute_track_loudness_anchors(vocal_mono: &[f64], bgm_mid: &[f64]) -> (f64, 
         }
         let vr = (v_sq / (HOP_LENGTH as f64)).max(EPS).sqrt();
         let br = (b_sq / (HOP_LENGTH as f64)).max(EPS).sqrt();
+        if vr > v_max {
+            v_max = vr;
+        }
         v_rms.push(vr);
         b_rms.push(br);
-        if vr > 1.78e-3 {
+    }
+    let v_thr = (0.05 * v_max).max(1e-6);
+    for &vr in &v_rms {
+        if vr > v_thr {
             active_v.push(vr);
         }
     }
@@ -949,13 +956,18 @@ struct DecodedGlobalParams {
     reverb_send: f64,
     reverb_rt60_s: f64,
     reverb_damp_ratio: f64,
+    exciter_drive: f64,
+    transient_punch: f64,
+    deess_strength: f64,
+    is_v5: bool,
 }
 
-fn decode_global_params(raw: &[f64; VOXGLUE_V4_GLOBAL_PARAMS]) -> DecodedGlobalParams {
+fn decode_global_params(raw: &[f64]) -> DecodedGlobalParams {
     let g = |i: usize| {
-        let v = raw[i];
+        let v = raw.get(i).copied().unwrap_or(0.5);
         if v.is_finite() { v.clamp(0.0, 1.0) } else { 0.5 }
     };
+    let is_v5 = raw.len() >= VOXGLUE_V5_GLOBAL_PARAMS;
     DecodedGlobalParams {
         vocal_gain_db: -6.5 + 13.0 * g(0),
         bgm_gain_db: -12.0 + 24.0 * g(1),
@@ -967,6 +979,10 @@ fn decode_global_params(raw: &[f64; VOXGLUE_V4_GLOBAL_PARAMS]) -> DecodedGlobalP
         reverb_send: 0.50 * g(7),
         reverb_rt60_s: 0.4 + 2.0 * g(8),
         reverb_damp_ratio: 0.2 + 0.7 * g(9),
+        exciter_drive: if is_v5 { 0.55 * g(10) } else { 0.0 },
+        transient_punch: if is_v5 { -0.45 + 1.10 * g(11) } else { 0.0 },
+        deess_strength: if is_v5 { 0.15 + 1.20 * g(12) } else { 1.0 },
+        is_v5,
     }
 }
 
@@ -1145,22 +1161,66 @@ fn interp_linear_align_corners(src: &[f64], dst_len: usize) -> Vec<f64> {
     out
 }
 
-fn apply_deesser_v4(mono: &[f64]) -> Vec<f64> {
+fn build_blackman_sinc_lp31(cutoff_hz: f64) -> [f64; 31] {
+    let fc = cutoff_hz / f64::from(VOXGLUE_V4_SAMPLE_RATE_HZ);
+    let mut k = [0.0_f64; 31];
+    let mut sum = 0.0_f64;
+    for (i, slot) in k.iter_mut().enumerate() {
+        let t = (i as f64) - 15.0;
+        let x = 2.0 * fc * t;
+        let sinc = if x.abs() < 1e-12 {
+            1.0
+        } else {
+            (PI * x).sin() / (PI * x)
+        };
+        let phase = TAU * (i as f64) / 30.0;
+        let blackman = 0.42 - 0.5 * phase.cos() + 0.08 * (2.0 * phase).cos();
+        let v = 2.0 * fc * sinc * blackman;
+        *slot = v;
+        sum += v;
+    }
+    let inv = 1.0 / sum.max(EPS);
+    for slot in &mut k {
+        *slot *= inv;
+    }
+    k
+}
+
+fn deess_lp31_kernel() -> &'static [f64; 31] {
+    static KERNEL: OnceLock<[f64; 31]> = OnceLock::new();
+    KERNEL.get_or_init(|| build_blackman_sinc_lp31(5200.0))
+}
+
+fn exciter_lp31_kernel() -> &'static [f64; 31] {
+    static KERNEL: OnceLock<[f64; 31]> = OnceLock::new();
+    KERNEL.get_or_init(|| build_blackman_sinc_lp31(2800.0))
+}
+
+fn conv_reflect_31(mono: &[f64], kernel: &[f64; 31]) -> Vec<f64> {
+    let n = mono.len();
+    let mut out = vec![0.0_f64; n];
+    for i in 0..n {
+        let mut sum = 0.0_f64;
+        for (tap, &w) in kernel.iter().enumerate() {
+            let offset = (tap as isize) - 15;
+            sum += mono[reflect_index(i as isize + offset, n)] * w;
+        }
+        out[i] = sum;
+    }
+    out
+}
+
+pub(crate) fn apply_deesser_v5(mono: &[f64], deess_strength: f64, max_gr_db: f64) -> Vec<f64> {
     let n = mono.len();
     if n == 0 {
         return Vec::new();
     }
-    // kernel_size = 9 reflect-padded moving average body crossover (~4.8 kHz)
-    let mut x_body = vec![0.0_f64; n];
+    // 31-tap Blackman-windowed sinc 5.2 kHz low-pass crossover (Console v4.3 / v5 parity)
+    let lp31 = deess_lp31_kernel();
+    let x_body = conv_reflect_31(mono, lp31);
     let mut x_hi = vec![0.0_f64; n];
     for i in 0..n {
-        let mut sum = 0.0_f64;
-        for d in -4_isize..=4_isize {
-            sum += mono[reflect_index(i as isize + d, n)];
-        }
-        let b = sum / 9.0;
-        x_body[i] = b;
-        x_hi[i] = mono[i] - b;
+        x_hi[i] = mono[i] - x_body[i];
     }
 
     let t_env = n.div_ceil(ENV_HOP);
@@ -1184,13 +1244,24 @@ fn apply_deesser_v4(mono: &[f64]) -> Vec<f64> {
     let env_hi = causal_exp_smooth(&rms_hi, 8.0);
     let env_bd = causal_exp_smooth(&rms_bd, 8.0);
 
+    let hi_dbs: Vec<f64> = env_hi
+        .iter()
+        .map(|&v| 20.0 * v.max(1e-6).log10())
+        .collect();
+    let bd_dbs: Vec<f64> = env_bd
+        .iter()
+        .map(|&v| 20.0 * v.max(1e-6).log10())
+        .collect();
+    let bd_p90 = quantile_linear(&bd_dbs, 0.90);
+
+    let strength = deess_strength.clamp(0.15, 1.35);
     let mut gain_env = vec![1.0_f64; t_env];
     for e in 0..t_env {
-        let hi_db = 20.0 * env_hi[e].max(1e-6).log10();
-        let bd_db = 20.0 * env_bd[e].max(1e-6).log10();
-        let gate = sigmoid((hi_db - (-38.0)) / 2.5);
+        let hi_db = hi_dbs[e];
+        let bd_db = bd_dbs[e];
+        let gate = sigmoid((hi_db - (bd_p90 - 26.0)) / 2.5);
         let excess = ((hi_db - bd_db) - 1.5).max(0.0);
-        let gr_db = (0.65 * excess * gate).clamp(0.0, 6.5);
+        let gr_db = (0.65 * strength * excess * gate).clamp(0.0, max_gr_db);
         gain_env[e] = 10.0_f64.powf(-gr_db / 20.0);
     }
 
@@ -1198,6 +1269,115 @@ fn apply_deesser_v4(mono: &[f64]) -> Vec<f64> {
     let mut out = vec![0.0_f64; n];
     for i in 0..n {
         out[i] = x_body[i] + x_hi[i] * g_audio[i];
+    }
+    out
+}
+
+pub(crate) fn apply_transient_shaper_v5(mono: &[f64], transient_punch: f64) -> Vec<f64> {
+    let n = mono.len();
+    if n == 0 || !transient_punch.is_finite() || transient_punch.abs() < 1e-6 {
+        return mono.to_vec();
+    }
+    let t_env = n.div_ceil(ENV_HOP);
+    let mut rms = vec![0.0_f64; t_env];
+    for (e, slot) in rms.iter_mut().enumerate() {
+        let start = e * ENV_HOP;
+        let mut sq = 0.0_f64;
+        for j in 0..ENV_HOP {
+            let idx = start + j;
+            if idx < n {
+                sq += mono[idx] * mono[idx];
+            }
+        }
+        *slot = (sq / (ENV_HOP as f64)).max(EPS).sqrt();
+    }
+
+    let fast_env = causal_exp_smooth(&rms, 5.0);
+    let slow_env = causal_exp_smooth(&rms, 55.0);
+    let fast_db: Vec<f64> = fast_env
+        .iter()
+        .map(|&v| 20.0 * v.max(1e-6).log10())
+        .collect();
+    let slow_db: Vec<f64> = slow_env
+        .iter()
+        .map(|&v| 20.0 * v.max(1e-6).log10())
+        .collect();
+    let slow_p90 = quantile_linear(&slow_db, 0.90);
+
+    let punch = transient_punch.clamp(-0.60, 0.80);
+    let mut tr_gain_env = vec![1.0_f64; t_env];
+    for e in 0..t_env {
+        let act_gate = sigmoid((slow_db[e] - (slow_p90 - 30.0)) / 3.0);
+        let diff_db = (fast_db[e] - slow_db[e]).clamp(-6.0, 6.0) * act_gate;
+        let tr_gain_db = punch * 4.5 * (diff_db / 3.5).tanh();
+        tr_gain_env[e] = 10.0_f64.powf(tr_gain_db / 20.0);
+    }
+
+    let tr_gain = interp_linear_align_corners(&tr_gain_env, n);
+    let mut out = vec![0.0_f64; n];
+    for i in 0..n {
+        out[i] = mono[i] * tr_gain[i];
+    }
+    out
+}
+
+pub(crate) fn apply_harmonic_exciter_v5(mono: &[f64], exciter_drive: f64) -> Vec<f64> {
+    let n = mono.len();
+    if n == 0 || !exciter_drive.is_finite() || exciter_drive <= 1e-6 {
+        return mono.to_vec();
+    }
+    let lp31 = exciter_lp31_kernel();
+    let x_lo = conv_reflect_31(mono, lp31);
+    let mut x_hi = vec![0.0_f64; n];
+    for i in 0..n {
+        x_hi[i] = mono[i] - x_lo[i];
+    }
+
+    let t_env = n.div_ceil(ENV_HOP);
+    let mut rms_hi = vec![0.0_f64; t_env];
+    let mut rms_full = vec![0.0_f64; t_env];
+    for e in 0..t_env {
+        let start = e * ENV_HOP;
+        let mut sh = 0.0_f64;
+        let mut sf = 0.0_f64;
+        for j in 0..ENV_HOP {
+            let idx = start + j;
+            if idx < n {
+                sh += x_hi[idx] * x_hi[idx];
+                sf += mono[idx] * mono[idx];
+            }
+        }
+        rms_hi[e] = (sh / (ENV_HOP as f64)).max(EPS).sqrt();
+        rms_full[e] = (sf / (ENV_HOP as f64)).max(EPS).sqrt();
+    }
+
+    let s_hi_q = quantile_linear(&rms_hi, 0.90);
+    let s_full_q = quantile_linear(&rms_full, 0.90);
+    let s_ref = s_hi_q.max(0.02 * s_full_q).max(1e-6);
+
+    let mut h_odd = vec![0.0_f64; n];
+    let mut e_sq = vec![0.0_f64; n];
+    let mut e_sq_sum = 0.0_f64;
+    for i in 0..n {
+        let u = (x_hi[i] / s_ref).clamp(-6.0, 6.0);
+        h_odd[i] = (1.6 * u).tanh();
+        let es = (1.2 * u * u).tanh();
+        e_sq[i] = es;
+        e_sq_sum += es;
+    }
+    let e_sq_mean = e_sq_sum / (n as f64);
+
+    let mut h_mix = vec![0.0_f64; n];
+    for i in 0..n {
+        h_mix[i] = 0.65 * h_odd[i] + 0.35 * (e_sq[i] - e_sq_mean);
+    }
+
+    let h_lo = conv_reflect_31(&h_mix, lp31);
+    let drive = exciter_drive.clamp(0.0, 0.75);
+    let scale = drive * s_ref;
+    let mut out = vec![0.0_f64; n];
+    for i in 0..n {
+        out[i] = mono[i] + scale * (h_mix[i] - h_lo[i]);
     }
     out
 }
@@ -1232,7 +1412,8 @@ fn apply_compressor_v4(
 
     let slope = 1.0 - 1.0 / ratio.max(1.01);
     let mut gr_db = vec![0.0_f64; t_env];
-    let mut gr_sum = 0.0_f64;
+    let mut gr_act_sum = 0.0_f64;
+    let mut gr_act_n = 0usize;
     for e in 0..t_env {
         let env_rms = fast_rms[e].max(slow_rms[e] * 0.92).max(1e-6);
         let over = 20.0 * env_rms.log10() - thresh_db;
@@ -1245,10 +1426,17 @@ fn apply_compressor_v4(
         }
         .clamp(0.0, 18.0);
         gr_db[e] = gr;
-        gr_sum += gr;
+        if gr > 0.25 {
+            gr_act_sum += gr;
+            gr_act_n += 1;
+        }
     }
 
-    let makeup_db = (0.35 * (gr_sum / (t_env.max(1) as f64))).clamp(0.0, 5.0);
+    let makeup_db = if gr_act_n >= 1 {
+        (0.24 * (gr_act_sum / (gr_act_n as f64))).clamp(0.0, 5.0)
+    } else {
+        0.0
+    };
     let gain_env: Vec<f64> = gr_db
         .iter()
         .map(|&gr| 10.0_f64.powf((makeup_db - gr) / 20.0))
@@ -1529,13 +1717,21 @@ impl VoxGlueConsolePort for VoxGlueV4ConsoleProcessor {
 
         let (starts, n_pad) = compute_window_starts(n_total);
         let w_count = starts.len();
+        let global_param_count = if predictions.global_params_flat.len()
+            == w_count * VOXGLUE_V5_GLOBAL_PARAMS
+        {
+            VOXGLUE_V5_GLOBAL_PARAMS
+        } else if predictions.global_params_flat.len() == w_count * VOXGLUE_V4_GLOBAL_PARAMS {
+            VOXGLUE_V4_GLOBAL_PARAMS
+        } else {
+            return Err(MixError::EngineUnavailable);
+        };
         if predictions.window_count != w_count
             || predictions.rider_db_flat.len() != w_count * WIN_FRAMES
             || predictions.vocal_eq_db_flat.len()
                 != w_count * VOXGLUE_V4_VOCAL_EQ_FRAMES * VOXGLUE_V4_VOCAL_EQ_BANDS
             || predictions.bgm_mid_cut_db_flat.len()
                 != w_count * WIN_FRAMES * VOXGLUE_V4_BGM_CUT_BANDS
-            || predictions.global_params_flat.len() != w_count * VOXGLUE_V4_GLOBAL_PARAMS
         {
             return Err(MixError::EngineUnavailable);
         }
@@ -1543,8 +1739,8 @@ impl VoxGlueConsolePort for VoxGlueV4ConsoleProcessor {
         let ctrl = controls.clamped();
         let t = tables();
 
-        // Activity-weighted track-locked global_params across all windows (Issue #5)
-        let mut g_locked = [0.0_f64; VOXGLUE_V4_GLOBAL_PARAMS];
+        // Activity-weighted track-locked global_params across all windows (Issue #5; v4=10, v5=13)
+        let mut g_locked = [0.0_f64; VOXGLUE_V5_GLOBAL_PARAMS];
         let mut w_sum = 0.0_f64;
         for w_idx in 0..w_count {
             let wt = window_weights
@@ -1553,26 +1749,28 @@ impl VoxGlueConsolePort for VoxGlueV4ConsoleProcessor {
                 .filter(|v| v.is_finite() && *v > 0.0)
                 .map_or(1.0, f64::from);
             w_sum += wt;
-            let base = w_idx * VOXGLUE_V4_GLOBAL_PARAMS;
-            for p in 0..VOXGLUE_V4_GLOBAL_PARAMS {
+            let base = w_idx * global_param_count;
+            for p in 0..global_param_count {
                 let val = predictions.global_params_flat[base + p];
                 let clean = if val.is_finite() { f64::from(val) } else { 0.5 };
                 g_locked[p] += wt * clean;
             }
         }
         let inv_w = 1.0 / w_sum.max(EPS);
-        for slot in &mut g_locked {
+        for slot in &mut g_locked[..global_param_count] {
             *slot *= inv_w;
         }
-        let params = decode_global_params(&g_locked);
+        let params = decode_global_params(&g_locked[..global_param_count]);
 
-        // Responsive user slider modulation layered smoothly over VoxGlue v4 neural curves
+        // Responsive user slider modulation layered smoothly over VoxGlue v4/v5 neural curves
         let glue_scale = f64::from((ctrl.mix_glue / 0.65).clamp(0.0, 1.25));
         let bgm_cut_scale = f64::from((ctrl.mix_glue / 0.70).clamp(0.0, 1.20));
         let clarity_delta_db = (f64::from(ctrl.clarity) - 0.60) * 3.5;
         let reverb_scale = f64::from((ctrl.reverb / 0.36).clamp(0.0, 2.2));
         let eff_er_send = (params.er_send * reverb_scale).clamp(0.0, 0.65);
         let eff_reverb_send = (params.reverb_send * reverb_scale).clamp(0.0, 0.85);
+        let eff_exciter_drive = (params.exciter_drive * glue_scale).clamp(0.0, 0.75);
+        let eff_transient_punch = (params.transient_punch * glue_scale).clamp(-0.60, 0.80);
 
         let space_ir = prepare_space_ir(
             t,
@@ -1639,8 +1837,12 @@ impl VoxGlueConsolePort for VoxGlueV4ConsoleProcessor {
                 HOP_LENGTH,
             );
 
-            // 2. Relative-threshold split-band De-Esser (Console v4)
-            let vocal_deessed = apply_deesser_v4(&vocal_eq);
+            // 2. Relative-threshold split-band De-Esser (Console v4.3 / v5 neural-steered)
+            let vocal_deessed = apply_deesser_v5(
+                &vocal_eq,
+                params.deess_strength,
+                if params.is_v5 { 8.0 } else { 6.5 },
+            );
 
             // 3. 50 Hz vocal rider + dual-ballistic soft-knee optical compressor
             let rider_base = idx * WIN_FRAMES;
@@ -1663,6 +1865,14 @@ impl VoxGlueConsolePort for VoxGlueV4ConsoleProcessor {
                 params.comp_attack_ms,
                 params.comp_release_ms,
             );
+
+            // 3b. Console v5 nonlinear physical modules (scale-invariant transient designer + harmonic air exciter)
+            let vocal_comp = if params.is_v5 {
+                let vocal_tr = apply_transient_shaper_v5(&vocal_comp, eff_transient_punch);
+                apply_harmonic_exciter_v5(&vocal_tr, eff_exciter_drive)
+            } else {
+                vocal_comp
+            };
 
             // 4. Abbey Road stereo ER + vocal-ducked damped reverb
             let (wet_l, wet_r) = apply_space_and_duck_v4(t, &vocal_comp, &activity, &space_ir);
@@ -1947,8 +2157,8 @@ pub fn compute_vocal_pre_anchor_gain_48k(
     }
 
     let target_ratio = 10.0_f64.powf(target_db / 20.0);
-    let min_gain = 10.0_f64.powf(-30.0 / 20.0);
-    let max_gain = 10.0_f64.powf(30.0 / 20.0);
+    let min_gain = 10.0_f64.powf(-40.0 / 20.0);
+    let max_gain = 10.0_f64.powf(40.0 / 20.0);
     ((rms_b_act * target_ratio) / rms_v_act).clamp(min_gain, max_gain) as f32
 }
 

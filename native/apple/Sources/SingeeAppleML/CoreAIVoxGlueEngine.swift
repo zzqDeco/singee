@@ -6,11 +6,12 @@ import Foundation
 import CoreAI
 #endif
 
-/// Runtime tensor contract parameters loaded from `voxglue_config.json` for VoxGlue v4.
+/// Runtime tensor contract parameters loaded from `voxglue_config.json` for VoxGlue v4/v5.
 public struct VoxGlueModelConfig: Codable, Sendable, Equatable {
     public let windowFrames: Int
     public let inputFeatureDim: Int
     public let vocalEqFrames: Int
+    public let numGlobalParams: Int
     public let inputTensorName: String
     public let riderOutputName: String
     public let vocalEqOutputName: String
@@ -22,6 +23,7 @@ public struct VoxGlueModelConfig: Codable, Sendable, Equatable {
         windowFrames: Int = 500,
         inputFeatureDim: Int = 171,
         vocalEqFrames: Int = 25,
+        numGlobalParams: Int = 10,
         inputTensorName: String = "features",
         riderOutputName: String = "rider_db",
         vocalEqOutputName: String = "vocal_eq_db",
@@ -32,6 +34,7 @@ public struct VoxGlueModelConfig: Codable, Sendable, Equatable {
         self.windowFrames = windowFrames
         self.inputFeatureDim = inputFeatureDim
         self.vocalEqFrames = vocalEqFrames
+        self.numGlobalParams = numGlobalParams
         self.inputTensorName = inputTensorName
         self.riderOutputName = riderOutputName
         self.vocalEqOutputName = vocalEqOutputName
@@ -46,6 +49,7 @@ public struct VoxGlueModelConfig: Codable, Sendable, Equatable {
         case windowFrames
         case inputFeatureDim
         case vocalEqFrames
+        case numGlobalParams
         case inputTensorName
         case riderOutputName
         case vocalEqOutputName
@@ -59,6 +63,7 @@ public struct VoxGlueModelConfig: Codable, Sendable, Equatable {
         self.windowFrames = try c.decodeIfPresent(Int.self, forKey: .windowFrames) ?? 500
         self.inputFeatureDim = try c.decodeIfPresent(Int.self, forKey: .inputFeatureDim) ?? 171
         self.vocalEqFrames = try c.decodeIfPresent(Int.self, forKey: .vocalEqFrames) ?? 25
+        self.numGlobalParams = try c.decodeIfPresent(Int.self, forKey: .numGlobalParams) ?? 10
         self.inputTensorName = try c.decodeIfPresent(String.self, forKey: .inputTensorName) ?? "features"
         self.riderOutputName = try c.decodeIfPresent(String.self, forKey: .riderOutputName) ?? "rider_db"
         self.vocalEqOutputName = try c.decodeIfPresent(String.self, forKey: .vocalEqOutputName) ?? "vocal_eq_db"
@@ -192,10 +197,13 @@ public actor CoreAIVoxGlueEngine {
         let eqFrames = config.vocalEqFrames
         let eqBands = 12
         let cutBands = 8
-        let globalCount = 10
+        let globalCount = config.numGlobalParams
 
         guard winFrames > 0, featDim > 0, eqFrames > 0 else {
             throw VoxGlueError.invalidConfig("VoxGlue config dimensions must be positive.")
+        }
+        guard globalCount == 10 || globalCount == 13 else {
+            throw VoxGlueError.invalidConfig("VoxGlue numGlobalParams must be 10 (v4) or 13 (v5).")
         }
         guard windowCount > 0 else {
             throw VoxGlueError.invalidInput("Window count must be positive.")
@@ -299,10 +307,13 @@ public actor CoreAIVoxGlueEngine {
         let eqFrames = config.vocalEqFrames
         let eqBands = 12
         let cutBands = 8
-        let globalCount = 10
+        let globalCount = config.numGlobalParams
 
         guard winFrames > 0, featDim > 0, eqFrames > 0 else {
             throw VoxGlueError.invalidConfig("VoxGlue config dimensions must be positive.")
+        }
+        guard globalCount == 10 || globalCount == 13 else {
+            throw VoxGlueError.invalidConfig("VoxGlue numGlobalParams must be 10 (v4) or 13 (v5).")
         }
         guard windowCount > 0 else {
             throw VoxGlueError.invalidInput("Window count must be positive.")

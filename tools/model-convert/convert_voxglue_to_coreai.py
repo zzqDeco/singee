@@ -58,23 +58,27 @@ FUNCTION_NAME = "main"
 
 WEIGHTS_LICENSE = "CC BY-NC-SA 4.0"
 WEIGHTS_ATTRIBUTION = (
-    "VoxGlue v4 (Apache-2.0 code); weights trained on MUSDB18-HQ / MedleyDB / MoisesDB "
+    "VoxGlue v4.3 (Apache-2.0 code); weights trained on MUSDB18-HQ / MedleyDB / MoisesDB "
     "(CC BY-NC-SA 4.0, non-commercial only)"
+)
+WEIGHTS_ATTRIBUTION_DFNET3 = (
+    "VoxGlue v4.3 (Apache-2.0 code); weights trained on MUSDB18-HQ / MedleyDB / MoisesDB "
+    "with DFNet3 vocal profile (CC BY-NC-SA 4.0, non-commercial only)"
 )
 
 PRESETS: dict[str, dict[str, Any]] = {
     "mix-voxglue-v4": {
-        "version": "0.4.2",
+        "version": "0.4.3",
         "vocal_profile": "general",
         "weights_license": WEIGHTS_LICENSE,
         "attribution": WEIGHTS_ATTRIBUTION,
         "non_commercial_only": True,
     },
     "mix-voxglue-dfnet3-v4": {
-        "version": "0.4.2",
+        "version": "0.4.3",
         "vocal_profile": "dfnet3",
         "weights_license": WEIGHTS_LICENSE,
-        "attribution": WEIGHTS_ATTRIBUTION,
+        "attribution": WEIGHTS_ATTRIBUTION_DFNET3,
         "non_commercial_only": True,
     },
 }
@@ -141,12 +145,20 @@ def build_runtime_config(
         "inferMoeTau": float(base.get("inferMoeTau", 0.12)),
         "preAnchorVocalLufs": bool(base.get("preAnchorVocalLufs", False)),
         "preAnchorTargetDb": float(base.get("preAnchorTargetDb", -1.5)),
+        "activeVP90": bool(base.get("activeVP90", False)),
+        "voicedMaskingCtx": bool(base.get("voicedMaskingCtx", False)),
+        "smoothOutputLpf": bool(base.get("smoothOutputLpf", False)),
+        "consoleV43": bool(base.get("consoleV43", False)),
         "expertDynamicsSkip": bool(base.get("expertDynamicsSkip", False)),
         "globalMaskingSkip": bool(base.get("globalMaskingSkip", False)),
         "voicedGatedRider": bool(base.get("voicedGatedRider", False)),
         "softplusBgmCarver": bool(base.get("softplusBgmCarver", False)),
         "useRefStream": bool(base.get("useRefStream", False)),
         "numExperts": int(base.get("numExperts", 4)),
+        "numSpaceExperts": int(base.get("numSpaceExperts", 0)),
+        "numGlobalParams": int(base.get("numGlobalParams", 13 if int(base.get("consoleVersion", 4)) >= 5 else 10)),
+        "phraseRiderMaxDb": float(base.get("phraseRiderMaxDb", 0.0)),
+        "timeVaryingRouter": bool(base.get("timeVaryingRouter", False)),
         "vocalProfile": str(base.get("vocalProfile", preset["vocal_profile"])),
         "sampleRateHz": int(base.get("sampleRateHz", 48_000)),
         "nFft": int(base.get("nFft", 2048)),
