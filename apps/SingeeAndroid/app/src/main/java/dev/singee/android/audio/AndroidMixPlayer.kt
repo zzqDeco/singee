@@ -9,6 +9,7 @@ import android.os.Process
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
@@ -282,8 +283,21 @@ internal class AndroidMixPlayer {
         }
     }
 
+    fun unload() {
+        synchronized(lock) {
+            stopPlaybackLocked(resetPosition = true)
+            vocalStereo = FloatArray(0)
+            vocalFrames = 0
+            bgmStereo = FloatArray(0)
+            bgmFrames = 0
+            bgmInstStereo = FloatArray(0)
+            bgmInstFrames = 0
+            _state.value = MixPlaybackState()
+        }
+    }
+
     fun release() {
-        stop()
+        unload()
     }
 
     private fun totalFramesLocked(): Long {
@@ -421,11 +435,18 @@ internal class AndroidMixPlayer {
                 }
 
                 track.write(outBuf, 0, frames * 2, AudioTrack.WRITE_BLOCKING)
-                val next = startFrame + frames
-                cursorFrame.compareAndSet(startFrame, next)
-                _state.value = _state.value.copy(
-                    currentTimeSec = next.toDouble() / SINGEE_SAMPLE_RATE_HZ.toDouble(),
-                )
+                if (playingFlag.get()) {
+                    val next = startFrame + frames
+                    val advanced = cursorFrame.compareAndSet(startFrame, next)
+                    val effectiveFrame = if (advanced) next else cursorFrame.get()
+                    _state.update {
+                        if (it.isPlaying) {
+                            it.copy(currentTimeSec = effectiveFrame.toDouble() / SINGEE_SAMPLE_RATE_HZ.toDouble())
+                        } else {
+                            it
+                        }
+                    }
+                }
             }
         }
     }

@@ -846,17 +846,16 @@ internal class DfNet3DspProcessor(val config: DfNet3ModelConfig = DfNet3ModelCon
             return FeatureResult(rawErb, rawSpecRe, rawSpecIm)
         }
 
-        val shiftedErb = FloatArray(numFrames * nbErb)
-        val shiftedRe = FloatArray(numFrames * nbDf)
-        val shiftedIm = FloatArray(numFrames * nbDf)
         val validFrames = max(0, numFrames - lookahead)
-        for (t in 0 until validFrames) {
-            val srcT = t + lookahead
-            System.arraycopy(rawErb, srcT * nbErb, shiftedErb, t * nbErb, nbErb)
-            System.arraycopy(rawSpecRe, srcT * nbDf, shiftedRe, t * nbDf, nbDf)
-            System.arraycopy(rawSpecIm, srcT * nbDf, shiftedIm, t * nbDf, nbDf)
+        if (validFrames > 0) {
+            System.arraycopy(rawErb, lookahead * nbErb, rawErb, 0, validFrames * nbErb)
+            System.arraycopy(rawSpecRe, lookahead * nbDf, rawSpecRe, 0, validFrames * nbDf)
+            System.arraycopy(rawSpecIm, lookahead * nbDf, rawSpecIm, 0, validFrames * nbDf)
         }
-        return FeatureResult(shiftedErb, shiftedRe, shiftedIm)
+        rawErb.fill(0f, validFrames * nbErb, rawErb.size)
+        rawSpecRe.fill(0f, validFrames * nbDf, rawSpecRe.size)
+        rawSpecIm.fill(0f, validFrames * nbDf, rawSpecIm.size)
+        return FeatureResult(rawErb, rawSpecRe, rawSpecIm)
     }
 
     fun applyEnhancement(
@@ -923,6 +922,106 @@ internal class DfNet3DspProcessor(val config: DfNet3ModelConfig = DfNet3ModelCon
         }
 
         return EnhancedSpectrum(outRe, outIm)
+    }
+
+    /**
+     * In-place equivalent of [applyEnhancement] using a tiny `(backLook + 1) * nbDf` circular
+     * staging buffer (~2.3 KB) so low-frequency deep-filter taps read unmodified past frames while
+     * eliminating full-track output spectrum allocation (~115 MB on 5-minute 48 kHz recordings).
+     */
+    fun applyEnhancementInPlace(
+        specRe: FloatArray,
+        specIm: FloatArray,
+        erbMasks: FloatArray,
+        dfCoefs: FloatArray,
+        numFrames: Int,
+        attenuationLimitDb: Float? = null,
+    ) {
+        if (numFrames <= 0) return
+        val nbErb = config.nbErb
+        val nbDf = config.nbDf
+        val dfOrder = config.dfOrder
+        val dfLookahead = config.dfLookahead
+        val coefStrideF = dfOrder * 2
+        val coefStrideT = nbDf * coefStrideF
+        val startOffset = -(dfOrder - 1 - dfLookahead)
+        val backLook = max(0, -startOffset)
+        val ringSlots = backLook + 1
+        val stageRe = FloatArray(ringSlots * nbDf)
+        val stageIm = FloatArray(ringSlots * nbDf)
+
+        val useAttenLimit = attenuationLimitDb != null &&
+            attenuationLimitDb.isFinite() &&
+            kotlin.math.abs(attenuationLimitDb) > 0f
+        val lim = if (useAttenLimit) {
+            10.0.pow((-kotlin.math.abs(attenuationLimitDb!!) / 20f).toDouble()).toFloat()
+        } else {
+            0f
+        }
+        val oneMinusLim = 1f - lim
+
+        for (t in 0 until numFrames) {
+            val outBase = t * freqBins
+            val maskBase = t * nbErb
+            val coefBaseT = t * coefStrideT
+            val stageBase = (t % ringSlots) * nbDf
+
+            for (f in 0 until nbDf) {
+                var sumRe = 0f
+                var sumIm = 0f
+                val cBase = coefBaseT + f * coefStrideF
+                for (o in 0 until dfOrder) {
+                    val srcT = t + startOffset + o
+                    if (srcT < 0 || srcT >= numFrames) continue
+                    val sIdx = srcT * freqBins + f
+                    val sr = specRe[sIdx]
+                    val si = specIm[sIdx]
+                    val cr = dfCoefs[cBase + o * 2]
+                    val ci = dfCoefs[cBase + o * 2 + 1]
+                    sumRe += sr * cr - si * ci
+                    sumIm += sr * ci + si * cr
+                }
+                var er = if (sumRe.isFinite()) sumRe else 0f
+                var ei = if (sumIm.isFinite()) sumIm else 0f
+                if (useAttenLimit) {
+                    er = specRe[outBase + f] * lim + er * oneMinusLim
+                    ei = specIm[outBase + f] * lim + ei * oneMinusLim
+                }
+                stageRe[stageBase + f] = er
+                stageIm[stageBase + f] = ei
+            }
+
+            if (t >= backLook) {
+                val flushT = t - backLook
+                val flushBase = (flushT % ringSlots) * nbDf
+                System.arraycopy(stageRe, flushBase, specRe, flushT * freqBins, nbDf)
+                System.arraycopy(stageIm, flushBase, specIm, flushT * freqBins, nbDf)
+            }
+
+            for (f in nbDf until freqBins) {
+                val gain = erbMasks[maskBase + bandOfBin[f]]
+                val safeG = if (gain.isFinite()) gain.coerceIn(0f, 1f) else 0f
+                val origRe = specRe[outBase + f]
+                val origIm = specIm[outBase + f]
+                val nr = origRe * safeG
+                val ni = origIm * safeG
+                var er = if (nr.isFinite()) nr else 0f
+                var ei = if (ni.isFinite()) ni else 0f
+                if (useAttenLimit) {
+                    er = origRe * lim + er * oneMinusLim
+                    ei = origIm * lim + ei * oneMinusLim
+                }
+                specRe[outBase + f] = er
+                specIm[outBase + f] = ei
+            }
+        }
+
+        val firstUnflushed = max(0, numFrames - backLook)
+        for (flushT in firstUnflushed until numFrames) {
+            val flushBase = (flushT % ringSlots) * nbDf
+            System.arraycopy(stageRe, flushBase, specRe, flushT * freqBins, nbDf)
+            System.arraycopy(stageIm, flushBase, specIm, flushT * freqBins, nbDf)
+        }
     }
 
     companion object {

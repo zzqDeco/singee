@@ -335,6 +335,108 @@ internal object WavFloatIo {
     }
 
     /**
+     * Atomically writes planar stereo Float32 arrays (`left`, `right`) directly into a
+     * 44-byte-header IEEE-754 Float32 WAV file (`fsync` + atomic replace) without allocating
+     * an intermediate interleaved stereo buffer, sanitizing non-finite values to `0f`.
+     */
+    fun writeStereoPlanarFloat32Atomic(
+        targetFile: File,
+        left: FloatArray,
+        right: FloatArray,
+        sampleRateHz: Int = SINGEE_SAMPLE_RATE_HZ,
+    ) {
+        require(sampleRateHz > 0) { "Invalid sample rate: $sampleRateHz" }
+        require(left.isNotEmpty() && left.size == right.size) {
+            "Planar stereo buffers must be non-empty and equal length"
+        }
+
+        val totalFrames = left.size
+        val dataBytesLong = totalFrames.toLong() * 8L
+        require(dataBytesLong <= (0xFFFFFFFFL - 36L)) { "WAV file exceeds RIFF 4 GiB limit" }
+        val dataBytes = dataBytesLong.toInt()
+        val riffSize = 36 + dataBytes
+        val blockAlign = 8
+        val byteRate = sampleRateHz * blockAlign
+
+        val parent = targetFile.absoluteFile.parentFile
+            ?: throw IllegalArgumentException("Target WAV has no parent directory")
+        if (!parent.exists() && !parent.mkdirs()) {
+            throw java.io.IOException("Failed to create parent directory for WAV output")
+        }
+        val tmpFile = File(parent, ".${targetFile.name}.${System.nanoTime()}.tmp")
+        var succeeded = false
+        try {
+            FileOutputStream(tmpFile).use { fos ->
+                val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN)
+                header.put('R'.code.toByte())
+                header.put('I'.code.toByte())
+                header.put('F'.code.toByte())
+                header.put('F'.code.toByte())
+                header.putInt(riffSize)
+                header.put('W'.code.toByte())
+                header.put('A'.code.toByte())
+                header.put('V'.code.toByte())
+                header.put('E'.code.toByte())
+                header.put('f'.code.toByte())
+                header.put('m'.code.toByte())
+                header.put('t'.code.toByte())
+                header.put(' '.code.toByte())
+                header.putInt(16)
+                header.putShort(WAVE_FORMAT_IEEE_FLOAT.toShort())
+                header.putShort(2.toShort())
+                header.putInt(sampleRateHz)
+                header.putInt(byteRate)
+                header.putShort(blockAlign.toShort())
+                header.putShort(32.toShort())
+                header.put('d'.code.toByte())
+                header.put('a'.code.toByte())
+                header.put('t'.code.toByte())
+                header.put('a'.code.toByte())
+                header.putInt(dataBytes)
+                fos.write(header.array())
+
+                val chunkFrames = 8_192
+                val byteBuf = ByteBuffer.allocate(chunkFrames * 8).order(ByteOrder.LITTLE_ENDIAN)
+                val backing = byteBuf.array()
+                var frameOffset = 0
+                while (frameOffset < totalFrames) {
+                    val count = min(chunkFrames, totalFrames - frameOffset)
+                    byteBuf.clear()
+                    for (i in 0 until count) {
+                        val l = left[frameOffset + i]
+                        val r = right[frameOffset + i]
+                        byteBuf.putFloat(if (l.isFinite()) l else 0f)
+                        byteBuf.putFloat(if (r.isFinite()) r else 0f)
+                    }
+                    fos.write(backing, 0, count * 8)
+                    frameOffset += count
+                }
+                fos.flush()
+                fos.fd.sync()
+            }
+            try {
+                Files.move(
+                    tmpFile.toPath(),
+                    targetFile.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.ATOMIC_MOVE,
+                )
+            } catch (_: AtomicMoveNotSupportedException) {
+                Files.move(
+                    tmpFile.toPath(),
+                    targetFile.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING,
+                )
+            }
+            succeeded = true
+        } finally {
+            if (!succeeded && tmpFile.exists()) {
+                tmpFile.delete()
+            }
+        }
+    }
+
+    /**
      * Computes a C1-continuous soft-limited sample matching Singee's `-1.0 dBTP` export ceiling.
      */
     fun softLimit(sample: Float): Float {

@@ -3,6 +3,7 @@
 package dev.singee.android.ml
 
 import dev.singee.android.R
+import dev.singee.android.audio.DecodedWav
 import dev.singee.android.audio.SINGEE_SAMPLE_RATE_HZ
 import dev.singee.android.audio.WavFloatIo
 import dev.singee.android.i18n.SingeeI18n
@@ -26,6 +27,15 @@ data class AndroidEchoResult(
     val peakZScore: Double,
     val erleDb: Double,
     val outputFile: File?,
+)
+
+internal data class EchoSampleResult(
+    val detectedBleed: Boolean,
+    val estimatedDelayMs: Double,
+    val estimatedDelaySamples: Int,
+    val peakZScore: Double,
+    val erleDb: Double,
+    val cleanedSamples: FloatArray?,
 )
 
 /**
@@ -56,98 +66,168 @@ object AndroidOfflineEchoCanceller {
         coroutineContext.ensureActive()
         onProgress(0.05f, i18n.str(R.string.ml_aec_detecting))
 
-        val decodedVocal = WavFloatIo.readWav(vocalWav)
+        var decodedVocal: DecodedWav? = WavFloatIo.readWav(vocalWav)
             ?: throw IllegalStateException(i18n.str(R.string.ml_aec_err_read_vocal))
-        val decodedBgm = WavFloatIo.readWav(bgmWav)
+        val vocalRate = decodedVocal!!.sampleRateHz
+        var vocalMono: FloatArray? = WavFloatIo.toMono(decodedVocal.samples, decodedVocal.channels)
+        decodedVocal = null
+        val vocal = if (vocalRate == SAMPLE_RATE_48K) {
+            vocalMono!!
+        } else {
+            WavFloatIo.resampleInterleaved(vocalMono!!, 1, vocalRate, SAMPLE_RATE_48K)
+        }
+        vocalMono = null
+
+        var decodedBgm: DecodedWav? = WavFloatIo.readWav(bgmWav)
             ?: throw IllegalStateException(i18n.str(R.string.ml_aec_err_read_bgm))
-        val vocal = WavFloatIo.resampleInterleaved(
-            WavFloatIo.toMono(decodedVocal.samples, decodedVocal.channels),
-            1,
-            decodedVocal.sampleRateHz,
-            SAMPLE_RATE_48K,
-        )
-        val bgmStereo = WavFloatIo.resampleInterleaved(
-            WavFloatIo.toInterleavedStereo(decodedBgm.samples, decodedBgm.channels),
-            2,
-            decodedBgm.sampleRateHz,
-            SAMPLE_RATE_48K,
-        )
-        val bgmFrames = bgmStereo.size / 2
+        val bgmRate = decodedBgm!!.sampleRateHz
+        val bgmCh = decodedBgm.channels
+        val bgmSrcFrames = decodedBgm.frameCount
+        var rawBgmL: FloatArray? = FloatArray(bgmSrcFrames)
+        var rawBgmR: FloatArray? = FloatArray(bgmSrcFrames)
+        run {
+            val bgmSamples = decodedBgm!!.samples
+            if (bgmCh == 1) {
+                System.arraycopy(bgmSamples, 0, rawBgmL!!, 0, bgmSrcFrames)
+                System.arraycopy(bgmSamples, 0, rawBgmR!!, 0, bgmSrcFrames)
+            } else if (bgmCh >= 2) {
+                for (i in 0 until bgmSrcFrames) {
+                    val base = i * bgmCh
+                    rawBgmL!![i] = bgmSamples[base]
+                    rawBgmR!![i] = bgmSamples[base + 1]
+                }
+            }
+        }
+        decodedBgm = null
+
+        val bgmL = if (bgmRate == SAMPLE_RATE_48K) {
+            rawBgmL!!
+        } else {
+            WavFloatIo.resampleInterleaved(rawBgmL!!, 1, bgmRate, SAMPLE_RATE_48K)
+        }
+        rawBgmL = null
+        val bgmR = if (bgmRate == SAMPLE_RATE_48K) {
+            rawBgmR!!
+        } else {
+            WavFloatIo.resampleInterleaved(rawBgmR!!, 1, bgmRate, SAMPLE_RATE_48K)
+        }
+        rawBgmR = null
+
+        val bgmFrames = min(bgmL.size, bgmR.size)
         if (vocal.size < MIN_FRAMES || bgmFrames < MIN_FRAMES) {
             throw IllegalStateException(i18n.str(R.string.ml_aec_err_too_short))
         }
 
-        val bgmL = FloatArray(bgmFrames)
-        val bgmR = FloatArray(bgmFrames)
-        val bgmMid = FloatArray(bgmFrames)
-        for (i in 0 until bgmFrames) {
-            val l = bgmStereo[i * 2]
-            val r = bgmStereo[i * 2 + 1]
-            bgmL[i] = l
-            bgmR[i] = r
-            bgmMid[i] = 0.5f * (l + r)
-        }
+        val sampleResult = cancelEchoSamples(
+            vocal = vocal,
+            bgmL = bgmL,
+            bgmR = bgmR,
+            hintDelayMs = hintDelayMs,
+            preserveNaturalResidualForNeuralStage = preserveNaturalResidualForNeuralStage,
+            onProgress = { progress ->
+                val message = when {
+                    progress < 0.5f -> i18n.str(R.string.ml_aec_cancelling)
+                    progress < 1f -> i18n.str(R.string.ml_aec_reconstructing)
+                    else -> i18n.str(R.string.ml_aec_done)
+                }
+                onProgress(progress, message)
+            },
+        )
 
-        val delay = detectBleedDelay(vocal, bgmMid, hintDelayMs)
-        if (!delay.detected) {
+        if (!sampleResult.detectedBleed || sampleResult.cleanedSamples == null) {
             onProgress(1f, i18n.str(R.string.ml_aec_no_bleed))
             return AndroidEchoResult(
                 detectedBleed = false,
-                estimatedDelayMs = delay.lagSamples48 * 1000.0 / SAMPLE_RATE_48K.toDouble(),
-                estimatedDelaySamples = delay.lagSamples48,
-                peakZScore = delay.peakZScore,
+                estimatedDelayMs = sampleResult.estimatedDelayMs,
+                estimatedDelaySamples = sampleResult.estimatedDelaySamples,
+                peakZScore = sampleResult.peakZScore,
                 erleDb = 0.0,
                 outputFile = null,
             )
         }
 
         coroutineContext.ensureActive()
-        onProgress(0.25f, i18n.str(R.string.ml_aec_cancelling))
-        val n = vocal.size
-        val alignedL = FloatArray(n)
-        val alignedR = FloatArray(n)
-        val lag = delay.lagSamples48
-        for (i in 0 until n) {
-            val src = i - lag
-            if (src in 0 until bgmFrames) {
-                alignedL[i] = bgmL[src]
-                alignedR[i] = bgmR[src]
-            }
-        }
-
-        val cleaned = cancelStereoStftLs(
-            vocal = vocal,
-            refL = alignedL,
-            refR = alignedR,
-            preserveResidual = preserveNaturalResidualForNeuralStage,
-            i18n = i18n,
-            onProgress = onProgress,
-        )
-
-        val erleDb = computeErleDb(vocal, cleaned.samples)
-        coroutineContext.ensureActive()
         WavFloatIo.writeWavFloat32Atomic(
             targetFile = outputMono48kWav,
             channels = 1,
             sampleRateHz = SAMPLE_RATE_48K,
-            interleavedSamples = cleaned.samples,
+            interleavedSamples = sampleResult.cleanedSamples,
         )
         onProgress(1f, i18n.str(R.string.ml_aec_done))
         return AndroidEchoResult(
+            detectedBleed = true,
+            estimatedDelayMs = sampleResult.estimatedDelayMs,
+            estimatedDelaySamples = sampleResult.estimatedDelaySamples,
+            peakZScore = sampleResult.peakZScore,
+            erleDb = sampleResult.erleDb,
+            outputFile = outputMono48kWav,
+        )
+    }
+
+    /**
+     * Pure-JVM entry point operating directly on 48 kHz mono vocal and planar stereo BGM buffers,
+     * enabling deterministic unit tests without Android `Context` or file I/O dependencies.
+     */
+    internal suspend fun cancelEchoSamples(
+        vocal: FloatArray,
+        bgmL: FloatArray,
+        bgmR: FloatArray,
+        hintDelayMs: Double? = null,
+        preserveNaturalResidualForNeuralStage: Boolean = true,
+        onProgress: (Float) -> Unit = {},
+    ): EchoSampleResult {
+        coroutineContext.ensureActive()
+        val bgmFrames = min(bgmL.size, bgmR.size)
+        require(vocal.size >= MIN_FRAMES && bgmFrames >= MIN_FRAMES) {
+            "Audio buffers too short for offline echo cancellation"
+        }
+
+        val delay = detectBleedDelay(vocal, bgmL, bgmR, bgmFrames, hintDelayMs)
+        if (!delay.detected) {
+            return EchoSampleResult(
+                detectedBleed = false,
+                estimatedDelayMs = delay.lagSamples48 * 1000.0 / SAMPLE_RATE_48K.toDouble(),
+                estimatedDelaySamples = delay.lagSamples48,
+                peakZScore = delay.peakZScore,
+                erleDb = 0.0,
+                cleanedSamples = null,
+            )
+        }
+
+        coroutineContext.ensureActive()
+        onProgress(0.25f)
+        val lag = delay.lagSamples48
+        val cleaned = cancelStereoStftLs(
+            vocal = vocal,
+            refL = bgmL,
+            refR = bgmR,
+            refFrames = bgmFrames,
+            lagSamples = lag,
+            preserveResidual = preserveNaturalResidualForNeuralStage,
+            onProgress = onProgress,
+        )
+        val erleDb = computeErleDb(vocal, cleaned.samples)
+        return EchoSampleResult(
             detectedBleed = true,
             estimatedDelayMs = lag * 1000.0 / SAMPLE_RATE_48K.toDouble(),
             estimatedDelaySamples = lag,
             peakZScore = delay.peakZScore,
             erleDb = erleDb,
-            outputFile = outputMono48kWav,
+            cleanedSamples = cleaned.samples,
         )
     }
 
     private data class DelayEstimate(val detected: Boolean, val lagSamples48: Int, val peakZScore: Double)
 
-    private fun detectBleedDelay(vocal: FloatArray, bgmMid: FloatArray, hintDelayMs: Double?): DelayEstimate {
+    private fun detectBleedDelay(
+        vocal: FloatArray,
+        bgmL: FloatArray,
+        bgmR: FloatArray,
+        bgmFrames: Int,
+        hintDelayMs: Double?,
+    ): DelayEstimate {
         val vLen = vocal.size / DOWNSAMPLE
-        val bLen = bgmMid.size / DOWNSAMPLE
+        val bLen = bgmFrames / DOWNSAMPLE
         val minLen = min(vLen, bLen)
         val winLen = min(minLen, 16_000 * 12) // up to 12 s
         if (winLen < 2_048) {
@@ -166,7 +246,10 @@ object AndroidOfflineEchoCanceller {
         for (i in 0 until usedLen) {
             val base = i * DOWNSAMPLE
             v16Re[i] = (vocal[base] + vocal[base + 1] + vocal[base + 2]) / 3f
-            b16Re[i] = (bgmMid[base] + bgmMid[base + 1] + bgmMid[base + 2]) / 3f
+            val m0 = 0.5f * (bgmL[base] + bgmR[base])
+            val m1 = 0.5f * (bgmL[base + 1] + bgmR[base + 1])
+            val m2 = 0.5f * (bgmL[base + 2] + bgmR[base + 2])
+            b16Re[i] = (m0 + m1 + m2) / 3f
         }
 
         val fft = ComplexFftPlan(fftLen)
@@ -228,9 +311,10 @@ object AndroidOfflineEchoCanceller {
         vocal: FloatArray,
         refL: FloatArray,
         refR: FloatArray,
+        refFrames: Int,
+        lagSamples: Int,
         preserveResidual: Boolean,
-        i18n: SingeeI18n,
-        onProgress: (Float, String) -> Unit,
+        onProgress: (Float) -> Unit,
     ): CancelBuffer {
         val n = vocal.size
         val numFrames = max(1, (n + STFT_HOP - 1) / STFT_HOP)
@@ -263,9 +347,9 @@ object AndroidOfflineEchoCanceller {
             val start = t * STFT_HOP - STFT_N / 2
             fillWindowed(vocal, start, window, frame)
             rfft.forward(frame, yRe, yIm)
-            fillWindowed(refL, start, window, frame)
+            fillWindowedShifted(refL, refFrames, start, lagSamples, n, window, frame)
             rfft.forward(frame, lRe, lIm)
-            fillWindowed(refR, start, window, frame)
+            fillWindowedShifted(refR, refFrames, start, lagSamples, n, window, frame)
             rfft.forward(frame, rRe, rIm)
 
             for (k in 0 until STFT_BINS) {
@@ -312,7 +396,7 @@ object AndroidOfflineEchoCanceller {
         }
 
         // Pass 2: subtract H_L * L + H_R * R and overlap-add back to time domain
-        onProgress(0.65f, i18n.str(R.string.ml_aec_reconstructing))
+        onProgress(0.65f)
         val out = FloatArray(n)
         val winSum = FloatArray(n)
         val eRe = FloatArray(STFT_BINS)
@@ -323,9 +407,9 @@ object AndroidOfflineEchoCanceller {
             val start = t * STFT_HOP - STFT_N / 2
             fillWindowed(vocal, start, window, frame)
             rfft.forward(frame, yRe, yIm)
-            fillWindowed(refL, start, window, frame)
+            fillWindowedShifted(refL, refFrames, start, lagSamples, n, window, frame)
             rfft.forward(frame, lRe, lIm)
-            fillWindowed(refR, start, window, frame)
+            fillWindowedShifted(refR, refFrames, start, lagSamples, n, window, frame)
             rfft.forward(frame, rRe, rIm)
 
             for (k in 0 until STFT_BINS) {
@@ -364,6 +448,26 @@ object AndroidOfflineEchoCanceller {
         for (i in 0 until STFT_N) {
             val idx = start + i
             dst[i] = if (idx in 0 until len) src[idx] * win[i] else 0f
+        }
+    }
+
+    private fun fillWindowedShifted(
+        src: FloatArray,
+        srcLen: Int,
+        start: Int,
+        lagSamples: Int,
+        timelineLen: Int,
+        win: FloatArray,
+        dst: FloatArray,
+    ) {
+        for (i in 0 until STFT_N) {
+            val tIdx = start + i
+            val srcIdx = tIdx - lagSamples
+            dst[i] = if (tIdx in 0 until timelineLen && srcIdx in 0 until srcLen) {
+                src[srcIdx] * win[i]
+            } else {
+                0f
+            }
         }
     }
 

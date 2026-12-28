@@ -195,9 +195,13 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        val snap = viewModel.uiState.value.telemetry
         if (serviceBound) {
             unbindService(serviceConnection)
             serviceBound = false
+        }
+        if (!isChangingConfigurations && !snap.isRecording && !snap.isMonitoring && !snap.isSystemCaptureAuthorized) {
+            stopService(Intent(this, SingeeCaptureService::class.java))
         }
         super.onDestroy()
     }

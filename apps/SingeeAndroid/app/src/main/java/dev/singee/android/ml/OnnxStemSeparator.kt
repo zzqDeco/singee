@@ -6,6 +6,7 @@ import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import dev.singee.android.R
+import dev.singee.android.audio.DecodedWav
 import dev.singee.android.audio.SINGEE_SAMPLE_RATE_HZ
 import dev.singee.android.audio.WavFloatIo
 import dev.singee.android.i18n.SingeeI18n
@@ -99,16 +100,11 @@ object OnnxStemSeparator {
         )
         coroutineContext.ensureActive()
         onProgress(0.95f, i18n.str(R.string.ml_stem_saving_inst))
-        val stereo = FloatArray(targetFrames * 2)
-        for (i in 0 until targetFrames) {
-            stereo[i * 2] = instL[i]
-            stereo[i * 2 + 1] = instR[i]
-        }
-        WavFloatIo.writeWavFloat32Atomic(
+        WavFloatIo.writeStereoPlanarFloat32Atomic(
             targetFile = outputStereo48kWav,
-            channels = 2,
+            left = instL,
+            right = instR,
             sampleRateHz = SINGEE_SAMPLE_RATE_HZ,
-            interleavedSamples = stereo,
         )
         val elapsedMs = (System.nanoTime() - started) / 1_000_000L
         onProgress(1f, i18n.str(R.string.ml_stem_done))
@@ -133,14 +129,21 @@ object OnnxStemSeparator {
             onProgress = onProgress,
         )
         coroutineContext.ensureActive()
-        val decoded = WavFloatIo.readWav(inputWav)
+        var decoded: DecodedWav? = WavFloatIo.readWav(inputWav)
             ?: throw IllegalStateException(i18n.str(R.string.ml_stem_err_read_input))
-        val monoNative = WavFloatIo.toMono(decoded.samples, decoded.channels)
-        val mono48k = WavFloatIo.resampleInterleaved(monoNative, 1, decoded.sampleRateHz, SINGEE_SAMPLE_RATE_HZ)
-        val vocal = FloatArray(targetFrames)
+        val srcRate = decoded!!.sampleRateHz
+        var monoNative: FloatArray? = WavFloatIo.toMono(decoded.samples, decoded.channels)
+        decoded = null
+        val mono48k = if (srcRate == SINGEE_SAMPLE_RATE_HZ) {
+            monoNative!!
+        } else {
+            WavFloatIo.resampleInterleaved(monoNative!!, 1, srcRate, SINGEE_SAMPLE_RATE_HZ)
+        }
+        monoNative = null
+        val vocal = if (mono48k.size == targetFrames) mono48k else mono48k.copyOf(targetFrames)
         val n = min(targetFrames, mono48k.size)
         for (i in 0 until n) {
-            val m = mono48k[i]
+            val m = vocal[i]
             vocal[i] = 0.5f * ((m - instL[i]) + (m - instR[i]))
         }
         WavFloatIo.writeWavFloat32Atomic(
@@ -169,35 +172,56 @@ object OnnxStemSeparator {
         onProgress: (Float, String) -> Unit,
     ): SeparationOutput {
         onProgress(0.02f, i18n.str(R.string.ml_stem_reading))
-        val decoded = WavFloatIo.readWav(inputWav)
+        var decoded: DecodedWav? = WavFloatIo.readWav(inputWav)
             ?: throw IllegalStateException(i18n.str(R.string.ml_stem_err_read_file))
-        if (decoded.frameCount <= 0) {
+        val srcFrames = decoded!!.frameCount
+        val srcRate = decoded.sampleRateHz
+        val srcChannels = decoded.channels
+        if (srcFrames <= 0) {
             throw IllegalStateException(i18n.str(R.string.ml_stem_err_empty))
         }
 
         val targetFrames = max(
             1,
-            (decoded.frameCount.toDouble() * SINGEE_SAMPLE_RATE_HZ.toDouble() / decoded.sampleRateHz.toDouble()).roundToInt(),
+            (srcFrames.toDouble() * SINGEE_SAMPLE_RATE_HZ.toDouble() / srcRate.toDouble()).roundToInt(),
         )
         val modelFrames = max(
             1,
-            (decoded.frameCount.toDouble() * config.sampleRateHz.toDouble() / decoded.sampleRateHz.toDouble()).roundToInt(),
+            (srcFrames.toDouble() * config.sampleRateHz.toDouble() / srcRate.toDouble()).roundToInt(),
         )
 
-        val stereoNative = WavFloatIo.toInterleavedStereo(decoded.samples, decoded.channels)
-        val stereoAtModelRate = WavFloatIo.resampleInterleaved(
-            stereoNative,
-            2,
-            decoded.sampleRateHz,
-            config.sampleRateHz,
-        )
-        val actualModelFrames = min(modelFrames, stereoAtModelRate.size / 2)
-        val inL = FloatArray(modelFrames)
-        val inR = FloatArray(modelFrames)
-        for (i in 0 until actualModelFrames) {
-            inL[i] = stereoAtModelRate[i * 2]
-            inR[i] = stereoAtModelRate[i * 2 + 1]
+        var rawL: FloatArray? = FloatArray(srcFrames)
+        var rawR: FloatArray? = FloatArray(srcFrames)
+        run {
+            val srcSamples = decoded!!.samples
+            if (srcChannels == 1) {
+                System.arraycopy(srcSamples, 0, rawL!!, 0, srcFrames)
+                System.arraycopy(srcSamples, 0, rawR!!, 0, srcFrames)
+            } else {
+                for (i in 0 until srcFrames) {
+                    val base = i * srcChannels
+                    rawL!![i] = srcSamples[base]
+                    rawR!![i] = srcSamples[base + 1]
+                }
+            }
         }
+        decoded = null
+
+        var inL: FloatArray? = if (srcRate == config.sampleRateHz) {
+            rawL!!
+        } else {
+            WavFloatIo.resampleInterleaved(rawL!!, 1, srcRate, config.sampleRateHz)
+        }
+        rawL = null
+        if (inL!!.size != modelFrames) inL = inL.copyOf(modelFrames)
+
+        var inR: FloatArray? = if (srcRate == config.sampleRateHz) {
+            rawR!!
+        } else {
+            WavFloatIo.resampleInterleaved(rawR!!, 1, srcRate, config.sampleRateHz)
+        }
+        rawR = null
+        if (inR!!.size != modelFrames) inR = inR.copyOf(modelFrames)
 
         val trim = config.nFft / 2
         val chunkSize = config.hopLength * (config.dimT - 1)
@@ -232,16 +256,21 @@ object OnnxStemSeparator {
         }
         val invPreGain = 1f / preGain
 
-        val paddedL = FloatArray(paddedLen)
-        val paddedR = FloatArray(paddedLen)
+        var paddedL: FloatArray? = FloatArray(paddedLen)
+        var paddedR: FloatArray? = FloatArray(paddedLen)
         for (i in 0 until modelFrames) {
-            paddedL[trim + i] = inL[i] * preGain
-            paddedR[trim + i] = inR[i] * preGain
+            paddedL!![trim + i] = inL[i] * preGain
+            paddedR!![trim + i] = inR[i] * preGain
+        }
+        val isInstrumentalPrimary = !config.primaryStem.equals("Vocals", ignoreCase = true)
+        if (isInstrumentalPrimary) {
+            inL = null
+            inR = null
         }
 
-        val accumL = FloatArray(modelFrames)
-        val accumR = FloatArray(modelFrames)
-        val weightSum = FloatArray(modelFrames)
+        var accumL: FloatArray? = FloatArray(modelFrames)
+        var accumR: FloatArray? = FloatArray(modelFrames)
+        var weightSum: FloatArray? = FloatArray(modelFrames)
         val fadeInRamp = FloatArray(overlapFrames) { 1f }
         val fadeOutRamp = FloatArray(overlapFrames) { 1f }
         if (overlapFrames > 0) {
@@ -282,7 +311,11 @@ object OnnxStemSeparator {
                 }
 
                 val comp = config.compensate
-                val isInstrumentalPrimary = !config.primaryStem.equals("Vocals", ignoreCase = true)
+                val padLRef = paddedL!!
+                val padRRef = paddedR!!
+                val accLRef = accumL!!
+                val accRRef = accumR!!
+                val wSumRef = weightSum!!
 
                 for ((idx, start) in starts.withIndex()) {
                     coroutineContext.ensureActive()
@@ -291,7 +324,7 @@ object OnnxStemSeparator {
                         i18n.str(R.string.ml_stem_processing_fmt, idx + 1, chunkCount),
                     )
 
-                    stft.forward(paddedL, paddedR, start, chunkSize, config.dimT, inputSpec)
+                    stft.forward(padLRef, padRRef, start, chunkSize, config.dimT, inputSpec)
                     OnnxTensor.createTensor(env, FloatBuffer.wrap(inputSpec), inputShape).use { tensor ->
                         session.run(mapOf(inName to tensor), setOf(outName)).use { results ->
                             val outTensor = results.get(outName).get() as OnnxTensor
@@ -316,46 +349,53 @@ object OnnxStemSeparator {
                         val pL = predL[trim + i] * comp * invPreGain
                         val pR = predR[trim + i] * comp * invPreGain
                         val dst = start + i
-                        val sL = if (isInstrumentalPrimary) pL else inL[dst] - pL
-                        val sR = if (isInstrumentalPrimary) pR else inR[dst] - pR
-                        accumL[dst] += sL * w
-                        accumR[dst] += sR * w
-                        weightSum[dst] += w
+                        val sL = if (isInstrumentalPrimary) pL else inL!![dst] - pL
+                        val sR = if (isInstrumentalPrimary) pR else inR!![dst] - pR
+                        accLRef[dst] += sL * w
+                        accRRef[dst] += sR * w
+                        wSumRef[dst] += w
                     }
                 }
             }
         }
+        paddedL = null
+        paddedR = null
+        inL = null
+        inR = null
 
-        for (i in 0 until modelFrames) {
-            val w = weightSum[i]
-            if (w > 1e-8f) {
-                val inv = 1f / w
-                accumL[i] *= inv
-                accumR[i] *= inv
+        run {
+            val accLNorm = accumL!!
+            val accRNorm = accumR!!
+            val wNorm = weightSum!!
+            for (i in 0 until modelFrames) {
+                val w = wNorm[i]
+                if (w > 1e-8f) {
+                    val inv = 1f / w
+                    accLNorm[i] *= inv
+                    accRNorm[i] *= inv
+                }
             }
         }
+        weightSum = null
 
         onProgress(0.92f, i18n.str(R.string.ml_stem_resampling))
-        val interModel = FloatArray(modelFrames * 2)
-        for (i in 0 until modelFrames) {
-            interModel[i * 2] = accumL[i]
-            interModel[i * 2 + 1] = accumR[i]
+        var outL = if (config.sampleRateHz == SINGEE_SAMPLE_RATE_HZ) {
+            accumL!!
+        } else {
+            WavFloatIo.resampleInterleaved(accumL!!, 1, config.sampleRateHz, SINGEE_SAMPLE_RATE_HZ)
         }
-        val inter48k = WavFloatIo.resampleInterleaved(
-            interModel,
-            2,
-            config.sampleRateHz,
-            SINGEE_SAMPLE_RATE_HZ,
-        )
-        val outFrames = targetFrames
-        val outL = FloatArray(outFrames)
-        val outR = FloatArray(outFrames)
-        val copy = min(outFrames, inter48k.size / 2)
-        for (i in 0 until copy) {
-            outL[i] = inter48k[i * 2]
-            outR[i] = inter48k[i * 2 + 1]
+        accumL = null
+        if (outL.size != targetFrames) outL = outL.copyOf(targetFrames)
+
+        var outR = if (config.sampleRateHz == SINGEE_SAMPLE_RATE_HZ) {
+            accumR!!
+        } else {
+            WavFloatIo.resampleInterleaved(accumR!!, 1, config.sampleRateHz, SINGEE_SAMPLE_RATE_HZ)
         }
-        return SeparationOutput(outL, outR, outFrames, chunkCount)
+        accumR = null
+        if (outR.size != targetFrames) outR = outR.copyOf(targetFrames)
+
+        return SeparationOutput(outL, outR, targetFrames, chunkCount)
     }
 
     private fun clampPredictedInstrumentalSpectrum(
