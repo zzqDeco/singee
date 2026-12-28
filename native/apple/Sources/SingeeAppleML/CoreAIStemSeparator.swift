@@ -881,53 +881,14 @@ public final class CoreAIStemSeparator: Sendable {
         dimT: Int,
         into destND: inout NDArray
     ) throws {
-        let expectedShape = [1, 4, dimF, dimT]
-        let shape = destND.shape
-        guard shape == expectedShape else {
-            throw StemSeparationError.inferenceFailed(
-                "Unexpected input tensor shape \(shape), expected \(expectedShape)."
+        do {
+            try CoreAINDArrayTransfer.copyToFloat32NDArray(
+                source,
+                expectedShape: [1, 4, dimF, dimT],
+                into: &destND
             )
-        }
-        guard destND.scalarType == .float32 else {
-            throw StemSeparationError.inferenceFailed("Unexpected input tensor scalar type.")
-        }
-        let total = 4 * dimF * dimT
-        guard source.count >= total else {
-            throw StemSeparationError.inferenceFailed("Input spectrogram buffer is smaller than expected.")
-        }
-
-        let expectedS3 = 1
-        let expectedS2 = dimT
-        let expectedS1 = dimF * dimT
-
-        // Keep `mutableView` scoped inside this synchronous helper so its `~Escapable`
-        // exclusive borrow of `destND` ends before the caller suspends on `fn.run(...)`.
-        let mv = destND.mutableView(as: Float.self)
-        try mv.withUnsafeMutablePointer { dst, _, strides in
-            guard strides.count == 4 else {
-                throw StemSeparationError.inferenceFailed("Unexpected input tensor stride rank.")
-            }
-            let s1 = strides[1]
-            let s2 = strides[2]
-            let s3 = strides[3]
-            source.withUnsafeBufferPointer { srcBuf in
-                guard let src = srcBuf.baseAddress else { return }
-                if s3 == expectedS3 && s2 == expectedS2 && s1 == expectedS1 {
-                    dst.update(from: src, count: total)
-                } else {
-                    var inIdx = 0
-                    for c in 0..<4 {
-                        let cOff = c * s1
-                        for f in 0..<dimF {
-                            let cfOff = cOff + f * s2
-                            for t in 0..<dimT {
-                                dst[cfOff + t * s3] = src[inIdx]
-                                inIdx += 1
-                            }
-                        }
-                    }
-                }
-            }
+        } catch let err as CoreAINDArrayTransferError {
+            throw StemSeparationError.inferenceFailed(err.message)
         }
     }
 
@@ -937,85 +898,14 @@ public final class CoreAIStemSeparator: Sendable {
         dimT: Int,
         into dest: inout [Float]
     ) throws {
-        let expectedShape = [1, 4, dimF, dimT]
-        let shape = outND.shape
-        guard shape == expectedShape else {
-            throw StemSeparationError.inferenceFailed(
-                "Unexpected output tensor shape \(shape), expected \(expectedShape)."
+        do {
+            try CoreAINDArrayTransfer.copyFromNDArray(
+                outND,
+                expectedShape: [1, 4, dimF, dimT],
+                into: &dest
             )
-        }
-        let total = 4 * dimF * dimT
-        if dest.count != total {
-            dest = [Float](repeating: 0, count: total)
-        }
-
-        let expectedS3 = 1
-        let expectedS2 = dimT
-        let expectedS1 = dimF * dimT
-
-        switch outND.scalarType {
-        case .float32:
-            let view = outND.view(as: Float.self)
-            try view.withUnsafePointer { ptr, _, strides in
-                guard strides.count == 4 else {
-                    throw StemSeparationError.inferenceFailed("Unexpected output tensor stride rank.")
-                }
-                let s1 = strides[1]
-                let s2 = strides[2]
-                let s3 = strides[3]
-                dest.withUnsafeMutableBufferPointer { dstBuf in
-                    guard let dst = dstBuf.baseAddress else { return }
-                    if s3 == expectedS3 && s2 == expectedS2 && s1 == expectedS1 {
-                        dst.update(from: ptr, count: total)
-                    } else {
-                        var outIdx = 0
-                        for c in 0..<4 {
-                            let cOff = c * s1
-                            for f in 0..<dimF {
-                                let cfOff = cOff + f * s2
-                                for t in 0..<dimT {
-                                    dst[outIdx] = ptr[cfOff + t * s3]
-                                    outIdx += 1
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        #if arch(arm64)
-        case .float16:
-            let view = outND.view(as: Float16.self)
-            try view.withUnsafePointer { ptr, _, strides in
-                guard strides.count == 4 else {
-                    throw StemSeparationError.inferenceFailed("Unexpected output tensor stride rank.")
-                }
-                let s1 = strides[1]
-                let s2 = strides[2]
-                let s3 = strides[3]
-                dest.withUnsafeMutableBufferPointer { dstBuf in
-                    guard let dst = dstBuf.baseAddress else { return }
-                    if s3 == expectedS3 && s2 == expectedS2 && s1 == expectedS1 {
-                        for i in 0..<total {
-                            dst[i] = Float(ptr[i])
-                        }
-                    } else {
-                        var outIdx = 0
-                        for c in 0..<4 {
-                            let cOff = c * s1
-                            for f in 0..<dimF {
-                                let cfOff = cOff + f * s2
-                                for t in 0..<dimT {
-                                    dst[outIdx] = Float(ptr[cfOff + t * s3])
-                                    outIdx += 1
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        #endif
-        default:
-            throw StemSeparationError.inferenceFailed("Unsupported output tensor scalar type.")
+        } catch let err as CoreAINDArrayTransferError {
+            throw StemSeparationError.inferenceFailed(err.message)
         }
     }
     #endif

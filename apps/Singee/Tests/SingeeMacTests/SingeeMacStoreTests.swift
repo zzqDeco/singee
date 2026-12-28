@@ -123,5 +123,113 @@ final class SingeeMacStoreTests: XCTestCase {
         )
         XCTAssertEqual(SingeeSessionStore.formatCreatedAt("not-a-timestamp"), "not-a-timestamp")
     }
+
+    func testAppleStudioBundlePathsTrackSelectionAndGluedFallback() throws {
+        let fm = FileManager.default
+        let bundle = fm.temporaryDirectory
+            .appendingPathComponent("singee-studio-paths-\(UUID().uuidString).singee", isDirectory: true)
+        let renderCache = AppleStudioBundlePaths.renderCacheDirectoryURL(bundle)
+        try fm.createDirectory(at: renderCache, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: bundle) }
+
+        let summary = SingeeCore.ProjectSummary(
+            projectId: "take_paths_01",
+            bundlePath: bundle.path(percentEncoded: false),
+            createdAt: "2026-12-28T12:00:00Z",
+            sampleRateHz: 48_000,
+            accompanimentMode: .filePlayback,
+            alignmentOffsetMs: 0.0,
+            hasBgm: true,
+            vocalGainDb: 0.0,
+            bgmGainDb: 0.0,
+            vocalDurationMs: 1_000,
+            bgmDurationMs: 1_000,
+            originalVocalMix: 0.5,
+            useCleanVocal: true,
+            hasBgmInstrumental: true,
+            hasCleanVocal: true,
+            displayName: nil,
+            usePolishedVocal: true,
+            hasPolishedVocal: true,
+            polishConfig: SingeeCore.presetDefaultVocalPolishConfig(preset: .popKtv)
+        )
+
+        // Vocal selection precedence: polished -> clean -> raw (and dry A/B bypasses polished).
+        XCTAssertEqual(
+            AppleStudioBundlePaths.activeVocalTrackURL(
+                for: summary,
+                isComparingDryVocal: false,
+                polishEnabled: true,
+                useCleanVocal: true
+            ),
+            AppleStudioBundlePaths.vocalPolishedURL(bundle)
+        )
+        XCTAssertEqual(
+            AppleStudioBundlePaths.activeVocalTrackURL(
+                for: summary,
+                isComparingDryVocal: true,
+                polishEnabled: true,
+                useCleanVocal: true
+            ),
+            AppleStudioBundlePaths.vocalCleanURL(bundle)
+        )
+        XCTAssertEqual(
+            AppleStudioBundlePaths.activeVocalTrackURL(
+                for: summary,
+                isComparingDryVocal: false,
+                polishEnabled: false,
+                useCleanVocal: false
+            ),
+            AppleStudioBundlePaths.vocalRawURL(bundle)
+        )
+
+        // Glued BGM falls back to uncarved raw/inst when glued caches do not exist yet.
+        let ungluedFallback = AppleStudioBundlePaths.activeBgmTrackURLs(
+            for: summary,
+            isComparingDryVocal: false,
+            polishEnabled: true,
+            mixGlue: 0.65,
+            fileManager: fm
+        )
+        XCTAssertEqual(ungluedFallback.bgmURL, AppleStudioBundlePaths.bgmRawURL(bundle))
+        XCTAssertEqual(ungluedFallback.bgmInstURL, AppleStudioBundlePaths.bgmInstrumentalURL(bundle))
+        XCTAssertEqual(ungluedFallback.mixGlue, 0.65, accuracy: 1e-6)
+
+        // Once glued caches exist, activeBgmTrackURLs resolves them; dry comparison disables glue.
+        try Data([0x01]).write(to: AppleStudioBundlePaths.bgmRawGluedURL(bundle))
+        try Data([0x02]).write(to: AppleStudioBundlePaths.bgmInstGluedURL(bundle))
+        let glued = AppleStudioBundlePaths.activeBgmTrackURLs(
+            for: summary,
+            isComparingDryVocal: false,
+            polishEnabled: true,
+            mixGlue: 0.65,
+            fileManager: fm
+        )
+        XCTAssertEqual(glued.bgmURL, AppleStudioBundlePaths.bgmRawGluedURL(bundle))
+        XCTAssertEqual(glued.bgmInstURL, AppleStudioBundlePaths.bgmInstGluedURL(bundle))
+        XCTAssertEqual(glued.mixGlue, 0.65, accuracy: 1e-6)
+
+        let dryCompare = AppleStudioBundlePaths.activeBgmTrackURLs(
+            for: summary,
+            isComparingDryVocal: true,
+            polishEnabled: true,
+            mixGlue: 0.65,
+            fileManager: fm
+        )
+        XCTAssertEqual(dryCompare.bgmURL, AppleStudioBundlePaths.bgmRawURL(bundle))
+        XCTAssertEqual(dryCompare.bgmInstURL, AppleStudioBundlePaths.bgmInstrumentalURL(bundle))
+        XCTAssertEqual(dryCompare.mixGlue, 0.0, accuracy: 1e-6)
+    }
+
+    func testAppleProgressGateEmitsMonotonically() {
+        let gate = AppleProgressGate()
+        XCTAssertTrue(gate.shouldEmit(progress: 0.0))
+        XCTAssertFalse(gate.shouldEmit(progress: 0.004))
+        XCTAssertTrue(gate.shouldEmit(progress: 0.01))
+        XCTAssertFalse(gate.shouldEmit(progress: 0.005))
+        XCTAssertFalse(gate.shouldEmit(progress: .nan))
+        XCTAssertTrue(gate.shouldEmit(progress: 0.996))
+        XCTAssertFalse(gate.shouldEmit(progress: 1.0))
+    }
 }
 #endif

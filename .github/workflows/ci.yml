@@ -70,7 +70,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             build
-      - name: Build SingeeIOS for generic iOS Simulator (unsigned)
+      - name: Build SingeeIOS and SingeeIOSTests for generic iOS Simulator (unsigned)
         run: |
           xcodebuild \
             -project apps/Singee/Singee.xcodeproj \
@@ -80,7 +80,7 @@ jobs:
             -destination 'generic/platform=iOS Simulator' \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
-            build
+            build-for-testing
 
   android-native:
     runs-on: ubuntu-latest
@@ -116,8 +116,8 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.11.1"
-      - name: Build Android debug APK and run unit tests
-        run: gradle -p apps/SingeeAndroid :app:assembleDebug :app:testDebugUnitTest --no-daemon
+      - name: Build Android debug APK, run unit tests, and run Android Lint
+        run: gradle -p apps/SingeeAndroid :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --no-daemon
 
   delivery:
     # Upgrade to the macOS 27 / Xcode 27 runner image once available on GitHub Actions.
@@ -140,6 +140,8 @@ jobs:
               HOMEBREW_NO_AUTO_UPDATE=1 brew install "$tool"
             fi
           done
+      - name: Verify 7-locale i18n catalog parity and source references
+        run: python3 tools/i18n/generate_i18n.py --verify --check-only
       - name: Enforce contract sync, architecture, RT safety, and lint gates
         env:
           CI: "true"

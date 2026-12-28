@@ -9,6 +9,7 @@ import XCTest
 import AVFAudio
 import CoreAudio
 @testable import SingeeAudioMac
+import SingeeAudioShared
 #endif
 
 private final class RTTestHarness {
@@ -1115,6 +1116,83 @@ final class SingeeAudioMacEngineTests: XCTestCase {
         XCTAssertEqual(engine.telemetry().activeMode, .filePlayback)
         try engine.setMode(.systemPassthrough, target: .allSystemExcludingSelf)
         XCTAssertEqual(engine.telemetry().activeMode, .systemPassthrough)
+    }
+
+    func testAppleMixPlayerCoreUnloadGainDbAndStartHook() throws {
+        let dir1 = try makeTempDir()
+        let dir2 = try makeTempDir()
+        defer {
+            try? FileManager.default.removeItem(at: dir1)
+            try? FileManager.default.removeItem(at: dir2)
+        }
+
+        let vocalWav1 = dir1.appendingPathComponent("vocal_raw.wav")
+        let bgmWav1 = dir1.appendingPathComponent("bgm_raw.wav")
+        let vocalWav2 = dir2.appendingPathComponent("vocal_raw.wav")
+        try writeFloatWav(url: vocalWav1, channels: 1, frames: 24_000)
+        try writeFloatWav(url: bgmWav1, channels: 2, frames: 24_000)
+        try writeFloatWav(url: vocalWav2, channels: 1, frames: 48_000)
+
+        let hookLock = NSLock()
+        nonisolated(unsafe) var hookCalls = 0
+        let core = AppleMixPlayerCore(
+            skipZeroLengthAuxiliaryFiles: true,
+            onBeforeEngineStart: {
+                hookLock.lock()
+                hookCalls += 1
+                hookLock.unlock()
+            }
+        )
+        defer { core.unload() }
+
+        try core.load(vocalURL: vocalWav1, bgmURL: bgmWav1, alignmentOffsetMs: 0.0)
+        XCTAssertEqual(core.duration, 0.5, accuracy: 1e-3)
+
+        core.setVocalGainDb(6.0)
+        core.setBgmGainDb(-6.0)
+        XCTAssertEqual(core.appliedGains.vocal, powf(10.0, 6.0 / 20.0), accuracy: 1e-4)
+        XCTAssertEqual(core.appliedGains.bgm, powf(10.0, -6.0 / 20.0), accuracy: 1e-4)
+
+        core.setVocalGainDb(-60.0)
+        core.setBgmGainDb(.nan)
+        XCTAssertEqual(core.appliedGains.vocal, 0.0, accuracy: 1e-6)
+        XCTAssertEqual(core.appliedGains.bgm, 0.0, accuracy: 1e-6)
+
+        core.seek(to: 0.2)
+        XCTAssertEqual(core.currentTime, 0.2, accuracy: 1e-6)
+        core.play()
+        hookLock.lock()
+        let observedCalls = hookCalls
+        hookLock.unlock()
+        XCTAssertEqual(observedCalls, 1)
+
+        // unload() releases AVAudioFile handles and clears duration/position cleanly.
+        core.unload()
+        XCTAssertFalse(core.isPlaying)
+        XCTAssertEqual(core.duration, 0.0, accuracy: 1e-6)
+        XCTAssertEqual(core.currentTime, 0.0, accuracy: 1e-6)
+
+        try FileManager.default.removeItem(at: dir1)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dir1.path))
+
+        // Player remains reusable after unload().
+        try core.load(vocalURL: vocalWav2, bgmURL: nil)
+        XCTAssertEqual(core.duration, 1.0, accuracy: 1e-3)
+    }
+
+    func testAppleAudioExporterTranscodeWavToM4A() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let stereoWav = dir.appendingPathComponent("mix.wav")
+        let outM4A = dir.appendingPathComponent("exports/mix.m4a")
+        try writeFloatWav(url: stereoWav, channels: 2, frames: 24_000)
+
+        try AppleAudioExporter.transcodeWavToM4A(wavURL: stereoWav, outputURL: outM4A)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: outM4A.path))
+        let attrs = try FileManager.default.attributesOfItem(atPath: outM4A.path)
+        let size = (attrs[.size] as? NSNumber)?.intValue ?? 0
+        XCTAssertGreaterThan(size, 1_024)
     }
 }
 #endif

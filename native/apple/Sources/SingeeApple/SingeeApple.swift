@@ -2,6 +2,7 @@
 
 @_exported import SingeeAppleML
 @_exported import SingeeAssets
+@_exported import SingeeAudioShared
 
 #if os(macOS)
 @_exported import SingeeAudioMac
