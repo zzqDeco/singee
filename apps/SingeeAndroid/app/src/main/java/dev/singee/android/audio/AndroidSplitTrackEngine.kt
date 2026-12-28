@@ -583,7 +583,7 @@ internal class AndroidSplitTrackEngine(private val context: Context) {
                 is PcmWriteEvent.Vocal -> {
                     if (!writerFailed.get()) {
                         try {
-                            recorder.appendVocalPcm(event.mono.asList())
+                            recorder.appendVocalPcmLeBytes(WavFloatIo.floatsToLeBytes(event.mono))
                         } catch (_: Throwable) {
                             writerFailed.set(true)
                             _telemetry.update { it.copy(writerError = true) }
@@ -593,7 +593,7 @@ internal class AndroidSplitTrackEngine(private val context: Context) {
                 is PcmWriteEvent.Bgm -> {
                     if (!writerFailed.get()) {
                         try {
-                            recorder.appendBgmPcm(event.interleavedStereo.asList())
+                            recorder.appendBgmPcmLeBytes(WavFloatIo.floatsToLeBytes(event.interleavedStereo))
                         } catch (_: Throwable) {
                             writerFailed.set(true)
                             _telemetry.update { it.copy(writerError = true) }

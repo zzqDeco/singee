@@ -122,6 +122,56 @@ impl WavFloatWriter {
         Ok(())
     }
 
+    /// Appends interleaved `f32` samples encoded as packed little-endian IEEE-754 bytes.
+    ///
+    /// Uses a direct pass-through write fast path when all samples in a chunk are finite,
+    /// sanitizing non-finite values (`NaN`/`±Inf`) to `0.0` otherwise.
+    pub fn write_f32_le_bytes(&mut self, pcm_f32_le: &[u8]) -> io::Result<()> {
+        let block_align = usize::from(self.channels) * usize::from(BYTES_PER_SAMPLE_F32);
+        if !pcm_f32_le.len().is_multiple_of(block_align) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "WAV byte buffer length is not aligned to channel frame size",
+            ));
+        }
+        let add_bytes = pcm_f32_le.len() as u64;
+        let new_total = self
+            .data_bytes
+            .checked_add(add_bytes)
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "WAV size overflow"))?;
+        if new_total > MAX_WAV_DATA_BYTES {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "WAV exceeds 32-bit RIFF size limit",
+            ));
+        }
+
+        const CHUNK_BYTES: usize = STACK_ENCODE_SAMPLES * 4;
+        let mut scratch = [0u8; CHUNK_BYTES];
+        for chunk in pcm_f32_le.chunks(CHUNK_BYTES) {
+            let (words, _) = chunk.as_chunks::<4>();
+            if words.iter().all(|&b| f32::from_le_bytes(b).is_finite()) {
+                self.writer.write_all(chunk)?;
+            } else {
+                for (idx, &word) in words.iter().enumerate() {
+                    let sample = f32::from_le_bytes(word);
+                    let clean = if sample.is_finite() {
+                        word
+                    } else {
+                        0.0_f32.to_le_bytes()
+                    };
+                    let off = idx * 4;
+                    scratch[off..off + 4].copy_from_slice(&clean);
+                }
+                self.writer.write_all(&scratch[..chunk.len()])?;
+            }
+        }
+
+        self.data_bytes = new_total;
+        self.frames_written += (pcm_f32_le.len() / block_align) as u64;
+        Ok(())
+    }
+
     /// Flushes buffered audio, patches RIFF and `data` chunk sizes, calls `sync_all`,
     /// and returns total frames written.
     pub fn finish(mut self) -> io::Result<u64> {
@@ -437,6 +487,54 @@ mod tests {
         std::fs::write(&path, header).unwrap();
 
         assert!(WavFloatReader::open(&path).is_err());
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn writer_le_bytes_round_trip_sanitizes_non_finite_and_rejects_unaligned() {
+        let path = temp_wav_path("le-bytes");
+        let mut writer = WavFloatWriter::create(&path, 2, 48_000).unwrap();
+
+        // Reject byte counts not aligned to stereo f32 frame size (8 bytes).
+        assert_eq!(
+            writer.write_f32_le_bytes(&[0u8; 4]).unwrap_err().kind(),
+            io::ErrorKind::InvalidInput
+        );
+        assert_eq!(
+            writer.write_f32_le_bytes(&[0u8; 6]).unwrap_err().kind(),
+            io::ErrorKind::InvalidInput
+        );
+
+        let finite_samples: Vec<f32> = (0..2_048)
+            .map(|i| ((i as f32) * 0.01).sin() * 0.5)
+            .collect();
+        let mut finite_bytes = Vec::with_capacity(finite_samples.len() * 4);
+        for &s in &finite_samples {
+            finite_bytes.extend_from_slice(&s.to_le_bytes());
+        }
+        writer.write_f32_le_bytes(&finite_bytes).unwrap();
+
+        let dirty_samples = [0.25_f32, f32::NAN, f32::INFINITY, -0.5_f32, f32::NEG_INFINITY, 0.75_f32];
+        let mut dirty_bytes = Vec::with_capacity(dirty_samples.len() * 4);
+        for &s in &dirty_samples {
+            dirty_bytes.extend_from_slice(&s.to_le_bytes());
+        }
+        writer.write_f32_le_bytes(&dirty_bytes).unwrap();
+
+        let expected_frames = (finite_samples.len() + dirty_samples.len()) as u64 / 2;
+        assert_eq!(writer.finish().unwrap(), expected_frames);
+
+        let mut reader = WavFloatReader::open(&path).unwrap();
+        let meta = reader.metadata();
+        assert_eq!(meta.channels, 2);
+        assert_eq!(meta.total_frames, expected_frames);
+
+        let read_all = reader.read_frame_chunk(0, expected_frames as usize).unwrap();
+        assert_eq!(&read_all[..finite_samples.len()], &finite_samples[..]);
+        assert_eq!(
+            &read_all[finite_samples.len()..],
+            &[0.25, 0.0, 0.0, -0.5, 0.0, 0.75]
+        );
         let _ = std::fs::remove_file(&path);
     }
 }

@@ -32,6 +32,8 @@ The control plane crosses between SwiftUI (`apps/Singee`) and the Rust compositi
   - `TakeRecorder::start(parent_dir, project_id, created_at, mode, has_bgm) -> Result<TakeRecorder, BridgeError>`
   - `append_vocal_pcm(samples: Vec<f32>) -> Result<(), BridgeError>` (mono 48 kHz)
   - `append_bgm_pcm(interleaved_stereo: Vec<f32>) -> Result<(), BridgeError>` (stereo 48 kHz; rejects odd length with `InvalidArgument`)
+  - `append_vocal_pcm_le_bytes(pcm_f32_le: Vec<u8>) -> Result<(), BridgeError>` (zero-boxing packed little-endian IEEE-754 float32 mono 48 kHz; rejects lengths not divisible by 4 with `InvalidArgument`)
+  - `append_bgm_pcm_le_bytes(pcm_f32_le: Vec<u8>) -> Result<(), BridgeError>` (zero-boxing packed little-endian IEEE-754 float32 stereo 48 kHz; rejects lengths not divisible by 8 with `InvalidArgument`)
   - `finish(alignment_offset_ms: f64) -> Result<ProjectSummary, BridgeError>` (syncs WAV headers, atomically writes `project.json`)
   - `cancel()` (closes handles and removes the incomplete bundle directory if not finished)
 
@@ -70,6 +72,10 @@ The control plane crosses between SwiftUI (`apps/Singee`) and the Rust compositi
 
 ### VoxGlue v4 Optional Neural Mixing Surface (Additive)
 - `VoxGluePreparedJob`: `{ window_count: u32, window_frames: u32, feature_dim: u32, features_flat: Vec<f32>, window_weights: Vec<f32>, used_clean_vocal_source: bool }` — song-anchored 50 Hz 171-dim feature windows prepared for external `CoreAI` (`mix-voxglue-v4` / `mix-voxglue-dfnet3-v4`) or `ONNX Runtime` inference.
+- `VoxGluePreparedJobBytes`: `{ window_count: u32, window_frames: u32, feature_dim: u32, features_f32_le: Vec<u8>, window_weights: Vec<f32>, used_clean_vocal_source: bool }` — zero-boxing little-endian IEEE-754 float32 byte-buffer counterpart to `VoxGluePreparedJob`.
 - `VoxGlueCurveInput`: `{ window_count: u32, rider_db_flat: Vec<f32>, vocal_eq_db_flat: Vec<f32>, bgm_mid_cut_db_flat: Vec<f32>, global_params_flat: Vec<f32> }` — bounded automation curves returned from neural inference.
+- `VoxGlueCurveInputBytes`: `{ window_count: u32, rider_db_f32_le: Vec<u8>, vocal_eq_db_f32_le: Vec<u8>, bgm_mid_cut_db_f32_le: Vec<u8>, global_params_f32_le: Vec<u8> }` — zero-boxing little-endian IEEE-754 float32 byte-buffer counterpart to `VoxGlueCurveInput` (rejects lengths not divisible by 4 with `InvalidArgument`).
 - `prepare_project_voxglue_job(bundle_path, config, key_segments, bgm_lufs_db, use_clean_vocal) -> Result<VoxGluePreparedJob, BridgeError>` (runs pitch-correction frontend + 171-dim VoxGlue v4 feature extraction on a non-RT thread, caching the prepared pitch stage in-process).
+- `prepare_project_voxglue_job_bytes(bundle_path, config, key_segments, bgm_lufs_db, use_clean_vocal) -> Result<VoxGluePreparedJobBytes, BridgeError>` (zero-boxing byte-buffer counterpart to `prepare_project_voxglue_job`).
 - `render_project_voxglue_polish(bundle_path, config, key_segments, bgm_lufs_db, use_clean_vocal, curves) -> Result<VocalPolishResult, BridgeError>` (renders DiffVoxConsole v4 stereo vocal + 75%-overlap 8-band Mid-channel BGM pocket carving to `render_cache/vocal_polished.wav`, `render_cache/bgm_raw_glued.wav`, and optional `render_cache/bgm_inst_glued.wav` atomically; raw WAV files stay untouched; when no VoxGlue model pack is installed, apps fall back seamlessly to `render_project_vocal_polish`).
+- `render_project_voxglue_polish_bytes(bundle_path, config, key_segments, bgm_lufs_db, use_clean_vocal, curves) -> Result<VocalPolishResult, BridgeError>` (zero-boxing byte-buffer counterpart to `render_project_voxglue_polish`).

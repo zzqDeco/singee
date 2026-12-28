@@ -650,6 +650,24 @@ fileprivate struct FfiConverterString: FfiConverter {
     }
 }
 
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterData: FfiConverterRustBuffer {
+    typealias SwiftType = Data
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Data {
+        let len: Int32 = try readInt(&buf)
+        return Data(try readBytes(&buf, count: Int(len)))
+    }
+
+    public static func write(_ value: Data, into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        writeBytes(&buf, value)
+    }
+}
+
 
 
 
@@ -664,9 +682,19 @@ public protocol TakeRecorderProtocol: AnyObject, Sendable {
     func appendBgmPcm(interleavedStereo: [Float]) throws 
     
     /**
+     * Appends interleaved stereo 48 kHz accompaniment PCM encoded as packed little-endian IEEE-754 `f32` bytes (non-RT drain thread).
+     */
+    func appendBgmPcmLeBytes(pcmF32Le: Data) throws 
+    
+    /**
      * Appends mono 48 kHz dry vocal PCM samples from a non-RT drain thread.
      */
     func appendVocalPcm(samples: [Float]) throws 
+    
+    /**
+     * Appends mono 48 kHz dry vocal PCM encoded as packed little-endian IEEE-754 `f32` bytes (non-RT drain thread).
+     */
+    func appendVocalPcmLeBytes(pcmF32Le: Data) throws 
     
     /**
      * Closes open track files and removes the incomplete bundle directory.
@@ -764,6 +792,18 @@ open func appendBgmPcm(interleavedStereo: [Float])throws   {try rustCallWithErro
 }
     
     /**
+     * Appends interleaved stereo 48 kHz accompaniment PCM encoded as packed little-endian IEEE-754 `f32` bytes (non-RT drain thread).
+     */
+open func appendBgmPcmLeBytes(pcmF32Le: Data)throws   {try rustCallWithError(FfiConverterTypeBridgeError_lift) {
+        uniffiCallStatus in
+    uniffi_singee_bridge_fn_method_takerecorder_append_bgm_pcm_le_bytes(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(pcmF32Le),uniffiCallStatus
+    )
+}
+}
+    
+    /**
      * Appends mono 48 kHz dry vocal PCM samples from a non-RT drain thread.
      */
 open func appendVocalPcm(samples: [Float])throws   {try rustCallWithError(FfiConverterTypeBridgeError_lift) {
@@ -771,6 +811,18 @@ open func appendVocalPcm(samples: [Float])throws   {try rustCallWithError(FfiCon
     uniffi_singee_bridge_fn_method_takerecorder_append_vocal_pcm(
             self.uniffiCloneHandle(),
         FfiConverterSequenceFloat.lower(samples),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Appends mono 48 kHz dry vocal PCM encoded as packed little-endian IEEE-754 `f32` bytes (non-RT drain thread).
+     */
+open func appendVocalPcmLeBytes(pcmF32Le: Data)throws   {try rustCallWithError(FfiConverterTypeBridgeError_lift) {
+        uniffiCallStatus in
+    uniffi_singee_bridge_fn_method_takerecorder_append_vocal_pcm_le_bytes(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(pcmF32Le),uniffiCallStatus
     )
 }
 }
@@ -1840,6 +1892,75 @@ public func FfiConverterTypeVoxGlueCurveInput_lift(_ buf: RustBuffer) throws -> 
 
 
 /**
+ * Neural automation curves packed as little-endian IEEE-754 `f32` bytes returned from CoreAI / ONNX inference.
+ */
+public struct VoxGlueCurveInputBytes: Equatable, Hashable {
+    public var windowCount: UInt32
+    public var riderDbF32Le: Data
+    public var vocalEqDbF32Le: Data
+    public var bgmMidCutDbF32Le: Data
+    public var globalParamsF32Le: Data
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(windowCount: UInt32, riderDbF32Le: Data, vocalEqDbF32Le: Data, bgmMidCutDbF32Le: Data, globalParamsF32Le: Data) {
+        self.windowCount = windowCount
+        self.riderDbF32Le = riderDbF32Le
+        self.vocalEqDbF32Le = vocalEqDbF32Le
+        self.bgmMidCutDbF32Le = bgmMidCutDbF32Le
+        self.globalParamsF32Le = globalParamsF32Le
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension VoxGlueCurveInputBytes: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVoxGlueCurveInputBytes: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VoxGlueCurveInputBytes {
+        return
+            try VoxGlueCurveInputBytes(
+                windowCount: FfiConverterUInt32.read(from: &buf), 
+                riderDbF32Le: FfiConverterData.read(from: &buf), 
+                vocalEqDbF32Le: FfiConverterData.read(from: &buf), 
+                bgmMidCutDbF32Le: FfiConverterData.read(from: &buf), 
+                globalParamsF32Le: FfiConverterData.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: VoxGlueCurveInputBytes, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.windowCount, into: &buf)
+        FfiConverterData.write(value.riderDbF32Le, into: &buf)
+        FfiConverterData.write(value.vocalEqDbF32Le, into: &buf)
+        FfiConverterData.write(value.bgmMidCutDbF32Le, into: &buf)
+        FfiConverterData.write(value.globalParamsF32Le, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVoxGlueCurveInputBytes_lift(_ buf: RustBuffer) throws -> VoxGlueCurveInputBytes {
+    return try FfiConverterTypeVoxGlueCurveInputBytes.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeVoxGlueCurveInputBytes_lower(_ value: VoxGlueCurveInputBytes) -> RustBuffer {
+    return FfiConverterTypeVoxGlueCurveInputBytes.lower(value)
+}
+
+
+/**
  * Prepared sliding-window 50 Hz VoxGlue v4 feature tensors ready for CoreAI / ONNX inference.
  */
 public struct VoxGluePreparedJob: Equatable, Hashable {
@@ -1909,6 +2030,79 @@ public func FfiConverterTypeVoxGluePreparedJob_lift(_ buf: RustBuffer) throws ->
 #endif
 @Sendable public func FfiConverterTypeVoxGluePreparedJob_lower(_ value: VoxGluePreparedJob) -> RustBuffer {
     return FfiConverterTypeVoxGluePreparedJob.lower(value)
+}
+
+
+/**
+ * Prepared sliding-window 50 Hz VoxGlue v4 feature tensors packed as little-endian IEEE-754 `f32` bytes.
+ */
+public struct VoxGluePreparedJobBytes: Equatable, Hashable {
+    public var windowCount: UInt32
+    public var windowFrames: UInt32
+    public var featureDim: UInt32
+    public var featuresF32Le: Data
+    public var windowWeights: [Float]
+    public var usedCleanVocalSource: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(windowCount: UInt32, windowFrames: UInt32, featureDim: UInt32, featuresF32Le: Data, windowWeights: [Float], usedCleanVocalSource: Bool) {
+        self.windowCount = windowCount
+        self.windowFrames = windowFrames
+        self.featureDim = featureDim
+        self.featuresF32Le = featuresF32Le
+        self.windowWeights = windowWeights
+        self.usedCleanVocalSource = usedCleanVocalSource
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension VoxGluePreparedJobBytes: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVoxGluePreparedJobBytes: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VoxGluePreparedJobBytes {
+        return
+            try VoxGluePreparedJobBytes(
+                windowCount: FfiConverterUInt32.read(from: &buf), 
+                windowFrames: FfiConverterUInt32.read(from: &buf), 
+                featureDim: FfiConverterUInt32.read(from: &buf), 
+                featuresF32Le: FfiConverterData.read(from: &buf), 
+                windowWeights: FfiConverterSequenceFloat.read(from: &buf), 
+                usedCleanVocalSource: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: VoxGluePreparedJobBytes, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.windowCount, into: &buf)
+        FfiConverterUInt32.write(value.windowFrames, into: &buf)
+        FfiConverterUInt32.write(value.featureDim, into: &buf)
+        FfiConverterData.write(value.featuresF32Le, into: &buf)
+        FfiConverterSequenceFloat.write(value.windowWeights, into: &buf)
+        FfiConverterBool.write(value.usedCleanVocalSource, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVoxGluePreparedJobBytes_lift(_ buf: RustBuffer) throws -> VoxGluePreparedJobBytes {
+    return try FfiConverterTypeVoxGluePreparedJobBytes.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeVoxGluePreparedJobBytes_lower(_ value: VoxGluePreparedJobBytes) -> RustBuffer {
+    return FfiConverterTypeVoxGluePreparedJobBytes.lower(value)
 }
 
 
@@ -2847,6 +3041,22 @@ public func prepareProjectVoxglueJob(bundlePath: String, config: VocalPolishConf
 })
 }
 /**
+ * Zero-boxing byte-buffer counterpart to [`prepare_project_voxglue_job`] returning packed
+ * little-endian IEEE-754 `f32` bytes for `features_f32_le`.
+ */
+public func prepareProjectVoxglueJobBytes(bundlePath: String, config: VocalPolishConfig, keySegments: [KeySegmentInput], bgmLufsDb: Double?, useCleanVocal: Bool)throws  -> VoxGluePreparedJobBytes  {
+    return try  FfiConverterTypeVoxGluePreparedJobBytes_lift(try rustCallWithError(FfiConverterTypeBridgeError_lift) {
+        uniffiCallStatus in
+    uniffi_singee_bridge_fn_func_prepare_project_voxglue_job_bytes(
+        FfiConverterString.lower(bundlePath),
+        FfiConverterTypeVocalPolishConfig_lower(config),
+        FfiConverterSequenceTypeKeySegmentInput.lower(keySegments),
+        FfiConverterOptionDouble.lower(bgmLufsDb),
+        FfiConverterBool.lower(useCleanVocal),uniffiCallStatus
+    )
+})
+}
+/**
  * Returns the default improvisation-safe vocal polish configuration for `preset`.
  */
 public func presetDefaultVocalPolishConfig(preset: VocalPolishPreset) -> VocalPolishConfig  {
@@ -2903,6 +3113,23 @@ public func renderProjectVoxgluePolish(bundlePath: String, config: VocalPolishCo
         FfiConverterOptionDouble.lower(bgmLufsDb),
         FfiConverterBool.lower(useCleanVocal),
         FfiConverterTypeVoxGlueCurveInput_lower(curves),uniffiCallStatus
+    )
+})
+}
+/**
+ * Zero-boxing byte-buffer counterpart to [`render_project_voxglue_polish`] accepting packed
+ * little-endian IEEE-754 `f32` byte buffers for automation curves.
+ */
+public func renderProjectVoxgluePolishBytes(bundlePath: String, config: VocalPolishConfig, keySegments: [KeySegmentInput], bgmLufsDb: Double?, useCleanVocal: Bool, curves: VoxGlueCurveInputBytes)throws  -> VocalPolishResult  {
+    return try  FfiConverterTypeVocalPolishResult_lift(try rustCallWithError(FfiConverterTypeBridgeError_lift) {
+        uniffiCallStatus in
+    uniffi_singee_bridge_fn_func_render_project_voxglue_polish_bytes(
+        FfiConverterString.lower(bundlePath),
+        FfiConverterTypeVocalPolishConfig_lower(config),
+        FfiConverterSequenceTypeKeySegmentInput.lower(keySegments),
+        FfiConverterOptionDouble.lower(bgmLufsDb),
+        FfiConverterBool.lower(useCleanVocal),
+        FfiConverterTypeVoxGlueCurveInputBytes_lower(curves),uniffiCallStatus
     )
 })
 }
@@ -2986,6 +3213,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_singee_bridge_checksum_func_prepare_project_voxglue_job() != 42388) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_singee_bridge_checksum_func_prepare_project_voxglue_job_bytes() != 29006) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_singee_bridge_checksum_func_preset_default_vocal_polish_config() != 32287) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -2996,6 +3226,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_singee_bridge_checksum_func_render_project_voxglue_polish() != 22551) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_singee_bridge_checksum_func_render_project_voxglue_polish_bytes() != 16619) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_singee_bridge_checksum_func_save_project_mix() != 12872) {
@@ -3010,7 +3243,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_singee_bridge_checksum_method_takerecorder_append_bgm_pcm() != 65051) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_singee_bridge_checksum_method_takerecorder_append_bgm_pcm_le_bytes() != 10579) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_singee_bridge_checksum_method_takerecorder_append_vocal_pcm() != 36814) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_singee_bridge_checksum_method_takerecorder_append_vocal_pcm_le_bytes() != 21712) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_singee_bridge_checksum_method_takerecorder_cancel() != 4948) {

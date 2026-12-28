@@ -86,8 +86,9 @@ if [[ ${#missing_tools[@]} -gt 0 ]]; then
 fi
 
 tmp_dir="$(mktemp -d)"
+kt_tmp_dir="$(mktemp -d)"
 cleanup() {
-  rm -rf "${tmp_dir}"
+  rm -rf "${tmp_dir}" "${kt_tmp_dir}"
 }
 trap cleanup EXIT
 
@@ -113,6 +114,18 @@ cargo run -p singee-bridge --features cli --bin uniffi-bindgen -- \
 
 if [[ -f "${tmp_dir}/swift/singee_bridgeFFI.modulemap" && ! -f "${tmp_dir}/swift/module.modulemap" ]]; then
   mv "${tmp_dir}/swift/singee_bridgeFFI.modulemap" "${tmp_dir}/swift/module.modulemap"
+fi
+
+cargo run -p singee-bridge --features cli --bin uniffi-bindgen -- \
+  generate \
+  --library "${lib_path}" \
+  --language kotlin \
+  --no-format \
+  --out-dir "${kt_tmp_dir}"
+
+if [[ ! -s "${kt_tmp_dir}/uniffi/singee_bridge/singee_bridge.kt" ]]; then
+  printf 'codegen: UniFFI did not emit Kotlin bindings at %s/uniffi/singee_bridge/singee_bridge.kt\n' "${kt_tmp_dir}" >&2
+  exit 1
 fi
 
 cbindgen --config cbindgen.toml --crate singee-audio --output "${tmp_dir}/ffi/singee_rt.h"

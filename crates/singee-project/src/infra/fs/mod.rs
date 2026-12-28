@@ -711,6 +711,32 @@ impl FsTakeRecorder {
         writer.write_samples(interleaved_stereo).map_err(map_io_err)
     }
 
+    /// Appends mono 48 kHz dry vocal PCM encoded as packed little-endian IEEE-754 `f32` bytes (non-RT thread only).
+    pub fn append_vocal_le_bytes(&self, pcm_f32_le: &[u8]) -> Result<(), ProjectError> {
+        if !pcm_f32_le.len().is_multiple_of(4) {
+            return Err(ProjectError::InvalidArgument);
+        }
+        let mut guard = self.state.lock().map_err(|_| ProjectError::InvalidState)?;
+        let active = guard.as_mut().ok_or(ProjectError::InvalidState)?;
+        active
+            .vocal_writer
+            .write_f32_le_bytes(pcm_f32_le)
+            .map_err(map_io_err)
+    }
+
+    /// Appends interleaved stereo 48 kHz accompaniment PCM encoded as packed little-endian IEEE-754 `f32` bytes (non-RT thread only).
+    pub fn append_bgm_le_bytes(&self, pcm_f32_le: &[u8]) -> Result<(), ProjectError> {
+        if !pcm_f32_le.len().is_multiple_of(8) {
+            return Err(ProjectError::InvalidArgument);
+        }
+        let mut guard = self.state.lock().map_err(|_| ProjectError::InvalidState)?;
+        let active = guard.as_mut().ok_or(ProjectError::InvalidState)?;
+        let writer = active.bgm_writer.as_mut().ok_or(ProjectError::InvalidState)?;
+        writer
+            .write_f32_le_bytes(pcm_f32_le)
+            .map_err(map_io_err)
+    }
+
     /// Finalizes and syncs raw WAV files, then atomically writes `project.json`.
     pub fn finish(&self, alignment_offset_ms: f64) -> Result<ProjectRecord, ProjectError> {
         let offset = validate_offset(alignment_offset_ms)?;
