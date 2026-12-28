@@ -84,9 +84,8 @@ enum AccompanimentMode: String, Sendable, Equatable, Codable, Identifiable {
     }
 }
 
-/// Indicates whether `PlatformCapabilities` came from the generated UniFFI core or the Phase 0 stub.
+/// Indicates the bridge backing providing `PlatformCapabilities`.
 enum CoreBridgeBacking: Sendable, Equatable {
-    case phase0Stub
     case uniffi
 }
 
@@ -105,55 +104,8 @@ struct PlatformCapabilities: Sendable, Equatable {
     let bridgeBacking: CoreBridgeBacking
 }
 
-/// Control-plane bridge hook matching the Phase 0 surface in `docs/contracts/bridge-v1.md`.
-///
-/// Replace `Phase0CoreBridgeStub` with the generated UniFFI implementation once `make gen`
-/// writes `contracts/gen/swift/` and `ops/build-xcframework.sh` produces
-/// `.runtime/build/SingeeCoreFFI.xcframework`.
+/// Control-plane bridge hook matching `docs/contracts/bridge-v1.md`.
 protocol UniffiBridge: Sendable {
     func coreVersion() -> String
     func platformCapabilities(for platform: TargetPlatform) -> PlatformCapabilities
-}
-
-/// Phase 0 placeholder bridge used while `SingeeCoreFFI.xcframework` is not yet built.
-struct Phase0CoreBridgeStub: UniffiBridge {
-    func coreVersion() -> String {
-        "0.1.0-phase0-stub"
-    }
-
-    func platformCapabilities(for platform: TargetPlatform) -> PlatformCapabilities {
-        switch platform {
-        case .macOS:
-            PlatformCapabilities(
-                platform: .macOS,
-                supportedAccompanimentModes: [
-                    .systemPassthrough,
-                    .systemManagedMix,
-                    .filePlayback,
-                    .externalMixVocalOnly,
-                ],
-                supportsProcessTap: true,
-                supportsManagedSystemMix: true,
-                supportsLiveMonitoring: true,
-                supportsCoreRecordingWithoutModelPacks: true,
-                internalSampleRateHz: 48_000,
-                bridgeBacking: .phase0Stub
-            )
-        case .iOS:
-            PlatformCapabilities(
-                platform: .iOS,
-                supportedAccompanimentModes: [
-                    .replaykitBroadcast,
-                    .filePlayback,
-                    .externalMixVocalOnly,
-                ],
-                supportsProcessTap: false,
-                supportsManagedSystemMix: false,
-                supportsLiveMonitoring: false,
-                supportsCoreRecordingWithoutModelPacks: true,
-                internalSampleRateHz: 48_000,
-                bridgeBacking: .phase0Stub
-            )
-        }
-    }
 }

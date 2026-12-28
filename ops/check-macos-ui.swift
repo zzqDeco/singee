@@ -204,7 +204,7 @@ let launchLocaleArgs = [
     "-singee.ui.appLanguage", "zh-Hans",
 ]
 
-runShell("/usr/bin/open", [appPath] + launchLocaleArgs)
+runShell("/usr/bin/open", ["-F", appPath] + launchLocaleArgs)
 
 var runningApp: NSRunningApplication?
 let launchDeadline = Date().addingTimeInterval(6.0)
@@ -784,7 +784,21 @@ Thread.sleep(forTimeInterval: 0.3)
 if let closeBtn = attr(win, kAXCloseButtonAttribute) {
     _ = press(closeBtn as! AXUIElement)
     Thread.sleep(forTimeInterval: 0.6)
-    runShell("/usr/bin/open", ["-a", appPath] + launchLocaleArgs)
+    let runningBeforeReopen = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
+    if let existingApp = runningBeforeReopen.first {
+        let cfg = NSWorkspace.OpenConfiguration()
+        cfg.activates = true
+        let sem = DispatchSemaphore(value: 0)
+        NSWorkspace.shared.openApplication(
+            at: existingApp.bundleURL ?? URL(fileURLWithPath: appPath),
+            configuration: cfg
+        ) { _, _ in
+            sem.signal()
+        }
+        _ = sem.wait(timeout: .now() + 3.0)
+    } else {
+        runShell("/usr/bin/open", ["-F", appPath] + launchLocaleArgs)
+    }
     var reopened = false
     var appCount = 0
     var winCount = 0

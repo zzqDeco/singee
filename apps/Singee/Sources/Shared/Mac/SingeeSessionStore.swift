@@ -97,11 +97,12 @@ private actor CoreAIInferenceGate {
 /// Outcome of the offline three-stage clean-vocal extraction worker
 /// (Stage 1 Hammerstein AEC -> Stage 2 UVR-MDX-NET -> Stage 3 DeepFilterNet3).
 private struct EchoExtractionOutcome: Sendable {
-    let result: EchoCancellationResult
+    let result: EchoCancellationResult?
     let didUseMDX: Bool
     let didUseDFNet3: Bool
     let aiFallbackSkipped: Bool
     let denoisedWithoutBleed: Bool
+    let vocalOnlyDenoised: Bool
 
     var didUseAI: Bool {
         didUseMDX || didUseDFNet3
@@ -327,36 +328,37 @@ final class SingeeSessionStore {
     let voxglueGeneralPackEntry: ModelPackCatalogEntry
     let voxglueDfnet3PackEntry: ModelPackCatalogEntry
 
-    private var activeRecorderSink: RecorderPcmSink?
-    private var telemetryTask: Task<Void, Never>?
-    private var playbackTask: Task<Void, Never>?
-    private var alignmentDebounceTask: Task<Void, Never>?
-    private var alignmentPolishRefreshTask: Task<Void, Never>?
-    private var mixSaveDebounceTask: Task<Void, Never>?
-    private var bannerAutoDismissTask: Task<Void, Never>?
-    private var stemTask: Task<Void, Never>?
-    private var echoTask: Task<Void, Never>?
-    private var polishDebounceTask: Task<Void, Never>?
-    private var polishTask: Task<Void, Never>?
-    private var calibrationTask: Task<Void, Never>?
-    private var modelDownloadTask: Task<Void, Never>?
-    private var storageUsageTask: Task<Void, Never>?
-    private var activeStemJobID: UUID?
-    private var activeEchoJobID: UUID?
-    private var activePolishJobID: UUID?
-    private var pendingAutoEchoProjectIDs: Set<String> = []
-    private var pendingAutoPolishProjectIDs: Set<String> = []
-    private var musicAnalysisCache: [String: MusicTrackAnalysis] = [:]
-    private var musicAnalysisSourceTag: [String: String] = [:]
-    private var noteEditUndoStack: [[SingeeCore.NoteEdit]] = []
-    private var noteEditRedoStack: [[SingeeCore.NoteEdit]] = []
-    private var lastSeekAt: ContinuousClock.Instant?
-    private var loadedOriginalFileURL: URL?
-    private var pendingAIAction: PendingAIAction? = nil
-    private var hasBootstrapped = false
+    @ObservationIgnored private var activeRecorderSink: RecorderPcmSink?
+    @ObservationIgnored private var telemetryTask: Task<Void, Never>?
+    @ObservationIgnored private var playbackTask: Task<Void, Never>?
+    @ObservationIgnored private var alignmentDebounceTask: Task<Void, Never>?
+    @ObservationIgnored private var alignmentPolishRefreshTask: Task<Void, Never>?
+    @ObservationIgnored private var mixSaveDebounceTask: Task<Void, Never>?
+    @ObservationIgnored private var bannerAutoDismissTask: Task<Void, Never>?
+    @ObservationIgnored private var stemTask: Task<Void, Never>?
+    @ObservationIgnored private var echoTask: Task<Void, Never>?
+    @ObservationIgnored private var polishDebounceTask: Task<Void, Never>?
+    @ObservationIgnored private var polishTask: Task<Void, Never>?
+    @ObservationIgnored private var calibrationTask: Task<Void, Never>?
+    @ObservationIgnored private var modelDownloadTask: Task<Void, Never>?
+    @ObservationIgnored private var storageUsageTask: Task<Void, Never>?
+    @ObservationIgnored private var demoLoadTask: Task<Void, Never>?
+    @ObservationIgnored private var activeStemJobID: UUID?
+    @ObservationIgnored private var activeEchoJobID: UUID?
+    @ObservationIgnored private var activePolishJobID: UUID?
+    @ObservationIgnored private var pendingAutoEchoProjectIDs: Set<String> = []
+    @ObservationIgnored private var pendingAutoPolishProjectIDs: Set<String> = []
+    @ObservationIgnored private var musicAnalysisCache: [String: MusicTrackAnalysis] = [:]
+    @ObservationIgnored private var musicAnalysisSourceTag: [String: String] = [:]
+    @ObservationIgnored private var noteEditUndoStack: [[SingeeCore.NoteEdit]] = []
+    @ObservationIgnored private var noteEditRedoStack: [[SingeeCore.NoteEdit]] = []
+    @ObservationIgnored private var lastSeekAt: ContinuousClock.Instant?
+    @ObservationIgnored private var loadedOriginalFileURL: URL?
+    @ObservationIgnored private var pendingAIAction: PendingAIAction? = nil
+    @ObservationIgnored private var hasBootstrapped = false
     private var isTransitioningAudio = false
-    private var healthPollCounter = 0
-    private var lastOutputWasBluetooth = false
+    @ObservationIgnored private var healthPollCounter = 0
+    @ObservationIgnored private var lastOutputWasBluetooth = false
 
     // MARK: - Navigation & Status
 
@@ -396,7 +398,13 @@ final class SingeeSessionStore {
     var runningApps: [RunningAudioAppInfo] = []
     var tapTarget: TapTargetSelection = .allSystemExcludingSelf
     var health: HardwareHealthSnapshot
-    var telemetry: LiveTelemetrySnapshot
+    var telemetry: LiveTelemetrySnapshot {
+        didSet {
+            syncRecordingFlags(from: telemetry)
+        }
+    }
+    private(set) var isRecording = false
+    private(set) var isMonitoring = false
 
     // MARK: - Recording & Monitoring Controls
 
@@ -411,8 +419,6 @@ final class SingeeSessionStore {
     var vocalMonitorGain: Float = 1.0
     var bgmMonitorGain: Float = 1.0
 
-    var vocalPeakHold: Float = 0
-    var bgmPeakHold: Float = 0
     var vocalWaveHistory: [Float]
     var bgmWaveHistory: [Float]
 
@@ -539,7 +545,10 @@ final class SingeeSessionStore {
 
         let initialHealth = engine.healthSnapshot()
         self.health = initialHealth
-        self.telemetry = engine.telemetry()
+        let initialTelemetry = engine.telemetry()
+        self.telemetry = initialTelemetry
+        self.isRecording = initialTelemetry.isRecording
+        self.isMonitoring = initialTelemetry.isMonitoring
         self.lastOutputWasBluetooth = initialHealth.isBluetoothOutput
         let initialMonitor = !(initialHealth.monitoringLockedOff || initialHealth.isBluetoothOutput)
         self.monitorEnabled = initialMonitor
@@ -550,12 +559,13 @@ final class SingeeSessionStore {
 
     // MARK: - Derived State
 
-    var isRecording: Bool {
-        telemetry.isRecording
-    }
-
-    var isMonitoring: Bool {
-        telemetry.isMonitoring
+    private func syncRecordingFlags(from snapshot: LiveTelemetrySnapshot) {
+        if isRecording != snapshot.isRecording {
+            isRecording = snapshot.isRecording
+        }
+        if isMonitoring != snapshot.isMonitoring {
+            isMonitoring = snapshot.isMonitoring
+        }
     }
 
     var canToggleAudio: Bool {
@@ -563,8 +573,8 @@ final class SingeeSessionStore {
     }
 
     var currentRecordingState: SingeeCore.RecordingState {
-        if telemetry.isRecording { return .recording }
-        if telemetry.isMonitoring { return .monitoring }
+        if isRecording { return .recording }
+        if isMonitoring { return .monitoring }
         return .idle
     }
 
@@ -894,7 +904,6 @@ final class SingeeSessionStore {
         if engine.telemetry().isMonitoring {
             engine.stopMonitoring()
         }
-        resetMeters()
         telemetry = engine.telemetry()
     }
 
@@ -908,7 +917,6 @@ final class SingeeSessionStore {
         if tab != .record && !isRecording && isMonitoring {
             engine.stopMonitoring()
             stopTelemetryLoop()
-            resetMeters()
             telemetry = engine.telemetry()
         }
         activeTab = tab
@@ -1183,21 +1191,39 @@ final class SingeeSessionStore {
             setError(L10n.tr("mac.err.file_locked_while_separating"))
             return
         }
-        do {
-            let url = try DemoAccompanimentGenerator.ensureDemoTrackURL()
-            let durationSec = try engine.loadAccompanimentFile(url: url)
-            loadedOriginalFileURL = url
-            loadedFileUsingInstrumental = false
-            loadedFileName = DemoAccompanimentGenerator.displayName
-            loadedFileDurationSec = durationSec
-            applyModeAndTarget(mode: .filePlayback, target: tapTarget)
-            if !bannerIsError {
-                setInfo(L10n.fmt("mac.info.demo_loaded", Self.formatDuration(seconds: durationSec)))
+        demoLoadTask?.cancel()
+        demoLoadTask = Task { @MainActor [weak self] in
+            defer { self?.demoLoadTask = nil }
+            do {
+                let url = try await Task.detached(priority: .userInitiated) {
+                    try DemoAccompanimentGenerator.ensureDemoTrackURL()
+                }.value
+                try Task.checkCancellation()
+                guard let self else { return }
+                guard !self.isRecording else {
+                    self.setError(L10n.tr("mac.err.file_locked_while_recording"))
+                    return
+                }
+                guard !self.isSeparatingLoadedFile else {
+                    self.setError(L10n.tr("mac.err.file_locked_while_separating"))
+                    return
+                }
+                let durationSec = try self.engine.loadAccompanimentFile(url: url)
+                self.loadedOriginalFileURL = url
+                self.loadedFileUsingInstrumental = false
+                self.loadedFileName = DemoAccompanimentGenerator.displayName
+                self.loadedFileDurationSec = durationSec
+                self.applyModeAndTarget(mode: .filePlayback, target: self.tapTarget)
+                if !self.bannerIsError {
+                    self.setInfo(L10n.fmt("mac.info.demo_loaded", Self.formatDuration(seconds: durationSec)))
+                }
+            } catch is CancellationError {
+                return
+            } catch let error as MacAudioEngineError {
+                self?.setError(Self.describeEngineError(error))
+            } catch {
+                self?.setError(error.localizedDescription)
             }
-        } catch let error as MacAudioEngineError {
-            setError(Self.describeEngineError(error))
-        } catch {
-            setError(error.localizedDescription)
         }
     }
 
@@ -1294,7 +1320,6 @@ final class SingeeSessionStore {
             engine.stopMonitoring()
             stopTelemetryLoop()
             telemetry = engine.telemetry()
-            resetMeters()
             return
         }
 
@@ -1319,7 +1344,6 @@ final class SingeeSessionStore {
             applyHealthSnapshot(engine.healthSnapshot())
             applyMonitorSettingsToEngine()
             telemetry = engine.telemetry()
-            resetMeters()
             startTelemetryLoop()
             dismissBanner()
         } catch {
@@ -1426,7 +1450,6 @@ final class SingeeSessionStore {
         activeRecorderSink = nil
         engine.stopMonitoring()
         stopTelemetryLoop()
-        resetMeters()
         telemetry = engine.telemetry()
 
         guard let sink else { return }
@@ -1480,9 +1503,6 @@ final class SingeeSessionStore {
                 let vocalLevel = min(max(snapshot.vocalPeak, 0), 1)
                 let bgmLevel = min(max(snapshot.bgmPeak, 0), 1)
 
-                self.vocalPeakHold = max(vocalLevel, self.vocalPeakHold * 0.94)
-                self.bgmPeakHold = max(bgmLevel, self.bgmPeakHold * 0.94)
-
                 self.vocalWaveHistory.append(vocalLevel)
                 if self.vocalWaveHistory.count > Self.waveHistoryCapacity {
                     self.vocalWaveHistory.removeFirst(self.vocalWaveHistory.count - Self.waveHistoryCapacity)
@@ -1510,11 +1530,6 @@ final class SingeeSessionStore {
     private func stopTelemetryLoop() {
         telemetryTask?.cancel()
         telemetryTask = nil
-    }
-
-    private func resetMeters() {
-        vocalPeakHold = 0
-        bgmPeakHold = 0
     }
 
     private func resetWaveforms() {
@@ -1894,7 +1909,6 @@ final class SingeeSessionStore {
         if isMonitoring {
             engine.stopMonitoring()
             stopTelemetryLoop()
-            resetMeters()
             telemetry = engine.telemetry()
         }
 
@@ -1940,12 +1954,16 @@ final class SingeeSessionStore {
                 } else {
                     false
                 }
-                self.isPlaying = self.mixPlayer.isPlaying
+                let nextPlaying = self.mixPlayer.isPlaying
+                if self.isPlaying != nextPlaying {
+                    self.isPlaying = nextPlaying
+                }
                 if !withinSeekGrace {
                     self.playbackTime = self.mixPlayer.currentTime
                 }
-                if self.mixPlayer.duration > 0 {
-                    self.playbackDuration = self.mixPlayer.duration
+                let nextDur = self.mixPlayer.duration
+                if nextDur > 0, abs(self.playbackDuration - nextDur) > 1e-4 {
+                    self.playbackDuration = nextDur
                 }
                 if !self.isPlaying {
                     if self.playbackTime >= max(self.playbackDuration - 0.1, 0) {
@@ -2454,46 +2472,49 @@ final class SingeeSessionStore {
     }
 
     func requestProcessAllAIForSelectedProject() {
-        guard let project = selectedProject, project.hasBgm else { return }
+        guard let project = selectedProject else { return }
         guard exportingProjectID != project.projectId else { return }
-        if supportsCoreAI && !stemPackState.isReady {
-            openModelPackSheet(packID: stemPackEntry.id, pendingAction: .processAllSelectedProject)
-            return
-        }
-        if supportsCoreAI && denoisePackState == .installedPendingLicense {
-            openModelPackSheet(packID: denoisePackEntry.id, pendingAction: .processAllSelectedProject)
-            return
-        }
-        if supportsCoreAI && voxglueDfnet3PackState == .installedPendingLicense {
-            openModelPackSheet(packID: voxglueDfnet3PackEntry.id, pendingAction: .processAllSelectedProject)
-            return
-        }
-        if supportsCoreAI && voxglueGeneralPackState == .installedPendingLicense {
-            openModelPackSheet(packID: voxglueGeneralPackEntry.id, pendingAction: .processAllSelectedProject)
-            return
+        if supportsCoreAI {
+            if project.hasBgm && !stemPackState.isReady {
+                openModelPackSheet(packID: stemPackEntry.id, pendingAction: .processAllSelectedProject)
+                return
+            }
+            if denoisePackState == .installedPendingLicense {
+                openModelPackSheet(packID: denoisePackEntry.id, pendingAction: .processAllSelectedProject)
+                return
+            }
+            if voxglueDfnet3PackState == .installedPendingLicense {
+                openModelPackSheet(packID: voxglueDfnet3PackEntry.id, pendingAction: .processAllSelectedProject)
+                return
+            }
+            if voxglueGeneralPackState == .installedPendingLicense {
+                openModelPackSheet(packID: voxglueGeneralPackEntry.id, pendingAction: .processAllSelectedProject)
+                return
+            }
         }
         pendingAutoPolishProjectIDs.insert(project.projectId)
-        let needsBgmFirst = supportsCoreAI && !isSeparatingStem && !project.hasBgmInstrumental
-        var startedAny = false
-        if needsBgmFirst {
-            // Sequence BGM vocal removal first so OfflineEchoCanceller gets `bgm_inst.wav`
-            // for original-singer-aware speaker bleed suppression.
-            pendingAutoEchoProjectIDs.insert(project.projectId)
-            requestSeparateSelectedProjectBgm()
-            startedAny = true
-        } else {
-            if supportsCoreAI && !isSeparatingStem {
+
+        if project.hasBgm {
+            // Sequence BGM vocal removal strictly before OfflineEchoCanceller so both never
+            // race on `render_cache/bgm_inst.wav` or stack >4.5 GB of concurrent CoreAI tensors.
+            let needsBgmFirst = supportsCoreAI
+                && stemPackState.isReady
+                && !isSeparatingStem
+                && !project.hasBgmInstrumental
+            if needsBgmFirst {
+                pendingAutoEchoProjectIDs.insert(project.projectId)
                 requestSeparateSelectedProjectBgm()
-                startedAny = true
-            }
-            if !isCancellingEcho {
+            } else if !isCancellingEcho {
                 extractCleanVocalForSelectedProject()
-                startedAny = true
+            } else {
+                pendingAutoPolishProjectIDs.remove(project.projectId)
             }
-        }
-        if !startedAny {
-            pendingAutoEchoProjectIDs.remove(project.projectId)
-            pendingAutoPolishProjectIDs.remove(project.projectId)
+        } else {
+            if supportsCoreAI && denoisePackState.isReady && !isCancellingEcho {
+                extractCleanVocalForSelectedProject()
+            } else {
+                maybeRunPendingAutoPolish(for: project.projectId)
+            }
         }
     }
 
@@ -2623,18 +2644,23 @@ final class SingeeSessionStore {
                         || abs(self.mixBgmGainDb - reloaded.bgmGainDb) > 0.01
                         || abs(self.mixAlignmentOffsetMs - reloaded.alignmentOffsetMs) > 0.01
                 )
-                if !hasUnsavedGainOrAlign,
-                   let saved = try? SingeeCore.saveProjectMix(
-                       bundlePath: bundlePath,
-                       vocalGainDb: reloaded.vocalGainDb,
-                       bgmGainDb: reloaded.bgmGainDb,
-                       alignmentOffsetMs: reloaded.alignmentOffsetMs,
-                       originalVocalMix: 0.0,
-                       useCleanVocal: reloaded.useCleanVocal
-                   )
-                {
-                    if let index = self.projects.firstIndex(where: { $0.projectId == projectID }) {
-                        self.projects[index] = saved
+                if !hasUnsavedGainOrAlign {
+                    do {
+                        let saved = try SingeeCore.saveProjectMix(
+                            bundlePath: bundlePath,
+                            vocalGainDb: reloaded.vocalGainDb,
+                            bgmGainDb: reloaded.bgmGainDb,
+                            alignmentOffsetMs: reloaded.alignmentOffsetMs,
+                            originalVocalMix: 0.0,
+                            useCleanVocal: reloaded.useCleanVocal
+                        )
+                        if let index = self.projects.firstIndex(where: { $0.projectId == projectID }) {
+                            self.projects[index] = saved
+                        }
+                    } catch let error as SingeeCore.BridgeError {
+                        self.setError(L10n.fmt("mac.err.mix_save_failed_reason", Self.describeBridgeError(error)))
+                    } catch {
+                        self.setError(L10n.tr("mac.err.mix_save_failed"))
                     }
                 }
                 if isSelected {
@@ -2823,17 +2849,17 @@ final class SingeeSessionStore {
     }
 
     private func extractCleanVocal(for project: SingeeCore.ProjectSummary) {
-        guard project.hasBgm,
-              !isCancellingEcho,
+        guard !isCancellingEcho,
               exportingProjectID != project.projectId
         else { return }
         if isPlaying {
             stopPlayback()
         }
 
+        let hasBgm = project.hasBgm
         let readyStemModelURL: URL?
         let readyStemConfigURL: URL?
-        if echoUseAIResidualCleanup, supportsCoreAI, case let .ready(modelURL, configURL) = stemPackState {
+        if hasBgm, echoUseAIResidualCleanup, supportsCoreAI, case let .ready(modelURL, configURL) = stemPackState {
             readyStemModelURL = modelURL
             readyStemConfigURL = configURL
         } else {
@@ -2843,7 +2869,8 @@ final class SingeeSessionStore {
 
         let readyDenoiseModelURL: URL?
         let readyDenoiseConfigURL: URL?
-        if echoUseAIResidualCleanup, supportsCoreAI, case let .ready(modelURL, configURL) = denoisePackState {
+        let allowDenoise = !hasBgm || echoUseAIResidualCleanup
+        if allowDenoise, supportsCoreAI, case let .ready(modelURL, configURL) = denoisePackState {
             readyDenoiseModelURL = modelURL
             readyDenoiseConfigURL = configURL
         } else {
@@ -2851,12 +2878,17 @@ final class SingeeSessionStore {
             readyDenoiseConfigURL = nil
         }
 
+        if !hasBgm && readyDenoiseModelURL == nil {
+            maybeRunPendingAutoPolish(for: project.projectId)
+            return
+        }
+
         let projectID = project.projectId
         let bundlePath = project.bundlePath
         let bundleURL = URL(fileURLWithPath: bundlePath, isDirectory: true)
         let vocalRawURL = bundleURL.appendingPathComponent("vocal_raw.wav")
         let bgmRawURL = bundleURL.appendingPathComponent("bgm_raw.wav")
-        let bgmInstURL: URL? = project.hasBgmInstrumental
+        let bgmInstURL: URL? = (hasBgm && project.hasBgmInstrumental)
             ? bundleURL.appendingPathComponent("render_cache/bgm_inst.wav")
             : nil
         let renderCacheURL = bundleURL.appendingPathComponent("render_cache", isDirectory: true)
@@ -2920,7 +2952,7 @@ final class SingeeSessionStore {
 
             let reportStage3: @Sendable (Double, String) -> Void = { [weak self] rawProgress, _ in
                 let stage = min(max(rawProgress.isFinite ? rawProgress : 0, 0), 1)
-                let base = hasMDX ? stage2End : stage1End
+                let base: Double = if !hasBgm { 0.0 } else if hasMDX { stage2End } else { stage1End }
                 let overall = base + (1.0 - base) * stage
                 guard gate.shouldEmit(progress: overall) else { return }
                 Task { @MainActor [weak self] in
@@ -2958,6 +2990,40 @@ final class SingeeSessionStore {
                 defer {
                     try? fileManager.removeItem(at: tempAecURL)
                     try? fileManager.removeItem(at: tempMdxURL)
+                }
+
+                // Vocal-only take: direct DeepFilterNet3 enhancement on vocal_raw.wav.
+                if !hasBgm {
+                    guard let dfModelURL = readyDenoiseModelURL else {
+                        return EchoExtractionOutcome(
+                            result: nil,
+                            didUseMDX: false,
+                            didUseDFNet3: false,
+                            aiFallbackSkipped: false,
+                            denoisedWithoutBleed: false,
+                            vocalOnlyDenoised: false
+                        )
+                    }
+                    let dfConfig = try readyDenoiseConfigURL.map { try DFNet3ModelConfig.load(from: $0) } ?? .default48k
+                    _ = try await inferenceGate.withLock(onWait: onWaitNeural) {
+                        onStartStage3()
+                        return try await denoiser.enhanceVocal(
+                            inputMonoURL: vocalRawURL,
+                            outputMonoURL: vocalCleanURL,
+                            modelURL: dfModelURL,
+                            config: dfConfig,
+                            outputSampleRateHz: 48_000,
+                            onProgress: reportStage3
+                        )
+                    }
+                    return EchoExtractionOutcome(
+                        result: nil,
+                        didUseMDX: false,
+                        didUseDFNet3: true,
+                        aiFallbackSkipped: false,
+                        denoisedWithoutBleed: false,
+                        vocalOnlyDenoised: true
+                    )
                 }
 
                 // Stage 1: pure CPU Accelerate Hammerstein AEC. When downstream neural stages run,
@@ -2998,7 +3064,8 @@ final class SingeeSessionStore {
                             didUseMDX: false,
                             didUseDFNet3: true,
                             aiFallbackSkipped: false,
-                            denoisedWithoutBleed: true
+                            denoisedWithoutBleed: true,
+                            vocalOnlyDenoised: false
                         )
                     }
                     return EchoExtractionOutcome(
@@ -3006,7 +3073,8 @@ final class SingeeSessionStore {
                         didUseMDX: false,
                         didUseDFNet3: false,
                         aiFallbackSkipped: false,
-                        denoisedWithoutBleed: false
+                        denoisedWithoutBleed: false,
+                        vocalOnlyDenoised: false
                     )
                 }
 
@@ -3016,7 +3084,8 @@ final class SingeeSessionStore {
                         didUseMDX: false,
                         didUseDFNet3: false,
                         aiFallbackSkipped: false,
-                        denoisedWithoutBleed: false
+                        denoisedWithoutBleed: false,
+                        vocalOnlyDenoised: false
                     )
                 }
 
@@ -3091,7 +3160,8 @@ final class SingeeSessionStore {
                     didUseMDX: didUseMDX,
                     didUseDFNet3: didUseDFNet3,
                     aiFallbackSkipped: aiFallbackSkipped,
-                    denoisedWithoutBleed: false
+                    denoisedWithoutBleed: false,
+                    vocalOnlyDenoised: false
                 )
             }
 
@@ -3104,14 +3174,18 @@ final class SingeeSessionStore {
                 try Task.checkCancellation()
                 guard let self else { return }
 
-                let result = outcome.result
-                if !result.detectedBleed && !outcome.denoisedWithoutBleed {
+                if let result = outcome.result {
+                    if !result.detectedBleed && !outcome.denoisedWithoutBleed {
+                        self.lastEchoResults[projectID] = result
+                        self.lastEchoUsedAI[projectID] = false
+                        self.lastEchoUsedDFNet3[projectID] = false
+                        self.setInfo(
+                            L10n.fmt("mac.info.echo_no_bleed", String(format: "%.1f", result.peakZScore))
+                        )
+                        return
+                    }
                     self.lastEchoResults[projectID] = result
-                    self.lastEchoUsedAI[projectID] = false
-                    self.lastEchoUsedDFNet3[projectID] = false
-                    self.setInfo(
-                        L10n.fmt("mac.info.echo_no_bleed", String(format: "%.1f", result.peakZScore))
-                    )
+                } else if !outcome.vocalOnlyDenoised {
                     return
                 }
 
@@ -3120,7 +3194,6 @@ final class SingeeSessionStore {
                 if let index = self.projects.firstIndex(where: { $0.projectId == projectID }) {
                     self.projects[index] = reloaded
                 }
-                self.lastEchoResults[projectID] = result
                 self.lastEchoUsedAI[projectID] = outcome.didUseAI
                 self.lastEchoUsedDFNet3[projectID] = outcome.didUseDFNet3
 
@@ -3130,18 +3203,23 @@ final class SingeeSessionStore {
                         || abs(self.mixBgmGainDb - reloaded.bgmGainDb) > 0.01
                         || abs(self.mixAlignmentOffsetMs - reloaded.alignmentOffsetMs) > 0.01
                 )
-                if !hasUnsavedGainOrAlign,
-                   let saved = try? SingeeCore.saveProjectMix(
-                       bundlePath: bundlePath,
-                       vocalGainDb: reloaded.vocalGainDb,
-                       bgmGainDb: reloaded.bgmGainDb,
-                       alignmentOffsetMs: reloaded.alignmentOffsetMs,
-                       originalVocalMix: Self.normalizeUnit(reloaded.originalVocalMix, defaultValue: 1.0),
-                       useCleanVocal: true
-                   )
-                {
-                    if let index = self.projects.firstIndex(where: { $0.projectId == projectID }) {
-                        self.projects[index] = saved
+                if !hasUnsavedGainOrAlign {
+                    do {
+                        let saved = try SingeeCore.saveProjectMix(
+                            bundlePath: bundlePath,
+                            vocalGainDb: reloaded.vocalGainDb,
+                            bgmGainDb: reloaded.bgmGainDb,
+                            alignmentOffsetMs: reloaded.alignmentOffsetMs,
+                            originalVocalMix: Self.normalizeUnit(reloaded.originalVocalMix, defaultValue: 1.0),
+                            useCleanVocal: true
+                        )
+                        if let index = self.projects.firstIndex(where: { $0.projectId == projectID }) {
+                            self.projects[index] = saved
+                        }
+                    } catch let error as SingeeCore.BridgeError {
+                        self.setError(L10n.fmt("mac.err.mix_save_failed_reason", Self.describeBridgeError(error)))
+                    } catch {
+                        self.setError(L10n.tr("mac.err.mix_save_failed"))
                     }
                 }
                 self.lastPolishResults.removeValue(forKey: projectID)
@@ -3163,9 +3241,9 @@ final class SingeeSessionStore {
                     )
                 }
 
-                if outcome.denoisedWithoutBleed {
+                if outcome.vocalOnlyDenoised || outcome.denoisedWithoutBleed {
                     self.setInfo(L10n.tr("mac.info.echo_denoised_no_bleed"))
-                } else {
+                } else if let result = outcome.result {
                     let erleText = String(format: "%.1f", result.erleDb)
                     let delayText = String(format: "%+.1f", result.estimatedDelayMs)
                     if outcome.didUseMDX && outcome.didUseDFNet3 {
@@ -3538,14 +3616,21 @@ final class SingeeSessionStore {
         if next.enabled {
             isComparingDryVocal = false
             renderVocalPolishForSelectedProject()
-        } else if let updated = try? SingeeCore.saveProjectVocalPolishState(
-            bundlePath: project.bundlePath,
-            config: next
-        ) {
-            if let index = projects.firstIndex(where: { $0.projectId == updated.projectId }) {
-                projects[index] = updated
+        } else {
+            do {
+                let updated = try SingeeCore.saveProjectVocalPolishState(
+                    bundlePath: project.bundlePath,
+                    config: next
+                )
+                if let index = projects.firstIndex(where: { $0.projectId == updated.projectId }) {
+                    projects[index] = updated
+                }
+                polishConfig = updated.polishConfig
+            } catch let error as SingeeCore.BridgeError {
+                setError(L10n.fmt("mac.err.mix_save_failed_reason", Self.describeBridgeError(error)))
+            } catch {
+                setError(L10n.tr("mac.err.mix_save_failed"))
             }
-            polishConfig = updated.polishConfig
         }
     }
 
@@ -3918,18 +4003,25 @@ final class SingeeSessionStore {
                     }
                 } else if autoBalanceIfDefault
                     && abs(result.summary.vocalGainDb) < 0.05
-                    && abs(result.summary.bgmGainDb) < 0.05,
-                    let saved = try? SingeeCore.saveProjectMix(
-                        bundlePath: bundlePath,
-                        vocalGainDb: (result.recommendedVocalGainDb * 2).rounded() / 2,
-                        bgmGainDb: (result.recommendedBgmGainDb * 2).rounded() / 2,
-                        alignmentOffsetMs: result.summary.alignmentOffsetMs,
-                        originalVocalMix: Self.normalizeUnit(result.summary.originalVocalMix, defaultValue: 1.0),
-                        useCleanVocal: result.summary.useCleanVocal
-                    ),
-                    let index = self.projects.firstIndex(where: { $0.projectId == projectID })
+                    && abs(result.summary.bgmGainDb) < 0.05
                 {
-                    self.projects[index] = saved
+                    do {
+                        let saved = try SingeeCore.saveProjectMix(
+                            bundlePath: bundlePath,
+                            vocalGainDb: (result.recommendedVocalGainDb * 2).rounded() / 2,
+                            bgmGainDb: (result.recommendedBgmGainDb * 2).rounded() / 2,
+                            alignmentOffsetMs: result.summary.alignmentOffsetMs,
+                            originalVocalMix: Self.normalizeUnit(result.summary.originalVocalMix, defaultValue: 1.0),
+                            useCleanVocal: result.summary.useCleanVocal
+                        )
+                        if let index = self.projects.firstIndex(where: { $0.projectId == projectID }) {
+                            self.projects[index] = saved
+                        }
+                    } catch let error as SingeeCore.BridgeError {
+                        self.setError(L10n.fmt("mac.err.mix_save_failed_reason", Self.describeBridgeError(error)))
+                    } catch {
+                        self.setError(L10n.tr("mac.err.mix_save_failed"))
+                    }
                 }
             } catch is CancellationError {
                 return
@@ -4181,19 +4273,35 @@ final class SingeeSessionStore {
         return String(format: "%.1f dBFS", 20.0 * log10(Double(linear)))
     }
 
-    static func formatCreatedAt(_ isoString: String) -> String {
-        let withFraction = ISO8601DateFormatter()
-        withFraction.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let standard = ISO8601DateFormatter()
-        standard.formatOptions = [.withInternetDateTime]
+    @MainActor
+    private static let isoFormatterWithFraction: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
+    }()
 
-        guard let date = withFraction.date(from: isoString) ?? standard.date(from: isoString) else {
+    @MainActor
+    private static let isoFormatterStandard: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
+        return formatter
+    }()
+
+    @MainActor
+    private static let createdAtDisplayFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "MM-dd HH:mm:ss"
+        return formatter
+    }()
+
+    static func formatCreatedAt(_ isoString: String) -> String {
+        guard let date = isoFormatterWithFraction.date(from: isoString)
+            ?? isoFormatterStandard.date(from: isoString)
+        else {
             return isoString
         }
-        let display = DateFormatter()
-        display.locale = Locale(identifier: "en_US_POSIX")
-        display.dateFormat = "MM-dd HH:mm:ss"
-        return display.string(from: date)
+        return createdAtDisplayFormatter.string(from: date)
     }
 
     static func describeEngineError(_ error: MacAudioEngineError) -> String {
@@ -4331,7 +4439,7 @@ final class SingeeSessionStore {
         return L10n.tr("mac.err.stem.generic")
     }
 
-    private static func describeEchoError(_ error: Error) -> String {
+    static func describeEchoError(_ error: Error) -> String {
         if let echoError = error as? EchoCancellationError {
             switch echoError {
             case .invalidAudio:
@@ -4339,6 +4447,25 @@ final class SingeeSessionStore {
             case .ioFailure:
                 return L10n.tr("mac.err.echo.io_failure")
             }
+        }
+        if let denoiseError = error as? VocalDenoiseError {
+            switch denoiseError {
+            case .unsupportedOnSimulator:
+                return L10n.tr("mac.err.stem.unsupported_simulator")
+            case .modelLoadFailed:
+                return L10n.tr("mac.err.stem.model_load_failed")
+            case .invalidAudio:
+                return L10n.tr("mac.err.echo.invalid_audio")
+            case .invalidConfig:
+                return L10n.tr("mac.err.stem.invalid_config")
+            case .inferenceFailed:
+                return L10n.tr("mac.err.stem.inference_failed")
+            case .ioFailure:
+                return L10n.tr("mac.err.echo.io_failure")
+            }
+        }
+        if let stemError = error as? StemSeparationError {
+            return describeStemError(stemError)
         }
         if let bridgeError = error as? SingeeCore.BridgeError {
             return describeBridgeError(bridgeError)
