@@ -66,24 +66,24 @@ impl VocalPolishChainParams {
             VocalChainPreset::Natural => Self {
                 preset_warmth: 0.40,
                 clarity: 0.50,
-                reverb: 0.30,
+                reverb: 0.28,
                 denoise: 0.55,
             },
             VocalChainPreset::PopKtv | VocalChainPreset::Custom => Self {
                 preset_warmth: 0.45,
-                clarity: 0.60,
+                clarity: 0.62,
                 reverb: 0.36,
                 denoise: 0.65,
             },
             VocalChainPreset::Studio => Self {
                 preset_warmth: 0.50,
-                clarity: 0.70,
+                clarity: 0.72,
                 reverb: 0.24,
                 denoise: 0.70,
             },
             VocalChainPreset::WarmFolk => Self {
                 preset_warmth: 0.80,
-                clarity: 0.42,
+                clarity: 0.44,
                 reverb: 0.32,
                 denoise: 0.55,
             },

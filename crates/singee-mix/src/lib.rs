@@ -19,6 +19,7 @@ mod tests {
     use crate::infra::{
         Biquad, NoopDenoiser, SpectralRoomPurifier, StudioVocalChainProcessor,
         VOXGLUE_V4_PRE_ANCHOR_TARGET_DB, VoxGlueV4ConsoleProcessor, apply_vocal_pre_anchor_48k,
+        compute_vocal_pre_anchor_gain_48k,
     };
 
     const SR: u32 = 48_000;
@@ -424,7 +425,7 @@ mod tests {
             VocalPolishChainParams {
                 preset_warmth: 0.40,
                 clarity: 0.50,
-                reverb: 0.30,
+                reverb: 0.28,
                 denoise: 0.55,
             }
         );
@@ -436,7 +437,7 @@ mod tests {
             VocalPolishChainParams::for_preset(VocalChainPreset::Studio),
             VocalPolishChainParams {
                 preset_warmth: 0.50,
-                clarity: 0.70,
+                clarity: 0.72,
                 reverb: 0.24,
                 denoise: 0.70,
             }
@@ -445,7 +446,7 @@ mod tests {
             VocalPolishChainParams::for_preset(VocalChainPreset::WarmFolk),
             VocalPolishChainParams {
                 preset_warmth: 0.80,
-                clarity: 0.42,
+                clarity: 0.44,
                 reverb: 0.32,
                 denoise: 0.55,
             }
@@ -1623,6 +1624,55 @@ mod tests {
         assert!(
             max_diff < 1e-4,
             "expected bit-close invariant features across ±12 dB mic gain, got max_diff={max_diff:.6}"
+        );
+    }
+
+    #[test]
+    fn streaming_k_weight_pre_anchor_is_gain_invariant_and_exact() {
+        let len = SR as usize * 3;
+        let base_vocal = sine_wave(520.0, -18.0, len, SR);
+        let scale_neg24 = 10.0_f32.powf(-24.0 / 20.0);
+        let scale_pos24 = 10.0_f32.powf(24.0 / 20.0);
+        let vocal_neg: Vec<f32> = base_vocal.iter().map(|&s| s * scale_neg24).collect();
+        let vocal_pos: Vec<f32> = base_vocal.iter().map(|&s| s * scale_pos24).collect();
+
+        let mut bgm = vec![0.0_f32; len * 2];
+        for i in 0..len {
+            let t = i as f64 / f64::from(SR);
+            let m = (0.16 * (TAU * 280.0 * t).sin()) as f32;
+            let s = (0.05 * (TAU * 1_650.0 * t).cos()) as f32;
+            bgm[2 * i] = m + s;
+            bgm[2 * i + 1] = m - s;
+        }
+
+        let g_base = compute_vocal_pre_anchor_gain_48k(
+            &base_vocal,
+            &bgm,
+            SR,
+            VOXGLUE_V4_PRE_ANCHOR_TARGET_DB,
+        );
+        let g_neg = compute_vocal_pre_anchor_gain_48k(
+            &vocal_neg,
+            &bgm,
+            SR,
+            VOXGLUE_V4_PRE_ANCHOR_TARGET_DB,
+        );
+        let g_pos = compute_vocal_pre_anchor_gain_48k(
+            &vocal_pos,
+            &bgm,
+            SR,
+            VOXGLUE_V4_PRE_ANCHOR_TARGET_DB,
+        );
+
+        let scaled_neg = (f64::from(g_neg) * f64::from(scale_neg24)) / f64::from(g_base);
+        let scaled_pos = (f64::from(g_pos) * f64::from(scale_pos24)) / f64::from(g_base);
+        assert!(
+            (scaled_neg - 1.0).abs() < 1e-5,
+            "expected -24 dB vocal scaling invariance < 1e-5, got {scaled_neg}"
+        );
+        assert!(
+            (scaled_pos - 1.0).abs() < 1e-5,
+            "expected +24 dB vocal scaling invariance < 1e-5, got {scaled_pos}"
         );
     }
 }

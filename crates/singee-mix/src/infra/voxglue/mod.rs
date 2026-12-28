@@ -52,6 +52,8 @@ pub(crate) struct Radix2Fft {
     n: usize,
     cos_table: Vec<f64>,
     sin_table: Vec<f64>,
+    rfft_cos: Vec<f64>,
+    rfft_sin: Vec<f64>,
 }
 
 impl Radix2Fft {
@@ -66,10 +68,21 @@ impl Radix2Fft {
             cos_table[k] = c;
             sin_table[k] = s;
         }
+        let two_n = (2 * n) as f64;
+        let mut rfft_cos = vec![0.0_f64; n];
+        let mut rfft_sin = vec![0.0_f64; n];
+        for k in 0..n {
+            let angle = TAU * (k as f64) / two_n;
+            let (s, c) = angle.sin_cos();
+            rfft_cos[k] = c;
+            rfft_sin[k] = s;
+        }
         Self {
             n,
             cos_table,
             sin_table,
+            rfft_cos,
+            rfft_sin,
         }
     }
 
@@ -131,27 +144,29 @@ impl Radix2Fft {
         }
     }
 
-    /// Computes real-input forward FFT returning `n/2 + 1` complex bins `(re, im)` using an
-    /// `n/2`-point complex FFT (2x faster than full complex FFT for real signals).
-    pub(crate) fn rfft_via_half(
+    /// Zero-allocation real-input forward FFT returning `n/2 + 1` complex bins `(re, im)` using
+    /// caller-provided `n/2`-element scratch buffers and precomputed twiddles.
+    pub(crate) fn rfft_via_half_with_scratch(
         half_fft: &Radix2Fft,
         input: &[f64],
         out_re: &mut [f64],
         out_im: &mut [f64],
+        z_re: &mut [f64],
+        z_im: &mut [f64],
     ) {
         let half = half_fft.n;
         let n = half * 2;
         debug_assert_eq!(input.len(), n);
         debug_assert_eq!(out_re.len(), half + 1);
         debug_assert_eq!(out_im.len(), half + 1);
+        debug_assert_eq!(z_re.len(), half);
+        debug_assert_eq!(z_im.len(), half);
 
-        let mut z_re = vec![0.0_f64; half];
-        let mut z_im = vec![0.0_f64; half];
         for i in 0..half {
             z_re[i] = input[2 * i];
             z_im[i] = input[2 * i + 1];
         }
-        half_fft.transform(&mut z_re, &mut z_im, false);
+        half_fft.transform(z_re, z_im, false);
 
         out_re[0] = z_re[0] + z_im[0];
         out_im[0] = 0.0;
@@ -165,28 +180,43 @@ impl Radix2Fft {
             let yr = 0.5 * (z_im[k] + z_im[nk]);
             let yi = -0.5 * (z_re[k] - z_re[nk]);
 
-            let angle = -TAU * (k as f64) / (n as f64);
-            let (s, c) = angle.sin_cos();
+            let c = half_fft.rfft_cos[k];
+            let s = -half_fft.rfft_sin[k];
             out_re[k] = xr + (c * yr - s * yi);
             out_im[k] = xi + (s * yr + c * yi);
         }
     }
 
-    /// Computes conjugate-symmetric inverse real FFT from `n/2 + 1` bins into `n` real samples.
-    pub(crate) fn irfft_via_half(
+    /// Computes real-input forward FFT returning `n/2 + 1` complex bins `(re, im)` using an
+    /// `n/2`-point complex FFT (2x faster than full complex FFT for real signals).
+    pub(crate) fn rfft_via_half(
+        half_fft: &Radix2Fft,
+        input: &[f64],
+        out_re: &mut [f64],
+        out_im: &mut [f64],
+    ) {
+        let mut z_re = vec![0.0_f64; half_fft.n];
+        let mut z_im = vec![0.0_f64; half_fft.n];
+        Self::rfft_via_half_with_scratch(half_fft, input, out_re, out_im, &mut z_re, &mut z_im);
+    }
+
+    /// Zero-allocation conjugate-symmetric inverse real FFT from `n/2 + 1` bins into `n` real
+    /// samples using caller-provided `n/2`-element scratch buffers and precomputed twiddles.
+    pub(crate) fn irfft_via_half_with_scratch(
         half_fft: &Radix2Fft,
         spec_re: &[f64],
         spec_im: &[f64],
         out_real: &mut [f64],
+        z_re: &mut [f64],
+        z_im: &mut [f64],
     ) {
         let half = half_fft.n;
         let n = half * 2;
         debug_assert_eq!(spec_re.len(), half + 1);
         debug_assert_eq!(spec_im.len(), half + 1);
         debug_assert_eq!(out_real.len(), n);
-
-        let mut z_re = vec![0.0_f64; half];
-        let mut z_im = vec![0.0_f64; half];
+        debug_assert_eq!(z_re.len(), half);
+        debug_assert_eq!(z_im.len(), half);
 
         z_re[0] = 0.5 * (spec_re[0] + spec_re[half]);
         z_im[0] = 0.5 * (spec_re[0] - spec_re[half]);
@@ -203,8 +233,8 @@ impl Radix2Fft {
             let odd_r = 0.5 * (ar - br);
             let odd_i = 0.5 * (ai - bi);
 
-            let angle = TAU * (k as f64) / (n as f64);
-            let (s, c) = angle.sin_cos();
+            let c = half_fft.rfft_cos[k];
+            let s = half_fft.rfft_sin[k];
             let w_odd_r = c * odd_r - s * odd_i;
             let w_odd_i = s * odd_r + c * odd_i;
 
@@ -213,11 +243,23 @@ impl Radix2Fft {
             z_im[k] = even_i + w_odd_r;
         }
 
-        half_fft.transform(&mut z_re, &mut z_im, true);
+        half_fft.transform(z_re, z_im, true);
         for i in 0..half {
             out_real[2 * i] = z_re[i];
             out_real[2 * i + 1] = z_im[i];
         }
+    }
+
+    /// Computes conjugate-symmetric inverse real FFT from `n/2 + 1` bins into `n` real samples.
+    pub(crate) fn irfft_via_half(
+        half_fft: &Radix2Fft,
+        spec_re: &[f64],
+        spec_im: &[f64],
+        out_real: &mut [f64],
+    ) {
+        let mut z_re = vec![0.0_f64; half_fft.n];
+        let mut z_im = vec![0.0_f64; half_fft.n];
+        Self::irfft_via_half_with_scratch(half_fft, spec_re, spec_im, out_real, &mut z_re, &mut z_im);
     }
 }
 
@@ -727,6 +769,8 @@ fn stft_power_frames(
     let mut frame_buf = vec![0.0_f64; N_FFT];
     let mut out_re = vec![0.0_f64; N_FREQS];
     let mut out_im = vec![0.0_f64; N_FREQS];
+    let mut z_re = vec![0.0_f64; N_FFT / 2];
+    let mut z_im = vec![0.0_f64; N_FFT / 2];
     let mut power = vec![[0.0_f64; N_FREQS]; target_frames];
     let inv_nfft = 1.0 / (N_FFT as f64);
 
@@ -741,7 +785,14 @@ fn stft_power_frames(
             };
             frame_buf[m] = sample * t.hann_2048[m];
         }
-        Radix2Fft::rfft_via_half(&t.fft_half_2048, &frame_buf, &mut out_re, &mut out_im);
+        Radix2Fft::rfft_via_half_with_scratch(
+            &t.fft_half_2048,
+            &frame_buf,
+            &mut out_re,
+            &mut out_im,
+            &mut z_re,
+            &mut z_im,
+        );
         for k in 0..N_FREQS {
             p_row[k] = (out_re[k] * out_re[k] + out_im[k] * out_im[k]) * inv_nfft;
         }
@@ -959,6 +1010,8 @@ fn apply_min_phase_band_eq<const K: usize>(
     let mut spec_re = vec![0.0_f64; N_FREQS];
     let mut spec_im = vec![0.0_f64; N_FREQS];
     let mut time_buf = vec![0.0_f64; N_FFT];
+    let mut z_re = vec![0.0_f64; N_FFT / 2];
+    let mut z_im = vec![0.0_f64; N_FFT / 2];
 
     let mut acc = vec![0.0_f64; padded_len];
     let mut norm = vec![0.0_f64; padded_len];
@@ -970,7 +1023,14 @@ fn apply_min_phase_band_eq<const K: usize>(
             let src = reflect_index((base + m) as isize - (pad as isize), n_samples);
             frame_buf[m] = mono[src] * t.hann_2048[m];
         }
-        Radix2Fft::rfft_via_half(&t.fft_half_2048, &frame_buf, &mut spec_re, &mut spec_im);
+        Radix2Fft::rfft_via_half_with_scratch(
+            &t.fft_half_2048,
+            &frame_buf,
+            &mut spec_re,
+            &mut spec_im,
+            &mut z_re,
+            &mut z_im,
+        );
 
         // Linear interpolation with align_corners=true from t_eq -> t_stft
         if t_eq == 1 || t_stft <= 1 {
@@ -1007,7 +1067,14 @@ fn apply_min_phase_band_eq<const K: usize>(
         spec_im[0] = 0.0;
         spec_im[N_FREQS - 1] = 0.0;
 
-        Radix2Fft::irfft_via_half(&t.fft_half_2048, &spec_re, &spec_im, &mut time_buf);
+        Radix2Fft::irfft_via_half_with_scratch(
+            &t.fft_half_2048,
+            &spec_re,
+            &spec_im,
+            &mut time_buf,
+            &mut z_re,
+            &mut z_im,
+        );
         for m in 0..N_FFT {
             let w = t.hann_2048[m];
             acc[base + m] += time_buf[m] * w;
@@ -1295,6 +1362,8 @@ fn apply_space_and_duck_v4(
     let mut prod_re = vec![0.0_f64; conv_bins];
     let mut prod_im = vec![0.0_f64; conv_bins];
     let mut out_buf = vec![0.0_f64; CONV_FFT_LEN];
+    let mut z_re = vec![0.0_f64; CONV_FFT_LEN / 2];
+    let mut z_im = vec![0.0_f64; CONV_FFT_LEN / 2];
 
     // Overlap-add partitioned linear convolution with exact 2^18 FFT blocks
     let mut offset = 0usize;
@@ -1302,7 +1371,14 @@ fn apply_space_and_duck_v4(
         let chunk_len = (n - offset).min(CONV_BLOCK_LEN);
         in_buf[..chunk_len].copy_from_slice(&vocal_comp[offset..offset + chunk_len]);
         in_buf[chunk_len..].fill(0.0);
-        Radix2Fft::rfft_via_half(&t.fft_half_conv, &in_buf, &mut v_re, &mut v_im);
+        Radix2Fft::rfft_via_half_with_scratch(
+            &t.fft_half_conv,
+            &in_buf,
+            &mut v_re,
+            &mut v_im,
+            &mut z_re,
+            &mut z_im,
+        );
 
         let write_len = (n - offset).min(chunk_len + REVERB_IR_LEN - 1);
 
@@ -1310,7 +1386,14 @@ fn apply_space_and_duck_v4(
             prod_re[k] = v_re[k] * space_ir.ir_l_re[k] - v_im[k] * space_ir.ir_l_im[k];
             prod_im[k] = v_re[k] * space_ir.ir_l_im[k] + v_im[k] * space_ir.ir_l_re[k];
         }
-        Radix2Fft::irfft_via_half(&t.fft_half_conv, &prod_re, &prod_im, &mut out_buf);
+        Radix2Fft::irfft_via_half_with_scratch(
+            &t.fft_half_conv,
+            &prod_re,
+            &prod_im,
+            &mut out_buf,
+            &mut z_re,
+            &mut z_im,
+        );
         for i in 0..write_len {
             wet_l[offset + i] += out_buf[i];
         }
@@ -1319,7 +1402,14 @@ fn apply_space_and_duck_v4(
             prod_re[k] = v_re[k] * space_ir.ir_r_re[k] - v_im[k] * space_ir.ir_r_im[k];
             prod_im[k] = v_re[k] * space_ir.ir_r_im[k] + v_im[k] * space_ir.ir_r_re[k];
         }
-        Radix2Fft::irfft_via_half(&t.fft_half_conv, &prod_re, &prod_im, &mut out_buf);
+        Radix2Fft::irfft_via_half_with_scratch(
+            &t.fft_half_conv,
+            &prod_re,
+            &prod_im,
+            &mut out_buf,
+            &mut z_re,
+            &mut z_im,
+        );
         for i in 0..write_len {
             wet_r[offset + i] += out_buf[i];
         }
@@ -1743,28 +1833,33 @@ impl VoxGlueConsolePort for VoxGlueV4ConsoleProcessor {
 /// Default VoxGlue v4.1/v4.2 blind K-weighted vocal-to-BGM active-RMS pre-anchor target (dB).
 pub const VOXGLUE_V4_PRE_ANCHOR_TARGET_DB: f64 = -1.5;
 
-#[inline]
-fn apply_biquad_df2t(samples: &[f64], b: [f64; 3], a: [f64; 3]) -> Vec<f64> {
-    let mut z1 = 0.0_f64;
-    let mut z2 = 0.0_f64;
-    let mut out = Vec::with_capacity(samples.len());
-    for &x in samples {
-        let y = b[0] * x + z1;
-        z1 = b[1] * x - a[1] * y + z2;
-        z2 = b[2] * x - a[2] * y;
-        out.push(y);
-    }
-    out
+/// Zero-heap causal ITU-R BS.1770-4 48 kHz K-weighting biquad cascade matching
+/// `voxglue/benchmark.py:k_weight_48k`.
+#[derive(Clone, Copy, Default)]
+struct StreamingKWeight48k {
+    z1_a: f64,
+    z2_a: f64,
+    z1_b: f64,
+    z2_b: f64,
 }
 
-/// Exact causal ITU-R BS.1770-4 48 kHz K-weighting filter matching `voxglue/benchmark.py:k_weight_48k`.
-fn k_weight_48k_mono(mono: &[f64]) -> Vec<f64> {
-    const B1: [f64; 3] = [1.53512485958697, -2.69169618940638, 1.19839281085285];
-    const A1: [f64; 3] = [1.0, -1.69065929318241, 0.73248077421585];
-    const B2: [f64; 3] = [1.0, -2.0, 1.0];
-    const A2: [f64; 3] = [1.0, -1.99004745483398, 0.99007225036621];
-    let stage1 = apply_biquad_df2t(mono, B1, A1);
-    apply_biquad_df2t(&stage1, B2, A2)
+impl StreamingKWeight48k {
+    #[inline]
+    fn process(&mut self, x: f64) -> f64 {
+        const B1: [f64; 3] = [1.53512485958697, -2.69169618940638, 1.19839281085285];
+        const A1: [f64; 3] = [1.0, -1.69065929318241, 0.73248077421585];
+        const B2: [f64; 3] = [1.0, -2.0, 1.0];
+        const A2: [f64; 3] = [1.0, -1.99004745483398, 0.99007225036621];
+
+        let y1 = B1[0] * x + self.z1_a;
+        self.z1_a = B1[1] * x - A1[1] * y1 + self.z2_a;
+        self.z2_a = B1[2] * x - A1[2] * y1;
+
+        let y2 = B2[0] * y1 + self.z1_b;
+        self.z1_b = B2[1] * y1 - A2[1] * y2 + self.z2_b;
+        self.z2_b = B2[2] * y1 - A2[2] * y2;
+        y2
+    }
 }
 
 /// Computes the strictly blind K-weighted active-RMS vocal pre-anchor scalar gain matching
@@ -1784,21 +1879,14 @@ pub fn compute_vocal_pre_anchor_gain_48k(
     }
 
     let n = vocal_mono.len();
-    let v_f64: Vec<f64> = vocal_mono.iter().map(|&s| sanitize_sample(s)).collect();
-    let mut b_l = Vec::with_capacity(n);
-    let mut b_r = Vec::with_capacity(n);
-    for i in 0..n {
-        b_l.push(sanitize_sample(aligned_bgm_stereo[2 * i]));
-        b_r.push(sanitize_sample(aligned_bgm_stereo[2 * i + 1]));
-    }
-    let v_kw = k_weight_48k_mono(&v_f64);
-    let bl_kw = k_weight_48k_mono(&b_l);
-    let br_kw = k_weight_48k_mono(&b_r);
-
     let frame_len = (0.020 * f64::from(sample_rate_hz)).round().max(1.0) as usize;
     let n_frames = n / frame_len;
     let mut v_frm = Vec::with_capacity(n_frames.max(1));
     let mut b_frm = Vec::with_capacity(n_frames.max(1));
+
+    let mut kw_v = StreamingKWeight48k::default();
+    let mut kw_bl = StreamingKWeight48k::default();
+    let mut kw_br = StreamingKWeight48k::default();
 
     if n_frames >= 1 {
         for f in 0..n_frames {
@@ -1807,8 +1895,11 @@ pub fn compute_vocal_pre_anchor_gain_48k(
             let mut b_sq = 0.0_f64;
             for i in 0..frame_len {
                 let idx = start + i;
-                v_sq += v_kw[idx] * v_kw[idx];
-                b_sq += bl_kw[idx] * bl_kw[idx] + br_kw[idx] * br_kw[idx];
+                let vk = kw_v.process(sanitize_sample(vocal_mono[idx]));
+                let blk = kw_bl.process(sanitize_sample(aligned_bgm_stereo[2 * idx]));
+                let brk = kw_br.process(sanitize_sample(aligned_bgm_stereo[2 * idx + 1]));
+                v_sq += vk * vk;
+                b_sq += blk * blk + brk * brk;
             }
             v_frm.push((v_sq / frame_len as f64).max(0.0).sqrt());
             b_frm.push((b_sq / (2 * frame_len) as f64).max(0.0).sqrt());
@@ -1817,8 +1908,11 @@ pub fn compute_vocal_pre_anchor_gain_48k(
         let mut v_sq = 0.0_f64;
         let mut b_sq = 0.0_f64;
         for i in 0..n {
-            v_sq += v_kw[i] * v_kw[i];
-            b_sq += bl_kw[i] * bl_kw[i] + br_kw[i] * br_kw[i];
+            let vk = kw_v.process(sanitize_sample(vocal_mono[i]));
+            let blk = kw_bl.process(sanitize_sample(aligned_bgm_stereo[2 * i]));
+            let brk = kw_br.process(sanitize_sample(aligned_bgm_stereo[2 * i + 1]));
+            v_sq += vk * vk;
+            b_sq += blk * blk + brk * brk;
         }
         v_frm.push((v_sq / n as f64).max(0.0).sqrt());
         b_frm.push((b_sq / (2 * n) as f64).max(0.0).sqrt());

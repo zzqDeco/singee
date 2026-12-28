@@ -9,6 +9,7 @@ use std::time::{Instant, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 use singee_audio::adapter as audio_adapter;
 use singee_core_shared::errors::{ErrorCode, SafeError};
+use singee_core_shared::observability::{LogLevel, log_event};
 use singee_core_shared::timebase::ms_to_frames;
 use singee_mix::adapter as mix_adapter;
 use singee_mix::infra::{
@@ -1109,6 +1110,7 @@ fn load_or_extract_reference_vocal_f0(
         && parsed.bgm_inst_mtime_nanos == inst_stamp.2
         && parsed.hop_ms.is_finite()
         && parsed.hop_ms > 0.0
+        && !parsed.frames.is_empty()
     {
         let hop_ms = parsed.hop_ms;
         let frames = parsed
@@ -1146,33 +1148,35 @@ fn load_or_extract_reference_vocal_f0(
 
     let ref_hop = analysis_hop_for_rate(raw_sr);
     let ref_hop_ms = ref_hop as f64 * 1000.0 / f64::from(raw_sr);
-    let ref_rms = mix_adapter::measure_active_rms(&orig_vocal, raw_sr).unwrap_or(0.0);
+    let ref_rms = mix_adapter::measure_active_rms(&orig_vocal, raw_sr).ok()?;
 
     let frames = if ref_rms > MIN_REF_VOCAL_ACTIVE_RMS {
         let estimator = YinViterbiPitchEstimator::new();
-        pitch_adapter::estimate_f0(&estimator, &orig_vocal, raw_sr).unwrap_or_default()
+        let estimated = pitch_adapter::estimate_f0(&estimator, &orig_vocal, raw_sr).ok()?;
+        if !estimated.is_empty() {
+            let payload = RefF0CacheFile {
+                version: REF_F0_CACHE_VERSION,
+                sample_rate_hz: raw_sr,
+                bgm_raw_len_bytes: raw_stamp.0,
+                bgm_raw_mtime_secs: raw_stamp.1,
+                bgm_raw_mtime_nanos: raw_stamp.2,
+                bgm_inst_len_bytes: inst_stamp.0,
+                bgm_inst_mtime_secs: inst_stamp.1,
+                bgm_inst_mtime_nanos: inst_stamp.2,
+                hop_ms: ref_hop_ms,
+                frames: estimated
+                    .iter()
+                    .map(|f| [f.frequency_hz, f.confidence])
+                    .collect(),
+            };
+            if let Ok(bytes) = serde_json::to_vec(&payload) {
+                let _ = write_bytes_atomic(&cache_path, &bytes);
+            }
+        }
+        estimated
     } else {
         Vec::new()
     };
-
-    let payload = RefF0CacheFile {
-        version: REF_F0_CACHE_VERSION,
-        sample_rate_hz: raw_sr,
-        bgm_raw_len_bytes: raw_stamp.0,
-        bgm_raw_mtime_secs: raw_stamp.1,
-        bgm_raw_mtime_nanos: raw_stamp.2,
-        bgm_inst_len_bytes: inst_stamp.0,
-        bgm_inst_mtime_secs: inst_stamp.1,
-        bgm_inst_mtime_nanos: inst_stamp.2,
-        hop_ms: ref_hop_ms,
-        frames: frames
-            .iter()
-            .map(|f| [f.frequency_hz, f.confidence])
-            .collect(),
-    };
-    if let Ok(bytes) = serde_json::to_vec(&payload) {
-        let _ = write_bytes_atomic(&cache_path, &bytes);
-    }
 
     Some((frames, ref_hop_ms))
 }
@@ -1325,8 +1329,29 @@ struct VocalPolishStage {
     contour: Vec<PitchContourPoint>,
 }
 
+#[derive(Clone, PartialEq, Eq)]
+struct VoxGlueStageKey {
+    bundle_path: String,
+    used_clean_vocal_source: bool,
+    vocal_stamp: (u64, u64, u32),
+    bgm_raw_stamp: (u64, u64, u32),
+    bgm_inst_stamp: (u64, u64, u32),
+    alignment_offset_bits: u64,
+    original_vocal_mix_bits: u64,
+    key_root: Option<u8>,
+    key_manual: bool,
+    scale: u8,
+    pitch_amount_bits: u32,
+    pitch_speed_bits: u32,
+    high_note_support_bits: u32,
+    room_clarity_bits: u32,
+    note_edits: Vec<(u32, i32, u8)>,
+    key_segments: Vec<(u64, u64, u8, u8)>,
+    bgm_lufs_db_bits: Option<u64>,
+}
+
 struct CachedVoxGlueStage {
-    cache_key: u64,
+    key: VoxGlueStageKey,
     stage: VocalPolishStage,
     pre_anchor_gain: f32,
     window_count: u32,
@@ -1336,15 +1361,8 @@ struct CachedVoxGlueStage {
 
 static LAST_VOXGLUE_STAGE: Mutex<Option<CachedVoxGlueStage>> = Mutex::new(None);
 
-fn fnv1a_update(h: &mut u64, bytes: &[u8]) {
-    for &b in bytes {
-        *h ^= u64::from(b);
-        *h = h.wrapping_mul(0x0000_0100_0000_01B3);
-    }
-}
-
 #[allow(clippy::too_many_arguments)]
-fn compute_voxglue_stage_key(
+fn build_voxglue_stage_key(
     bundle_path: &str,
     record: &project_adapter::ProjectRecord,
     used_clean_vocal_source: bool,
@@ -1354,40 +1372,40 @@ fn compute_voxglue_stage_key(
     config: &VocalPolishConfig,
     key_segments: &[KeySegmentInput],
     bgm_lufs_db: Option<f64>,
-) -> u64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    fnv1a_update(&mut h, bundle_path.as_bytes());
-    fnv1a_update(&mut h, &[u8::from(used_clean_vocal_source)]);
-    for (len, secs, nanos) in [vocal_stamp, bgm_raw_stamp, bgm_inst_stamp] {
-        fnv1a_update(&mut h, &len.to_le_bytes());
-        fnv1a_update(&mut h, &secs.to_le_bytes());
-        fnv1a_update(&mut h, &nanos.to_le_bytes());
+) -> VoxGlueStageKey {
+    VoxGlueStageKey {
+        bundle_path: bundle_path.to_owned(),
+        used_clean_vocal_source,
+        vocal_stamp,
+        bgm_raw_stamp,
+        bgm_inst_stamp,
+        alignment_offset_bits: record.alignment_offset_ms.to_bits(),
+        original_vocal_mix_bits: record.original_vocal_mix.to_bits(),
+        key_root: config.key_root,
+        key_manual: config.key_manual,
+        scale: config.scale as u8,
+        pitch_amount_bits: config.pitch_amount.to_bits(),
+        pitch_speed_bits: config.pitch_speed.to_bits(),
+        high_note_support_bits: config.high_note_support.to_bits(),
+        room_clarity_bits: config.room_clarity.to_bits(),
+        note_edits: config
+            .note_edits
+            .iter()
+            .map(|e| (e.note_id, e.semitone_offset, e.mode as u8))
+            .collect(),
+        key_segments: key_segments
+            .iter()
+            .map(|s| {
+                (
+                    s.start_ms.to_bits(),
+                    s.end_ms.to_bits(),
+                    s.root_pitch_class,
+                    s.scale as u8,
+                )
+            })
+            .collect(),
+        bgm_lufs_db_bits: bgm_lufs_db.map(f64::to_bits),
     }
-    fnv1a_update(&mut h, &record.alignment_offset_ms.to_bits().to_le_bytes());
-    fnv1a_update(&mut h, &record.original_vocal_mix.to_bits().to_le_bytes());
-    fnv1a_update(&mut h, &[config.key_root.unwrap_or(255), u8::from(config.key_manual)]);
-    fnv1a_update(&mut h, &[config.scale as u8]);
-    fnv1a_update(&mut h, &config.pitch_amount.to_bits().to_le_bytes());
-    fnv1a_update(&mut h, &config.pitch_speed.to_bits().to_le_bytes());
-    fnv1a_update(&mut h, &config.high_note_support.to_bits().to_le_bytes());
-    fnv1a_update(&mut h, &config.room_clarity.to_bits().to_le_bytes());
-    for edit in &config.note_edits {
-        fnv1a_update(&mut h, &edit.note_id.to_le_bytes());
-        fnv1a_update(&mut h, &edit.semitone_offset.to_le_bytes());
-        fnv1a_update(&mut h, &[edit.mode as u8]);
-    }
-    for seg in key_segments {
-        fnv1a_update(&mut h, &seg.start_ms.to_bits().to_le_bytes());
-        fnv1a_update(&mut h, &seg.end_ms.to_bits().to_le_bytes());
-        fnv1a_update(&mut h, &[seg.root_pitch_class, seg.scale as u8]);
-    }
-    if let Some(lufs) = bgm_lufs_db {
-        fnv1a_update(&mut h, &[1]);
-        fnv1a_update(&mut h, &lufs.to_bits().to_le_bytes());
-    } else {
-        fnv1a_update(&mut h, &[0]);
-    }
-    h
 }
 
 fn prepare_vocal_polish_stage(
@@ -1852,6 +1870,7 @@ pub fn render_project_vocal_polish(
         Some(&telemetry),
         bgm_glue_ctx.as_ref(),
     )?;
+    drop(aligned_bgm_mono);
 
     let polished_path = bundle_dir.join(VOCAL_POLISHED_CACHE_FILE);
     write_stereo_wav_atomic(&polished_path, sample_rate_hz, &polished_stereo)?;
@@ -1863,6 +1882,7 @@ pub fn render_project_vocal_polish(
         .iter()
         .map(|lr| 0.5 * (lr[0] + lr[1]))
         .collect();
+    drop(polished_stereo);
     let measured_post_rms = mix_adapter::measure_active_rms(&polished_mid, sample_rate_hz)
         .ok()
         .filter(|&r| r.is_finite() && r > 1e-6)
@@ -1877,35 +1897,63 @@ pub fn render_project_vocal_polish(
     let bgm_inst_glued_path = bundle_dir.join(BGM_INST_GLUED_CACHE_FILE);
     if stage.record.has_bgm && config.enabled && config.mix_glue > 1e-4 && sample_rate_hz == 48_000
     {
-        if let Ok((bgm_raw_stereo, bgm_sr, _)) =
-            read_wav_interleaved_stereo(&bundle_dir.join("bgm_raw.wav"))
-            && bgm_sr == sample_rate_hz
-            && let Ok(carved_raw) = mix_adapter::carve_accompaniment_pocket(
-                &StudioVocalChainProcessor,
-                &bgm_raw_stereo,
-                &polished_mid,
-                sample_rate_hz,
-                offset_frames,
-                config.mix_glue,
-            )
-        {
-            let _ = write_stereo_wav_atomic(&bgm_raw_glued_path, sample_rate_hz, &carved_raw);
-        }
-
-        if stage.record.has_bgm_instrumental {
-            if let Ok((bgm_inst_stereo, inst_sr, _)) =
-                read_wav_interleaved_stereo(&bundle_dir.join(BGM_INSTRUMENTAL_CACHE_FILE))
-                && inst_sr == sample_rate_hz
-                && let Ok(carved_inst) = mix_adapter::carve_accompaniment_pocket(
+        let raw_carved_ok = read_wav_interleaved_stereo(&bundle_dir.join("bgm_raw.wav"))
+            .ok()
+            .filter(|(_, bgm_sr, _)| *bgm_sr == sample_rate_hz)
+            .and_then(|(bgm_raw_stereo, _, _)| {
+                mix_adapter::carve_accompaniment_pocket(
                     &StudioVocalChainProcessor,
-                    &bgm_inst_stereo,
+                    &bgm_raw_stereo,
                     &polished_mid,
                     sample_rate_hz,
                     offset_frames,
                     config.mix_glue,
                 )
-            {
-                let _ = write_stereo_wav_atomic(&bgm_inst_glued_path, sample_rate_hz, &carved_inst);
+                .ok()
+            })
+            .is_some_and(|carved_raw| {
+                write_stereo_wav_atomic(&bgm_raw_glued_path, sample_rate_hz, &carved_raw).is_ok()
+            });
+        if !raw_carved_ok {
+            let _ = std::fs::remove_file(&bgm_raw_glued_path);
+            log_event(
+                LogLevel::Warn,
+                "singee-bridge",
+                "bgm_pocket_carve",
+                "fallback_uncarved",
+                0,
+            );
+        }
+
+        if stage.record.has_bgm_instrumental {
+            let inst_carved_ok =
+                read_wav_interleaved_stereo(&bundle_dir.join(BGM_INSTRUMENTAL_CACHE_FILE))
+                    .ok()
+                    .filter(|(_, inst_sr, _)| *inst_sr == sample_rate_hz)
+                    .and_then(|(bgm_inst_stereo, _, _)| {
+                        mix_adapter::carve_accompaniment_pocket(
+                            &StudioVocalChainProcessor,
+                            &bgm_inst_stereo,
+                            &polished_mid,
+                            sample_rate_hz,
+                            offset_frames,
+                            config.mix_glue,
+                        )
+                        .ok()
+                    })
+                    .is_some_and(|carved_inst| {
+                        write_stereo_wav_atomic(&bgm_inst_glued_path, sample_rate_hz, &carved_inst)
+                            .is_ok()
+                    });
+            if !inst_carved_ok {
+                let _ = std::fs::remove_file(&bgm_inst_glued_path);
+                log_event(
+                    LogLevel::Warn,
+                    "singee-bridge",
+                    "bgm_pocket_carve",
+                    "fallback_uncarved",
+                    0,
+                );
             }
         } else {
             let _ = std::fs::remove_file(&bgm_inst_glued_path);
@@ -1972,7 +2020,7 @@ pub fn prepare_project_voxglue_job(
     } else {
         bundle_dir.join("vocal_raw.wav")
     };
-    let cache_key = compute_voxglue_stage_key(
+    let stage_key = build_voxglue_stage_key(
         &bundle_path,
         &record,
         used_clean,
@@ -1984,18 +2032,22 @@ pub fn prepare_project_voxglue_job(
         bgm_lufs_db,
     );
 
-    if let Ok(guard) = LAST_VOXGLUE_STAGE.lock()
-        && let Some(cached) = guard.as_ref()
-        && cached.cache_key == cache_key
     {
-        return Ok(VoxGluePreparedJob {
-            window_count: cached.window_count,
-            window_frames: mix_adapter::VOXGLUE_V4_WINDOW_FRAMES as u32,
-            feature_dim: mix_adapter::VOXGLUE_V4_FEATURE_DIM as u32,
-            features_flat: cached.features_flat.clone(),
-            window_weights: cached.window_weights.clone(),
-            used_clean_vocal_source: cached.stage.used_clean_vocal_source,
-        });
+        let guard = LAST_VOXGLUE_STAGE
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(cached) = guard.as_ref()
+            && cached.key == stage_key
+        {
+            return Ok(VoxGluePreparedJob {
+                window_count: cached.window_count,
+                window_frames: mix_adapter::VOXGLUE_V4_WINDOW_FRAMES as u32,
+                feature_dim: mix_adapter::VOXGLUE_V4_FEATURE_DIM as u32,
+                features_flat: cached.features_flat.clone(),
+                window_weights: cached.window_weights.clone(),
+                used_clean_vocal_source: cached.stage.used_clean_vocal_source,
+            });
+        }
     }
 
     let stage = prepare_vocal_polish_stage(
@@ -2030,6 +2082,8 @@ pub fn prepare_project_voxglue_job(
         &aligned_bgm_stereo,
         stage.sample_rate_hz,
     )?;
+    drop(anchored_vocal);
+    drop(aligned_bgm_stereo);
 
     let job = VoxGluePreparedJob {
         window_count: batch.window_count as u32,
@@ -2040,9 +2094,12 @@ pub fn prepare_project_voxglue_job(
         used_clean_vocal_source: stage.used_clean_vocal_source,
     };
 
-    if let Ok(mut guard) = LAST_VOXGLUE_STAGE.lock() {
+    {
+        let mut guard = LAST_VOXGLUE_STAGE
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         *guard = Some(CachedVoxGlueStage {
-            cache_key,
+            key: stage_key,
             stage,
             pre_anchor_gain,
             window_count: batch.window_count as u32,
@@ -2082,7 +2139,7 @@ pub fn render_project_voxglue_polish(
     } else {
         bundle_dir.join("vocal_raw.wav")
     };
-    let cache_key = compute_voxglue_stage_key(
+    let stage_key = build_voxglue_stage_key(
         &bundle_path,
         &record,
         used_clean,
@@ -2095,12 +2152,18 @@ pub fn render_project_voxglue_polish(
     );
 
     let (stage, pre_anchor_gain, window_weights) = {
-        let cached = LAST_VOXGLUE_STAGE.lock().ok().and_then(|guard| {
-            guard
-                .as_ref()
-                .filter(|c| c.cache_key == cache_key)
-                .map(|c| (c.stage.clone(), c.pre_anchor_gain, c.window_weights.clone()))
-        });
+        let cached = {
+            let mut guard = LAST_VOXGLUE_STAGE
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if guard.as_ref().is_some_and(|c| c.key == stage_key) {
+                guard
+                    .take()
+                    .map(|c| (c.stage, c.pre_anchor_gain, c.window_weights))
+            } else {
+                None
+            }
+        };
         if let Some(hit) = cached {
             hit
         } else {
@@ -2165,6 +2228,7 @@ pub fn render_project_voxglue_polish(
         &controls,
         sample_rate_hz,
     )?;
+    drop(anchored_vocal);
 
     let polished_path = bundle_dir.join(VOCAL_POLISHED_CACHE_FILE);
     write_stereo_wav_atomic(&polished_path, sample_rate_hz, &console_out.vocal_wet_stereo)?;
@@ -2177,6 +2241,11 @@ pub fn render_project_voxglue_polish(
         .iter()
         .map(|lr| 0.5 * (lr[0] + lr[1]))
         .collect();
+    let continuous_bgm_mid_cut_db = console_out.continuous_bgm_mid_cut_db;
+    let locked_vocal_gain_db = console_out.locked_vocal_gain_db;
+    let locked_bgm_gain_db = console_out.locked_bgm_gain_db;
+    drop(console_out.vocal_wet_stereo);
+
     let measured_post_rms = mix_adapter::measure_active_rms(&polished_mid, sample_rate_hz)
         .ok()
         .filter(|&r| r.is_finite() && r > 1e-6)
@@ -2188,7 +2257,7 @@ pub fn render_project_voxglue_polish(
     );
     // Gently fold VoxGlue's learned vocal-to-BGM pocket bias into auto-balance recommendation.
     let voxglue_pocket_bias = f64::from(
-        (console_out.locked_vocal_gain_db - console_out.locked_bgm_gain_db).clamp(-6.0, 6.0),
+        (locked_vocal_gain_db - locked_bgm_gain_db).clamp(-6.0, 6.0),
     );
     let blend_w = f64::from(config.mix_glue.clamp(0.0, 1.0)) * 0.25;
     balance.vocal_gain_db = (balance.vocal_gain_db + blend_w * voxglue_pocket_bias).clamp(-15.0, 15.0);
@@ -2196,35 +2265,63 @@ pub fn render_project_voxglue_polish(
     let bgm_raw_glued_path = bundle_dir.join(BGM_RAW_GLUED_CACHE_FILE);
     let bgm_inst_glued_path = bundle_dir.join(BGM_INST_GLUED_CACHE_FILE);
     if config.enabled && config.mix_glue > 1e-4 {
-        if let Ok((bgm_raw_stereo, bgm_sr, _)) =
-            read_wav_interleaved_stereo(&bundle_dir.join("bgm_raw.wav"))
-            && bgm_sr == sample_rate_hz
-            && let Ok(carved_raw) = mix_adapter::carve_voxglue_v4_bgm_pocket(
-                &VoxGlueV4ConsoleProcessor,
-                &bgm_raw_stereo,
-                &console_out.continuous_bgm_mid_cut_db,
-                stage.tuned_mono.len(),
-                offset_frames,
-                sample_rate_hz,
-            )
-        {
-            let _ = write_stereo_wav_atomic(&bgm_raw_glued_path, sample_rate_hz, &carved_raw);
-        }
-
-        if stage.record.has_bgm_instrumental {
-            if let Ok((bgm_inst_stereo, inst_sr, _)) =
-                read_wav_interleaved_stereo(&bundle_dir.join(BGM_INSTRUMENTAL_CACHE_FILE))
-                && inst_sr == sample_rate_hz
-                && let Ok(carved_inst) = mix_adapter::carve_voxglue_v4_bgm_pocket(
+        let raw_carved_ok = read_wav_interleaved_stereo(&bundle_dir.join("bgm_raw.wav"))
+            .ok()
+            .filter(|(_, bgm_sr, _)| *bgm_sr == sample_rate_hz)
+            .and_then(|(bgm_raw_stereo, _, _)| {
+                mix_adapter::carve_voxglue_v4_bgm_pocket(
                     &VoxGlueV4ConsoleProcessor,
-                    &bgm_inst_stereo,
-                    &console_out.continuous_bgm_mid_cut_db,
+                    &bgm_raw_stereo,
+                    &continuous_bgm_mid_cut_db,
                     stage.tuned_mono.len(),
                     offset_frames,
                     sample_rate_hz,
                 )
-            {
-                let _ = write_stereo_wav_atomic(&bgm_inst_glued_path, sample_rate_hz, &carved_inst);
+                .ok()
+            })
+            .is_some_and(|carved_raw| {
+                write_stereo_wav_atomic(&bgm_raw_glued_path, sample_rate_hz, &carved_raw).is_ok()
+            });
+        if !raw_carved_ok {
+            let _ = std::fs::remove_file(&bgm_raw_glued_path);
+            log_event(
+                LogLevel::Warn,
+                "singee-bridge",
+                "bgm_pocket_carve",
+                "fallback_uncarved",
+                0,
+            );
+        }
+
+        if stage.record.has_bgm_instrumental {
+            let inst_carved_ok =
+                read_wav_interleaved_stereo(&bundle_dir.join(BGM_INSTRUMENTAL_CACHE_FILE))
+                    .ok()
+                    .filter(|(_, inst_sr, _)| *inst_sr == sample_rate_hz)
+                    .and_then(|(bgm_inst_stereo, _, _)| {
+                        mix_adapter::carve_voxglue_v4_bgm_pocket(
+                            &VoxGlueV4ConsoleProcessor,
+                            &bgm_inst_stereo,
+                            &continuous_bgm_mid_cut_db,
+                            stage.tuned_mono.len(),
+                            offset_frames,
+                            sample_rate_hz,
+                        )
+                        .ok()
+                    })
+                    .is_some_and(|carved_inst| {
+                        write_stereo_wav_atomic(&bgm_inst_glued_path, sample_rate_hz, &carved_inst)
+                            .is_ok()
+                    });
+            if !inst_carved_ok {
+                let _ = std::fs::remove_file(&bgm_inst_glued_path);
+                log_event(
+                    LogLevel::Warn,
+                    "singee-bridge",
+                    "bgm_pocket_carve",
+                    "fallback_uncarved",
+                    0,
+                );
             }
         } else {
             let _ = std::fs::remove_file(&bgm_inst_glued_path);
@@ -2882,6 +2979,52 @@ mod tests {
 
         assert_eq!(vocal_raw_before, std::fs::read(bundle.join("vocal_raw.wav")).unwrap());
         assert_eq!(bgm_raw_before, std::fs::read(bundle.join("bgm_raw.wav")).unwrap());
+        // Verify LAST_VOXGLUE_STAGE was evicted on render completion (no ~186 MB static retention).
+        assert!(
+            LAST_VOXGLUE_STAGE
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .is_none()
+        );
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn preset_defaults_stay_aligned_across_project_mix_and_bridge() {
+        for preset in [
+            VocalPolishPreset::Natural,
+            VocalPolishPreset::PopKtv,
+            VocalPolishPreset::Studio,
+            VocalPolishPreset::WarmFolk,
+            VocalPolishPreset::LightElectro,
+            VocalPolishPreset::Custom,
+        ] {
+            let bridge_cfg = preset_default_vocal_polish_config(preset);
+            let mix_v2 = mix_adapter::VocalChainV2Params::for_preset(preset.into());
+            assert!(
+                (bridge_cfg.clarity - mix_v2.base.clarity).abs() < 1e-6,
+                "clarity drift for {preset:?}: bridge={} mix={}",
+                bridge_cfg.clarity,
+                mix_v2.base.clarity
+            );
+            assert!(
+                (bridge_cfg.reverb - mix_v2.base.reverb).abs() < 1e-6,
+                "reverb drift for {preset:?}: bridge={} mix={}",
+                bridge_cfg.reverb,
+                mix_v2.base.reverb
+            );
+            assert!(
+                (bridge_cfg.high_note_support - mix_v2.high_note_support).abs() < 1e-6,
+                "high_note_support drift for {preset:?}"
+            );
+            assert!(
+                (bridge_cfg.room_clarity - mix_v2.room_clarity).abs() < 1e-6,
+                "room_clarity drift for {preset:?}"
+            );
+            assert!(
+                (bridge_cfg.mix_glue - mix_v2.mix_glue).abs() < 1e-6,
+                "mix_glue drift for {preset:?}"
+            );
+        }
     }
 }
