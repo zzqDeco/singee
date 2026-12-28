@@ -19,6 +19,7 @@ data class VoxGlueOnnxConfig(
     val windowFrames: Int = 500,
     val inputFeatureDim: Int = 171,
     val vocalEqFrames: Int = 25,
+    val numGlobalParams: Int = 10,
     val inputTensorName: String = "features",
     val riderOutputName: String = "rider_db",
     val vocalEqOutputName: String = "vocal_eq_db",
@@ -36,6 +37,7 @@ data class VoxGlueOnnxConfig(
                     windowFrames = j.optInt("windowFrames", 500),
                     inputFeatureDim = j.optInt("inputFeatureDim", 171),
                     vocalEqFrames = j.optInt("vocalEqFrames", 25),
+                    numGlobalParams = j.optInt("numGlobalParams", 10),
                     inputTensorName = j.optString("inputTensorName", "features"),
                     riderOutputName = j.optString("riderOutputName", "rider_db"),
                     vocalEqOutputName = j.optString("vocalEqOutputName", "vocal_eq_db"),
@@ -64,8 +66,11 @@ object OnnxVoxGlueEngine {
         val eqFrames = cfg.vocalEqFrames
         val eqBands = 12
         val cutBands = 8
-        val globalCount = 10
+        val globalCount = cfg.numGlobalParams
 
+        require(globalCount == 10 || globalCount == 13) {
+            "VoxGlue numGlobalParams must be 10 (v4) or 13 (v5), got $globalCount"
+        }
         require(windowCount > 0) { "Window count must be positive" }
         val perWinInput = winFrames * featDim
         require(featuresFlat.size == windowCount * perWinInput) {
@@ -166,8 +171,11 @@ object OnnxVoxGlueEngine {
         val eqFrames = cfg.vocalEqFrames
         val eqBands = 12
         val cutBands = 8
-        val globalCount = 10
+        val globalCount = cfg.numGlobalParams
 
+        require(globalCount == 10 || globalCount == 13) {
+            "VoxGlue numGlobalParams must be 10 (v4) or 13 (v5), got $globalCount"
+        }
         require(windowCount > 0) { "Window count must be positive" }
         val perWinInput = winFrames * featDim
         val expectedBytes = windowCount * perWinInput * 4

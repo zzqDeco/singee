@@ -13,8 +13,8 @@ final class VoxGlueEngineTests: XCTestCase {
         XCTAssertEqual(ModelPackCatalog.all.count, 4)
         XCTAssertNotNil(general)
         XCTAssertNotNil(dfnet3)
-        XCTAssertEqual(general?.descriptor.version, "0.4.2")
-        XCTAssertEqual(dfnet3?.descriptor.version, "0.4.2")
+        XCTAssertEqual(general?.descriptor.version, "0.4.3")
+        XCTAssertEqual(dfnet3?.descriptor.version, "0.4.3")
         XCTAssertEqual(general?.descriptor.weightsLicense, "CC BY-NC-SA 4.0")
         XCTAssertEqual(dfnet3?.descriptor.weightsLicense, "CC BY-NC-SA 4.0")
         XCTAssertEqual(general?.descriptor.nonCommercialOnly, true)
@@ -27,12 +27,17 @@ final class VoxGlueEngineTests: XCTestCase {
         XCTAssertEqual(decoded.windowFrames, 500)
         XCTAssertEqual(decoded.inputFeatureDim, 171)
         XCTAssertEqual(decoded.vocalEqFrames, 25)
+        XCTAssertEqual(decoded.numGlobalParams, 10)
         XCTAssertEqual(decoded.inputTensorName, "features")
         XCTAssertEqual(decoded.riderOutputName, "rider_db")
         XCTAssertEqual(decoded.vocalEqOutputName, "vocal_eq_db")
         XCTAssertEqual(decoded.bgmMidCutOutputName, "bgm_mid_cut_db")
         XCTAssertEqual(decoded.globalParamsOutputName, "global_params")
         XCTAssertEqual(decoded.functionName, "main")
+
+        let v5 = Data("{\"windowFrames\": 500, \"inputFeatureDim\": 171, \"numGlobalParams\": 13}".utf8)
+        let decodedV5 = try JSONDecoder().decode(VoxGlueModelConfig.self, from: v5)
+        XCTAssertEqual(decodedV5.numGlobalParams, 13)
     }
 
     func testModelPackManagerResolvesVoxGlueConfigFilename() async throws {
@@ -131,7 +136,7 @@ final class VoxGlueEngineTests: XCTestCase {
             XCTAssertEqual(out.riderDbFlat.count, 500)
             XCTAssertEqual(out.vocalEqDbFlat.count, 25 * 12)
             XCTAssertEqual(out.bgmMidCutDbFlat.count, 500 * 8)
-            XCTAssertEqual(out.globalParamsFlat.count, 10)
+            XCTAssertEqual(out.globalParamsFlat.count, config.numGlobalParams)
             XCTAssertTrue(out.riderDbFlat.allSatisfy { $0.isFinite && abs($0) <= 6.2 })
             XCTAssertTrue(out.vocalEqDbFlat.allSatisfy { $0.isFinite && abs($0) <= 8.2 })
             XCTAssertTrue(out.bgmMidCutDbFlat.allSatisfy { $0.isFinite && $0 >= -0.1 && $0 <= 4.7 })

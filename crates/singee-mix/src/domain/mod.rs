@@ -374,6 +374,7 @@ pub const VOXGLUE_V4_VOCAL_EQ_FRAMES: usize = 25;
 pub const VOXGLUE_V4_VOCAL_EQ_BANDS: usize = 12;
 pub const VOXGLUE_V4_BGM_CUT_BANDS: usize = 8;
 pub const VOXGLUE_V4_GLOBAL_PARAMS: usize = 10;
+pub const VOXGLUE_V5_GLOBAL_PARAMS: usize = 13;
 
 /// Sliding-window 50 Hz acoustic feature batch prepared for external VoxGlue v4 neural inference.
 #[derive(Debug, Clone, PartialEq)]
@@ -397,7 +398,8 @@ pub struct VoxGlueCurvePredictions {
     pub vocal_eq_db_flat: Vec<f32>,
     /// Flattened `(window_count, 500, 8)` BGM Mid-channel pocket cut curve in dB (`[0, 4.5]`).
     pub bgm_mid_cut_db_flat: Vec<f32>,
-    /// Flattened `(window_count, 10)` normalized global console parameters in `[0, 1]`.
+    /// Flattened `(window_count, 10)` (Console v4/v4.3) or `(window_count, 13)` (Console v5)
+    /// normalized global console parameters in `[0, 1]`.
     pub global_params_flat: Vec<f32>,
 }
 

@@ -12,9 +12,12 @@ mod tests {
     use crate::adapter::{
         self, DenoiserPort, GainSettings, MixError, RoomPurifierPort, VOXGLUE_V4_BGM_CUT_BANDS,
         VOXGLUE_V4_FEATURE_DIM, VOXGLUE_V4_VOCAL_EQ_BANDS, VOXGLUE_V4_VOCAL_EQ_FRAMES,
-        VOXGLUE_V4_WINDOW_FRAMES, VocalChainPreset, VocalChainV2Params, VocalPitchTelemetry,
-        VocalPolishChainParams, VocalPolishPort, VocalPolishV2Port, VoxGlueCurvePredictions,
-        VoxGlueRenderControls, compute_active_rms, compute_auto_balance,
+        VOXGLUE_V4_WINDOW_FRAMES, VOXGLUE_V5_GLOBAL_PARAMS, VocalChainPreset, VocalChainV2Params,
+        VocalPitchTelemetry, VocalPolishChainParams, VocalPolishPort, VocalPolishV2Port,
+        VoxGlueCurvePredictions, VoxGlueRenderControls, compute_active_rms, compute_auto_balance,
+    };
+    use crate::infra::voxglue::{
+        apply_deesser_v5, apply_harmonic_exciter_v5, apply_transient_shaper_v5,
     };
     use crate::infra::{
         Biquad, NoopDenoiser, SpectralRoomPurifier, StudioVocalChainProcessor,
@@ -1673,6 +1676,185 @@ mod tests {
         assert!(
             (scaled_pos - 1.0).abs() < 1e-5,
             "expected +24 dB vocal scaling invariance < 1e-5, got {scaled_pos}"
+        );
+    }
+
+    #[test]
+    fn voxglue_v5_nonlinear_modules_match_python_golden_and_scale_covariance() {
+        let n = 24_000usize;
+        let x: Vec<f64> = (0..n)
+            .map(|i| {
+                let t = (i as f64) / f64::from(SR);
+                let env = (0.2 + 0.8 * (TAU * 2.5 * t).sin().max(0.0)).powi(2);
+                env * (0.18 * (TAU * 1_200.0 * t).sin()
+                    + 0.08 * (TAU * 3_200.0 * t).sin()
+                    + 0.07 * (TAU * 7_200.0 * t).sin())
+            })
+            .collect();
+
+        // 1. Exact identity at neutral drive / punch
+        assert_eq!(apply_transient_shaper_v5(&x, 0.0), x);
+        assert_eq!(apply_harmonic_exciter_v5(&x, 0.0), x);
+
+        // 2. Python DiffVoxConsole v5 golden parity (< 1e-4)
+        let idxs = [137usize, 1234, 5123, 9877, 14567, 19333, 23999];
+        let y_de = apply_deesser_v5(&x, 1.15, 8.0);
+        let y_tr = apply_transient_shaper_v5(&x, 0.45);
+        let y_ex = apply_harmonic_exciter_v5(&x, 0.42);
+
+        let check_golden = |name: &str, got: &[f64], exp_rms: f64, exp_peak: f64, exp_vals: [f64; 7]| {
+            let rms = (got.iter().map(|v| v * v).sum::<f64>() / got.len() as f64).sqrt();
+            let peak = got.iter().map(|v| v.abs()).fold(0.0_f64, f64::max);
+            assert!(
+                (rms - exp_rms).abs() < 1e-4,
+                "{name} rms mismatch: got={rms:.8} exp={exp_rms:.8}"
+            );
+            assert!(
+                (peak - exp_peak).abs() < 1e-4,
+                "{name} peak mismatch: got={peak:.8} exp={exp_peak:.8}"
+            );
+            for (k, (&idx, &ev)) in idxs.iter().zip(exp_vals.iter()).enumerate() {
+                let gv = got[idx];
+                assert!(
+                    (gv - ev).abs() < 1e-4,
+                    "{name} sample[{k}] (idx={idx}) mismatch: got={gv:.8} exp={ev:.8}"
+                );
+            }
+        };
+
+        check_golden(
+            "deesser_v5",
+            &y_de,
+            0.07448626,
+            0.31391227,
+            [0.00664962, -0.00659180, 0.08594390, -0.00346866, 0.00965856, 0.00437211, -0.11732832],
+        );
+        check_golden(
+            "transient_v5",
+            &y_tr,
+            0.08782898,
+            0.38175198,
+            [0.00705203, -0.00819935, 0.10062730, -0.00278791, 0.00776785, 0.00437567, -0.14235553],
+        );
+        check_golden(
+            "exciter_v5",
+            &y_ex,
+            0.07761475,
+            0.32910043,
+            [0.00660764, 0.00095258, 0.08857305, -0.00377758, 0.01041766, 0.00337697, -0.10091345],
+        );
+
+        // 3. ±12 dB 1-homogeneity (scale covariance) across all three Console v5 nonlinear modules
+        for gain_db in [-12.0_f64, 12.0_f64] {
+            let s = 10.0_f64.powf(gain_db / 20.0);
+            let x_s: Vec<f64> = x.iter().map(|&v| v * s).collect();
+            let de_s = apply_deesser_v5(&x_s, 1.15, 8.0);
+            let tr_s = apply_transient_shaper_v5(&x_s, 0.45);
+            let ex_s = apply_harmonic_exciter_v5(&x_s, 0.42);
+            for (tag, base, scaled) in [
+                ("deesser", &y_de, &de_s),
+                ("transient", &y_tr, &tr_s),
+                ("exciter", &y_ex, &ex_s),
+            ] {
+                let max_err = base
+                    .iter()
+                    .zip(scaled.iter())
+                    .map(|(&a, &b)| (b / s - a).abs())
+                    .fold(0.0_f64, f64::max);
+                assert!(
+                    max_err < 1e-4,
+                    "{tag} scale covariance failed at {gain_db:+.0} dB: max_err={max_err:.6}"
+                );
+            }
+        }
+
+        // 4. End-to-end 13-param Console v5 render + 10-param backward compatibility
+        let vocal: Vec<f32> = x.iter().map(|&v| v as f32).collect();
+        let ctrl = VoxGlueRenderControls {
+            mix_glue: 0.65,
+            clarity: 0.60,
+            reverb: 0.0,
+        };
+        let base_10 = vec![0.5_f32, 0.5, 0.7, 0.2, 0.4, 0.5, 0.0, 0.0, 0.4, 0.5];
+        let mut neutral_13 = base_10.clone();
+        // exciter_drive=0.0 -> g10=0.0; transient_punch=0.0 -> g11=0.45/1.10; deess_strength=1.0 -> g12=0.85/1.20
+        neutral_13.extend_from_slice(&[0.0, 0.45 / 1.10, 0.85 / 1.20]);
+        assert_eq!(neutral_13.len(), VOXGLUE_V5_GLOBAL_PARAMS);
+
+        let mut active_13 = base_10.clone();
+        active_13.extend_from_slice(&[0.80, 0.85, 0.90]);
+
+        let make_preds = |g: Vec<f32>| VoxGlueCurvePredictions {
+            window_count: 1,
+            rider_db_flat: vec![0.0; VOXGLUE_V4_WINDOW_FRAMES],
+            vocal_eq_db_flat: vec![0.0; VOXGLUE_V4_VOCAL_EQ_FRAMES * VOXGLUE_V4_VOCAL_EQ_BANDS],
+            bgm_mid_cut_db_flat: vec![0.0; VOXGLUE_V4_WINDOW_FRAMES * VOXGLUE_V4_BGM_CUT_BANDS],
+            global_params_flat: g,
+        };
+
+        let out_v4 = adapter::render_voxglue_v4_vocal_and_curves(
+            &VoxGlueV4ConsoleProcessor,
+            &vocal,
+            &[0.1],
+            &make_preds(base_10.clone()),
+            &ctrl,
+            SR,
+        )
+        .unwrap();
+        let out_v5_neutral = adapter::render_voxglue_v4_vocal_and_curves(
+            &VoxGlueV4ConsoleProcessor,
+            &vocal,
+            &[0.1],
+            &make_preds(neutral_13),
+            &ctrl,
+            SR,
+        )
+        .unwrap();
+        let neutral_diff = out_v4
+            .vocal_wet_stereo
+            .iter()
+            .zip(out_v5_neutral.vocal_wet_stereo.iter())
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0_f32, f32::max);
+        assert!(
+            neutral_diff < 1e-4,
+            "neutral 13-param Console v5 must match 10-param Console v4.3, got max_diff={neutral_diff:.6}"
+        );
+
+        let out_v5_active = adapter::render_voxglue_v4_vocal_and_curves(
+            &VoxGlueV4ConsoleProcessor,
+            &vocal,
+            &[0.1],
+            &make_preds(active_13),
+            &ctrl,
+            SR,
+        )
+        .unwrap();
+        assert!(out_v5_active.vocal_wet_stereo.iter().all(|s| s.is_finite()));
+        let active_diff = out_v4
+            .vocal_wet_stereo
+            .iter()
+            .zip(out_v5_active.vocal_wet_stereo.iter())
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0_f32, f32::max);
+        assert!(
+            active_diff > 1e-2,
+            "active Console v5 nonlinear params should audibly shape output, got diff={active_diff:.6}"
+        );
+
+        // Invalid length (11 floats) must be rejected cleanly
+        let mut bad_11 = base_10;
+        bad_11.push(0.5);
+        assert!(
+            adapter::render_voxglue_v4_vocal_and_curves(
+                &VoxGlueV4ConsoleProcessor,
+                &vocal,
+                &[0.1],
+                &make_preds(bad_11),
+                &ctrl,
+                SR,
+            )
+            .is_err()
         );
     }
 }

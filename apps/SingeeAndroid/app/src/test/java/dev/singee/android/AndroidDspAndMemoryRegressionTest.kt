@@ -4,9 +4,11 @@ package dev.singee.android
 
 import dev.singee.android.audio.SINGEE_SAMPLE_RATE_HZ
 import dev.singee.android.audio.WavFloatIo
+import dev.singee.android.ml.AndroidModelPackCatalog
 import dev.singee.android.ml.AndroidOfflineEchoCanceller
 import dev.singee.android.ml.DfNet3DspProcessor
 import dev.singee.android.ml.DfNet3ModelConfig
+import dev.singee.android.ml.VoxGlueOnnxConfig
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -278,5 +280,20 @@ class AndroidDspAndMemoryRegressionTest {
         assertArrayEquals(bytes.copyOf(12), prefix)
         assertEquals(0, WavFloatIo.floatsToLeBytes(samples, count = 0).size)
         assertEquals(0, WavFloatIo.floatsToLeBytes(FloatArray(0)).size)
+    }
+
+    @Test
+    fun voxGlueCatalogIs043AndOnnxConfigSupportsV4AndV5GlobalParams() {
+        val general = AndroidModelPackCatalog.entry(AndroidModelPackCatalog.VOXGLUE_GENERAL_ID)
+        val dfnet3 = AndroidModelPackCatalog.entry(AndroidModelPackCatalog.VOXGLUE_DFNET3_ID)
+        assertNotNull(general)
+        assertNotNull(dfnet3)
+        assertEquals("0.4.3", general!!.version)
+        assertEquals("0.4.3", dfnet3!!.version)
+        assertTrue(general.attribution.contains("VoxGlue v4.3"))
+        assertTrue(dfnet3.attribution.contains("VoxGlue v4.3"))
+
+        assertEquals(10, VoxGlueOnnxConfig.defaultV4.numGlobalParams)
+        assertEquals(13, VoxGlueOnnxConfig(numGlobalParams = 13).numGlobalParams)
     }
 }
