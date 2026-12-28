@@ -4390,5 +4390,86 @@
     "ko": "내장 데모 반주를 불러왔습니다({0}). 바로 녹음할 수 있습니다.",
     "fr": "Accompagnement démo chargé ({0}). Prêt pour l’enregistrement.",
     "de": "Demo-Playback geladen ({0}). Bereit für die Aufnahme."
+  },
+  "mac.settings.tab.general": {
+    "zh-Hans": "通用",
+    "zh-Hant": "一般",
+    "en": "General",
+    "ja": "一般",
+    "ko": "일반",
+    "fr": "Général",
+    "de": "Allgemein"
+  },
+  "mac.settings.tab.studio": {
+    "zh-Hans": "录音室",
+    "zh-Hant": "錄音室",
+    "en": "Studio",
+    "ja": "スタジオ",
+    "ko": "스튜디오",
+    "fr": "Studio",
+    "de": "Studio"
+  },
+  "mac.settings.tab.offline_ai": {
+    "zh-Hans": "离线 AI",
+    "zh-Hant": "離線 AI",
+    "en": "Offline AI",
+    "ja": "オフライン AI",
+    "ko": "오프라인 AI",
+    "fr": "IA hors ligne",
+    "de": "Offline-KI"
+  },
+  "mac.settings.tab.storage_about": {
+    "zh-Hans": "存储与关于",
+    "zh-Hant": "儲存與關於",
+    "en": "Storage & About",
+    "ja": "ストレージと情報",
+    "ko": "저장 및 정보",
+    "fr": "Stockage et à propos",
+    "de": "Speicher & Über"
+  },
+  "mac.settings.studio.defaults_section": {
+    "zh-Hans": "录音室默认偏好",
+    "zh-Hant": "錄音室預設偏好",
+    "en": "Studio Defaults",
+    "ja": "スタジオ既定設定",
+    "ko": "스튜디오 기본값",
+    "fr": "Préférences du studio",
+    "de": "Studio-Standards"
+  },
+  "mac.settings.studio.hardware_section": {
+    "zh-Hans": "音频硬件与外放声学校准",
+    "zh-Hant": "音訊硬體與外放聲學校準",
+    "en": "Audio Hardware & Calibration",
+    "ja": "オーディオ機器とスピーカー補正",
+    "ko": "오디오 하드웨어 및 스피커 보정",
+    "fr": "Matériel audio et calibration",
+    "de": "Audio-Hardware & Kalibrierung"
+  },
+  "mac.settings.studio.devices_hint": {
+    "zh-Hans": "可在主窗口“录音”页随时切换麦克风与监听输出设备。",
+    "zh-Hant": "可在主視窗「錄音」頁隨時切換麥克風與監聽輸出裝置。",
+    "en": "Switch microphones and monitor outputs anytime from the Record screen.",
+    "ja": "マイクや出力機器はメイン画面の「録音」タブからいつでも切り替えられます。",
+    "ko": "마이크 및 모니터 출력 장치는 녹음 화면에서 언제든 변경할 수 있습니다.",
+    "fr": "Changez de micro ou de sortie à tout moment depuis l’écran Enregistrer.",
+    "de": "Mikrofon und Monitor-Ausgang lassen sich jederzeit im Aufnahme-Tab wechseln."
+  },
+  "mac.settings.support.section": {
+    "zh-Hans": "支持与隐私",
+    "zh-Hant": "支援與隱私",
+    "en": "Support & Privacy",
+    "ja": "サポートとプライバシー",
+    "ko": "지원 및 개인정보",
+    "fr": "Assistance et confidentialité",
+    "de": "Support & Datenschutz"
+  },
+  "mac.settings.about.section": {
+    "zh-Hans": "关于与诊断",
+    "zh-Hant": "關於與診斷",
+    "en": "About & Diagnostics",
+    "ja": "情報と診断",
+    "ko": "정보 및 진단",
+    "fr": "À propos et diagnostic",
+    "de": "Über & Diagnose"
   }
 }

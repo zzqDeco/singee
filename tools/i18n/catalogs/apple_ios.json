@@ -2923,5 +2923,50 @@
     "ko": "데모 반주를 불러왔습니다({0}).",
     "fr": "Accompagnement démo chargé ({0}).",
     "de": "Demo-Playback geladen ({0})."
+  },
+  "ios.settings.echo_ai_title": {
+    "zh-Hans": "外放回声 AI 残余清理",
+    "zh-Hant": "外放回音 AI 殘餘清理",
+    "en": "Speaker Bleed AI Cleanup",
+    "ja": "スピーカー漏れ AI 残余除去",
+    "ko": "스피커 유입 AI 잔여 정리",
+    "fr": "Nettoyage IA des fuites haut-parleur",
+    "de": "KI-Restbereinigung bei Übersprechen"
+  },
+  "ios.settings.echo_ai_subtitle": {
+    "zh-Hans": "开启后在声学回声消除后进一步调用已安装的离线 AI 模型清理残余伴奏与底噪。",
+    "zh-Hant": "開啟後在聲學回音消除後進一步呼叫已安裝的離線 AI 模型清理殘餘伴奏與底噪。",
+    "en": "Uses installed offline AI models after acoustic echo cancellation to clean residual backing bleed and room noise.",
+    "ja": "オンにすると音響エコー除去後にインストール済みのオフライン AI モデルで残留伴奏とノイズを除去します。",
+    "ko": "켜면 음향 에코 제거 후 설치된 오프라인 AI 모델로 잔여 반주와 배경 잡음을 추가 정리합니다.",
+    "fr": "Utilise les modèles IA hors ligne installés après l’annulation d’écho pour éliminer les résidus d’accompagnement.",
+    "de": "Nutzt nach der Echokompensation installierte Offline-KI-Modelle zum Entfernen restlicher Begleitgeräusche."
+  },
+  "ios.settings.offline_ai_manage_subtitle": {
+    "zh-Hans": "伴奏人声分离 · 人声降噪 · VoxGlue v4 智能混音",
+    "zh-Hant": "伴奏人聲分離 · 人聲降噪 · VoxGlue v4 智慧混音",
+    "en": "Vocal removal · Denoise · VoxGlue v4 Smart Mix",
+    "ja": "ボーカル分離・ノイズ除去・VoxGlue v4 スマートミックス",
+    "ko": "보컬 분리 · 노이즈 제거 · VoxGlue v4 스마트 믹스",
+    "fr": "Séparation vocale · Débruitage · Mixage VoxGlue v4",
+    "de": "Stimm-Trennung · Entrauschen · VoxGlue v4 Smart-Mix"
+  },
+  "ios.model_pack.advanced_menu": {
+    "zh-Hans": "高级选项",
+    "zh-Hant": "進階選項",
+    "en": "Advanced Options",
+    "ja": "詳細オプション",
+    "ko": "고급 옵션",
+    "fr": "Options avancées",
+    "de": "Erweiterte Optionen"
+  },
+  "ios.model_pack.import_pack_item": {
+    "zh-Hans": "导入本地文件：{0}",
+    "zh-Hant": "匯入本機檔案：{0}",
+    "en": "Import Local: {0}",
+    "ja": "ローカルから読み込み：{0}",
+    "ko": "로컬 가져오기: {0}",
+    "fr": "Importer en local : {0}",
+    "de": "Lokal importieren: {0}"
   }
 }
