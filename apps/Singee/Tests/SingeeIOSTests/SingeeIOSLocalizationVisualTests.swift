@@ -30,6 +30,18 @@ final class SingeeIOSLocalizationVisualTests: XCTestCase {
         pattern: #"^(mac|ios|common|shared|audio|models|root)\.[a-z0-9_.]+$"#
     )
 
+    func testIOSBundleDeclaresAudioAndScreenCaptureBackgroundModes() throws {
+        let modes = try XCTUnwrap(
+            Bundle.main.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String],
+            "SingeeIOS Info.plist must declare UIBackgroundModes"
+        )
+        XCTAssertTrue(modes.contains("audio"), "Missing 'audio' in UIBackgroundModes: \(modes)")
+        XCTAssertTrue(
+            modes.contains("screen-capture"),
+            "Missing 'screen-capture' in UIBackgroundModes (required for iOS 27 SCStream in background): \(modes)"
+        )
+    }
+
     func testAllSixLanguagesRenderCleanlyAcrossIOSScreensWithoutRestart() throws {
         let fm = FileManager.default
         let workDir = fm.temporaryDirectory.appendingPathComponent(

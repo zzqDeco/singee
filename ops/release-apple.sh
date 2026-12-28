@@ -88,6 +88,13 @@ if [[ ! -f "${PRIVACY_MANIFEST}" ]]; then
   exit 1
 fi
 
+IOS_PLIST="apps/Singee/Resources/iOS/Info.plist"
+BG_MODES="$(plutil -extract UIBackgroundModes json -o - "${IOS_PLIST}" 2>/dev/null || true)"
+if ! grep -q '"audio"' <<< "${BG_MODES}" || ! grep -q '"screen-capture"' <<< "${BG_MODES}"; then
+  printf 'release-apple: %s UIBackgroundModes must contain both "audio" and "screen-capture" so iOS 27 SCStream survives backgrounding\n' "${IOS_PLIST}" >&2
+  exit 1
+fi
+
 IOS_ICON="apps/Singee/Resources/Assets.xcassets/AppIcon.appiconset/ios-1024.png"
 if [[ ! -f "${IOS_ICON}" ]]; then
   printf 'release-apple: missing %s\n' "${IOS_ICON}" >&2
@@ -180,7 +187,12 @@ if [[ "${PLATFORM}" == "all" || "${PLATFORM}" == "ios" ]]; then
       printf 'release-apple: PrivacyInfo.xcprivacy missing in built SingeeIOS app bundle\n' >&2
       exit 1
     fi
-    printf 'Verified iOS Release app bundle + PrivacyInfo.xcprivacy: %s\n' "${IOS_APP}"
+    BUILT_BG_MODES="$(plutil -extract UIBackgroundModes json -o - "${IOS_APP}/Info.plist" 2>/dev/null || true)"
+    if ! grep -q '"audio"' <<< "${BUILT_BG_MODES}" || ! grep -q '"screen-capture"' <<< "${BUILT_BG_MODES}"; then
+      printf 'release-apple: built SingeeIOS Info.plist UIBackgroundModes missing audio/screen-capture: %s\n' "${BUILT_BG_MODES}" >&2
+      exit 1
+    fi
+    printf 'Verified iOS Release app bundle + PrivacyInfo.xcprivacy + UIBackgroundModes: %s\n' "${IOS_APP}"
   else
     xcodebuild \
       -project apps/Singee/Singee.xcodeproj \

@@ -146,8 +146,8 @@ Thank you for reviewing Singee.
    - Tap Record, grant Microphone permission, speak/sing for a few seconds, and tap Stop.
    - Open the newly created take in Projects / Mix, preview playback, adjust Vocal/Backing sliders or Alignment, and tap Export (M4A or WAV).
 
-3. Background Audio Mode (`UIBackgroundModes: audio` on iOS):
-   Required so users can keep recording their dry vocal track or capturing internal audio via iOS ScreenCaptureKit while reading lyrics or playing accompaniment from another music app in the background.
+3. Background Audio & Screen Capture Modes (`UIBackgroundModes: audio, screen-capture` on iOS):
+   Both `audio` and `screen-capture` are required so users can keep recording their dry vocal track while capturing internal accompaniment via iOS ScreenCaptureKit (`SCStream`) after switching to a music or lyrics app in the background.
 
 4. macOS Audio Capture (`NSAudioCaptureUsageDescription`):
    Used only when the user selects System Audio capture mode to record an accompaniment player into a separate backing track (`bgm_raw.wav`) alongside their microphone (`vocal_raw.wav`).
