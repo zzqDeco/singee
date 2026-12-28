@@ -385,7 +385,7 @@ private final class PCMDrainCoordinator: @unchecked Sendable {
     }
 }
 
-private final class FileConverterReader: @unchecked Sendable {
+private final class FileConverterReader {
     let file: AVAudioFile
     let buffer: AVAudioPCMBuffer
     var eof = false
@@ -412,6 +412,7 @@ public final class MacAudioEngine: @unchecked Sendable {
     private static let metaRingCapacity: UInt32 = 1 << 13     // 8,192 chunk metadata entries
 
     private let stateLock = NSLock()
+    private let rtCtxRaw: UnsafeMutableRawPointer
     private let rtCtx: UnsafeMutablePointer<SingeeRTContext>
     private let vocalCaptureStorage: UnsafeMutablePointer<Float>
     private let bgmCaptureStorage: UnsafeMutablePointer<Float>
@@ -444,7 +445,15 @@ public final class MacAudioEngine: @unchecked Sendable {
 
     public init() {
         _ = singeeRegisterTapExitCleanup
-        rtCtx = UnsafeMutablePointer<SingeeRTContext>.allocate(capacity: 1)
+        let ctxSize = max(singee_rt_context_size(), MemoryLayout<SingeeRTContext>.size)
+        let ctxAlign = max(
+            MemoryLayout<UnsafeRawPointer>.alignment,
+            max(singee_rt_context_alignment(), MemoryLayout<SingeeRTContext>.alignment)
+        )
+        let rawCtx = UnsafeMutableRawPointer.allocate(byteCount: ctxSize, alignment: ctxAlign)
+        rawCtx.initializeMemory(as: UInt8.self, repeating: 0, count: ctxSize)
+        self.rtCtxRaw = rawCtx
+        self.rtCtx = rawCtx.assumingMemoryBound(to: SingeeRTContext.self)
         vocalCaptureStorage = UnsafeMutablePointer<Float>.allocate(capacity: Int(Self.vocalCaptureCapacity))
         bgmCaptureStorage = UnsafeMutablePointer<Float>.allocate(capacity: Int(Self.bgmCaptureCapacity))
         bgmMonitorStorage = UnsafeMutablePointer<Float>.allocate(capacity: Int(Self.bgmMonitorCapacity))
@@ -487,7 +496,7 @@ public final class MacAudioEngine: @unchecked Sendable {
         bgmMonitorStorage.deallocate()
         bgmCaptureStorage.deallocate()
         vocalCaptureStorage.deallocate()
-        rtCtx.deallocate()
+        rtCtxRaw.deallocate()
     }
 
     public func listInputDevices() -> [AudioDeviceInfo] {
@@ -838,23 +847,18 @@ public final class MacAudioEngine: @unchecked Sendable {
             if let inID {
                 let auth = AVCaptureDevice.authorizationStatus(for: .audio)
                 if auth != .denied && auth != .restricted {
-                    if let inUnit = try? MacAudioHardware.makeInputAUHAL(
+                    let inUnit = try MacAudioHardware.makeInputAUHAL(
                         deviceID: inID,
                         channels: 1,
                         preferLastChannels: false,
                         configureBufferSize: true,
                         context: rtCtx,
                         callback: singee_rt_macos_input_cb
-                    ) {
-                        singee_rt_macos_set_input_unit(rtCtx, inUnit)
-                        if AudioOutputUnitStart(inUnit) == noErr {
-                            inputUnit = inUnit
-                            activeInputID = inID
-                        } else {
-                            singee_rt_macos_set_input_unit(rtCtx, nil)
-                            MacAudioHardware.disposeUnit(inUnit)
-                        }
-                    }
+                    )
+                    singee_rt_macos_set_input_unit(rtCtx, inUnit)
+                    inputUnit = inUnit
+                    activeInputID = inID
+                    try MacAudioHardware.checkStatus(AudioOutputUnitStart(inUnit))
                 }
             }
 
@@ -893,13 +897,23 @@ public final class MacAudioEngine: @unchecked Sendable {
         teardownTapLocked()
 
         if let inUnit = inputUnit {
+            _ = AudioOutputUnitStop(inUnit)
+        }
+        if let outUnit = outputUnit {
+            _ = AudioOutputUnitStop(outUnit)
+        }
+        singee_rt_macos_set_input_unit(rtCtx, nil)
+        singee_rt_macos_set_output_unit(rtCtx, nil)
+        if inputUnit != nil || outputUnit != nil {
+            waitForAllCaptureCallbacksQuiescence()
+            waitForOutputCallbackQuiescence()
+        }
+        if let inUnit = inputUnit {
             MacAudioHardware.disposeUnit(inUnit)
-            singee_rt_macos_set_input_unit(rtCtx, nil)
             inputUnit = nil
         }
         if let outUnit = outputUnit {
             MacAudioHardware.disposeUnit(outUnit)
-            singee_rt_macos_set_output_unit(rtCtx, nil)
             outputUnit = nil
         }
 
@@ -974,8 +988,10 @@ public final class MacAudioEngine: @unchecked Sendable {
 
     private func teardownTapLocked() {
         if let unit = tapUnit {
-            MacAudioHardware.disposeUnit(unit)
+            _ = AudioOutputUnitStop(unit)
             singee_rt_macos_set_tap_unit(rtCtx, nil)
+            waitForAllCaptureCallbacksQuiescence()
+            MacAudioHardware.disposeUnit(unit)
             tapUnit = nil
         }
         var registeredTap: UInt32 = 0

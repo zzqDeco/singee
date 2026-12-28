@@ -467,10 +467,6 @@ final class SingeeRTEngineTests: XCTestCase {
 
         var out = Array(repeating: Float(0), count: 8)
         var ht: UInt64 = 0
-        // Buffer smaller than chunk must return 0 without popping or desyncing.
-        XCTAssertEqual(singee_rt_ctx_pop_vocal_chunk(h.ctx, &out, 2, &ht), 0)
-        XCTAssertEqual(singee_rt_ring_available_read(&h.ctx.pointee.vocal_capture), 8)
-
         XCTAssertEqual(singee_rt_ctx_pop_vocal_chunk(h.ctx, &out, 8, &ht), 4)
         XCTAssertEqual(ht, 1000)
         XCTAssertEqual(Array(out.prefix(4)), c1)
@@ -558,6 +554,200 @@ final class SingeeRTEngineTests: XCTestCase {
         XCTAssertEqual(Array(outStereo.prefix(14)), Array(eightFrames.prefix(14)))
         XCTAssertEqual(singee_rt_ctx_pop_bgm_chunk(h.ctx, &outStereo, 8, &htStereo), 0)
         XCTAssertEqual(singee_rt_ring_available_read(&h.ctx.pointee.bgm_capture), 0)
+    }
+
+    func testOversizeCaptureChunkTruncatesAndContinuesDraining() {
+        let h = RTTestHarness(vocalCapSize: 4096, bgmCapSize: 4096, bgmMonSize: 1024, micOutSize: 1024)
+        let vocalMeta = UnsafeMutablePointer<SingeeRTChunkMeta>.allocate(capacity: 16)
+        let bgmMeta = UnsafeMutablePointer<SingeeRTChunkMeta>.allocate(capacity: 16)
+        defer {
+            bgmMeta.deallocate()
+            vocalMeta.deallocate()
+        }
+        XCTAssertTrue(singee_rt_ctx_attach_meta_rings(h.ctx, vocalMeta, bgmMeta, 16))
+        singee_rt_ctx_set_recording_active(h.ctx, true)
+
+        // Mono vocal: 512-frame chunk followed by 128-frame chunk, drained with max_frames = 256.
+        let vBig = (0..<512).map { Float($0 + 1) }
+        let vSmall = (0..<128).map { Float(1000 + $0) }
+        singee_rt_process_input_block(h.ctx, vBig, 512, 12345)
+        singee_rt_process_input_block(h.ctx, vSmall, 128, 67890)
+
+        var vOut = Array(repeating: Float(0), count: 256)
+        var ht: UInt64 = 0
+        XCTAssertEqual(singee_rt_ctx_pop_vocal_chunk(h.ctx, &vOut, 256, &ht), 256)
+        XCTAssertEqual(ht, 12345)
+        XCTAssertEqual(vOut, Array(vBig.prefix(256)))
+        XCTAssertEqual(singee_rt_ring_dropped(&h.ctx.pointee.vocal_capture), 256)
+
+        XCTAssertEqual(singee_rt_ctx_pop_vocal_chunk(h.ctx, &vOut, 256, &ht), 128)
+        XCTAssertEqual(ht, 67890)
+        XCTAssertEqual(Array(vOut.prefix(128)), vSmall)
+        XCTAssertEqual(singee_rt_ring_available_read(&h.ctx.pointee.vocal_capture), 0)
+
+        // Stereo BGM: 100-frame chunk followed by 32-frame chunk, drained with max_frames = 40.
+        var bBig = Array(repeating: Float(0), count: 200)
+        for f in 0..<100 {
+            bBig[f * 2] = Float(f + 1)
+            bBig[f * 2 + 1] = -Float(f + 1)
+        }
+        var bSmall = Array(repeating: Float(0), count: 64)
+        for f in 0..<32 {
+            bSmall[f * 2] = Float(500 + f)
+            bSmall[f * 2 + 1] = -Float(500 + f)
+        }
+        singee_rt_process_tap_block(h.ctx, bBig, 100, 22222)
+        singee_rt_process_tap_block(h.ctx, bSmall, 32, 33333)
+
+        var bOut = Array(repeating: Float(0), count: 80)
+        XCTAssertEqual(singee_rt_ctx_pop_bgm_chunk(h.ctx, &bOut, 40, &ht), 40)
+        XCTAssertEqual(ht, 22222)
+        XCTAssertEqual(bOut, Array(bBig.prefix(80)))
+        XCTAssertEqual(singee_rt_ring_dropped(&h.ctx.pointee.bgm_capture), 120) // 60 dropped stereo frames = 120 samples
+
+        XCTAssertEqual(singee_rt_ctx_pop_bgm_chunk(h.ctx, &bOut, 40, &ht), 32)
+        XCTAssertEqual(ht, 33333)
+        XCTAssertEqual(Array(bOut.prefix(64)), bSmall)
+        XCTAssertEqual(singee_rt_ring_available_read(&h.ctx.pointee.bgm_capture), 0)
+    }
+
+    func testAtomicTapRegistryRoundTripsPairCleanly() {
+        singee_rt_register_active_tap(0x11223344, 0x55667788)
+        var tapID: UInt32 = 0
+        var aggID: UInt32 = 0
+        singee_rt_take_active_tap(&tapID, &aggID)
+        XCTAssertEqual(tapID, 0x11223344)
+        XCTAssertEqual(aggID, 0x55667788)
+
+        singee_rt_take_active_tap(&tapID, &aggID)
+        XCTAssertEqual(tapID, 0)
+        XCTAssertEqual(aggID, 0)
+    }
+
+    #if os(macOS)
+    func testMacOSOutputCallbackSingleBufferMonoStereoAndQuad() {
+        let h = RTTestHarness()
+        singee_rt_ctx_set_monitor_enabled(h.ctx, false)
+        singee_rt_ctx_set_reverb_enabled(h.ctx, false)
+        singee_rt_ctx_set_managed_mix_active(h.ctx, true)
+        singee_rt_ctx_set_bgm_monitor_gain(h.ctx, 1.0)
+        singee_rt_ctx_set_fade_gain_target(h.ctx, 1.0)
+        singee_rt_ctx_snap_gains(h.ctx)
+
+        let frames = 16
+        var bgmBlock = Array(repeating: Float(0), count: frames * 2)
+        for i in 0..<frames {
+            bgmBlock[i * 2] = 0.6
+            bgmBlock[i * 2 + 1] = -0.2
+        }
+
+        var flags = AudioUnitRenderActionFlags()
+        var ts = AudioTimeStamp()
+        ts.mFlags = .hostTimeValid
+        ts.mHostTime = 999_999
+
+        // 1-channel mono downmix: 0.5 * (L + R) = 0.2
+        XCTAssertEqual(singee_rt_ctx_push_bgm_monitor(h.ctx, bgmBlock, UInt32(bgmBlock.count)), UInt32(bgmBlock.count))
+        var monoOut = Array(repeating: Float(-99), count: frames)
+        monoOut.withUnsafeMutableBytes { raw in
+            var abl = AudioBufferList(
+                mNumberBuffers: 1,
+                mBuffers: AudioBuffer(
+                    mNumberChannels: 1,
+                    mDataByteSize: UInt32(frames * MemoryLayout<Float>.size),
+                    mData: raw.baseAddress
+                )
+            )
+            let status = singee_rt_macos_output_cb(h.ctx, &flags, &ts, 0, UInt32(frames), &abl)
+            XCTAssertEqual(status, noErr)
+        }
+        for i in 0..<frames {
+            XCTAssertEqual(monoOut[i], 0.2, accuracy: 1e-4)
+        }
+        XCTAssertFalse(singee_rt_ctx_output_cb_in_flight(h.ctx))
+
+        // 2-channel interleaved stereo: (0.6, -0.2)
+        XCTAssertEqual(singee_rt_ctx_push_bgm_monitor(h.ctx, bgmBlock, UInt32(bgmBlock.count)), UInt32(bgmBlock.count))
+        var stereoOut = Array(repeating: Float(-99), count: frames * 2)
+        stereoOut.withUnsafeMutableBytes { raw in
+            var abl = AudioBufferList(
+                mNumberBuffers: 1,
+                mBuffers: AudioBuffer(
+                    mNumberChannels: 2,
+                    mDataByteSize: UInt32(frames * 2 * MemoryLayout<Float>.size),
+                    mData: raw.baseAddress
+                )
+            )
+            let status = singee_rt_macos_output_cb(h.ctx, &flags, &ts, 0, UInt32(frames), &abl)
+            XCTAssertEqual(status, noErr)
+        }
+        for i in 0..<frames {
+            XCTAssertEqual(stereoOut[i * 2], 0.6, accuracy: 1e-4)
+            XCTAssertEqual(stereoOut[i * 2 + 1], -0.2, accuracy: 1e-4)
+        }
+        XCTAssertFalse(singee_rt_ctx_output_cb_in_flight(h.ctx))
+
+        // 4-channel interleaved quad: ch0=0.6, ch1=-0.2, ch2=0.0, ch3=0.0
+        XCTAssertEqual(singee_rt_ctx_push_bgm_monitor(h.ctx, bgmBlock, UInt32(bgmBlock.count)), UInt32(bgmBlock.count))
+        var quadOut = Array(repeating: Float(-99), count: frames * 4)
+        quadOut.withUnsafeMutableBytes { raw in
+            var abl = AudioBufferList(
+                mNumberBuffers: 1,
+                mBuffers: AudioBuffer(
+                    mNumberChannels: 4,
+                    mDataByteSize: UInt32(frames * 4 * MemoryLayout<Float>.size),
+                    mData: raw.baseAddress
+                )
+            )
+            let status = singee_rt_macos_output_cb(h.ctx, &flags, &ts, 0, UInt32(frames), &abl)
+            XCTAssertEqual(status, noErr)
+        }
+        for i in 0..<frames {
+            XCTAssertEqual(quadOut[i * 4], 0.6, accuracy: 1e-4)
+            XCTAssertEqual(quadOut[i * 4 + 1], -0.2, accuracy: 1e-4)
+            XCTAssertEqual(quadOut[i * 4 + 2], 0.0, accuracy: 1e-6)
+            XCTAssertEqual(quadOut[i * 4 + 3], 0.0, accuracy: 1e-6)
+        }
+        XCTAssertFalse(singee_rt_ctx_output_cb_in_flight(h.ctx))
+    }
+    #endif
+
+    func testOutputBlockShortCircuitsWhenMonitorAndReverbDisabled() {
+        let h = RTTestHarness()
+        singee_rt_ctx_set_monitor_enabled(h.ctx, false)
+        singee_rt_ctx_set_reverb_enabled(h.ctx, false)
+        singee_rt_ctx_set_managed_mix_active(h.ctx, false)
+        singee_rt_ctx_set_fade_gain_target(h.ctx, 1.0)
+        singee_rt_ctx_snap_gains(h.ctx)
+
+        let frames = 128
+        let micBlock = Array(repeating: Float(0.75), count: frames)
+        XCTAssertEqual(singee_rt_ctx_push_mic_to_out(h.ctx, micBlock, UInt32(frames)), UInt32(frames))
+
+        var out = Array(repeating: Float(1.0), count: frames * 2)
+        singee_rt_process_output_block(h.ctx, &out, UInt32(frames))
+        XCTAssertTrue(out.allSatisfy { $0 == 0.0 })
+        XCTAssertEqual(h.ctx.pointee.dsp.vocal_hpf.z1, 0.0)
+        XCTAssertEqual(h.ctx.pointee.dsp.combs_l.0.index, 0)
+
+        // Enable BGM while keeping monitor/reverb disabled: mixes BGM cleanly and still skips vocal HPF & combs.
+        singee_rt_ctx_set_managed_mix_active(h.ctx, true)
+        singee_rt_ctx_set_bgm_monitor_gain(h.ctx, 0.5)
+        singee_rt_ctx_snap_gains(h.ctx)
+        var bgmBlock = Array(repeating: Float(0), count: frames * 2)
+        for i in 0..<frames {
+            bgmBlock[i * 2] = 0.4
+            bgmBlock[i * 2 + 1] = -0.6
+        }
+        XCTAssertEqual(singee_rt_ctx_push_mic_to_out(h.ctx, micBlock, UInt32(frames)), UInt32(frames))
+        XCTAssertEqual(singee_rt_ctx_push_bgm_monitor(h.ctx, bgmBlock, UInt32(bgmBlock.count)), UInt32(bgmBlock.count))
+        singee_rt_process_output_block(h.ctx, &out, UInt32(frames))
+        for i in 0..<frames {
+            XCTAssertEqual(out[i * 2], 0.2, accuracy: 1e-4)
+            XCTAssertEqual(out[i * 2 + 1], -0.3, accuracy: 1e-4)
+        }
+        XCTAssertEqual(h.ctx.pointee.dsp.vocal_hpf.z1, 0.0)
+        XCTAssertEqual(h.ctx.pointee.dsp.combs_l.0.index, 0)
     }
 }
 

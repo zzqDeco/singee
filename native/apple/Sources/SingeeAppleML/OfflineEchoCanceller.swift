@@ -915,14 +915,6 @@ public final class OfflineEchoCanceller: Sendable {
 
     // MARK: - Stage 2: 26-basis Hammerstein STFT IRLS + Wiener/MLP RES
 
-    internal struct UncheckedReadPtr<T>: @unchecked Sendable {
-        let base: UnsafePointer<T>
-    }
-
-    internal struct UncheckedWritePtr<T>: @unchecked Sendable {
-        let base: UnsafeMutablePointer<T>
-    }
-
     internal struct STFTWindowParams: Sendable {
         let window: [Float]
         let windowSq: [Float]
@@ -936,17 +928,17 @@ public final class OfflineEchoCanceller: Sendable {
     }
 
     internal struct HammersteinSolveResult: Sendable {
-        let eRe: [Float]
-        let eIm: [Float]
-        let pYhat: [Float]
-        let pErr: [Float]
-        let pRev: [Float]
-        let pOrig: [Float]?
-        let alphaRaw: [Double]
+        var eRe: [Float]
+        var eIm: [Float]
+        var pYhat: [Float]
+        var pErr: [Float]
+        var pRev: [Float]
+        var pOrig: [Float]?
+        var alphaRaw: [Double]
         let relScale: [Double]
-        let weightsRe: [Float]
-        let weightsIm: [Float]
-        let eErrFrame: [Double]
+        var weightsRe: [Float]
+        var weightsIm: [Float]
+        var eErrFrame: [Double]
     }
 
     internal static func makeSTFTWindowParams() -> STFTWindowParams {
@@ -1831,8 +1823,8 @@ public final class OfflineEchoCanceller: Sendable {
         numFrames: Int,
         activeMask: [UInt8],
         alphaIndices: [Int],
-        solved: HammersteinSolveResult
-    ) -> HammersteinSolveResult {
+        solved: inout HammersteinSolveResult
+    ) {
         let numBins = stftBins
         let totalTF = numBins * numFrames
         let kTotal = SpeakerAcousticProfile.basisCount
@@ -1848,7 +1840,7 @@ public final class OfflineEchoCanceller: Sendable {
               solved.relScale.count == numBins,
               solved.eRe.count == totalTF,
               solved.eIm.count == totalTF else {
-            return solved
+            return
         }
 
         let segLen = 1_500 // ~16.0 s
@@ -1866,7 +1858,7 @@ public final class OfflineEchoCanceller: Sendable {
         }
         let segCount = segStarts.count
         if segCount <= 1 {
-            return solved
+            return
         }
 
         var tapers: [[Float]] = []
@@ -1916,13 +1908,23 @@ public final class OfflineEchoCanceller: Sendable {
             && (osIm?.count ?? 0) >= totalTF
             && (solved.pOrig?.count ?? 0) >= totalTF
 
-        var eRe = solved.eRe
-        var eIm = solved.eIm
-        var pYhat = solved.pYhat
-        var pErr = solved.pErr
-        var pRev = solved.pRev
-        var pOrigBuf = hasOrig ? solved.pOrig! : []
-        var alphaRaw = solved.alphaRaw
+        var eRe: [Float] = []
+        var eIm: [Float] = []
+        var pYhat: [Float] = []
+        var pErr: [Float] = []
+        var pRev: [Float] = []
+        var pOrigBuf: [Float] = []
+        var alphaRaw: [Double] = []
+        swap(&eRe, &solved.eRe)
+        swap(&eIm, &solved.eIm)
+        swap(&pYhat, &solved.pYhat)
+        swap(&pErr, &solved.pErr)
+        swap(&pRev, &solved.pRev)
+        if hasOrig {
+            swap(&pOrigBuf, &solved.pOrig!)
+            solved.pOrig = nil
+        }
+        swap(&alphaRaw, &solved.alphaRaw)
         let weightsRe = solved.weightsRe
         let weightsIm = solved.weightsIm
         let relScaleGlobal = solved.relScale
@@ -2507,19 +2509,21 @@ public final class OfflineEchoCanceller: Sendable {
                 eErrFrame[t] += chunkErrFrames[off + t]
             }
         }
-        return HammersteinSolveResult(
-            eRe: eRe,
-            eIm: eIm,
-            pYhat: pYhat,
-            pErr: pErr,
-            pRev: pRev,
-            pOrig: hasOrig ? pOrigBuf : nil,
-            alphaRaw: alphaRaw,
-            relScale: relScaleGlobal,
-            weightsRe: [],
-            weightsIm: [],
-            eErrFrame: eErrFrame
-        )
+        swap(&eRe, &solved.eRe)
+        swap(&eIm, &solved.eIm)
+        swap(&pYhat, &solved.pYhat)
+        swap(&pErr, &solved.pErr)
+        swap(&pRev, &solved.pRev)
+        if hasOrig {
+            solved.pOrig = []
+            swap(&pOrigBuf, &solved.pOrig!)
+        } else {
+            solved.pOrig = nil
+        }
+        swap(&alphaRaw, &solved.alphaRaw)
+        solved.weightsRe = []
+        solved.weightsIm = []
+        solved.eErrFrame = eErrFrame
     }
 
     internal static func applyResidualPostFilter(
@@ -3165,17 +3169,19 @@ public final class OfflineEchoCanceller: Sendable {
         onProgress?(0.12, "Aligning reference")
 
         // 1. Align stereo reference (with optional drift compensation) and convert to Mid/Side.
-        let alignedL = alignReference(src: bgmL, count: vocalCount, lag0: delay.lag0Exact, driftSlope: delay.driftSlope)
-        let alignedR = alignReference(src: bgmR, count: vocalCount, lag0: delay.lag0Exact, driftSlope: delay.driftSlope)
         var xM = [Float](repeating: 0, count: vocalCount)
         var xS = [Float](repeating: 0, count: vocalCount)
-        for n in 0..<vocalCount {
-            let l = alignedL[n]
-            let r = alignedR[n]
-            xM[n] = 0.5 * (l + r)
-            xS[n] = 0.5 * (l - r)
+        do {
+            let alignedL = alignReference(src: bgmL, count: vocalCount, lag0: delay.lag0Exact, driftSlope: delay.driftSlope)
+            let alignedR = alignReference(src: bgmR, count: vocalCount, lag0: delay.lag0Exact, driftSlope: delay.driftSlope)
+            for n in 0..<vocalCount {
+                let l = alignedL[n]
+                let r = alignedR[n]
+                xM[n] = 0.5 * (l + r)
+                xS[n] = 0.5 * (l - r)
+            }
         }
-        let (nlOdd, nlComp) = buildHammersteinChannels(xM: xM, xS: xS)
+        var (nlOdd, nlComp) = buildHammersteinChannels(xM: xM, xS: xS)
 
         var origM: [Float]?
         var origS: [Float]?
@@ -3256,6 +3262,12 @@ public final class OfflineEchoCanceller: Sendable {
             osRe = osr
             osIm = osi
         }
+        xM = []
+        xS = []
+        nlOdd = []
+        nlComp = []
+        origM = nil
+        origS = nil
 
         // 3. Per-frame broadband energies and active / non-singing frame masks.
         let (eMicFrame, eRefFrame) = computeFrameEnergies(
@@ -3407,7 +3419,7 @@ public final class OfflineEchoCanceller: Sendable {
         if numFrames >= 2_250 {
             try Task.checkCancellation()
             onProgress?(0.56, "Adapting local echo filter")
-            solved = refineLocalLinearSegments(
+            refineLocalLinearSegments(
                 yRe: yRe, yIm: yIm,
                 xmRe: xmRe, xmIm: xmIm,
                 xsRe: xsRe, xsIm: xsIm,
@@ -3418,9 +3430,21 @@ public final class OfflineEchoCanceller: Sendable {
                 numFrames: numFrames,
                 activeMask: activeMask,
                 alphaIndices: lowVocalIndices,
-                solved: solved
+                solved: &solved
             )
         }
+        xmRe = []
+        xmIm = []
+        xsRe = []
+        xsIm = []
+        noRe = []
+        noIm = []
+        ncRe = []
+        ncIm = []
+        omRe = nil
+        omIm = nil
+        osRe = nil
+        osIm = nil
 
         // 5. Stationary microphone noise spectrum estimation (interior non-padded frames).
         try Task.checkCancellation()

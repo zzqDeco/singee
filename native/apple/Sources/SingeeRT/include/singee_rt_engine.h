@@ -134,26 +134,25 @@ typedef struct SingeeRTContext {
 
     // Immutable interleaved stereo 48 kHz buffer for local file playback.
     // Published only while file_playback_active == 0 and output_cb_in_flight == 0.
-    const float * SINGEE_RT_NULLABLE file_bgm_samples;
+    // Stored as uintptr_t so Swift's Clang importer keeps SingeeRTContext complete.
+    _Atomic uintptr_t file_bgm_samples_addr;
     _Atomic uint64_t file_bgm_total_frames;
     _Atomic uint64_t file_bgm_cursor_frame;
     _Atomic uint32_t file_playback_active;
 
     // Dedicated per-thread scratch buffers (never shared across concurrent callbacks).
     float mic_scratch[SINGEE_RT_MAX_FRAMES];
-    float tap_scratch_l[SINGEE_RT_MAX_FRAMES];
-    float tap_scratch_r[SINGEE_RT_MAX_FRAMES];
     float tap_interleaved_scratch[SINGEE_RT_MAX_FRAMES * 2u];
     float out_vocal_scratch[SINGEE_RT_MAX_FRAMES];
     float out_bgm_scratch[SINGEE_RT_MAX_FRAMES * 2u];
     float out_interleaved_scratch[SINGEE_RT_MAX_FRAMES * 2u];
 
 #if TARGET_OS_OSX
-    AudioUnit SINGEE_RT_NULLABLE input_unit;
-    AudioUnit SINGEE_RT_NULLABLE output_unit;
-    AudioUnit SINGEE_RT_NULLABLE tap_unit;
+    _Atomic uintptr_t input_unit_addr;
+    _Atomic uintptr_t output_unit_addr;
+    _Atomic uintptr_t tap_unit_addr;
 #elif TARGET_OS_IOS
-    AudioUnit SINGEE_RT_NULLABLE remote_io_unit;
+    _Atomic uintptr_t remote_io_unit_addr;
 #endif
 
     // Atomic control-plane parameters.

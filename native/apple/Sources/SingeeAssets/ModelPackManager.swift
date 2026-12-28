@@ -423,63 +423,84 @@ public final class ModelPackManager: Sendable {
 
         onProgress?(0.02)
 
-        let bytesStream: URLSession.AsyncBytes
+        final class DownloadProgressDelegate: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+            private let lock = NSLock()
+            private let fallbackExpectedBytes: Int64
+            private let onProgress: (@Sendable (Double) -> Void)?
+            private var lastReportedProgress = 0.02
+
+            init(fallbackExpectedBytes: Int64, onProgress: (@Sendable (Double) -> Void)?) {
+                self.fallbackExpectedBytes = max(fallbackExpectedBytes, 1)
+                self.onProgress = onProgress
+            }
+
+            func urlSession(
+                _ session: URLSession,
+                downloadTask: URLSessionDownloadTask,
+                didWriteData bytesWritten: Int64,
+                totalBytesWritten: Int64,
+                totalBytesExpectedToWrite: Int64
+            ) {
+                guard let onProgress else { return }
+                let expected = totalBytesExpectedToWrite > 0 ? totalBytesExpectedToWrite : fallbackExpectedBytes
+                let frac = min(0.92, max(0.02, Double(totalBytesWritten) / Double(max(expected, 1)) * 0.92))
+                let shouldEmit: Bool = lock.withLock {
+                    guard frac - lastReportedProgress >= 0.015 else { return false }
+                    lastReportedProgress = frac
+                    return true
+                }
+                if shouldEmit {
+                    onProgress(frac)
+                }
+            }
+
+            func urlSession(
+                _ session: URLSession,
+                downloadTask: URLSessionDownloadTask,
+                didFinishDownloadingTo location: URL
+            ) {}
+        }
+
+        let progressDelegate = DownloadProgressDelegate(
+            fallbackExpectedBytes: entry.descriptor.sizeBytes,
+            onProgress: onProgress
+        )
+
+        let downloadedTempURL: URL
         let response: URLResponse
         do {
-            (bytesStream, response) = try await urlSession.bytes(for: request)
+            (downloadedTempURL, response) = try await urlSession.download(
+                for: request,
+                delegate: progressDelegate
+            )
         } catch is CancellationError {
+            throw CancellationError()
+        } catch let urlError as URLError where urlError.code == .cancelled {
             throw CancellationError()
         } catch {
             throw ModelPackError.downloadFailed(error.localizedDescription)
+        }
+
+        var movedTemp = false
+        defer {
+            if !movedTemp {
+                try? fm.removeItem(at: downloadedTempURL)
+            }
         }
 
         if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
             throw ModelPackError.downloadFailed("HTTP \(http.statusCode)")
         }
 
-        let expectedBytes = response.expectedContentLength > 0
-            ? response.expectedContentLength
-            : max(entry.descriptor.sizeBytes, 1)
-
-        guard fm.createFile(atPath: archiveURL.path, contents: nil),
-              let handle = try? FileHandle(forWritingTo: archiveURL)
-        else {
-            throw ModelPackError.ioFailure(L10n.tr("models.error.stage_files_failed"))
-        }
-
-        var buffer = [UInt8]()
-        buffer.reserveCapacity(65_536)
-        var downloaded: Int64 = 0
-        var lastReportedProgress = 0.02
-
+        try Task.checkCancellation()
         do {
-            for try await byte in bytesStream {
-                buffer.append(byte)
-                if buffer.count >= 65_536 {
-                    try Task.checkCancellation()
-                    try handle.write(contentsOf: buffer)
-                    downloaded += Int64(buffer.count)
-                    buffer.removeAll(keepingCapacity: true)
-                    let frac = min(0.92, max(0.02, Double(downloaded) / Double(expectedBytes) * 0.92))
-                    if frac - lastReportedProgress >= 0.015 {
-                        lastReportedProgress = frac
-                        onProgress?(frac)
-                    }
-                }
+            if fm.fileExists(atPath: archiveURL.path) {
+                try fm.removeItem(at: archiveURL)
             }
-            if !buffer.isEmpty {
-                try Task.checkCancellation()
-                try handle.write(contentsOf: buffer)
-                downloaded += Int64(buffer.count)
-                buffer.removeAll(keepingCapacity: false)
-            }
-            try handle.close()
-        } catch is CancellationError {
-            try? handle.close()
-            throw CancellationError()
+            try fm.moveItem(at: downloadedTempURL, to: archiveURL)
+            movedTemp = true
         } catch {
-            try? handle.close()
-            throw ModelPackError.downloadFailed(error.localizedDescription)
+            throw ModelPackError.ioFailure(L10n.tr("models.error.stage_files_failed"))
         }
 
         onProgress?(0.94)
