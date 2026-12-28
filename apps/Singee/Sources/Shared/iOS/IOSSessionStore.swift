@@ -83,72 +83,6 @@ enum IOSPendingAIAction: Equatable, Sendable {
     case processAllSelectedProject
 }
 
-/// FIFO async gate serializing CoreAI model passes so ANE/GPU memory never doubles on iPhone.
-private actor IOSCoreAIGate {
-    private var isLocked = false
-    private var waiters: [(id: UUID, continuation: CheckedContinuation<Void, Error>)] = []
-
-    nonisolated func withLock<T: Sendable>(
-        onWait: (@Sendable () -> Void)? = nil,
-        _ body: @Sendable () async throws -> T
-    ) async throws -> T {
-        try await acquire(onWait: onWait)
-        do {
-            try Task.checkCancellation()
-            let result = try await body()
-            await release()
-            return result
-        } catch {
-            await release()
-            throw error
-        }
-    }
-
-    private func acquire(onWait: (@Sendable () -> Void)?) async throws {
-        if !isLocked {
-            try Task.checkCancellation()
-            isLocked = true
-            return
-        }
-        try Task.checkCancellation()
-        onWait?()
-        let waiterID = UUID()
-        try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-                if Task.isCancelled {
-                    continuation.resume(throwing: CancellationError())
-                    return
-                }
-                if !self.isLocked && self.waiters.isEmpty {
-                    self.isLocked = true
-                    continuation.resume(returning: ())
-                    return
-                }
-                self.waiters.append((id: waiterID, continuation: continuation))
-            }
-        } onCancel: {
-            Task {
-                await self.cancelWaiter(id: waiterID)
-            }
-        }
-    }
-
-    private func cancelWaiter(id: UUID) {
-        guard let index = waiters.firstIndex(where: { $0.id == id }) else { return }
-        let waiter = waiters.remove(at: index)
-        waiter.continuation.resume(throwing: CancellationError())
-    }
-
-    private func release() {
-        if !waiters.isEmpty {
-            let next = waiters.removeFirst()
-            next.continuation.resume(returning: ())
-            return
-        }
-        isLocked = false
-    }
-}
-
 /// Outcome of offline clean-vocal extraction on iOS.
 private struct IOSEchoExtractionOutcome: Sendable {
     let result: EchoCancellationResult?
@@ -157,81 +91,6 @@ private struct IOSEchoExtractionOutcome: Sendable {
     let aiFallbackSkipped: Bool
     let denoisedWithoutBleed: Bool
     let vocalOnlyDenoised: Bool
-}
-
-/// Thread-safe monotonic progress gate preventing main-actor flooding during AI passes.
-private final class IOSProgressGate: @unchecked Sendable {
-    private let lock = NSLock()
-    private var lastPercent = -1
-
-    func shouldEmit(progress: Double) -> Bool {
-        let clamped = min(max(progress.isFinite ? progress : 0, 0), 1)
-        let percent = Int((clamped * 100.0).rounded())
-        return lock.withLock {
-            if percent > lastPercent || (clamped >= 1.0 && lastPercent < 100) {
-                lastPercent = percent
-                return true
-            }
-            return false
-        }
-    }
-}
-
-/// Non-RT PCM sink bridging `IOSAudioEngine` drain callbacks to `SingeeCore.TakeRecorder`.
-private final class IOSRecorderPcmSink: IOSPcmCaptureSink, @unchecked Sendable {
-    private let recorder: SingeeCore.TakeRecorder
-    private let lock = NSLock()
-    private var isClosed = false
-    private var writeErrorOccurred = false
-
-    init(recorder: SingeeCore.TakeRecorder) {
-        self.recorder = recorder
-    }
-
-    var hadWriteError: Bool {
-        lock.withLock { writeErrorOccurred }
-    }
-
-    func onVocalPcm(_ samples: [Float]) {
-        guard !samples.isEmpty else { return }
-        let pcmBytes = samples.withUnsafeBytes { Data($0) }
-        lock.withLock {
-            guard !isClosed else { return }
-            do {
-                try recorder.appendVocalPcmLeBytes(pcmF32Le: pcmBytes)
-            } catch {
-                writeErrorOccurred = true
-            }
-        }
-    }
-
-    func onBgmPcm(_ interleavedStereo: [Float]) {
-        guard !interleavedStereo.isEmpty else { return }
-        let pcmBytes = interleavedStereo.withUnsafeBytes { Data($0) }
-        lock.withLock {
-            guard !isClosed else { return }
-            do {
-                try recorder.appendBgmPcmLeBytes(pcmF32Le: pcmBytes)
-            } catch {
-                writeErrorOccurred = true
-            }
-        }
-    }
-
-    func finish(alignmentOffsetMs: Double) throws -> SingeeCore.ProjectSummary {
-        try lock.withLock {
-            isClosed = true
-            return try recorder.finish(alignmentOffsetMs: alignmentOffsetMs)
-        }
-    }
-
-    func cancel() {
-        lock.withLock {
-            guard !isClosed else { return }
-            isClosed = true
-            recorder.cancel()
-        }
-    }
 }
 
 /// Main-actor session store coordinating `IOSAudioEngine`, `IOSMixPlayer`, `SingeeCore`,
@@ -263,7 +122,7 @@ final class IOSSessionStore {
     private let voxglueEngine: CoreAIVoxGlueEngine
     private let echoCanceller: OfflineEchoCanceller
     private let musicAnalyzer: MusicUnderstandingAnalyzer
-    private let coreAIGate = IOSCoreAIGate()
+    private let coreAIGate = AppleCoreAIInferenceGate()
     private let coreSupportsCoreAI: Bool
 
     let stemPackEntry: ModelPackCatalogEntry
@@ -272,7 +131,7 @@ final class IOSSessionStore {
     let voxglueDfnet3PackEntry: ModelPackCatalogEntry
     let coreVersionText: String
 
-    @ObservationIgnored private var activeRecorderSink: IOSRecorderPcmSink?
+    @ObservationIgnored private var activeRecorderSink: AppleRecorderPcmSink?
     @ObservationIgnored private var telemetryTask: Task<Void, Never>?
     @ObservationIgnored private var playbackTask: Task<Void, Never>?
     @ObservationIgnored private var alignmentDebounceTask: Task<Void, Never>?
@@ -699,6 +558,7 @@ final class IOSSessionStore {
             if isPlaying {
                 stopPlayback()
             }
+            mixPlayer.unload()
             projectEditorPath.removeAll()
         }
         if tab != .record && !isRecording && isMonitoring {
@@ -1217,7 +1077,7 @@ final class IOSSessionStore {
             return
         }
 
-        let sink = IOSRecorderPcmSink(recorder: recorder)
+        let sink = AppleRecorderPcmSink(recorder: recorder)
         do {
             engine.resetAccompanimentPosition(toSeconds: 0)
             try engine.startRecording(sink: sink)
@@ -1332,6 +1192,7 @@ final class IOSSessionStore {
             } else {
                 selectedProjectID = nil
                 stopPlayback()
+                mixPlayer.unload()
                 playbackTime = 0
                 playbackDuration = 0
             }
@@ -1370,6 +1231,7 @@ final class IOSSessionStore {
         stopPlayback()
 
         guard let project = selectedProject else {
+            mixPlayer.unload()
             mixOriginalVocalMix = 1.0
             mixUseCleanVocal = false
             var defaultPolish = SingeeCore.presetDefaultVocalPolishConfig(preset: Self.preferredDefaultPolishPreset())
@@ -1877,6 +1739,9 @@ final class IOSSessionStore {
 
         alignmentDebounceTask?.cancel()
         alignmentDebounceTask = nil
+        if mixPlayer.duration <= 0 {
+            guard loadSelectedProjectIntoPlayer() else { return }
+        }
         applyMixGainsToPlayer()
         mixPlayer.setAlignmentOffsetMs(mixAlignmentOffsetMs)
         mixPlayer.play()
@@ -2047,6 +1912,7 @@ final class IOSSessionStore {
             mixSaveDebounceTask?.cancel()
             mixSaveDebounceTask = nil
             stopPlayback()
+            mixPlayer.unload()
             if let index = projects.firstIndex(where: { $0.projectId == id }) {
                 if index + 1 < projects.count {
                     nextPreferredID = projects[index + 1].projectId
@@ -2472,7 +2338,7 @@ final class IOSSessionStore {
         let separator = stemSeparator
         let inferenceGate = coreAIGate
         let jobID = UUID()
-        let gate = IOSProgressGate()
+        let gate = AppleProgressGate()
 
         separatingProjectID = projectID
         isSeparatingLoadedFile = false
@@ -2621,7 +2487,7 @@ final class IOSSessionStore {
         let separator = stemSeparator
         let inferenceGate = coreAIGate
         let jobID = UUID()
-        let gate = IOSProgressGate()
+        let gate = AppleProgressGate()
 
         separatingProjectID = nil
         isSeparatingLoadedFile = true
@@ -2773,7 +2639,7 @@ final class IOSSessionStore {
         let denoiser = vocalDenoiser
         let inferenceGate = coreAIGate
         let jobID = UUID()
-        let gate = IOSProgressGate()
+        let gate = AppleProgressGate()
 
         echoProjectID = projectID
         activeEchoJobID = jobID
@@ -3097,45 +2963,23 @@ final class IOSSessionStore {
     // MARK: - Vocal Auto-Tune & Studio Polish
 
     func activeVocalTrackURL(for project: SingeeCore.ProjectSummary) -> URL {
-        let bundleURL = URL(fileURLWithPath: project.bundlePath, isDirectory: true)
-        if !isComparingDryVocal && polishConfig.enabled && project.hasPolishedVocal {
-            return bundleURL.appendingPathComponent("render_cache/vocal_polished.wav")
-        }
-        if mixUseCleanVocal && project.hasCleanVocal {
-            return bundleURL.appendingPathComponent("render_cache/vocal_clean.wav")
-        }
-        return bundleURL.appendingPathComponent("vocal_raw.wav")
+        AppleStudioBundlePaths.activeVocalTrackURL(
+            for: project,
+            isComparingDryVocal: isComparingDryVocal,
+            polishEnabled: polishConfig.enabled,
+            useCleanVocal: mixUseCleanVocal
+        )
     }
 
     func activeBgmTrackURLs(
         for project: SingeeCore.ProjectSummary
     ) -> (bgmURL: URL?, bgmInstURL: URL?, mixGlue: Float) {
-        guard project.hasBgm else { return (nil, nil, 0.0) }
-        let bundleURL = URL(fileURLWithPath: project.bundlePath, isDirectory: true)
-        let rawURL = bundleURL.appendingPathComponent("bgm_raw.wav")
-        let instURL: URL? = project.hasBgmInstrumental
-            ? bundleURL.appendingPathComponent("render_cache/bgm_inst.wav")
-            : nil
-
-        let useGlued = !isComparingDryVocal
-            && polishConfig.enabled
-            && project.hasPolishedVocal
-            && polishConfig.mixGlue > 0.001
-        guard useGlued else {
-            return (rawURL, instURL, 0.0)
-        }
-
-        let fm = FileManager.default
-        let gluedRawURL = bundleURL.appendingPathComponent("render_cache/bgm_raw_glued.wav")
-        let effectiveBgmURL = fm.fileExists(atPath: gluedRawURL.path(percentEncoded: false)) ? gluedRawURL : rawURL
-        let effectiveInstURL: URL?
-        if let instURL {
-            let gluedInstURL = bundleURL.appendingPathComponent("render_cache/bgm_inst_glued.wav")
-            effectiveInstURL = fm.fileExists(atPath: gluedInstURL.path(percentEncoded: false)) ? gluedInstURL : instURL
-        } else {
-            effectiveInstURL = nil
-        }
-        return (effectiveBgmURL, effectiveInstURL, polishConfig.mixGlue)
+        AppleStudioBundlePaths.activeBgmTrackURLs(
+            for: project,
+            isComparingDryVocal: isComparingDryVocal,
+            polishEnabled: polishConfig.enabled,
+            mixGlue: polishConfig.mixGlue
+        )
     }
 
     @discardableResult
@@ -3433,16 +3277,8 @@ final class IOSSessionStore {
 
         let projectID = project.projectId
         let bundlePath = project.bundlePath
-        let bundleURL = URL(fileURLWithPath: bundlePath, isDirectory: true)
         let hasBgm = project.hasBgm
-        let bgmSourceTag = project.hasBgmInstrumental ? "inst" : "raw"
-        let bgmURL: URL? = if hasBgm {
-            project.hasBgmInstrumental
-                ? bundleURL.appendingPathComponent("render_cache/bgm_inst.wav")
-                : bundleURL.appendingPathComponent("bgm_raw.wav")
-        } else {
-            nil
-        }
+        let (bgmURL, bgmSourceTag) = AppleStudioBundlePaths.analysisBgmURL(for: project)
         let cachedAnalysis: MusicTrackAnalysis? = (musicAnalysisSourceTag[projectID] == bgmSourceTag)
             ? musicAnalysisCache[projectID]
             : nil
@@ -3466,80 +3302,21 @@ final class IOSSessionStore {
                 }
             }
 
-            let worker = Task.detached(priority: .userInitiated) { () async throws -> (SingeeCore.VocalPolishResult, MusicTrackAnalysis?, Bool) in
-                var analysis = cachedAnalysis
-                if analysis == nil, let bgmURL {
-                    analysis = await analyzer.analyze(url: bgmURL)
-                }
-                try Task.checkCancellation()
-                let keyHints: [SingeeCore.KeySegmentInput] = (analysis?.keySegments ?? []).map { seg in
-                    SingeeCore.KeySegmentInput(
-                        startMs: seg.startMs,
-                        endMs: seg.endMs,
-                        rootPitchClass: seg.rootPitchClass,
-                        scale: seg.isMinor ? .minor : .major
-                    )
-                }
-                if let voxgluePack {
-                    do {
-                        let prepared = try SingeeCore.prepareProjectVoxglueJobBytes(
-                            bundlePath: bundlePath,
-                            config: config,
-                            keySegments: keyHints,
-                            bgmLufsDb: analysis?.integratedLoudnessLUFS,
-                            useCleanVocal: useCleanVocal
-                        )
-                        try Task.checkCancellation()
-                        if prepared.windowCount > 0 {
-                            let vgConfig = try voxgluePack.configURL.map { try VoxGlueModelConfig.load(from: $0) } ?? .defaultV4
-                            let predicted = try await inferenceGate.withLock {
-                                try await voxglueRunner.predictCurvesBytes(
-                                    featuresF32Le: prepared.featuresF32Le,
-                                    windowCount: Int(prepared.windowCount),
-                                    modelURL: voxgluePack.modelURL,
-                                    config: vgConfig
-                                )
-                            }
-                            try Task.checkCancellation()
-                            let curves = SingeeCore.VoxGlueCurveInputBytes(
-                                windowCount: UInt32(predicted.windowCount),
-                                riderDbF32Le: predicted.riderDbF32Le,
-                                vocalEqDbF32Le: predicted.vocalEqDbF32Le,
-                                bgmMidCutDbF32Le: predicted.bgmMidCutDbF32Le,
-                                globalParamsF32Le: predicted.globalParamsF32Le
-                            )
-                            let result = try SingeeCore.renderProjectVoxgluePolishBytes(
-                                bundlePath: bundlePath,
-                                config: config,
-                                keySegments: keyHints,
-                                bgmLufsDb: analysis?.integratedLoudnessLUFS,
-                                useCleanVocal: useCleanVocal,
-                                curves: curves
-                            )
-                            return (result, analysis, true)
-                        }
-                    } catch is CancellationError {
-                        throw CancellationError()
-                    } catch {
-                        // Gracefully fall back to built-in pure-DSP studio vocal chain.
-                    }
-                }
-                let result = try SingeeCore.renderProjectVocalPolish(
+            do {
+                let output = try await AppleVocalPolishCoordinator.render(
                     bundlePath: bundlePath,
                     config: config,
-                    keySegments: keyHints,
-                    bgmLufsDb: analysis?.integratedLoudnessLUFS,
-                    useCleanVocal: useCleanVocal
+                    useCleanVocal: useCleanVocal,
+                    bgmURL: bgmURL,
+                    cachedAnalysis: cachedAnalysis,
+                    analyzer: analyzer,
+                    voxgluePack: voxgluePack,
+                    voxglueRunner: voxglueRunner,
+                    inferenceGate: inferenceGate
                 )
-                return (result, analysis, false)
-            }
-
-            do {
-                let (result, analysis, usedVoxGlue) = try await withTaskCancellationHandler {
-                    try await worker.value
-                } onCancel: {
-                    worker.cancel()
-                }
+                let result = output.result
+                let analysis = output.analysis
+                let usedVoxGlue = output.usedVoxGlue
                 try Task.checkCancellation()
                 guard let self, self.activePolishJobID == jobID else { return }
 

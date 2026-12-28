@@ -453,66 +453,15 @@ public actor CoreAIVoxGlueEngine {
         throw VoxGlueError.modelLoadFailed("Failed to specialize CoreAI VoxGlue v4 model\(detail).")
     }
 
-    private static func expectedContiguousStrides(for shape: [Int]) -> [Int] {
-        var strides = [Int](repeating: 1, count: shape.count)
-        var acc = 1
-        for i in stride(from: shape.count - 1, through: 0, by: -1) {
-            strides[i] = acc
-            acc *= max(1, shape[i])
-        }
-        return strides
-    }
-
-    private static func isContiguous(_ strides: Span<Int>, matching contig: [Int]) -> Bool {
-        guard strides.count == contig.count else { return false }
-        for i in 0..<contig.count {
-            if strides[i] != contig[i] { return false }
-        }
-        return true
-    }
-
     private static func copyToNDArray(
         _ source: [Float],
         expectedShape: [Int],
         into destND: inout NDArray
     ) throws {
-        guard destND.shape == expectedShape else {
-            throw VoxGlueError.inferenceFailed("Unexpected input shape \(destND.shape), expected \(expectedShape).")
-        }
-        guard destND.scalarType == .float32 else {
-            throw VoxGlueError.inferenceFailed("Unexpected input scalar type.")
-        }
-        let total = expectedShape.reduce(1, *)
-        guard source.count >= total else {
-            throw VoxGlueError.inferenceFailed("Input buffer smaller than expected.")
-        }
-        let contig = expectedContiguousStrides(for: expectedShape)
-        let mv = destND.mutableView(as: Float.self)
-        try mv.withUnsafeMutablePointer { dst, _, strides in
-            guard strides.count == expectedShape.count else {
-                throw VoxGlueError.inferenceFailed("Unexpected input stride rank.")
-            }
-            try source.withUnsafeBufferPointer { srcB in
-                guard let src = srcB.baseAddress else { return }
-                if isContiguous(strides, matching: contig) {
-                    dst.update(from: src, count: total)
-                } else if expectedShape.count == 3 {
-                    let d0 = expectedShape[0], d1 = expectedShape[1], d2 = expectedShape[2]
-                    let s0 = strides[0], s1 = strides[1], s2 = strides[2]
-                    var idx = 0
-                    for i0 in 0..<d0 {
-                        for i1 in 0..<d1 {
-                            let base = i0 * s0 + i1 * s1
-                            for i2 in 0..<d2 {
-                                dst[base + i2 * s2] = src[idx]
-                                idx += 1
-                            }
-                        }
-                    }
-                } else {
-                    throw VoxGlueError.inferenceFailed("Unsupported non-contiguous input rank \(expectedShape.count).")
-                }
-            }
+        do {
+            try CoreAINDArrayTransfer.copyToFloat32NDArray(source, expectedShape: expectedShape, into: &destND)
+        } catch let err as CoreAINDArrayTransferError {
+            throw VoxGlueError.inferenceFailed(err.message)
         }
     }
 
@@ -521,100 +470,10 @@ public actor CoreAIVoxGlueEngine {
         expectedShape: [Int],
         into dest: inout [Float]
     ) throws {
-        guard outND.shape == expectedShape else {
-            throw VoxGlueError.inferenceFailed("Unexpected output shape \(outND.shape), expected \(expectedShape).")
-        }
-        let total = expectedShape.reduce(1, *)
-        if dest.count != total {
-            dest = [Float](repeating: 0.0, count: total)
-        }
-        let contig = expectedContiguousStrides(for: expectedShape)
-
-        switch outND.scalarType {
-        case .float32:
-            let view = outND.view(as: Float.self)
-            try view.withUnsafePointer { ptr, _, strides in
-                guard strides.count == expectedShape.count else {
-                    throw VoxGlueError.inferenceFailed("Unexpected output stride rank.")
-                }
-                try dest.withUnsafeMutableBufferPointer { dstB in
-                    guard let dst = dstB.baseAddress else { return }
-                    if isContiguous(strides, matching: contig) {
-                        dst.update(from: ptr, count: total)
-                    } else if expectedShape.count == 3 {
-                        let d0 = expectedShape[0], d1 = expectedShape[1], d2 = expectedShape[2]
-                        let s0 = strides[0], s1 = strides[1], s2 = strides[2]
-                        var idx = 0
-                        for i0 in 0..<d0 {
-                            for i1 in 0..<d1 {
-                                let base = i0 * s0 + i1 * s1
-                                for i2 in 0..<d2 {
-                                    dst[idx] = ptr[base + i2 * s2]
-                                    idx += 1
-                                }
-                            }
-                        }
-                    } else if expectedShape.count == 2 {
-                        let d0 = expectedShape[0], d1 = expectedShape[1]
-                        let s0 = strides[0], s1 = strides[1]
-                        var idx = 0
-                        for i0 in 0..<d0 {
-                            let base = i0 * s0
-                            for i1 in 0..<d1 {
-                                dst[idx] = ptr[base + i1 * s1]
-                                idx += 1
-                            }
-                        }
-                    } else {
-                        throw VoxGlueError.inferenceFailed("Unsupported non-contiguous output rank \(expectedShape.count).")
-                    }
-                }
-            }
-        #if arch(arm64)
-        case .float16:
-            let view = outND.view(as: Float16.self)
-            try view.withUnsafePointer { ptr, _, strides in
-                guard strides.count == expectedShape.count else {
-                    throw VoxGlueError.inferenceFailed("Unexpected output stride rank.")
-                }
-                try dest.withUnsafeMutableBufferPointer { dstB in
-                    guard let dst = dstB.baseAddress else { return }
-                    if isContiguous(strides, matching: contig) {
-                        for i in 0..<total {
-                            dst[i] = Float(ptr[i])
-                        }
-                    } else if expectedShape.count == 3 {
-                        let d0 = expectedShape[0], d1 = expectedShape[1], d2 = expectedShape[2]
-                        let s0 = strides[0], s1 = strides[1], s2 = strides[2]
-                        var idx = 0
-                        for i0 in 0..<d0 {
-                            for i1 in 0..<d1 {
-                                let base = i0 * s0 + i1 * s1
-                                for i2 in 0..<d2 {
-                                    dst[idx] = Float(ptr[base + i2 * s2])
-                                    idx += 1
-                                }
-                            }
-                        }
-                    } else if expectedShape.count == 2 {
-                        let d0 = expectedShape[0], d1 = expectedShape[1]
-                        let s0 = strides[0], s1 = strides[1]
-                        var idx = 0
-                        for i0 in 0..<d0 {
-                            let base = i0 * s0
-                            for i1 in 0..<d1 {
-                                dst[idx] = Float(ptr[base + i1 * s1])
-                                idx += 1
-                            }
-                        }
-                    } else {
-                        throw VoxGlueError.inferenceFailed("Unsupported non-contiguous output rank \(expectedShape.count).")
-                    }
-                }
-            }
-        #endif
-        default:
-            throw VoxGlueError.inferenceFailed("Unsupported output scalar type.")
+        do {
+            try CoreAINDArrayTransfer.copyFromNDArray(outND, expectedShape: expectedShape, into: &dest)
+        } catch let err as CoreAINDArrayTransferError {
+            throw VoxGlueError.inferenceFailed(err.message)
         }
     }
     #endif

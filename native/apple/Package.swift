@@ -25,8 +25,16 @@ let package = Package(
             ]
         ),
         .target(
+            name: "SingeeAudioShared",
+            linkerSettings: [
+                .linkedFramework("AudioToolbox", .when(platforms: [.macOS, .iOS])),
+                .linkedFramework("AVFAudio", .when(platforms: [.macOS, .iOS])),
+                .linkedFramework("AVFoundation", .when(platforms: [.macOS, .iOS])),
+            ]
+        ),
+        .target(
             name: "SingeeAudioMac",
-            dependencies: ["SingeeRT", "SingeeAssets"],
+            dependencies: ["SingeeRT", "SingeeAssets", "SingeeAudioShared"],
             linkerSettings: [
                 .linkedFramework("AppKit", .when(platforms: [.macOS])),
                 .linkedFramework("AudioToolbox", .when(platforms: [.macOS])),
@@ -37,7 +45,7 @@ let package = Package(
         ),
         .target(
             name: "SingeeAudioIOS",
-            dependencies: ["SingeeRT", "SingeeAssets"],
+            dependencies: ["SingeeRT", "SingeeAssets", "SingeeAudioShared"],
             linkerSettings: [
                 .linkedFramework("AudioToolbox", .when(platforms: [.iOS])),
                 .linkedFramework("AVFAudio", .when(platforms: [.iOS])),
@@ -57,6 +65,7 @@ let package = Package(
         .target(
             name: "SingeeApple",
             dependencies: [
+                "SingeeAudioShared",
                 "SingeeAudioMac",
                 "SingeeAudioIOS",
                 "SingeeAppleML",
@@ -69,6 +78,7 @@ let package = Package(
                 "SingeeApple",
                 "SingeeAppleML",
                 "SingeeAssets",
+                "SingeeAudioShared",
                 "SingeeAudioMac",
                 "SingeeRT",
             ]

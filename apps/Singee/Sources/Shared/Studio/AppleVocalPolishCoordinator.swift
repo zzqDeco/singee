@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SingeeApple
+import SingeeCore
+
+/// Output from an off-main-actor vocal polish render (with optional VoxGlue v4 neural mixing).
+struct AppleVocalPolishJobOutput: Sendable {
+    let result: SingeeCore.VocalPolishResult
+    let analysis: MusicTrackAnalysis?
+    let usedVoxGlue: Bool
+}
+
+/// Shared off-main-actor coordinator executing musical key/loudness analysis, optional
+/// zero-boxing VoxGlue v4 CoreAI neural mixing, and pure-DSP fallback rendering.
+enum AppleVocalPolishCoordinator {
+    static func render(
+        bundlePath: String,
+        config: SingeeCore.VocalPolishConfig,
+        useCleanVocal: Bool,
+        bgmURL: URL?,
+        cachedAnalysis: MusicTrackAnalysis?,
+        analyzer: MusicUnderstandingAnalyzer,
+        voxgluePack: (modelURL: URL, configURL: URL?)?,
+        voxglueRunner: CoreAIVoxGlueEngine,
+        inferenceGate: AppleCoreAIInferenceGate
+    ) async throws -> AppleVocalPolishJobOutput {
+        let worker = Task.detached(priority: .userInitiated) { () async throws -> AppleVocalPolishJobOutput in
+            var analysis = cachedAnalysis
+            if analysis == nil, let bgmURL {
+                analysis = await analyzer.analyze(url: bgmURL)
+            }
+            try Task.checkCancellation()
+            let keyHints: [SingeeCore.KeySegmentInput] = (analysis?.keySegments ?? []).map { seg in
+                SingeeCore.KeySegmentInput(
+                    startMs: seg.startMs,
+                    endMs: seg.endMs,
+                    rootPitchClass: seg.rootPitchClass,
+                    scale: seg.isMinor ? .minor : .major
+                )
+            }
+            if let voxgluePack {
+                do {
+                    let prepared = try SingeeCore.prepareProjectVoxglueJobBytes(
+                        bundlePath: bundlePath,
+                        config: config,
+                        keySegments: keyHints,
+                        bgmLufsDb: analysis?.integratedLoudnessLUFS,
+                        useCleanVocal: useCleanVocal
+                    )
+                    try Task.checkCancellation()
+                    if prepared.windowCount > 0 {
+                        let vgConfig = try voxgluePack.configURL.map { try VoxGlueModelConfig.load(from: $0) } ?? .defaultV4
+                        let predicted = try await inferenceGate.withLock {
+                            try await voxglueRunner.predictCurvesBytes(
+                                featuresF32Le: prepared.featuresF32Le,
+                                windowCount: Int(prepared.windowCount),
+                                modelURL: voxgluePack.modelURL,
+                                config: vgConfig
+                            )
+                        }
+                        try Task.checkCancellation()
+                        let curves = SingeeCore.VoxGlueCurveInputBytes(
+                            windowCount: UInt32(predicted.windowCount),
+                            riderDbF32Le: predicted.riderDbF32Le,
+                            vocalEqDbF32Le: predicted.vocalEqDbF32Le,
+                            bgmMidCutDbF32Le: predicted.bgmMidCutDbF32Le,
+                            globalParamsF32Le: predicted.globalParamsF32Le
+                        )
+                        let result = try SingeeCore.renderProjectVoxgluePolishBytes(
+                            bundlePath: bundlePath,
+                            config: config,
+                            keySegments: keyHints,
+                            bgmLufsDb: analysis?.integratedLoudnessLUFS,
+                            useCleanVocal: useCleanVocal,
+                            curves: curves
+                        )
+                        return AppleVocalPolishJobOutput(
+                            result: result,
+                            analysis: analysis,
+                            usedVoxGlue: true
+                        )
+                    }
+                } catch is CancellationError {
+                    throw CancellationError()
+                } catch {
+                    // Gracefully fall back to built-in pure-DSP studio vocal chain.
+                }
+            }
+            let result = try SingeeCore.renderProjectVocalPolish(
+                bundlePath: bundlePath,
+                config: config,
+                keySegments: keyHints,
+                bgmLufsDb: analysis?.integratedLoudnessLUFS,
+                useCleanVocal: useCleanVocal
+            )
+            return AppleVocalPolishJobOutput(
+                result: result,
+                analysis: analysis,
+                usedVoxGlue: false
+            )
+        }
+
+        return try await withTaskCancellationHandler {
+            try await worker.value
+        } onCancel: {
+            worker.cancel()
+        }
+    }
+}
