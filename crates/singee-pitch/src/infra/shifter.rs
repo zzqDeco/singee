@@ -385,11 +385,12 @@ impl FormantPreservingPitchShifter {
                 dry[i]
             };
         }
+        drop(win_sq_sum);
 
         // Zero-phase 65-tap Hann-windowed sinc crossover at min(5000 Hz, 0.38 * sr).
         let kernel = build_crossover_kernel(sample_rate_hz);
-        let (dry_low, dry_high) = split_bands_zero_phase(&dry, &kernel);
-        let (wet_low, wet_high) = split_bands_zero_phase(&wet, &kernel);
+        let dry_low = lowpass_zero_phase(&dry, &kernel);
+        let wet_low = lowpass_zero_phase(&wet, &kernel);
 
         let alpha = (1.0 - (-1.0 / (RECOMB_SMOOTH_SEC * f64::from(sample_rate_hz))).exp()) as f32;
         let sib_slice = frame_sibilant_prob.unwrap_or(&[]);
@@ -411,8 +412,12 @@ impl FormantPreservingPitchShifter {
             low_dry_mix += alpha * (low_target - low_dry_mix);
             high_wet_mix += alpha * (high_target - high_wet_mix);
 
-            let out_low = wet_low[i] * (1.0 - low_dry_mix) + dry_low[i] * low_dry_mix;
-            let out_high = dry_high[i] * (1.0 - high_wet_mix) + wet_high[i] * high_wet_mix;
+            let dry_lo = dry_low[i];
+            let wet_lo = wet_low[i];
+            let dry_hi = dry[i] - dry_lo;
+            let wet_hi = wet[i] - wet_lo;
+            let out_low = wet_lo * (1.0 - low_dry_mix) + dry_lo * low_dry_mix;
+            let out_high = dry_hi * (1.0 - high_wet_mix) + wet_hi * high_wet_mix;
             let mixed = out_low + out_high;
             out[i] = if mixed.is_finite() { mixed } else { dry[i] };
         }
@@ -467,51 +472,47 @@ fn build_crossover_kernel(sample_rate_hz: u32) -> [f32; CROSSOVER_TAPS] {
     kernel
 }
 
-fn split_bands_zero_phase(x: &[f32], kernel: &[f32; CROSSOVER_TAPS]) -> (Vec<f32>, Vec<f32>) {
+fn lowpass_zero_phase(x: &[f32], kernel: &[f32; CROSSOVER_TAPS]) -> Vec<f32> {
     let n = x.len();
     let mut low = vec![0.0_f32; n];
-    let mut high = vec![0.0_f32; n];
     if n == 0 {
-        return (low, high);
+        return low;
     }
 
     let last = (n - 1) as isize;
     let interior_start = CROSSOVER_HALF_TAPS.min(n);
     let interior_end = n.saturating_sub(CROSSOVER_HALF_TAPS).max(interior_start);
 
-    for i in 0..interior_start {
+    for (i, slot) in low.iter_mut().enumerate().take(interior_start) {
         let mut acc = 0.0_f32;
         for (m, &h) in kernel.iter().enumerate() {
             let idx = (i as isize + m as isize - CROSSOVER_HALF_TAPS as isize).clamp(0, last)
                 as usize;
             acc += h * x[idx];
         }
-        low[i] = acc;
-        high[i] = x[i] - acc;
+        *slot = acc;
     }
 
+    let center_h = kernel[CROSSOVER_HALF_TAPS];
     for i in interior_start..interior_end {
-        let base = i - CROSSOVER_HALF_TAPS;
-        let mut acc = 0.0_f32;
-        for (m, &h) in kernel.iter().enumerate() {
-            acc += h * x[base + m];
+        let mut acc = center_h * x[i];
+        for k in 1..=CROSSOVER_HALF_TAPS {
+            acc += kernel[CROSSOVER_HALF_TAPS - k] * (x[i - k] + x[i + k]);
         }
         low[i] = acc;
-        high[i] = x[i] - acc;
     }
 
-    for i in interior_end..n {
+    for (i, slot) in low.iter_mut().enumerate().skip(interior_end) {
         let mut acc = 0.0_f32;
         for (m, &h) in kernel.iter().enumerate() {
             let idx = (i as isize + m as isize - CROSSOVER_HALF_TAPS as isize).clamp(0, last)
                 as usize;
             acc += h * x[idx];
         }
-        low[i] = acc;
-        high[i] = x[i] - acc;
+        *slot = acc;
     }
 
-    (low, high)
+    low
 }
 
 #[inline]

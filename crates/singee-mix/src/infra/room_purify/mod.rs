@@ -137,8 +137,8 @@ impl SpectralRoomPurifier {
         let mut smooth_cut_db = [0.0_f64; BINS];
         let mut prefix_log = [0.0_f64; BINS + 1];
 
-        let mut ola = vec![0.0_f64; padded_len];
-        let mut win_sq_sum = vec![0.0_f64; padded_len];
+        let mut ola = vec![0.0_f32; padded_len];
+        let mut win_sq_sum = vec![0.0_f32; padded_len];
 
         // Pass 2: apply Stage A late-reverb suppression + Stage B dynamic resonance cut + OLA.
         for f in 0..num_frames {
@@ -170,7 +170,9 @@ impl SpectralRoomPurifier {
             }
 
             for k in 1..BINS - 1 {
-                let g_rev_bin = bands.interpolate_gain(k as f64 * bin_hz, &band_gain);
+                let lut = &bands.bin_interp[k];
+                let g_rev_bin =
+                    lut.unity_weight + lut.w0 * band_gain[lut.b0] + lut.w1 * band_gain[lut.b1];
                 let w_zone = zone_weight[k];
                 let target_cut_db = if w_zone > 0.0 {
                     let (w_lo, w_hi) = wide_bounds[k];
@@ -210,8 +212,8 @@ impl SpectralRoomPurifier {
             for m in 0..FFT_SIZE {
                 let w = window[m];
                 let idx = start + m;
-                ola[idx] += re[m] * w;
-                win_sq_sum[idx] += w * w;
+                ola[idx] += (re[m] * w) as f32;
+                win_sq_sum[idx] += (w * w) as f32;
             }
         }
 
@@ -221,11 +223,7 @@ impl SpectralRoomPurifier {
             .zip(&win_sq_sum[HALF_FFT..HALF_FFT + n])
         {
             let sample = if denom > 1e-12 { acc / denom } else { 0.0 };
-            out.push(if sample.is_finite() {
-                sample.clamp(-f64::from(f32::MAX), f64::from(f32::MAX)) as f32
-            } else {
-                0.0
-            });
+            out.push(if sample.is_finite() { sample } else { 0.0 });
         }
         out
     }
@@ -245,47 +243,35 @@ impl RoomPurifierPort for SpectralRoomPurifier {
     }
 }
 
-struct LogBandLayout {
-    f_lo: f64,
-    f_hi: f64,
-    inv_log_span: f64,
-    ranges: [(usize, usize); NUM_BANDS],
+#[derive(Clone, Copy)]
+struct BinBandInterp {
+    b0: usize,
+    b1: usize,
+    w0: f64,
+    w1: f64,
+    unity_weight: f64,
 }
 
-impl LogBandLayout {
-    fn interpolate_gain(&self, hz: f64, band_gain: &[f64; NUM_BANDS]) -> f64 {
-        let low_taper = self.f_lo * 0.7;
-        let high_taper = self.f_hi * 1.25;
-        if hz <= low_taper || hz >= high_taper {
-            return 1.0;
-        }
-        if hz < self.f_lo {
-            let t = ((hz - low_taper) / (self.f_lo - low_taper)).clamp(0.0, 1.0);
-            let w = 0.5 * (1.0 - (PI * t).cos());
-            return 1.0 + (band_gain[0] - 1.0) * w;
-        }
-        if hz > self.f_hi {
-            let t = ((hz - self.f_hi) / (high_taper - self.f_hi)).clamp(0.0, 1.0);
-            let w = 0.5 * (1.0 + (PI * t).cos());
-            return 1.0 + (band_gain[NUM_BANDS - 1] - 1.0) * w;
-        }
-        let pos = (hz / self.f_lo).ln() * self.inv_log_span * NUM_BANDS as f64 - 0.5;
-        if pos <= 0.0 {
-            band_gain[0]
-        } else if pos >= (NUM_BANDS - 1) as f64 {
-            band_gain[NUM_BANDS - 1]
-        } else {
-            let b0 = pos.floor() as usize;
-            let frac = pos - b0 as f64;
-            band_gain[b0] * (1.0 - frac) + band_gain[b0 + 1] * frac
-        }
-    }
+impl BinBandInterp {
+    const UNITY: Self = Self {
+        b0: 0,
+        b1: 0,
+        w0: 0.0,
+        w1: 0.0,
+        unity_weight: 1.0,
+    };
+}
+
+struct LogBandLayout {
+    ranges: [(usize, usize); NUM_BANDS],
+    bin_interp: [BinBandInterp; BINS],
 }
 
 fn build_log_bands(sr: f64, bin_hz: f64) -> LogBandLayout {
     let f_lo = BAND_MIN_HZ.min(0.20 * sr).max(1.0);
     let f_hi = BAND_MAX_HZ.min(0.45 * sr).max(f_lo * 1.1);
     let log_ratio = (f_hi / f_lo).ln().max(1e-9);
+    let inv_log_span = 1.0 / log_ratio;
     let mut ranges = [(1usize, 1usize); NUM_BANDS];
     for (b, slot) in ranges.iter_mut().enumerate() {
         let b_lo_hz = f_lo * (log_ratio * b as f64 / NUM_BANDS as f64).exp();
@@ -294,12 +280,67 @@ fn build_log_bands(sr: f64, bin_hz: f64) -> LogBandLayout {
         let hi_bin = ((b_hi_hz / bin_hz).ceil() as usize).clamp(lo_bin, BINS - 2);
         *slot = (lo_bin, hi_bin);
     }
-    LogBandLayout {
-        f_lo,
-        f_hi,
-        inv_log_span: 1.0 / log_ratio,
-        ranges,
+
+    let low_taper = f_lo * 0.7;
+    let high_taper = f_hi * 1.25;
+    let mut bin_interp = [BinBandInterp::UNITY; BINS];
+    for (k, slot) in bin_interp.iter_mut().enumerate().take(BINS - 1).skip(1) {
+        let hz = k as f64 * bin_hz;
+        if hz <= low_taper || hz >= high_taper {
+            *slot = BinBandInterp::UNITY;
+        } else if hz < f_lo {
+            let t = ((hz - low_taper) / (f_lo - low_taper)).clamp(0.0, 1.0);
+            let w = 0.5 * (1.0 - (PI * t).cos());
+            *slot = BinBandInterp {
+                b0: 0,
+                b1: 0,
+                w0: w,
+                w1: 0.0,
+                unity_weight: 1.0 - w,
+            };
+        } else if hz > f_hi {
+            let t = ((hz - f_hi) / (high_taper - f_hi)).clamp(0.0, 1.0);
+            let w = 0.5 * (1.0 + (PI * t).cos());
+            *slot = BinBandInterp {
+                b0: NUM_BANDS - 1,
+                b1: 0,
+                w0: w,
+                w1: 0.0,
+                unity_weight: 1.0 - w,
+            };
+        } else {
+            let pos = (hz / f_lo).ln() * inv_log_span * NUM_BANDS as f64 - 0.5;
+            if pos <= 0.0 {
+                *slot = BinBandInterp {
+                    b0: 0,
+                    b1: 0,
+                    w0: 1.0,
+                    w1: 0.0,
+                    unity_weight: 0.0,
+                };
+            } else if pos >= (NUM_BANDS - 1) as f64 {
+                *slot = BinBandInterp {
+                    b0: NUM_BANDS - 1,
+                    b1: 0,
+                    w0: 1.0,
+                    w1: 0.0,
+                    unity_weight: 0.0,
+                };
+            } else {
+                let b0 = pos.floor() as usize;
+                let frac = pos - b0 as f64;
+                *slot = BinBandInterp {
+                    b0,
+                    b1: b0 + 1,
+                    w0: 1.0 - frac,
+                    w1: frac,
+                    unity_weight: 0.0,
+                };
+            }
+        }
     }
+
+    LogBandLayout { ranges, bin_interp }
 }
 
 fn estimate_band_reverb_coupling(

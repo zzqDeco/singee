@@ -238,6 +238,8 @@ impl PitchEstimatorPort for YinViterbiPitchEstimator {
         let mut agile_scratch = YinScratch::new(AGILE_FFT_LEN, AGILE_WIN_LEN);
 
         let mut all_candidates: Vec<Vec<Candidate>> = vec![Vec::new(); num_frames];
+        let mut primary_cands_scratch: Vec<Candidate> = Vec::with_capacity(32);
+        let mut agile_cands_scratch: Vec<Candidate> = Vec::with_capacity(32);
 
         for (k, &rms) in frame_rms.iter().enumerate() {
             if rms < soft_rms_gate {
@@ -249,7 +251,8 @@ impl PitchEstimatorPort for YinViterbiPitchEstimator {
             fill_centered_window(&clean, center, &mut window_buf);
             let primary_zcr_ok = zero_crossing_rate(&window_buf) <= MAX_ZCR;
 
-            let mut cands = if primary_zcr_ok {
+            primary_cands_scratch.clear();
+            if primary_zcr_ok {
                 yin_difference_fft(
                     &self.fft,
                     &window_buf,
@@ -259,12 +262,16 @@ impl PitchEstimatorPort for YinViterbiPitchEstimator {
                     &mut scratch,
                 );
                 compute_cmndf(&diff_buf, tau_max, &mut cmndf);
-                extract_candidates(&cmndf, tau_min, tau_max, sr)
-            } else {
-                Vec::new()
-            };
+                extract_candidates_into(
+                    &cmndf,
+                    tau_min,
+                    tau_max,
+                    sr,
+                    &mut primary_cands_scratch,
+                );
+            }
 
-            let primary_weak = cands
+            let primary_weak = primary_cands_scratch
                 .iter()
                 .all(|c| c.cmndf_val >= AGILE_PRIMARY_WEAK_CMNDF);
             let prev_rms = if k > 0 { frame_rms[k - 1] } else { 0.0 };
@@ -294,18 +301,30 @@ impl PitchEstimatorPort for YinViterbiPitchEstimator {
                         &mut agile_scratch,
                     );
                     compute_cmndf(&agile_diff_buf, agile_tau_max, &mut agile_cmndf);
-                    let agile_cands = extract_candidates(&agile_cmndf, tau_min, agile_tau_max, sr);
-                    merge_agile_candidates(&mut cands, &agile_cands, primary_weak);
+                    extract_candidates_into(
+                        &agile_cmndf,
+                        tau_min,
+                        agile_tau_max,
+                        sr,
+                        &mut agile_cands_scratch,
+                    );
+                    merge_agile_candidates(
+                        &mut primary_cands_scratch,
+                        &agile_cands_scratch,
+                        primary_weak,
+                    );
                 }
             }
 
             if soft_frame {
-                cands.retain(|c| {
+                primary_cands_scratch.retain(|c| {
                     c.midi >= SOFT_UPPER_MIDI_MIN && c.cmndf_val < SOFT_UPPER_MAX_CMNDF
                 });
             }
 
-            all_candidates[k] = cands;
+            if !primary_cands_scratch.is_empty() {
+                all_candidates[k] = primary_cands_scratch.clone();
+            }
         }
 
         // Run Viterbi DP across each contiguous run of frames having >= 1 candidate.
@@ -359,28 +378,20 @@ pub fn compute_sibilant_mask(
     let mut core_lpf = Biquad::butterworth_lpf(sr, fc_core_hi);
 
     let n = samples.len();
-    let mut clean = Vec::with_capacity(n);
-    let mut hf_sq_prefix = Vec::with_capacity(n + 1);
-    let mut core_sq_prefix = Vec::with_capacity(n + 1);
-    hf_sq_prefix.push(0.0_f64);
-    core_sq_prefix.push(0.0_f64);
-
-    let mut hf_acc = 0.0_f64;
-    let mut core_acc = 0.0_f64;
-    for &raw in samples {
-        let s = if raw.is_finite() { f64::from(raw) } else { 0.0 };
-        clean.push(s);
-        let hf_y = hf_filter.process(s);
-        let core_y = core_lpf.process(core_hpf.process(s));
-        hf_acc += hf_y * hf_y;
-        core_acc += core_y * core_y;
-        hf_sq_prefix.push(hf_acc);
-        core_sq_prefix.push(core_acc);
-    }
-
     let win_len = SIBILANT_WIN_LEN.min(n).max(2);
     let half_win = win_len / 2;
     let mut raw_mask = vec![0.0_f32; frames.len()];
+
+    // Fixed 4096-sample ring buffer (> SIBILANT_WIN_LEN = 1024) avoids allocating 3 full-track
+    // Vec<f64> buffers (~345 MB on a 5-min 48 kHz song) while preserving bit-exact window RMS/ZCR.
+    const RING_LEN: usize = 4096;
+    const RING_MASK: usize = RING_LEN - 1;
+    let mut clean_ring = vec![0.0_f64; RING_LEN];
+    let mut hf_prefix_ring = vec![0.0_f64; RING_LEN];
+    let mut core_prefix_ring = vec![0.0_f64; RING_LEN];
+    let mut stream_pos = 0usize;
+    let mut hf_acc = 0.0_f64;
+    let mut core_acc = 0.0_f64;
 
     for (k, frame) in frames.iter().enumerate() {
         let center = k.saturating_mul(hop_samples);
@@ -390,9 +401,27 @@ pub fn compute_sibilant_mask(
             raw_mask[k] = 0.0;
             continue;
         }
+        while stream_pos < hi {
+            let raw = samples[stream_pos];
+            let s = if raw.is_finite() { f64::from(raw) } else { 0.0 };
+            clean_ring[stream_pos & RING_MASK] = s;
+            let hf_y = hf_filter.process(s);
+            let core_y = core_lpf.process(core_hpf.process(s));
+            hf_acc += hf_y * hf_y;
+            core_acc += core_y * core_y;
+            stream_pos += 1;
+            hf_prefix_ring[stream_pos & RING_MASK] = hf_acc;
+            core_prefix_ring[stream_pos & RING_MASK] = core_acc;
+        }
+
         let count = (hi - lo) as f64;
-        let hf_rms = ((hf_sq_prefix[hi] - hf_sq_prefix[lo]).max(0.0) / count).sqrt();
-        let core_rms = ((core_sq_prefix[hi] - core_sq_prefix[lo]).max(0.0) / count).sqrt();
+        let hf_rms =
+            ((hf_prefix_ring[hi & RING_MASK] - hf_prefix_ring[lo & RING_MASK]).max(0.0) / count)
+                .sqrt();
+        let core_rms =
+            ((core_prefix_ring[hi & RING_MASK] - core_prefix_ring[lo & RING_MASK]).max(0.0)
+                / count)
+                .sqrt();
         let total_rms = (hf_rms * hf_rms + core_rms * core_rms).sqrt();
         if !total_rms.is_finite() || total_rms < SIBILANT_SILENCE_RMS {
             raw_mask[k] = 0.0;
@@ -400,7 +429,7 @@ pub fn compute_sibilant_mask(
         }
 
         let band_ratio = hf_rms / (core_rms + 1e-6);
-        let zcr = zero_crossing_rate(&clean[lo..hi]);
+        let zcr = zero_crossing_rate_ring(&clean_ring, lo, hi);
         let conf = if frame.confidence.is_finite() {
             f64::from(frame.confidence.clamp(0.0, 1.0))
         } else {
@@ -571,6 +600,24 @@ fn zero_crossing_rate(x: &[f64]) -> f64 {
     crossings as f64 / (x.len() - 1) as f64
 }
 
+fn zero_crossing_rate_ring(ring: &[f64], lo: usize, hi: usize) -> f64 {
+    let len = hi.saturating_sub(lo);
+    if len < 2 {
+        return 0.0;
+    }
+    let mask = ring.len() - 1;
+    let mut crossings = 0_usize;
+    let mut prev_pos = ring[lo & mask] >= 0.0;
+    for idx in (lo + 1)..hi {
+        let pos = ring[idx & mask] >= 0.0;
+        if pos != prev_pos {
+            crossings += 1;
+            prev_pos = pos;
+        }
+    }
+    crossings as f64 / (len - 1) as f64
+}
+
 fn percentile_sorted(sorted: &[f64], q: f64) -> f64 {
     if sorted.is_empty() {
         return 0.0;
@@ -585,8 +632,14 @@ fn percentile_sorted(sorted: &[f64], q: f64) -> f64 {
     sorted[lo] + frac * (sorted[hi] - sorted[lo])
 }
 
-fn extract_candidates(cmndf: &[f64], tau_min: usize, tau_max: usize, sr: f64) -> Vec<Candidate> {
-    let mut raw: Vec<Candidate> = Vec::new();
+fn extract_candidates_into(
+    cmndf: &[f64],
+    tau_min: usize,
+    tau_max: usize,
+    sr: f64,
+    out: &mut Vec<Candidate>,
+) {
+    out.clear();
     let upper = tau_max.min(cmndf.len().saturating_sub(2));
     let lower = tau_min.max(1);
 
@@ -613,7 +666,7 @@ fn extract_candidates(cmndf: &[f64], tau_min: usize, tau_max: usize, sr: f64) ->
             let hz = (sr / tau_ref) as f32;
             let midi = hz_to_midi(hz);
             if midi.is_finite() && hz > 0.0 {
-                raw.push(Candidate {
+                out.push(Candidate {
                     midi,
                     cmndf_val: val_ref as f32,
                     tau_ref,
@@ -622,8 +675,7 @@ fn extract_candidates(cmndf: &[f64], tau_min: usize, tau_max: usize, sr: f64) ->
         }
     }
 
-    prune_candidates(&mut raw);
-    raw
+    prune_candidates(out);
 }
 
 fn emission_cost(cands: &[Candidate], idx: usize, tau_max: f64) -> f64 {

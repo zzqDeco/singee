@@ -4,6 +4,7 @@ use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
@@ -312,7 +313,37 @@ fn map_io_err(err: io::Error) -> ProjectError {
     }
 }
 
-/// Atomically writes `bytes` to `path` via `<path>.tmp`, `sync_all`, and `rename`.
+static TMP_WRITE_SEQ: AtomicU64 = AtomicU64::new(1);
+
+fn unique_tmp_path(target: &Path) -> Result<PathBuf, ProjectError> {
+    let file_name = target
+        .file_name()
+        .and_then(|name| name.to_str())
+        .filter(|name| !name.is_empty())
+        .ok_or(ProjectError::InvalidArgument)?;
+    let seq = TMP_WRITE_SEQ.fetch_add(1, Ordering::Relaxed);
+    Ok(target.with_file_name(format!(".{file_name}.{}.{seq}.tmp", std::process::id())))
+}
+
+#[cfg(unix)]
+fn sync_parent_dir(target: &Path) {
+    if let Some(parent) = target.parent() {
+        let dir_path = if parent.as_os_str().is_empty() {
+            Path::new(".")
+        } else {
+            parent
+        };
+        if let Ok(dir) = File::open(dir_path) {
+            let _ = dir.sync_all();
+        }
+    }
+}
+
+#[cfg(not(unix))]
+fn sync_parent_dir(_target: &Path) {}
+
+/// Atomically writes `bytes` to `path` via a unique PID+sequence `.tmp` file, `sync_all`,
+/// `rename`, and best-effort parent directory sync.
 ///
 /// Creates missing parent directories when needed.
 pub fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> Result<(), ProjectError> {
@@ -326,9 +357,7 @@ pub fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> Result<(), ProjectError>
         fs::create_dir_all(parent).map_err(map_io_err)?;
     }
 
-    let mut tmp_os = path.as_os_str().to_os_string();
-    tmp_os.push(".tmp");
-    let tmp_path = PathBuf::from(tmp_os);
+    let tmp_path = unique_tmp_path(path)?;
 
     let write_res = (|| -> io::Result<()> {
         let mut file = File::create(&tmp_path)?;
@@ -346,6 +375,7 @@ pub fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> Result<(), ProjectError>
         let _ = fs::remove_file(&tmp_path);
         return Err(map_io_err(err));
     }
+    sync_parent_dir(path);
 
     Ok(())
 }
@@ -738,10 +768,11 @@ impl FsTakeRecorder {
 
     /// Closes open handles and removes the incomplete bundle directory if not finished.
     pub fn cancel(&self) {
-        let taken = match self.state.lock() {
-            Ok(mut guard) => guard.take(),
-            Err(_) => None,
-        };
+        let taken = self
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take();
         if let Some(active) = taken {
             drop(active.vocal_writer);
             drop(active.bgm_writer);
@@ -895,8 +926,17 @@ pub fn list_project_bundles(parent_dir: &Path) -> Result<Vec<(String, ProjectRec
         if !is_singee_dir {
             continue;
         }
-        if let Ok(loaded) = load_project_bundle(&path) {
-            bundles.push(loaded);
+        match load_project_bundle(&path) {
+            Ok(loaded) => bundles.push(loaded),
+            Err(_) => {
+                log_event(
+                    LogLevel::Warn,
+                    "singee-project",
+                    "list_bundle_skipped",
+                    "invalid_bundle",
+                    0,
+                );
+            }
         }
     }
 
@@ -1039,9 +1079,7 @@ pub fn export_mix_wav(
     let vocal_lin = db_to_linear(vocal_gain);
     let bgm_lin = db_to_linear(bgm_gain);
 
-    let mut tmp_os = output_wav_path.as_os_str().to_os_string();
-    tmp_os.push(".tmp");
-    let tmp_path = PathBuf::from(tmp_os);
+    let tmp_path = unique_tmp_path(output_wav_path)?;
 
     let mut writer =
         WavFloatWriter::create(&tmp_path, 2, INTERNAL_SAMPLE_RATE_HZ).map_err(map_io_err)?;
@@ -1177,6 +1215,7 @@ pub fn export_mix_wav(
         let _ = fs::remove_file(&tmp_path);
         return Err(map_io_err(err));
     }
+    sync_parent_dir(output_wav_path);
 
     let duration_ns = started.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64;
     log_event(LogLevel::Info, "singee-project", "mix_exported", "ok", duration_ns);
@@ -2645,6 +2684,47 @@ mod tests {
         // Raw WAVs remain byte-for-byte immutable.
         assert_eq!(fs::read(bundle.join(VOCAL_RAW_FILE)).unwrap(), vocal_before);
         assert_eq!(fs::read(bundle.join(BGM_RAW_FILE)).unwrap(), bgm_before);
+    }
+
+    #[test]
+    fn concurrent_write_bytes_atomic_never_collides_or_leaves_tmp() {
+        use std::sync::Arc;
+        use std::thread;
+
+        let dir = TempDir::new("concurrent-atomic-writes");
+        let target = Arc::new(dir.path().join("project.json"));
+
+        let handles: Vec<_> = (0..8)
+            .map(|tid| {
+                let target = Arc::clone(&target);
+                thread::spawn(move || {
+                    for iter in 0..32 {
+                        let payload = format!(r#"{{"thread":{tid},"iter":{iter}}}"#);
+                        write_bytes_atomic(&target, payload.as_bytes()).unwrap();
+                    }
+                })
+            })
+            .collect();
+
+        for h in handles {
+            h.join().unwrap();
+        }
+
+        let final_raw = fs::read(&*target).unwrap();
+        let parsed: serde_json::Value = serde_json::from_slice(&final_raw).unwrap();
+        assert!(parsed.get("thread").and_then(serde_json::Value::as_u64).is_some());
+        assert!(parsed.get("iter").and_then(serde_json::Value::as_u64).is_some());
+
+        let leftovers: Vec<_> = fs::read_dir(dir.path())
+            .unwrap()
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().ends_with(".tmp"))
+            .collect();
+        assert!(
+            leftovers.is_empty(),
+            "expected zero leftover .tmp files, found {}",
+            leftovers.len()
+        );
     }
 
     #[test]

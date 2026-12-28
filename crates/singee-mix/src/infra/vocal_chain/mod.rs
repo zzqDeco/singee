@@ -999,6 +999,7 @@ fn apply_tube_chest_harmonics(
     let mut body_lpf = Biquad::lpf(sr, TUBE_BODY_LPF_HZ.min(0.42 * sr), 0.707);
     let mut harm_hpf = Biquad::hpf(sr, TUBE_HARM_HPF_HZ, 0.707);
     let mut harm_lpf = Biquad::lpf(sr, TUBE_HARM_LPF_HZ.min(0.42 * sr), 0.707);
+    let mut aa_lpf = Biquad::lpf(2.0 * sr, (0.42 * sr).min(20_000.0), 0.707);
 
     let env_att = smoothing_coeff(TUBE_ENV_ATTACK_MS * 0.5, sr);
     let env_rel = smoothing_coeff(TUBE_ENV_RELEASE_MS * 0.5, sr);
@@ -1021,7 +1022,8 @@ fn apply_tube_chest_harmonics(
         let u = (body / (slow_rms + TUBE_NORM_FLOOR)).clamp(-TUBE_NORM_CLAMP, TUBE_NORM_CLAMP);
         let u_mid = 0.5 * (prev_u + u);
         prev_u = u;
-        let shaped = 0.5 * (triode_shaper(u_mid) + triode_shaper(u));
+        let _ = aa_lpf.process(triode_shaper(u_mid));
+        let shaped = aa_lpf.process(triode_shaper(u));
         let harmonics = harm_lpf.process(harm_hpf.process(shaped * slow_rms));
 
         let k = n / hop;
@@ -1071,6 +1073,7 @@ fn apply_harmonic_air_extension(
     let mut seed_lpf = Biquad::lpf(sr, AIR_SEED_LPF_HZ.min(0.42 * sr), 0.707);
     let mut air_hpf = Biquad::hpf(sr, AIR_OUT_HPF_HZ, 0.707);
     let mut air_lpf = Biquad::lpf(sr, AIR_OUT_LPF_HZ.min(0.44 * sr), 0.707);
+    let mut aa_lpf = Biquad::lpf(2.0 * sr, (0.42 * sr).min(20_000.0), 0.707);
 
     let env_att = smoothing_coeff(AIR_ENV_ATTACK_MS * 0.5, sr);
     let env_rel = smoothing_coeff(AIR_ENV_RELEASE_MS * 0.5, sr);
@@ -1091,7 +1094,8 @@ fn apply_harmonic_air_extension(
         let u = (seed / (slow_rms + AIR_NORM_FLOOR)).clamp(-AIR_NORM_CLAMP, AIR_NORM_CLAMP);
         let u_mid = 0.5 * (prev_u + u);
         prev_u = u;
-        let shaped = 0.5 * (air_exciter(u_mid) + air_exciter(u));
+        let _ = aa_lpf.process(air_exciter(u_mid));
+        let shaped = aa_lpf.process(air_exciter(u));
         let air = air_lpf.process(air_hpf.process(shaped * slow_rms));
 
         let target_gate = sample_air_gate(telemetry, n);
