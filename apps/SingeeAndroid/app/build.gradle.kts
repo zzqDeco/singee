@@ -43,6 +43,10 @@ android {
         compose = true
     }
 
+    lint {
+        lintConfig = file("lint.xml")
+    }
+
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"

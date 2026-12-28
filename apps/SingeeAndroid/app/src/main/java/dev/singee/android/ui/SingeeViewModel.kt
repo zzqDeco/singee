@@ -259,6 +259,16 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
         super.onCleared()
     }
 
+    private inline fun <T> runCatchingCancellable(block: () -> T): Result<T> {
+        return try {
+            Result.success(block())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            Result.failure(t)
+        }
+    }
+
     fun attachService(service: SingeeCaptureService) {
         captureService = service
         service.setI18n(i18n)
@@ -273,7 +283,12 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
                 }
             }
         }
-        runCatching { service.setMode(_uiState.value.selectedMode) }
+        val liveSnap = service.telemetry.value
+        if (liveSnap.isRecording || liveSnap.isMonitoring) {
+            _uiState.update { it.copy(selectedMode = liveSnap.activeMode, telemetry = liveSnap) }
+        } else if (liveSnap.activeMode != _uiState.value.selectedMode) {
+            runCatching { service.setMode(_uiState.value.selectedMode) }
+        }
         service.setBgmPlaybackGain(_uiState.value.bgmPlaybackGain)
 
         telemetryJob?.cancel()
@@ -468,7 +483,7 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         viewModelScope.launch {
-            runCatching { modelPackManager.importLocalOnnx(uri, entry) }
+            runCatchingCancellable { modelPackManager.importLocalOnnx(uri, entry) }
                 .onSuccess {
                     refreshModelPackStates()
                     setInfo(i18n.str(R.string.msg_model_imported_fmt, entry.displayName(i18n)))
@@ -515,7 +530,7 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
 
     fun selectTab(tab: AndroidWorkspaceTab) {
         if (_uiState.value.activeTab == AndroidWorkspaceTab.PROJECTS && tab != AndroidWorkspaceTab.PROJECTS) {
-            mixPlayer.stop()
+            mixPlayer.unload()
             _uiState.update { it.copy(editingProjectId = null) }
         }
         if (tab != AndroidWorkspaceTab.RECORD && !_uiState.value.telemetry.isRecording) {
@@ -541,7 +556,7 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun closeProjectEditor() {
-        mixPlayer.stop()
+        mixPlayer.unload()
         _uiState.update { it.copy(editingProjectId = null) }
     }
 
@@ -616,7 +631,7 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { it.copy(isLoadingFile = true, bannerMessage = null, bannerIsError = false) }
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
-                runCatching {
+                runCatchingCancellable {
                     val decoded = MediaDecoder48k.decodeToStereo48k(appContext, uri)
                     val displayName = resolveDisplayName(appContext, uri)
                         ?: i18n.str(R.string.msg_imported_bgm_default_name)
@@ -688,7 +703,7 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
         val createdAt = currentIso8601Utc()
         viewModelScope.launch {
             val res = withContext(Dispatchers.IO) {
-                runCatching {
+                runCatchingCancellable {
                     service.startRecording(
                         parentDir = projectsDir.absolutePath,
                         projectId = projectId,
@@ -710,7 +725,7 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { it.copy(isFinishingRecording = true) }
         viewModelScope.launch {
             val res = withContext(Dispatchers.IO) {
-                runCatching { service.stopRecording() }
+                runCatchingCancellable { service.stopRecording() }
             }
             _uiState.update { it.copy(isFinishingRecording = false) }
             res.onSuccess { summary ->
@@ -740,7 +755,7 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
     fun reloadProjects(selectingId: String? = null) {
         viewModelScope.launch {
             val loaded = withContext(Dispatchers.IO) {
-                runCatching { listProjects(projectsDir.absolutePath) }
+                runCatchingCancellable { listProjects(projectsDir.absolutePath) }
             }
             loaded.onSuccess { list ->
                 val targetId = selectingId ?: _uiState.value.selectedProjectId
@@ -758,9 +773,23 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun selectProject(projectId: String?) {
+        val switchingProject = projectId != _uiState.value.selectedProjectId
         polishJob?.cancel()
         polishDebounceJob?.cancel()
-        mixPlayer.stop()
+        if (switchingProject) {
+            aiJob?.cancel()
+            aiJob = null
+            _uiState.update {
+                it.copy(
+                    isSeparatingStem = false,
+                    isExtractingCleanVocal = false,
+                    isPolishing = false,
+                    aiJobProgress = 0f,
+                    aiJobStatusText = "",
+                )
+            }
+        }
+        mixPlayer.unload()
         val project = projectId?.let { id -> _uiState.value.projects.firstOrNull { it.projectId == id } }
         if (project == null) {
             _uiState.update {
@@ -943,7 +972,7 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             val s = _uiState.value
             val res = withContext(Dispatchers.IO) {
-                runCatching {
+                runCatchingCancellable {
                     saveProjectMix(
                         bundlePath = project.bundlePath,
                         vocalGainDb = s.mixVocalGainDb,
@@ -956,12 +985,14 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
             }
             res.onSuccess { updated ->
                 replaceProjectInState(updated)
-                val bundleDir = File(updated.bundlePath)
-                val vocalFile = activeVocalFile(bundleDir, updated, _uiState.value.isComparingDryVocal)
-                val (bgmFile, bgmInstFile, mixGlue) = activeBgmFiles(bundleDir, updated, _uiState.value.isComparingDryVocal)
-                withContext(Dispatchers.IO) { mixPlayer.replaceTracks(vocalFile, bgmFile, bgmInstFile, mixGlue) }
-                if (_uiState.value.polishConfig?.enabled == true) {
-                    renderVocalPolish(debounced = false)
+                if (_uiState.value.selectedProjectId == updated.projectId) {
+                    val bundleDir = File(updated.bundlePath)
+                    val vocalFile = activeVocalFile(bundleDir, updated, _uiState.value.isComparingDryVocal)
+                    val (bgmFile, bgmInstFile, mixGlue) = activeBgmFiles(bundleDir, updated, _uiState.value.isComparingDryVocal)
+                    withContext(Dispatchers.IO) { mixPlayer.replaceTracks(vocalFile, bgmFile, bgmInstFile, mixGlue) }
+                    if (_uiState.value.polishConfig?.enabled == true) {
+                        renderVocalPolish(debounced = false)
+                    }
                 }
             }
         }
@@ -976,9 +1007,14 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
             it.copy(
                 isSeparatingStem = false,
                 isExtractingCleanVocal = false,
+                isPolishing = false,
                 aiJobProgress = 0f,
                 aiJobStatusText = "",
             )
+        }
+        val cur = _uiState.value
+        if (cur.editingProjectId != null) {
+            cur.selectedProject?.let { loadSelectedProjectIntoPlayer(it) }
         }
         setInfo(i18n.str(R.string.msg_ai_job_cancelled))
     }
@@ -991,7 +1027,7 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
             setError(i18n.str(R.string.msg_stem_model_required))
             return
         }
-        mixPlayer.stop()
+        mixPlayer.unload()
         aiJob?.cancel()
         aiJob = viewModelScope.launch {
             _uiState.update {
@@ -1004,15 +1040,20 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
             try {
                 val updated = runStemSeparationInternal(project, stemState)
                 replaceProjectInState(updated)
-                _uiState.update { it.copy(mixOriginalVocalMix = 0.0) }
-                reloadActiveTracks(updated)
-                setInfo(i18n.str(R.string.msg_stem_separation_done))
-                if (_uiState.value.polishConfig?.enabled == true) {
-                    renderVocalPolish(debounced = false)
+                if (_uiState.value.selectedProjectId == updated.projectId) {
+                    _uiState.update { it.copy(mixOriginalVocalMix = 0.0) }
+                    reloadActiveTracks(updated)
+                    setInfo(i18n.str(R.string.msg_stem_separation_done))
+                    if (_uiState.value.polishConfig?.enabled == true) {
+                        renderVocalPolish(debounced = false)
+                    }
                 }
             } catch (_: CancellationException) {
                 // handled cleanly
             } catch (err: Throwable) {
+                if (_uiState.value.selectedProjectId == project.projectId) {
+                    _uiState.value.selectedProject?.let { loadSelectedProjectIntoPlayer(it) }
+                }
                 val detail = err.message ?: i18n.str(R.string.msg_retry)
                 setError(i18n.str(R.string.msg_stem_separation_failed_fmt, detail))
             } finally {
@@ -1030,7 +1071,7 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
             setError(i18n.str(R.string.msg_denoise_model_required))
             return
         }
-        mixPlayer.stop()
+        mixPlayer.unload()
         aiJob?.cancel()
         aiJob = viewModelScope.launch {
             _uiState.update {
@@ -1044,18 +1085,24 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
                 val outcome = runCleanVocalInternal(project)
                 if (outcome.project != null) {
                     replaceProjectInState(outcome.project)
-                    _uiState.update { it.copy(mixUseCleanVocal = true) }
-                    reloadActiveTracks(outcome.project)
-                    setInfo(outcome.summary)
-                    if (_uiState.value.polishConfig?.enabled == true) {
-                        renderVocalPolish(debounced = false)
+                    if (_uiState.value.selectedProjectId == outcome.project.projectId) {
+                        _uiState.update { it.copy(mixUseCleanVocal = true) }
+                        reloadActiveTracks(outcome.project)
+                        setInfo(outcome.summary)
+                        if (_uiState.value.polishConfig?.enabled == true) {
+                            renderVocalPolish(debounced = false)
+                        }
                     }
-                } else {
+                } else if (_uiState.value.selectedProjectId == project.projectId) {
+                    _uiState.value.selectedProject?.let { loadSelectedProjectIntoPlayer(it) }
                     setInfo(outcome.summary)
                 }
             } catch (_: CancellationException) {
                 // handled cleanly
             } catch (err: Throwable) {
+                if (_uiState.value.selectedProjectId == project.projectId) {
+                    _uiState.value.selectedProject?.let { loadSelectedProjectIntoPlayer(it) }
+                }
                 val detail = err.message ?: i18n.str(R.string.msg_retry)
                 setError(i18n.str(R.string.msg_clean_vocal_failed_fmt, detail))
             } finally {
@@ -1068,7 +1115,7 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
     fun runOneClickOptimizeSelectedProject() {
         val initial = _uiState.value.selectedProject ?: return
         if (_uiState.value.isSeparatingStem || _uiState.value.isExtractingCleanVocal || _uiState.value.isPolishing) return
-        mixPlayer.stop()
+        mixPlayer.unload()
         aiJob?.cancel()
         aiJob = viewModelScope.launch {
             try {
@@ -1086,7 +1133,11 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
                     }
                     current = runStemSeparationInternal(current, stemState)
                     replaceProjectInState(current)
-                    _uiState.update { it.copy(isSeparatingStem = false, mixOriginalVocalMix = 0.0) }
+                    if (_uiState.value.selectedProjectId == current.projectId) {
+                        _uiState.update { it.copy(isSeparatingStem = false, mixOriginalVocalMix = 0.0) }
+                    } else {
+                        _uiState.update { it.copy(isSeparatingStem = false) }
+                    }
                 }
 
                 if (!current.hasCleanVocal && (denoiseState != null || current.hasBgm)) {
@@ -1101,10 +1152,14 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
                     if (cleanOut.project != null) {
                         current = cleanOut.project
                         replaceProjectInState(current)
-                        _uiState.update { it.copy(mixUseCleanVocal = true) }
+                        if (_uiState.value.selectedProjectId == current.projectId) {
+                            _uiState.update { it.copy(mixUseCleanVocal = true) }
+                        }
                     }
                     _uiState.update { it.copy(isExtractingCleanVocal = false) }
                 }
+
+                if (_uiState.value.selectedProjectId != current.projectId) return@launch
 
                 _uiState.update {
                     it.copy(
@@ -1134,23 +1189,30 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
                     )
                 }
                 replaceProjectInState(saved)
-                _uiState.update {
-                    it.copy(
-                        isPolishing = false,
-                        polishConfig = saved.polishConfig,
-                        polishResult = polishRes,
-                        mixVocalGainDb = saved.vocalGainDb,
-                        mixBgmGainDb = saved.bgmGainDb,
-                        mixOriginalVocalMix = saved.originalVocalMix,
-                        mixUseCleanVocal = saved.useCleanVocal,
-                        isComparingDryVocal = false,
-                    )
+                if (_uiState.value.selectedProjectId == saved.projectId) {
+                    _uiState.update {
+                        it.copy(
+                            isPolishing = false,
+                            polishConfig = saved.polishConfig,
+                            polishResult = polishRes,
+                            mixVocalGainDb = saved.vocalGainDb,
+                            mixBgmGainDb = saved.bgmGainDb,
+                            mixOriginalVocalMix = saved.originalVocalMix,
+                            mixUseCleanVocal = saved.useCleanVocal,
+                            isComparingDryVocal = false,
+                        )
+                    }
+                    reloadActiveTracks(saved)
+                    setInfo(i18n.str(R.string.msg_one_click_optimize_done))
+                } else {
+                    _uiState.update { it.copy(isPolishing = false) }
                 }
-                reloadActiveTracks(saved)
-                setInfo(i18n.str(R.string.msg_one_click_optimize_done))
             } catch (_: CancellationException) {
                 // handled cleanly
             } catch (err: Throwable) {
+                if (_uiState.value.selectedProjectId == initial.projectId) {
+                    _uiState.value.selectedProject?.let { loadSelectedProjectIntoPlayer(it) }
+                }
                 val detail = err.message ?: i18n.str(R.string.msg_retry)
                 setError(i18n.str(R.string.msg_one_click_optimize_failed_fmt, detail))
             } finally {
@@ -1367,7 +1429,7 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
         val prevAlignment = project.alignmentOffsetMs
         viewModelScope.launch {
             val res = withContext(Dispatchers.IO) {
-                runCatching {
+                runCatchingCancellable {
                     saveProjectMix(
                         bundlePath = project.bundlePath,
                         vocalGainDb = s.mixVocalGainDb,
@@ -1428,7 +1490,7 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
         val s = _uiState.value
         viewModelScope.launch {
             val res = withContext(Dispatchers.IO) {
-                runCatching {
+                runCatchingCancellable {
                     saveProjectMix(
                         bundlePath = project.bundlePath,
                         vocalGainDb = s.mixVocalGainDb,
@@ -1459,7 +1521,7 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
         }
         viewModelScope.launch {
             val res = withContext(Dispatchers.IO) {
-                runCatching { renameProject(project.bundlePath, trimmed) }
+                runCatchingCancellable { renameProject(project.bundlePath, trimmed) }
             }
             res.onSuccess { updated ->
                 replaceProjectInState(updated)
@@ -1474,7 +1536,20 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
 
     fun deleteSelectedProject() {
         val project = _uiState.value.selectedProject ?: return
-        mixPlayer.stop()
+        polishJob?.cancel()
+        polishDebounceJob?.cancel()
+        aiJob?.cancel()
+        aiJob = null
+        _uiState.update {
+            it.copy(
+                isSeparatingStem = false,
+                isExtractingCleanVocal = false,
+                isPolishing = false,
+                aiJobProgress = 0f,
+                aiJobStatusText = "",
+            )
+        }
+        mixPlayer.unload()
         viewModelScope.launch {
             val deleted = withContext(Dispatchers.IO) {
                 File(project.bundlePath).deleteRecursively()
@@ -1584,14 +1659,16 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
     private fun persistPolishToggle(project: ProjectSummary, config: VocalPolishConfig) {
         viewModelScope.launch {
             val res = withContext(Dispatchers.IO) {
-                runCatching { saveProjectVocalPolishState(project.bundlePath, config) }
+                runCatchingCancellable { saveProjectVocalPolishState(project.bundlePath, config) }
             }
             res.onSuccess { updated ->
                 replaceProjectInState(updated)
-                val bundleDir = File(updated.bundlePath)
-                val file = activeVocalFile(bundleDir, updated, false)
-                val (bgmFile, bgmInstFile, mixGlue) = activeBgmFiles(bundleDir, updated, false)
-                withContext(Dispatchers.IO) { mixPlayer.replaceTracks(file, bgmFile, bgmInstFile, mixGlue) }
+                if (_uiState.value.selectedProjectId == updated.projectId) {
+                    val bundleDir = File(updated.bundlePath)
+                    val file = activeVocalFile(bundleDir, updated, false)
+                    val (bgmFile, bgmInstFile, mixGlue) = activeBgmFiles(bundleDir, updated, false)
+                    withContext(Dispatchers.IO) { mixPlayer.replaceTracks(file, bgmFile, bgmInstFile, mixGlue) }
+                }
             }
         }
     }
@@ -1708,17 +1785,19 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
                 _uiState.update { it.copy(isPolishing = false) }
                 res.onSuccess { polishRes ->
                     replaceProjectInState(polishRes.summary)
-                    _uiState.update {
-                        it.copy(
-                            polishConfig = polishRes.summary.polishConfig,
-                            polishResult = polishRes,
-                        )
+                    if (_uiState.value.selectedProjectId == polishRes.summary.projectId) {
+                        _uiState.update {
+                            it.copy(
+                                polishConfig = polishRes.summary.polishConfig,
+                                polishResult = polishRes,
+                            )
+                        }
+                        val bundleDir = File(polishRes.summary.bundlePath)
+                        val comparingDry = _uiState.value.isComparingDryVocal
+                        val file = activeVocalFile(bundleDir, polishRes.summary, comparingDry)
+                        val (bgmFile, bgmInstFile, mixGlue) = activeBgmFiles(bundleDir, polishRes.summary, comparingDry)
+                        withContext(Dispatchers.IO) { mixPlayer.replaceTracks(file, bgmFile, bgmInstFile, mixGlue) }
                     }
-                    val bundleDir = File(polishRes.summary.bundlePath)
-                    val comparingDry = _uiState.value.isComparingDryVocal
-                    val file = activeVocalFile(bundleDir, polishRes.summary, comparingDry)
-                    val (bgmFile, bgmInstFile, mixGlue) = activeBgmFiles(bundleDir, polishRes.summary, comparingDry)
-                    withContext(Dispatchers.IO) { mixPlayer.replaceTracks(file, bgmFile, bgmInstFile, mixGlue) }
                 }.onFailure { err ->
                     setError(
                         if (err is BridgeException) describeBridgeException(err) else i18n.str(R.string.msg_polish_render_failed),
@@ -1755,7 +1834,7 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
         }
         viewModelScope.launch {
             val res = withContext(Dispatchers.IO) {
-                runCatching {
+                runCatchingCancellable {
                     exportMixWav(
                         bundlePath = project.bundlePath,
                         outputWavPath = outFile.absolutePath,

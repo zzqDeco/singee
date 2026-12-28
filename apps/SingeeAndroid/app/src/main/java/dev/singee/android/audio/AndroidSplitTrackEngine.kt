@@ -16,11 +16,13 @@ import android.os.Process
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import uniffi.singee_bridge.AccompanimentMode
 import uniffi.singee_bridge.AlignmentInputs
 import uniffi.singee_bridge.ProjectSummary
 import uniffi.singee_bridge.TakeRecorder
 import uniffi.singee_bridge.computeAlignmentOffsetMs
+import java.io.IOException
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -37,6 +39,9 @@ data class AndroidAudioTelemetry(
     val vocalClipped: Boolean = false,
     val recordedVocalFrames: Long = 0L,
     val recordedBgmFrames: Long = 0L,
+    val droppedVocalSamples: Long = 0L,
+    val droppedBgmSamples: Long = 0L,
+    val writerError: Boolean = false,
     val isMonitoring: Boolean = false,
     val isRecording: Boolean = false,
     val isSystemCaptureAuthorized: Boolean = false,
@@ -61,6 +66,9 @@ internal class AndroidSplitTrackEngine(private val context: Context) {
 
     private val vocalFramesCounter = AtomicLong(0L)
     private val bgmFramesCounter = AtomicLong(0L)
+    private val droppedVocalSamplesCounter = AtomicLong(0L)
+    private val droppedBgmSamplesCounter = AtomicLong(0L)
+    private val writerFailed = AtomicBoolean(false)
     private val firstVocalNanos = AtomicLong(0L)
     private val firstBgmNanos = AtomicLong(0L)
 
@@ -94,18 +102,21 @@ internal class AndroidSplitTrackEngine(private val context: Context) {
     fun setMode(mode: AccompanimentMode) {
         synchronized(stateLock) {
             check(!recording.get()) { "mode is locked while recording" }
+            if (mode == activeMode) return
             val wasRunning = running.get()
             if (wasRunning) {
                 stopInternalLocked()
             }
             activeMode = mode
-            _telemetry.value = _telemetry.value.copy(
-                activeMode = mode,
-                isMonitoring = false,
-                isRecording = false,
-                bgmPeak = 0f,
-                bgmRms = 0f,
-            )
+            _telemetry.update {
+                it.copy(
+                    activeMode = mode,
+                    isMonitoring = false,
+                    isRecording = false,
+                    bgmPeak = 0f,
+                    bgmRms = 0f,
+                )
+            }
         }
     }
 
@@ -116,9 +127,9 @@ internal class AndroidSplitTrackEngine(private val context: Context) {
     fun setMediaProjection(projection: MediaProjection?) {
         synchronized(stateLock) {
             mediaProjection = projection
-            _telemetry.value = _telemetry.value.copy(
-                isSystemCaptureAuthorized = projection != null,
-            )
+            _telemetry.update {
+                it.copy(isSystemCaptureAuthorized = projection != null)
+            }
         }
     }
 
@@ -200,6 +211,7 @@ internal class AndroidSplitTrackEngine(private val context: Context) {
         val vocalNanos: Long
         val bgmNanos: Long
         val hadBgm: Boolean
+        val hadWriterError: Boolean
 
         synchronized(stateLock) {
             if (!recording.get()) return null
@@ -209,9 +221,14 @@ internal class AndroidSplitTrackEngine(private val context: Context) {
             vocalNanos = firstVocalNanos.get()
             bgmNanos = firstBgmNanos.get()
             hadBgm = bgmFramesCounter.get() > 0L
+            hadWriterError = writerFailed.get()
         }
 
         val recorder = recorderToFinish ?: return null
+        if (hadWriterError) {
+            runCatching { recorder.cancel() }
+            throw IOException("audio writer failed while recording")
+        }
         val offsetMs = computeInitialAlignmentOffsetMs(
             mode = modeAtStop,
             hadBgm = hadBgm,
@@ -238,6 +255,9 @@ internal class AndroidSplitTrackEngine(private val context: Context) {
         writeQueue.clear()
         vocalFramesCounter.set(0L)
         bgmFramesCounter.set(0L)
+        droppedVocalSamplesCounter.set(0L)
+        droppedBgmSamplesCounter.set(0L)
+        writerFailed.set(false)
         firstVocalNanos.set(0L)
         firstBgmNanos.set(0L)
 
@@ -290,15 +310,20 @@ internal class AndroidSplitTrackEngine(private val context: Context) {
             }
         }
 
-        _telemetry.value = _telemetry.value.copy(
-            isMonitoring = true,
-            isRecording = isRec,
-            recordedVocalFrames = 0L,
-            recordedBgmFrames = 0L,
-            vocalClipped = false,
-            activeMode = activeMode,
-            isSystemCaptureAuthorized = mediaProjection != null,
-        )
+        _telemetry.update {
+            it.copy(
+                isMonitoring = true,
+                isRecording = isRec,
+                recordedVocalFrames = 0L,
+                recordedBgmFrames = 0L,
+                droppedVocalSamples = 0L,
+                droppedBgmSamples = 0L,
+                writerError = false,
+                vocalClipped = false,
+                activeMode = activeMode,
+                isSystemCaptureAuthorized = mediaProjection != null,
+            )
+        }
     }
 
     private fun stopInternalLocked() {
@@ -330,16 +355,18 @@ internal class AndroidSplitTrackEngine(private val context: Context) {
         fileAudioTrack = null
         activeRecorder = null
 
-        _telemetry.value = _telemetry.value.copy(
-            vocalPeak = 0f,
-            vocalRms = 0f,
-            bgmPeak = 0f,
-            bgmRms = 0f,
-            vocalClipped = false,
-            isMonitoring = false,
-            isRecording = false,
-            isSystemCaptureAuthorized = mediaProjection != null,
-        )
+        _telemetry.update {
+            it.copy(
+                vocalPeak = 0f,
+                vocalRms = 0f,
+                bgmPeak = 0f,
+                bgmRms = 0f,
+                vocalClipped = false,
+                isMonitoring = false,
+                isRecording = false,
+                isSystemCaptureAuthorized = mediaProjection != null,
+            )
+        }
     }
 
     @SuppressLint("MissingPermission")
@@ -452,16 +479,22 @@ internal class AndroidSplitTrackEngine(private val context: Context) {
             if (isRec && recording.get()) {
                 firstVocalNanos.compareAndSet(0L, nowNs)
                 val copy = block.copyOf(read)
-                writeQueue.offer(PcmWriteEvent.Vocal(copy))
-                vocalFramesCounter.addAndGet(read.toLong())
+                if (writeQueue.offer(PcmWriteEvent.Vocal(copy))) {
+                    vocalFramesCounter.addAndGet(read.toLong())
+                } else {
+                    droppedVocalSamplesCounter.addAndGet(read.toLong())
+                }
             }
             val (peak, rms) = WavFloatIo.peakAndRms(block, read)
-            _telemetry.value = _telemetry.value.copy(
-                vocalPeak = peak,
-                vocalRms = rms,
-                vocalClipped = peak >= 0.99f,
-                recordedVocalFrames = vocalFramesCounter.get(),
-            )
+            _telemetry.update {
+                it.copy(
+                    vocalPeak = peak,
+                    vocalRms = rms,
+                    vocalClipped = peak >= 0.99f,
+                    recordedVocalFrames = vocalFramesCounter.get(),
+                    droppedVocalSamples = droppedVocalSamplesCounter.get(),
+                )
+            }
         }
     }
 
@@ -475,15 +508,21 @@ internal class AndroidSplitTrackEngine(private val context: Context) {
             if (isRec && recording.get()) {
                 firstBgmNanos.compareAndSet(0L, nowNs)
                 val copy = block.copyOf(even)
-                writeQueue.offer(PcmWriteEvent.Bgm(copy))
-                bgmFramesCounter.addAndGet((even / 2).toLong())
+                if (writeQueue.offer(PcmWriteEvent.Bgm(copy))) {
+                    bgmFramesCounter.addAndGet((even / 2).toLong())
+                } else {
+                    droppedBgmSamplesCounter.addAndGet(even.toLong())
+                }
             }
             val (peak, rms) = WavFloatIo.peakAndRms(block, even)
-            _telemetry.value = _telemetry.value.copy(
-                bgmPeak = peak,
-                bgmRms = rms,
-                recordedBgmFrames = bgmFramesCounter.get(),
-            )
+            _telemetry.update {
+                it.copy(
+                    bgmPeak = peak,
+                    bgmRms = rms,
+                    recordedBgmFrames = bgmFramesCounter.get(),
+                    droppedBgmSamples = droppedBgmSamplesCounter.get(),
+                )
+            }
         }
     }
 
@@ -511,15 +550,21 @@ internal class AndroidSplitTrackEngine(private val context: Context) {
             val nowNs = System.nanoTime()
             if (recording.get()) {
                 firstBgmNanos.compareAndSet(0L, nowNs)
-                writeQueue.offer(PcmWriteEvent.Bgm(rawChunk))
-                bgmFramesCounter.addAndGet(frames.toLong())
+                if (writeQueue.offer(PcmWriteEvent.Bgm(rawChunk))) {
+                    bgmFramesCounter.addAndGet(frames.toLong())
+                } else {
+                    droppedBgmSamplesCounter.addAndGet(samples.toLong())
+                }
             }
             val (peak, rms) = WavFloatIo.peakAndRms(rawChunk, samples)
-            _telemetry.value = _telemetry.value.copy(
-                bgmPeak = peak,
-                bgmRms = rms,
-                recordedBgmFrames = bgmFramesCounter.get(),
-            )
+            _telemetry.update {
+                it.copy(
+                    bgmPeak = peak,
+                    bgmRms = rms,
+                    recordedBgmFrames = bgmFramesCounter.get(),
+                    droppedBgmSamples = droppedBgmSamplesCounter.get(),
+                )
+            }
 
             track.write(playBuf, 0, samples, AudioTrack.WRITE_BLOCKING)
             frameCursor += frames
@@ -535,8 +580,26 @@ internal class AndroidSplitTrackEngine(private val context: Context) {
             }
             when (event) {
                 null -> if (!running.get() && writeQueue.isEmpty()) break
-                is PcmWriteEvent.Vocal -> runCatching { recorder.appendVocalPcm(event.mono.asList()) }
-                is PcmWriteEvent.Bgm -> runCatching { recorder.appendBgmPcm(event.interleavedStereo.asList()) }
+                is PcmWriteEvent.Vocal -> {
+                    if (!writerFailed.get()) {
+                        try {
+                            recorder.appendVocalPcm(event.mono.asList())
+                        } catch (_: Throwable) {
+                            writerFailed.set(true)
+                            _telemetry.update { it.copy(writerError = true) }
+                        }
+                    }
+                }
+                is PcmWriteEvent.Bgm -> {
+                    if (!writerFailed.get()) {
+                        try {
+                            recorder.appendBgmPcm(event.interleavedStereo.asList())
+                        } catch (_: Throwable) {
+                            writerFailed.set(true)
+                            _telemetry.update { it.copy(writerError = true) }
+                        }
+                    }
+                }
                 PcmWriteEvent.Stop -> break
             }
         }

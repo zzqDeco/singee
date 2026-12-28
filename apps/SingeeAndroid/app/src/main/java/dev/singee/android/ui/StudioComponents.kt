@@ -38,7 +38,9 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -311,6 +313,8 @@ fun DualTrackWaveformTimeline(
     modifier: Modifier = Modifier,
 ) {
     val safeDuration = durationSec.coerceAtLeast(0.1)
+    val latestOnScrub by rememberUpdatedState(onScrub)
+    val latestOnScrubFinished by rememberUpdatedState(onScrubFinished)
     val playFraction = (currentTimeSec / safeDuration).toFloat().coerceIn(0f, 1f)
     val offsetFraction = ((alignmentOffsetMs / 1000.0) / safeDuration).toFloat().coerceIn(-0.45f, 0.45f)
     val vocalActiveColor = if (isComparingDry) SingeeColors.WarnAmber else SingeeColors.VocalAccent
@@ -327,17 +331,29 @@ fun DualTrackWaveformTimeline(
                 detectTapGestures { offset ->
                     val frac = (offset.x / max(size.width.toFloat(), 1f)).coerceIn(0f, 1f)
                     val t = frac * safeDuration
-                    onScrub(t)
-                    onScrubFinished(t)
+                    latestOnScrub(t)
+                    latestOnScrubFinished(t)
                 }
             }
             .pointerInput(safeDuration) {
+                var lastDragTimeSec = 0.0
                 detectHorizontalDragGestures(
-                    onDragEnd = { onScrubFinished(currentTimeSec.coerceIn(0.0, safeDuration)) },
+                    onDragStart = { offset ->
+                        val frac = (offset.x / max(size.width.toFloat(), 1f)).coerceIn(0f, 1f)
+                        lastDragTimeSec = (frac * safeDuration).coerceIn(0.0, safeDuration)
+                        latestOnScrub(lastDragTimeSec)
+                    },
+                    onDragEnd = {
+                        latestOnScrubFinished(lastDragTimeSec.coerceIn(0.0, safeDuration))
+                    },
+                    onDragCancel = {
+                        latestOnScrubFinished(lastDragTimeSec.coerceIn(0.0, safeDuration))
+                    },
                     onHorizontalDrag = { change, _ ->
                         change.consume()
                         val frac = (change.position.x / max(size.width.toFloat(), 1f)).coerceIn(0f, 1f)
-                        onScrub(frac * safeDuration)
+                        lastDragTimeSec = (frac * safeDuration).coerceIn(0.0, safeDuration)
+                        latestOnScrub(lastDragTimeSec)
                     },
                 )
             },

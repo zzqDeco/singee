@@ -6,6 +6,7 @@ import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import dev.singee.android.R
+import dev.singee.android.audio.DecodedWav
 import dev.singee.android.audio.SINGEE_SAMPLE_RATE_HZ
 import dev.singee.android.audio.WavFloatIo
 import dev.singee.android.i18n.SingeeI18n
@@ -124,24 +125,27 @@ object OnnxDeepFilterNet3Enhancer {
         DfNet3DspProcessor.validate(config)
 
         onProgress(0.02f, i18n.str(R.string.ml_dfnet_reading))
-        val decoded = WavFloatIo.readWav(inputMonoWav)
+        var decoded: DecodedWav? = WavFloatIo.readWav(inputMonoWav)
             ?: throw IllegalStateException(i18n.str(R.string.ml_dfnet_err_read))
-        if (decoded.frameCount <= 0) {
+        val srcFrames = decoded!!.frameCount
+        val srcRate = decoded.sampleRateHz
+        if (srcFrames <= 0) {
             throw IllegalStateException(i18n.str(R.string.ml_dfnet_err_empty))
         }
 
         val targetFrames = max(
             1,
-            (decoded.frameCount.toDouble() * SINGEE_SAMPLE_RATE_HZ.toDouble() / decoded.sampleRateHz.toDouble()).roundToInt(),
+            (srcFrames.toDouble() * SINGEE_SAMPLE_RATE_HZ.toDouble() / srcRate.toDouble()).roundToInt(),
         )
-        val monoNative = WavFloatIo.toMono(decoded.samples, decoded.channels)
-        val inputAtModelRate = WavFloatIo.resampleInterleaved(
-            monoNative,
-            1,
-            decoded.sampleRateHz,
-            config.sampleRateHz,
-        )
-        val modelFrames = inputAtModelRate.size
+        var monoNative: FloatArray? = WavFloatIo.toMono(decoded.samples, decoded.channels)
+        decoded = null
+        var inputAtModelRate: FloatArray? = if (srcRate == config.sampleRateHz) {
+            monoNative!!
+        } else {
+            WavFloatIo.resampleInterleaved(monoNative!!, 1, srcRate, config.sampleRateHz)
+        }
+        monoNative = null
+        val modelFrames = inputAtModelRate!!.size
 
         var peak = 0f
         for (s in inputAtModelRate) {
@@ -153,18 +157,23 @@ object OnnxDeepFilterNet3Enhancer {
         } else {
             1f
         }
-        val analysisInput = if (preGain > 1f) {
-            FloatArray(modelFrames) { inputAtModelRate[it] * preGain }
-        } else {
-            inputAtModelRate
+        if (preGain > 1f) {
+            for (i in inputAtModelRate.indices) {
+                inputAtModelRate[i] *= preGain
+            }
         }
 
         onProgress(0.08f, i18n.str(R.string.ml_dfnet_analyzing))
         val dsp = DfNet3DspProcessor(config)
-        val spectrum = dsp.analyzeWithLatencyPad(analysisInput)
-        val features = dsp.extractShiftedFeatures(spectrum.specRe, spectrum.specIm, spectrum.numFrames)
+        var spectrum: DfNet3DspProcessor.SpectrumResult? = dsp.analyzeWithLatencyPad(inputAtModelRate)
+        inputAtModelRate = null
+        val numFrames = spectrum!!.numFrames
+        var features: DfNet3DspProcessor.FeatureResult? = dsp.extractShiftedFeatures(
+            spectrum.specRe,
+            spectrum.specIm,
+            numFrames,
+        )
 
-        val numFrames = spectrum.numFrames
         val chunkFrames = config.chunkFrames
         val chunkCount = max(1, (numFrames + chunkFrames - 1) / chunkFrames)
         val nbErb = config.nbErb
@@ -172,8 +181,8 @@ object OnnxDeepFilterNet3Enhancer {
         val coefPerFrame = nbDf * config.dfOrder * 2
         val hiddenCount = 5 * 256
 
-        val allMasks = FloatArray(numFrames * nbErb)
-        val allCoefs = FloatArray(numFrames * coefPerFrame)
+        var allMasks: FloatArray? = FloatArray(numFrames * nbErb)
+        var allCoefs: FloatArray? = FloatArray(numFrames * coefPerFrame)
 
         val erbChunkFrames = chunkFrames + 2
         val specChunkFrames = chunkFrames + 6
@@ -196,6 +205,9 @@ object OnnxDeepFilterNet3Enhancer {
             runCatching { opts.addXnnpack(emptyMap()) }
 
             env.createSession(modelFile.absolutePath, opts).use { session ->
+                val feat = features!!
+                val masksRef = allMasks!!
+                val coefsRef = allCoefs!!
                 for (chunkIdx in 0 until chunkCount) {
                     coroutineContext.ensureActive()
                     onProgress(
@@ -208,7 +220,7 @@ object OnnxDeepFilterNet3Enhancer {
                         val srcT = t0 - 2 + dt
                         val dstBase = dt * nbErb
                         if (srcT in 0 until numFrames) {
-                            System.arraycopy(features.featErb, srcT * nbErb, erbChunkBuf, dstBase, nbErb)
+                            System.arraycopy(feat.featErb, srcT * nbErb, erbChunkBuf, dstBase, nbErb)
                         } else {
                             erbChunkBuf.fill(0f, dstBase, dstBase + nbErb)
                         }
@@ -219,8 +231,8 @@ object OnnxDeepFilterNet3Enhancer {
                         val srcT = t0 - 6 + dt
                         val dstBase = dt * nbDf
                         if (srcT in 0 until numFrames) {
-                            System.arraycopy(features.featSpecRe, srcT * nbDf, specChunkBuf, dstBase, nbDf)
-                            System.arraycopy(features.featSpecIm, srcT * nbDf, specChunkBuf, chStride + dstBase, nbDf)
+                            System.arraycopy(feat.featSpecRe, srcT * nbDf, specChunkBuf, dstBase, nbDf)
+                            System.arraycopy(feat.featSpecIm, srcT * nbDf, specChunkBuf, chStride + dstBase, nbDf)
                         } else {
                             specChunkBuf.fill(0f, dstBase, dstBase + nbDf)
                             specChunkBuf.fill(0f, chStride + dstBase, chStride + dstBase + nbDf)
@@ -263,35 +275,39 @@ object OnnxDeepFilterNet3Enhancer {
 
                     val validFrames = min(chunkFrames, numFrames - t0)
                     if (validFrames > 0) {
-                        System.arraycopy(maskChunkOut, 0, allMasks, t0 * nbErb, validFrames * nbErb)
-                        System.arraycopy(coefChunkOut, 0, allCoefs, t0 * coefPerFrame, validFrames * coefPerFrame)
+                        System.arraycopy(maskChunkOut, 0, masksRef, t0 * nbErb, validFrames * nbErb)
+                        System.arraycopy(coefChunkOut, 0, coefsRef, t0 * coefPerFrame, validFrames * coefPerFrame)
                     }
                 }
             }
         }
+        features = null
 
         coroutineContext.ensureActive()
         onProgress(0.92f, i18n.str(R.string.ml_dfnet_synthesizing))
-        val enhanced = dsp.applyEnhancement(
+        dsp.applyEnhancementInPlace(
             specRe = spectrum.specRe,
             specIm = spectrum.specIm,
-            erbMasks = allMasks,
-            dfCoefs = allCoefs,
+            erbMasks = allMasks!!,
+            dfCoefs = allCoefs!!,
             numFrames = numFrames,
             attenuationLimitDb = attenuationLimitDb,
         )
-        val restored = dsp.synthesizeAndTrim(enhanced.outRe, enhanced.outIm, numFrames, modelFrames)
+        allMasks = null
+        allCoefs = null
+
+        val restored = dsp.synthesizeAndTrim(spectrum.specRe, spectrum.specIm, numFrames, modelFrames)
+        spectrum = null
         if (preGain > 1f) {
             val invGain = 1f / preGain
             for (i in restored.indices) restored[i] *= invGain
         }
 
-        val outMono = WavFloatIo.resampleInterleaved(
-            restored,
-            1,
-            config.sampleRateHz,
-            SINGEE_SAMPLE_RATE_HZ,
-        )
+        val outMono = if (config.sampleRateHz == SINGEE_SAMPLE_RATE_HZ) {
+            restored
+        } else {
+            WavFloatIo.resampleInterleaved(restored, 1, config.sampleRateHz, SINGEE_SAMPLE_RATE_HZ)
+        }
         val finalMono = if (outMono.size == targetFrames) outMono else outMono.copyOf(targetFrames)
 
         onProgress(0.97f, i18n.str(R.string.ml_dfnet_saving))
