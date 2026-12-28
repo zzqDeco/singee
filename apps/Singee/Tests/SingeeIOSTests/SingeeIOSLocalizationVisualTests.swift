@@ -93,6 +93,9 @@ final class SingeeIOSLocalizationVisualTests: XCTestCase {
             ("settings", {
                 AnyView(IOSSettingsView(store: store))
             }),
+            ("offline_ai", {
+                AnyView(NavigationStack { IOSOfflineModelsView(store: store) })
+            }),
         ]
 
         print("IOS_VISUAL_SCREENSHOTS_DIR=\(shotDir.path)")

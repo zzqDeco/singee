@@ -126,11 +126,10 @@ private final class ProgressGate: @unchecked Sendable {
     }
 }
 
-/// Top-level workspace destinations in the macOS Phase 1 UI.
+/// Top-level workspace destinations in the macOS studio window.
 enum MacWorkspaceTab: String, Hashable, CaseIterable, Identifiable, Sendable {
     case record
     case projects
-    case settings
 
     var id: Self { self }
 
@@ -140,8 +139,6 @@ enum MacWorkspaceTab: String, Hashable, CaseIterable, Identifiable, Sendable {
             L10n.tr("mac.tab.record")
         case .projects:
             L10n.tr("mac.tab.projects")
-        case .settings:
-            L10n.tr("mac.tab.settings")
         }
     }
 
@@ -151,8 +148,6 @@ enum MacWorkspaceTab: String, Hashable, CaseIterable, Identifiable, Sendable {
             "mic.fill"
         case .projects:
             "music.note.list"
-        case .settings:
-            "gearshape.fill"
         }
     }
 }
@@ -345,6 +340,7 @@ final class SingeeSessionStore {
     private var polishTask: Task<Void, Never>?
     private var calibrationTask: Task<Void, Never>?
     private var modelDownloadTask: Task<Void, Never>?
+    private var storageUsageTask: Task<Void, Never>?
     private var activeStemJobID: UUID?
     private var activeEchoJobID: UUID?
     private var activePolishJobID: UUID?
@@ -461,10 +457,13 @@ final class SingeeSessionStore {
     var echoProjectID: String? = nil
     var echoProgress: Double = 0
     var echoStatusText = ""
-    var echoUseAIResidualCleanup = true
+    var echoUseAIResidualCleanup: Bool
     var lastEchoResults: [String: EchoCancellationResult] = [:]
     var lastEchoUsedAI: [String: Bool] = [:]
     var lastEchoUsedDFNet3: [String: Bool] = [:]
+
+    var projectsStorageBytes: Int64 = 0
+    var modelsStorageBytes: Int64 = 0
 
     var polishConfig: SingeeCore.VocalPolishConfig
     var isComparingDryVocal = false
@@ -515,6 +514,9 @@ final class SingeeSessionStore {
         var defaultPolish = SingeeCore.presetDefaultVocalPolishConfig(preset: Self.preferredDefaultPolishPreset())
         defaultPolish.enabled = false
         self.polishConfig = defaultPolish
+        self.echoUseAIResidualCleanup = UserDefaults.standard.object(
+            forKey: SingeePreferenceKeys.echoUseAIResidualCleanup
+        ) as? Bool ?? true
         if let storedFormat = UserDefaults.standard.string(forKey: SingeePreferenceKeys.macDefaultExportFormat),
            let parsedFormat = MacExportFormat(rawValue: storedFormat)
         {
@@ -684,6 +686,65 @@ final class SingeeSessionStore {
         selectedProjectID.flatMap { lastEchoUsedDFNet3[$0] } ?? false
     }
 
+    func state(for packID: String) -> ModelPackInstallState {
+        switch packID {
+        case denoisePackEntry.id:
+            return denoisePackState
+        case voxglueGeneralPackEntry.id:
+            return voxglueGeneralPackState
+        case voxglueDfnet3PackEntry.id:
+            return voxglueDfnet3PackState
+        default:
+            return stemPackState
+        }
+    }
+
+    func metadata(for packID: String) -> InstalledModelPackMeta? {
+        switch packID {
+        case denoisePackEntry.id:
+            return denoisePackMetadata
+        case voxglueGeneralPackEntry.id:
+            return voxglueGeneralPackMetadata
+        case voxglueDfnet3PackEntry.id:
+            return voxglueDfnet3PackMetadata
+        default:
+            return stemPackMetadata
+        }
+    }
+
+    func entry(for packID: String) -> ModelPackCatalogEntry {
+        switch packID {
+        case denoisePackEntry.id:
+            return denoisePackEntry
+        case voxglueGeneralPackEntry.id:
+            return voxglueGeneralPackEntry
+        case voxglueDfnet3PackEntry.id:
+            return voxglueDfnet3PackEntry
+        default:
+            return stemPackEntry
+        }
+    }
+
+    var voxGluePackIDs: [String] {
+        [voxglueGeneralPackEntry.id, voxglueDfnet3PackEntry.id]
+    }
+
+    var readyCapabilityCount: Int {
+        (stemPackState.isReady ? 1 : 0)
+            + (denoisePackState.isReady ? 1 : 0)
+            + ((voxglueGeneralPackState.isReady && voxglueDfnet3PackState.isReady) ? 1 : 0)
+    }
+
+    var hasDownloadableMissingPacks: Bool {
+        ModelPackCatalog.all.contains { entry in
+            entry.downloadURL != nil && !state(for: entry.id).isInstalled
+        }
+    }
+
+    var pendingLicensePackEntries: [ModelPackCatalogEntry] {
+        ModelPackCatalog.all.filter { state(for: $0.id) == .installedPendingLicense }
+    }
+
     var activeModelSheetEntry: ModelPackCatalogEntry {
         switch activeModelSheetPackID {
         case denoisePackEntry.id:
@@ -761,6 +822,24 @@ final class SingeeSessionStore {
         refreshRunningApps()
         refreshModelPackState()
         reloadProjects(selecting: nil)
+        refreshStorageUsage()
+    }
+
+    func refreshStorageUsage() {
+        storageUsageTask?.cancel()
+        let projectsURL = projectsDirectoryURL
+        let modelsURL = modelPackManager.baseDirectory
+        storageUsageTask = Task { @MainActor [weak self] in
+            let (projBytes, modBytes) = await Task.detached(priority: .utility) {
+                (
+                    SingeeDiskUsage.directoryAllocatedBytes(at: projectsURL),
+                    SingeeDiskUsage.directoryAllocatedBytes(at: modelsURL)
+                )
+            }.value
+            guard !Task.isCancelled, let self else { return }
+            self.projectsStorageBytes = projBytes
+            self.modelsStorageBytes = modBytes
+        }
     }
 
     func shutdown() {
@@ -785,6 +864,8 @@ final class SingeeSessionStore {
         polishTask = nil
         calibrationTask?.cancel()
         calibrationTask = nil
+        storageUsageTask?.cancel()
+        storageUsageTask = nil
         activeStemJobID = nil
         activeEchoJobID = nil
         activePolishJobID = nil
@@ -830,10 +911,6 @@ final class SingeeSessionStore {
             resetMeters()
             telemetry = engine.telemetry()
         }
-        if tab == .settings {
-            refreshDevices()
-            refreshModelPackState()
-        }
         activeTab = tab
     }
 
@@ -841,7 +918,14 @@ final class SingeeSessionStore {
         var count = 0
         if stemPackState == .installedPendingLicense { count += 1 }
         if denoisePackState == .installedPendingLicense { count += 1 }
+        if voxglueGeneralPackState == .installedPendingLicense { count += 1 }
+        if voxglueDfnet3PackState == .installedPendingLicense { count += 1 }
         return count
+    }
+
+    func setEchoUseAIResidualCleanup(_ enabled: Bool) {
+        echoUseAIResidualCleanup = enabled
+        UserDefaults.standard.set(enabled, forKey: SingeePreferenceKeys.echoUseAIResidualCleanup)
     }
 
     func setDefaultExportFormat(_ format: MacExportFormat) {
@@ -1478,6 +1562,7 @@ final class SingeeSessionStore {
                 playbackTime = 0
                 playbackDuration = 0
             }
+            refreshStorageUsage()
         } catch let error as SingeeCore.BridgeError {
             setError(L10n.fmt("mac.err.projects_load_failed_reason", Self.describeBridgeError(error)))
         } catch {
@@ -2090,6 +2175,7 @@ final class SingeeSessionStore {
         voxglueGeneralPackMetadata = modelPackManager.metadata(for: voxglueGeneralPackEntry.id)
         voxglueDfnet3PackState = modelPackManager.status(for: voxglueDfnet3PackEntry.id)
         voxglueDfnet3PackMetadata = modelPackManager.metadata(for: voxglueDfnet3PackEntry.id)
+        refreshStorageUsage()
     }
 
     func openModelPackSheet(packID: String? = nil, pendingAction: PendingAIAction? = nil) {
@@ -2113,10 +2199,29 @@ final class SingeeSessionStore {
     }
 
     func acceptActiveModelPackLicense() {
+        acceptModelPackLicenses(ids: [activeModelSheetEntry.id])
+    }
+
+    func acceptLicense(for packID: String) {
+        acceptModelPackLicenses(ids: [packID])
+    }
+
+    func acceptVoxGlueBundleLicense() {
+        acceptModelPackLicenses(ids: voxGluePackIDs)
+    }
+
+    func acceptAllPendingModelPackLicenses() {
+        acceptModelPackLicenses(ids: pendingLicensePackEntries.map(\.id))
+    }
+
+    func acceptModelPackLicenses(ids: [String]) {
         modelPackErrorMessage = nil
-        let targetEntry = activeModelSheetEntry
+        let pendingIDs = ids.filter { state(for: $0) == .installedPendingLicense }
+        guard !pendingIDs.isEmpty else { return }
         do {
-            _ = try modelPackManager.acceptLicense(for: targetEntry.id)
+            for id in pendingIDs {
+                _ = try modelPackManager.acceptLicense(for: id)
+            }
             refreshModelPackState()
             let action = pendingAIAction
             pendingAIAction = nil
@@ -2131,7 +2236,15 @@ final class SingeeSessionStore {
             case .processAllSelectedProject:
                 requestProcessAllAIForSelectedProject()
             case nil:
-                setInfo(L10n.fmt("mac.info.model_license_accepted", targetEntry.displayName))
+                let label: String
+                if pendingIDs.count == 1, let single = pendingIDs.first {
+                    label = entry(for: single).displayName
+                } else if Set(pendingIDs).isSubset(of: Set(voxGluePackIDs)) {
+                    label = L10n.tr("shared.models.voxglue_bundle.name")
+                } else {
+                    label = L10n.tr("shared.settings.section.offline_ai")
+                }
+                setInfo(L10n.fmt("mac.info.model_license_accepted", label))
             }
         } catch {
             modelPackErrorMessage = Self.describeModelPackError(error)
@@ -2152,19 +2265,38 @@ final class SingeeSessionStore {
     }
 
     func downloadActiveModelPack() {
+        downloadModelPacks(ids: [activeModelSheetEntry.id])
+    }
+
+    func downloadVoxGlueBundle() {
+        downloadModelPacks(ids: voxGluePackIDs)
+    }
+
+    func downloadAllMissingModelPacks() {
+        downloadModelPacks(ids: ModelPackCatalog.all.map(\.id))
+    }
+
+    func downloadModelPacks(ids: [String]) {
         guard !isImportingModelPack else { return }
-        let entry = activeModelSheetEntry
-        guard entry.downloadURL != nil else {
+        let targets = ids.compactMap { id -> ModelPackCatalogEntry? in
+            let candidate = entry(for: id)
+            guard !state(for: candidate.id).isInstalled else { return nil }
+            return candidate
+        }
+        guard !targets.isEmpty else { return }
+        let downloadable = targets.filter { $0.downloadURL != nil }
+        guard !downloadable.isEmpty else {
             modelPackErrorMessage = Self.describeModelPackError(ModelPackError.downloadUnavailable)
             return
         }
 
         isImportingModelPack = true
         modelPackErrorMessage = nil
-        setModelPackState(.downloading(progress: 0.02), for: entry.id)
+        if let first = downloadable.first {
+            setModelPackState(.downloading(progress: 0.02), for: first.id)
+        }
 
         let manager = modelPackManager
-        let packID = entry.id
         modelDownloadTask?.cancel()
         modelDownloadTask = Task { @MainActor [weak self] in
             defer {
@@ -2172,16 +2304,21 @@ final class SingeeSessionStore {
                 self?.modelDownloadTask = nil
             }
             do {
-                _ = try await manager.downloadModelPack(
-                    for: entry,
-                    acceptLicense: false
-                ) { [weak self] progress in
-                    Task { @MainActor [weak self] in
-                        guard let self, self.isImportingModelPack else { return }
-                        self.setModelPackState(.downloading(progress: progress), for: packID)
+                for entry in downloadable {
+                    try Task.checkCancellation()
+                    self?.setModelPackState(.downloading(progress: 0.02), for: entry.id)
+                    let packID = entry.id
+                    _ = try await manager.downloadModelPack(
+                        for: entry,
+                        acceptLicense: false
+                    ) { [weak self] progress in
+                        Task { @MainActor [weak self] in
+                            guard let self, self.isImportingModelPack else { return }
+                            self.setModelPackState(.downloading(progress: progress), for: packID)
+                        }
                     }
+                    self?.refreshModelPackState()
                 }
-                self?.refreshModelPackState()
             } catch is CancellationError {
                 self?.refreshModelPackState()
             } catch {
@@ -2199,6 +2336,11 @@ final class SingeeSessionStore {
     }
 
     func importLocalStemPack() async {
+        await importLocalActiveModelPack()
+    }
+
+    func importLocalModelPack(for packID: String) async {
+        activeModelSheetPackID = packID
         await importLocalActiveModelPack()
     }
 
@@ -2249,30 +2391,63 @@ final class SingeeSessionStore {
     }
 
     func removeActiveModelPack() {
+        removeModelPacks(ids: [activeModelSheetEntry.id])
+    }
+
+    func removeModelPack(id: String) {
+        removeModelPacks(ids: [id])
+    }
+
+    func removeVoxGlueBundle() {
+        removeModelPacks(ids: voxGluePackIDs)
+    }
+
+    func removeModelPacks(ids: [String]) {
         guard !isBusyProcessingAudio && !isImportingModelPack else {
             modelPackErrorMessage = L10n.tr("mac.err.model_remove_busy")
             return
         }
         modelPackErrorMessage = nil
-        let targetEntry = activeModelSheetEntry
-        let targetState = activeModelSheetState
-        if targetState.isInstalled {
-            let packDir = modelPackManager.packDirectory(for: targetEntry.id)
-            let modelURL = packDir.appendingPathComponent("model.aimodel")
-            if targetEntry.id == denoisePackEntry.id {
-                CoreAIDeepFilterNet3Enhancer.purgeCompiledCache(for: modelURL)
-            } else if targetEntry.id == voxglueGeneralPackEntry.id || targetEntry.id == voxglueDfnet3PackEntry.id {
-                CoreAIVoxGlueEngine.purgeCompiledCache(for: modelURL)
+        var removedCount = 0
+        var invalidatedVoxGlue = false
+        do {
+            for packID in ids {
+                let targetEntry = entry(for: packID)
+                let targetState = state(for: packID)
+                if targetState.isInstalled {
+                    let packDir = modelPackManager.packDirectory(for: targetEntry.id)
+                    let modelURL = packDir.appendingPathComponent("model.aimodel")
+                    if targetEntry.id == denoisePackEntry.id {
+                        CoreAIDeepFilterNet3Enhancer.purgeCompiledCache(for: modelURL)
+                    } else if targetEntry.id == voxglueGeneralPackEntry.id || targetEntry.id == voxglueDfnet3PackEntry.id {
+                        CoreAIVoxGlueEngine.purgeCompiledCache(for: modelURL)
+                        invalidatedVoxGlue = true
+                    } else {
+                        CoreAIStemSeparator.purgeCompiledCache(for: modelURL)
+                    }
+                    try modelPackManager.removePack(id: targetEntry.id)
+                    removedCount += 1
+                } else if case .failed = targetState {
+                    try? modelPackManager.removePack(id: targetEntry.id)
+                    removedCount += 1
+                }
+            }
+            if invalidatedVoxGlue {
                 let vg = voxglueEngine
                 Task { await vg.invalidateCache() }
-            } else {
-                CoreAIStemSeparator.purgeCompiledCache(for: modelURL)
             }
-        }
-        do {
-            try modelPackManager.removePack(id: targetEntry.id)
             refreshModelPackState()
-            setInfo(L10n.fmt("mac.info.model_removed", targetEntry.displayName))
+            if removedCount > 0 {
+                let label: String
+                if ids.count == 1, let single = ids.first {
+                    label = entry(for: single).displayName
+                } else if Set(ids) == Set(voxGluePackIDs) {
+                    label = L10n.tr("shared.models.voxglue_bundle.name")
+                } else {
+                    label = L10n.tr("shared.settings.section.offline_ai")
+                }
+                setInfo(L10n.fmt("mac.info.model_removed", label))
+            }
         } catch {
             modelPackErrorMessage = Self.describeModelPackError(error)
         }

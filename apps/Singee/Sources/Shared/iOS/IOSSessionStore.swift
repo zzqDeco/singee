@@ -373,7 +373,14 @@ final class IOSSessionStore {
     var echoProjectID: String?
     var echoProgress: Double = 0
     var echoStatusText = ""
+    var echoUseAIResidualCleanup: Bool
     var lastEchoResults: [String: EchoCancellationResult] = [:]
+
+    var projectsStorageBytes: Int64 = 0
+    var modelsStorageBytes: Int64 = 0
+
+    @ObservationIgnored
+    private var storageUsageTask: Task<Void, Never>?
 
     var polishConfig: SingeeCore.VocalPolishConfig
     var isComparingDryVocal = false
@@ -412,6 +419,9 @@ final class IOSSessionStore {
         var defaultPolish = SingeeCore.presetDefaultVocalPolishConfig(preset: Self.preferredDefaultPolishPreset())
         defaultPolish.enabled = false
         self.polishConfig = defaultPolish
+        self.echoUseAIResidualCleanup = UserDefaults.standard.object(
+            forKey: SingeePreferenceKeys.echoUseAIResidualCleanup
+        ) as? Bool ?? true
 
         if let storedExport = UserDefaults.standard.string(forKey: SingeePreferenceKeys.iosDefaultExportFormat),
            let parsedFormat = IOSExportFormat(rawValue: storedExport)
@@ -610,6 +620,48 @@ final class IOSSessionStore {
         return nil
     }
 
+    var voxGluePackIDs: [String] {
+        [voxglueGeneralPackEntry.id, voxglueDfnet3PackEntry.id]
+    }
+
+    var readyCapabilityCount: Int {
+        (stemPackState.isReady ? 1 : 0)
+            + (denoisePackState.isReady ? 1 : 0)
+            + ((voxglueGeneralPackState.isReady && voxglueDfnet3PackState.isReady) ? 1 : 0)
+    }
+
+    var hasDownloadableMissingPacks: Bool {
+        ModelPackCatalog.all.contains { entry in
+            entry.downloadURL != nil && !state(for: entry.id).isInstalled
+        }
+    }
+
+    var pendingLicensePackEntries: [ModelPackCatalogEntry] {
+        ModelPackCatalog.all.filter { state(for: $0.id) == .installedPendingLicense }
+    }
+
+    func setEchoUseAIResidualCleanup(_ enabled: Bool) {
+        echoUseAIResidualCleanup = enabled
+        UserDefaults.standard.set(enabled, forKey: SingeePreferenceKeys.echoUseAIResidualCleanup)
+    }
+
+    func refreshStorageUsage() {
+        storageUsageTask?.cancel()
+        let projectsURL = projectsDirectoryURL
+        let modelsURL = modelPackManager.baseDirectory
+        storageUsageTask = Task { @MainActor [weak self] in
+            let (projBytes, modBytes) = await Task.detached(priority: .utility) {
+                (
+                    SingeeDiskUsage.directoryAllocatedBytes(at: projectsURL),
+                    SingeeDiskUsage.directoryAllocatedBytes(at: modelsURL)
+                )
+            }.value
+            guard !Task.isCancelled, let self else { return }
+            self.projectsStorageBytes = projBytes
+            self.modelsStorageBytes = modBytes
+        }
+    }
+
     // MARK: - Lifecycle & Pre-Staged Model Scan
 
     func bootstrap() async {
@@ -621,6 +673,7 @@ final class IOSSessionStore {
         refreshModelPackState()
         reloadProjects(selecting: nil)
         await scanPreStagedModelPacks()
+        refreshStorageUsage()
     }
 
     func selectTab(_ tab: IOSWorkspaceTab) {
@@ -645,6 +698,7 @@ final class IOSSessionStore {
         }
         if tab == .settings {
             refreshModelPackState()
+            refreshStorageUsage()
         }
         if tab == .record && selectedMode == .replaykitBroadcast && engine.isSystemBroadcastActive() {
             isSystemBroadcastActive = true
@@ -1278,6 +1332,7 @@ final class IOSSessionStore {
                 playbackTime = 0
                 playbackDuration = 0
             }
+            refreshStorageUsage()
         } catch let error as SingeeCore.BridgeError {
             setError(L10n.fmt("ios.error.load_projects_detail", Self.describeBridgeError(error)))
         } catch {
@@ -2059,6 +2114,7 @@ final class IOSSessionStore {
         voxglueGeneralPackMetadata = modelPackManager.metadata(for: voxglueGeneralPackEntry.id)
         voxglueDfnet3PackState = modelPackManager.status(for: voxglueDfnet3PackEntry.id)
         voxglueDfnet3PackMetadata = modelPackManager.metadata(for: voxglueDfnet3PackEntry.id)
+        refreshStorageUsage()
     }
 
     func openModelPackSheet(pendingAction: IOSPendingAIAction? = nil) {
@@ -2075,10 +2131,25 @@ final class IOSSessionStore {
     }
 
     func acceptLicense(packID: String) {
+        acceptModelPackLicenses(ids: [packID])
+    }
+
+    func acceptVoxGlueBundleLicense() {
+        acceptModelPackLicenses(ids: voxGluePackIDs)
+    }
+
+    func acceptAllPendingModelPackLicenses() {
+        acceptModelPackLicenses(ids: pendingLicensePackEntries.map(\.id))
+    }
+
+    func acceptModelPackLicenses(ids: [String]) {
         modelPackErrorMessage = nil
-        let targetEntry = entry(for: packID)
+        let pendingIDs = ids.filter { state(for: $0) == .installedPendingLicense }
+        guard !pendingIDs.isEmpty else { return }
         do {
-            _ = try modelPackManager.acceptLicense(for: targetEntry.id)
+            for id in pendingIDs {
+                _ = try modelPackManager.acceptLicense(for: id)
+            }
             refreshModelPackState()
             let action = pendingAIAction
             pendingAIAction = nil
@@ -2095,7 +2166,15 @@ final class IOSSessionStore {
             case .processAllSelectedProject:
                 processAllAIForSelectedProject()
             case nil:
-                setInfo(L10n.fmt("ios.model_pack.license_accepted", targetEntry.displayName))
+                let label: String
+                if pendingIDs.count == 1, let single = pendingIDs.first {
+                    label = entry(for: single).displayName
+                } else if Set(pendingIDs).isSubset(of: Set(voxGluePackIDs)) {
+                    label = L10n.tr("shared.models.voxglue_bundle.name")
+                } else {
+                    label = L10n.tr("shared.settings.section.offline_ai")
+                }
+                setInfo(L10n.fmt("ios.model_pack.license_accepted", label))
             }
         } catch {
             modelPackErrorMessage = Self.describeModelPackError(error)
@@ -2116,17 +2195,37 @@ final class IOSSessionStore {
     }
 
     func downloadModelPack(packID: String) {
+        downloadModelPacks(ids: [packID])
+    }
+
+    func downloadVoxGlueBundle() {
+        downloadModelPacks(ids: voxGluePackIDs)
+    }
+
+    func downloadAllMissingModelPacks() {
+        downloadModelPacks(ids: ModelPackCatalog.all.map(\.id))
+    }
+
+    func downloadModelPacks(ids: [String]) {
         guard !isImportingModelPack else { return }
-        let targetEntry = entry(for: packID)
-        guard targetEntry.downloadURL != nil else {
+        let targets = ids.compactMap { id -> ModelPackCatalogEntry? in
+            let candidate = entry(for: id)
+            guard !state(for: candidate.id).isInstalled else { return nil }
+            return candidate
+        }
+        guard !targets.isEmpty else { return }
+        let downloadable = targets.filter { $0.downloadURL != nil }
+        guard !downloadable.isEmpty else {
             modelPackErrorMessage = Self.describeModelPackError(ModelPackError.downloadUnavailable)
             return
         }
 
         isImportingModelPack = true
-        importingPackID = packID
         modelPackErrorMessage = nil
-        setModelPackState(.downloading(progress: 0.02), for: packID)
+        if let first = downloadable.first {
+            importingPackID = first.id
+            setModelPackState(.downloading(progress: 0.02), for: first.id)
+        }
 
         let manager = modelPackManager
         modelDownloadTask?.cancel()
@@ -2137,16 +2236,22 @@ final class IOSSessionStore {
                 self?.modelDownloadTask = nil
             }
             do {
-                _ = try await manager.downloadModelPack(
-                    for: targetEntry,
-                    acceptLicense: false
-                ) { [weak self] progress in
-                    Task { @MainActor [weak self] in
-                        guard let self, self.isImportingModelPack else { return }
-                        self.setModelPackState(.downloading(progress: progress), for: packID)
+                for targetEntry in downloadable {
+                    try Task.checkCancellation()
+                    let packID = targetEntry.id
+                    self?.importingPackID = packID
+                    self?.setModelPackState(.downloading(progress: 0.02), for: packID)
+                    _ = try await manager.downloadModelPack(
+                        for: targetEntry,
+                        acceptLicense: false
+                    ) { [weak self] progress in
+                        Task { @MainActor [weak self] in
+                            guard let self, self.isImportingModelPack else { return }
+                            self.setModelPackState(.downloading(progress: progress), for: packID)
+                        }
                     }
+                    self?.refreshModelPackState()
                 }
-                self?.refreshModelPackState()
                 self?.setInfo(L10n.tr("ios.model_pack.imported_pending_license"))
             } catch is CancellationError {
                 self?.refreshModelPackState()
@@ -2201,30 +2306,59 @@ final class IOSSessionStore {
     }
 
     func removeModelPack(packID: String) {
+        removeModelPacks(ids: [packID])
+    }
+
+    func removeVoxGlueBundle() {
+        removeModelPacks(ids: voxGluePackIDs)
+    }
+
+    func removeModelPacks(ids: [String]) {
         guard !isBusyProcessingAudio && !isImportingModelPack else {
             modelPackErrorMessage = L10n.tr("ios.model_pack.remove_busy")
             return
         }
         modelPackErrorMessage = nil
-        let targetEntry = entry(for: packID)
-        let targetState = state(for: packID)
-        if targetState.isInstalled {
-            let packDir = modelPackManager.packDirectory(for: targetEntry.id)
-            let modelURL = packDir.appendingPathComponent("model.aimodel")
-            if targetEntry.id == denoisePackEntry.id {
-                CoreAIDeepFilterNet3Enhancer.purgeCompiledCache(for: modelURL)
-            } else if targetEntry.id == voxglueGeneralPackEntry.id || targetEntry.id == voxglueDfnet3PackEntry.id {
-                CoreAIVoxGlueEngine.purgeCompiledCache(for: modelURL)
+        var removedCount = 0
+        var invalidatedVoxGlue = false
+        do {
+            for packID in ids {
+                let targetEntry = entry(for: packID)
+                let targetState = state(for: packID)
+                if targetState.isInstalled {
+                    let packDir = modelPackManager.packDirectory(for: targetEntry.id)
+                    let modelURL = packDir.appendingPathComponent("model.aimodel")
+                    if targetEntry.id == denoisePackEntry.id {
+                        CoreAIDeepFilterNet3Enhancer.purgeCompiledCache(for: modelURL)
+                    } else if targetEntry.id == voxglueGeneralPackEntry.id || targetEntry.id == voxglueDfnet3PackEntry.id {
+                        CoreAIVoxGlueEngine.purgeCompiledCache(for: modelURL)
+                        invalidatedVoxGlue = true
+                    } else {
+                        CoreAIStemSeparator.purgeCompiledCache(for: modelURL)
+                    }
+                    try modelPackManager.removePack(id: targetEntry.id)
+                    removedCount += 1
+                } else if case .failed = targetState {
+                    try? modelPackManager.removePack(id: targetEntry.id)
+                    removedCount += 1
+                }
+            }
+            if invalidatedVoxGlue {
                 let vg = voxglueEngine
                 Task { await vg.invalidateCache() }
-            } else {
-                CoreAIStemSeparator.purgeCompiledCache(for: modelURL)
             }
-        }
-        do {
-            try modelPackManager.removePack(id: targetEntry.id)
             refreshModelPackState()
-            setInfo(L10n.fmt("ios.model_pack.removed", targetEntry.displayName))
+            if removedCount > 0 {
+                let label: String
+                if ids.count == 1, let single = ids.first {
+                    label = entry(for: single).displayName
+                } else if Set(ids) == Set(voxGluePackIDs) {
+                    label = L10n.tr("shared.models.voxglue_bundle.name")
+                } else {
+                    label = L10n.tr("shared.settings.section.offline_ai")
+                }
+                setInfo(L10n.fmt("ios.model_pack.removed", label))
+            }
         } catch {
             modelPackErrorMessage = Self.describeModelPackError(error)
         }
@@ -2569,7 +2703,7 @@ final class IOSSessionStore {
 
         let readyStemModelURL: URL?
         let readyStemConfigURL: URL?
-        if supportsCoreAI, case let .ready(modelURL, configURL) = stemPackState {
+        if echoUseAIResidualCleanup, supportsCoreAI, case let .ready(modelURL, configURL) = stemPackState {
             readyStemModelURL = modelURL
             readyStemConfigURL = configURL
         } else {
@@ -2579,7 +2713,8 @@ final class IOSSessionStore {
 
         let readyDenoiseModelURL: URL?
         let readyDenoiseConfigURL: URL?
-        if supportsCoreAI, case let .ready(modelURL, configURL) = denoisePackState {
+        let allowDenoise = !project.hasBgm || echoUseAIResidualCleanup
+        if allowDenoise, supportsCoreAI, case let .ready(modelURL, configURL) = denoisePackState {
             readyDenoiseModelURL = modelURL
             readyDenoiseConfigURL = configURL
         } else {

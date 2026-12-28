@@ -8,13 +8,13 @@ import SwiftUI
 /// Root macOS studio workspace shell with Record and Mix/Export sidebar tabs,
 /// system/light/dark appearance switching, and quick status footer.
 struct MacMainView: View {
+    let store: SingeeSessionStore
+
     @Environment(\.colorScheme) private var colorScheme
     @AppStorage(SingeeAppearanceMode.storageKey)
     private var appearanceRaw: String = SingeeAppearanceMode.system.rawValue
 
-    @State private var store = SingeeSessionStore()
     @State private var localeController = SingeeLocaleController.shared
-    @State private var showStatusSheet = false
     @State private var hoveredTab: MacWorkspaceTab?
 
     private var appearanceMode: SingeeAppearanceMode {
@@ -33,8 +33,6 @@ struct MacMainView: View {
                         RecordView(store: store)
                     case .projects:
                         MixExportView(store: store)
-                    case .settings:
-                        MacSettingsView(store: store, showStatusSheet: $showStatusSheet)
                     }
                 }
                 .id(store.activeTab)
@@ -59,28 +57,6 @@ struct MacMainView: View {
         .environment(\.locale, localeController.activeLocale)
         .onChange(of: localeController.revision) { _, _ in
             store.refreshLocalizedIdleStrings()
-        }
-        .sheet(isPresented: $showStatusSheet) {
-            VStack(spacing: 0) {
-                RootView()
-                Divider()
-                HStack {
-                    Text(L10n.fmt("mac.main.core_version", store.coreVersionText))
-                        .font(.caption.monospaced())
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Button(L10n.tr("mac.common.done")) {
-                        showStatusSheet = false
-                    }
-                    .keyboardShortcut(.defaultAction)
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-                .background(SingeePalette.stageBackground(colorScheme))
-            }
-            .frame(minWidth: 520, idealWidth: 560, minHeight: 520, idealHeight: 580)
-            .preferredColorScheme(appearanceMode.preferredColorScheme)
-            .environment(\.locale, localeController.activeLocale)
         }
         .sheet(
             isPresented: Binding(
@@ -192,12 +168,10 @@ struct MacMainView: View {
         let accent: Color = switch tab {
         case .record: SingeePalette.vocalAccent
         case .projects: SingeePalette.bgmAccent
-        case .settings: SingeePalette.bgmAccent
         }
         let shortcutKey: KeyEquivalent = switch tab {
         case .record: KeyEquivalent("1")
         case .projects: KeyEquivalent("2")
-        case .settings: KeyEquivalent("3")
         }
 
         return Button {
@@ -232,13 +206,6 @@ struct MacMainView: View {
                             isSelected ? accent.opacity(0.16) : Color.primary.opacity(0.08),
                             in: Capsule()
                         )
-                        .accessibilityHidden(true)
-                }
-
-                if tab == .settings && store.pendingLicensePackCount > 0 {
-                    Circle()
-                        .fill(SingeePalette.warnAmber)
-                        .frame(width: 7, height: 7)
                         .accessibilityHidden(true)
                 }
             }
@@ -288,16 +255,40 @@ struct MacMainView: View {
         }
 
         return HStack(spacing: 6) {
-            Circle()
-                .fill(dotColor)
-                .frame(width: 7, height: 7)
-            Text(latencyText)
-                .font(.caption2.weight(.medium).monospacedDigit())
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-            Spacer(minLength: 0)
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(dotColor)
+                    .frame(width: 7, height: 7)
+                Text(latencyText)
+                    .font(.caption2.weight(.medium).monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .studioInset(cornerRadius: 10, padding: 9)
+
+            SettingsLink {
+                ZStack(alignment: .topTrailing) {
+                    Image(systemName: "gearshape")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 18, height: 18)
+
+                    if store.pendingLicensePackCount > 0 {
+                        Circle()
+                            .fill(SingeePalette.warnAmber)
+                            .frame(width: 6, height: 6)
+                            .offset(x: 3, y: -2)
+                    }
+                }
+                .studioInset(cornerRadius: 10, padding: 8)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(L10n.tr("mac.tab.settings"))
+            .accessibilityLabel(L10n.tr("mac.tab.settings"))
+            .accessibilityIdentifier("btn-open-settings")
         }
-        .studioInset(cornerRadius: 10, padding: 9)
     }
 }
 
