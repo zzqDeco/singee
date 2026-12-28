@@ -485,6 +485,21 @@ internal object WavFloatIo {
     }
 
     /**
+     * Encodes [count] floats from [samples] into packed little-endian IEEE-754 bytes
+     * to avoid per-float JVM boxing across UniFFI boundaries.
+     */
+    fun floatsToLeBytes(samples: FloatArray, count: Int = samples.size): ByteArray {
+        val n = count.coerceIn(0, samples.size)
+        if (n == 0) return ByteArray(0)
+        val out = ByteArray(n * 4)
+        val bb = ByteBuffer.wrap(out).order(ByteOrder.LITTLE_ENDIAN)
+        for (i in 0 until n) {
+            bb.putFloat(samples[i])
+        }
+        return out
+    }
+
+    /**
      * Fast strided waveform peak extractor for UI timelines. Parses only the RIFF header
      * and samples up to 96 frames per bucket across `buckets` evenly spaced windows without
      * loading the full WAV file into memory.

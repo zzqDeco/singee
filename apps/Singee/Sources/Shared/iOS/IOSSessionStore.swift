@@ -194,10 +194,11 @@ private final class IOSRecorderPcmSink: IOSPcmCaptureSink, @unchecked Sendable {
 
     func onVocalPcm(_ samples: [Float]) {
         guard !samples.isEmpty else { return }
+        let pcmBytes = samples.withUnsafeBytes { Data($0) }
         lock.withLock {
             guard !isClosed else { return }
             do {
-                try recorder.appendVocalPcm(samples: samples)
+                try recorder.appendVocalPcmLeBytes(pcmF32Le: pcmBytes)
             } catch {
                 writeErrorOccurred = true
             }
@@ -206,10 +207,11 @@ private final class IOSRecorderPcmSink: IOSPcmCaptureSink, @unchecked Sendable {
 
     func onBgmPcm(_ interleavedStereo: [Float]) {
         guard !interleavedStereo.isEmpty else { return }
+        let pcmBytes = interleavedStereo.withUnsafeBytes { Data($0) }
         lock.withLock {
             guard !isClosed else { return }
             do {
-                try recorder.appendBgmPcm(interleavedStereo: interleavedStereo)
+                try recorder.appendBgmPcmLeBytes(pcmF32Le: pcmBytes)
             } catch {
                 writeErrorOccurred = true
             }
@@ -3480,7 +3482,7 @@ final class IOSSessionStore {
                 }
                 if let voxgluePack {
                     do {
-                        let prepared = try SingeeCore.prepareProjectVoxglueJob(
+                        let prepared = try SingeeCore.prepareProjectVoxglueJobBytes(
                             bundlePath: bundlePath,
                             config: config,
                             keySegments: keyHints,
@@ -3491,22 +3493,22 @@ final class IOSSessionStore {
                         if prepared.windowCount > 0 {
                             let vgConfig = try voxgluePack.configURL.map { try VoxGlueModelConfig.load(from: $0) } ?? .defaultV4
                             let predicted = try await inferenceGate.withLock {
-                                try await voxglueRunner.predictCurves(
-                                    featuresFlat: prepared.featuresFlat,
+                                try await voxglueRunner.predictCurvesBytes(
+                                    featuresF32Le: prepared.featuresF32Le,
                                     windowCount: Int(prepared.windowCount),
                                     modelURL: voxgluePack.modelURL,
                                     config: vgConfig
                                 )
                             }
                             try Task.checkCancellation()
-                            let curves = SingeeCore.VoxGlueCurveInput(
+                            let curves = SingeeCore.VoxGlueCurveInputBytes(
                                 windowCount: UInt32(predicted.windowCount),
-                                riderDbFlat: predicted.riderDbFlat,
-                                vocalEqDbFlat: predicted.vocalEqDbFlat,
-                                bgmMidCutDbFlat: predicted.bgmMidCutDbFlat,
-                                globalParamsFlat: predicted.globalParamsFlat
+                                riderDbF32Le: predicted.riderDbF32Le,
+                                vocalEqDbF32Le: predicted.vocalEqDbF32Le,
+                                bgmMidCutDbF32Le: predicted.bgmMidCutDbF32Le,
+                                globalParamsF32Le: predicted.globalParamsF32Le
                             )
-                            let result = try SingeeCore.renderProjectVoxgluePolish(
+                            let result = try SingeeCore.renderProjectVoxgluePolishBytes(
                                 bundlePath: bundlePath,
                                 config: config,
                                 keySegments: keyHints,

@@ -16,6 +16,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.nio.file.Files
 import kotlin.math.PI
 import kotlin.math.abs
@@ -243,5 +245,38 @@ class AndroidDspAndMemoryRegressionTest {
         )
         assertFalse("Uncorrelated vocal should not detect bleed (z=${control.peakZScore})", control.detectedBleed)
         assertNull(control.cleanedSamples)
+    }
+
+    @Test
+    fun floatsToLeBytesEncodesLittleEndianIeee754BitExact() {
+        val samples = floatArrayOf(
+            0f,
+            -0f,
+            1f,
+            -1f,
+            0.25f,
+            -0.75f,
+            Float.MAX_VALUE,
+            Float.MIN_VALUE,
+            Float.POSITIVE_INFINITY,
+            Float.NEGATIVE_INFINITY,
+            Float.NaN,
+        )
+        val bytes = WavFloatIo.floatsToLeBytes(samples)
+        assertEquals(samples.size * 4, bytes.size)
+
+        val bb = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        for (i in samples.indices) {
+            val expectedBits = java.lang.Float.floatToRawIntBits(samples[i])
+            val actualBits = bb.int
+            assertEquals("Mismatch at index $i", expectedBits, actualBits)
+        }
+
+        // Prefix count and empty inputs.
+        val prefix = WavFloatIo.floatsToLeBytes(samples, count = 3)
+        assertEquals(12, prefix.size)
+        assertArrayEquals(bytes.copyOf(12), prefix)
+        assertEquals(0, WavFloatIo.floatsToLeBytes(samples, count = 0).size)
+        assertEquals(0, WavFloatIo.floatsToLeBytes(FloatArray(0)).size)
     }
 }

@@ -59,11 +59,11 @@ import uniffi.singee_bridge.exportMixWav
 import uniffi.singee_bridge.listProjects
 import uniffi.singee_bridge.loadProject
 import uniffi.singee_bridge.platformCapabilities
-import uniffi.singee_bridge.prepareProjectVoxglueJob
+import uniffi.singee_bridge.prepareProjectVoxglueJobBytes
 import uniffi.singee_bridge.presetDefaultVocalPolishConfig
 import uniffi.singee_bridge.renameProject
 import uniffi.singee_bridge.renderProjectVocalPolish
-import uniffi.singee_bridge.renderProjectVoxgluePolish
+import uniffi.singee_bridge.renderProjectVoxgluePolishBytes
 import uniffi.singee_bridge.saveProjectMix
 import uniffi.singee_bridge.saveProjectVocalPolishState
 import uniffi.singee_bridge.validateModeSwitch
@@ -1710,7 +1710,7 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
         if (voxglueReady != null) {
             try {
                 val prepared = withContext(Dispatchers.IO) {
-                    prepareProjectVoxglueJob(
+                    prepareProjectVoxglueJobBytes(
                         bundlePath = project.bundlePath,
                         config = config,
                         keySegments = emptyList(),
@@ -1721,8 +1721,8 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
                 if (prepared.windowCount > 0u) {
                     val curves = inferenceMutex.withLock {
                         withContext(Dispatchers.IO) {
-                            OnnxVoxGlueEngine.predictCurves(
-                                featuresFlat = prepared.featuresFlat,
+                            OnnxVoxGlueEngine.predictCurvesBytes(
+                                featuresF32Le = prepared.featuresF32Le,
                                 windowCount = prepared.windowCount.toInt(),
                                 modelFile = voxglueReady.modelFile,
                                 configFile = voxglueReady.configFile,
@@ -1730,7 +1730,7 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
                         }
                     }
                     return withContext(Dispatchers.IO) {
-                        renderProjectVoxgluePolish(
+                        renderProjectVoxgluePolishBytes(
                             bundlePath = project.bundlePath,
                             config = config,
                             keySegments = emptyList(),

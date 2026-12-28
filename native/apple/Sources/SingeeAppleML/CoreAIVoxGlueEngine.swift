@@ -117,6 +117,32 @@ public struct VoxGluePredictedBuffers: Sendable, Equatable {
     }
 }
 
+/// Packed little-endian IEEE-754 `f32` multi-window neural curves returned by `CoreAIVoxGlueEngine`.
+public struct VoxGluePredictedByteBuffers: Sendable, Equatable {
+    public let windowCount: Int
+    public let riderDbF32Le: Data
+    public let vocalEqDbF32Le: Data
+    public let bgmMidCutDbF32Le: Data
+    public let globalParamsF32Le: Data
+    public let elapsedSeconds: Double
+
+    public init(
+        windowCount: Int,
+        riderDbF32Le: Data,
+        vocalEqDbF32Le: Data,
+        bgmMidCutDbF32Le: Data,
+        globalParamsF32Le: Data,
+        elapsedSeconds: Double
+    ) {
+        self.windowCount = windowCount
+        self.riderDbF32Le = riderDbF32Le
+        self.vocalEqDbF32Le = vocalEqDbF32Le
+        self.bgmMidCutDbF32Le = bgmMidCutDbF32Le
+        self.globalParamsF32Le = globalParamsF32Le
+        self.elapsedSeconds = elapsedSeconds
+    }
+}
+
 /// Thin Apple 27 `CoreAI` neural runner for VoxGlue v4 (`[1, 500, 171]` -> 4 bounded console curves).
 ///
 /// Caches the specialized `AIModel` + `InferenceFunction` in-memory across renders for the active
@@ -251,6 +277,130 @@ public actor CoreAIVoxGlueEngine {
             globalParamsFlat: globalAll,
             elapsedSeconds: Self.elapsedSeconds(since: startTime)
         )
+        #endif
+    }
+
+    /// Zero-boxing byte-buffer inference path consuming packed little-endian IEEE-754 `f32`
+    /// features and returning packed little-endian IEEE-754 `f32` curves.
+    public func predictCurvesBytes(
+        featuresF32Le: Data,
+        windowCount: Int,
+        modelURL: URL,
+        config: VoxGlueModelConfig = .defaultV4,
+        onProgress: (@Sendable (Double) -> Void)? = nil
+    ) async throws -> VoxGluePredictedByteBuffers {
+        #if !canImport(CoreAI)
+        _ = (featuresF32Le, windowCount, modelURL, config, onProgress)
+        throw VoxGlueError.unsupportedOnSimulator
+        #else
+        let startTime = ContinuousClock.now
+        let winFrames = config.windowFrames
+        let featDim = config.inputFeatureDim
+        let eqFrames = config.vocalEqFrames
+        let eqBands = 12
+        let cutBands = 8
+        let globalCount = 10
+
+        guard winFrames > 0, featDim > 0, eqFrames > 0 else {
+            throw VoxGlueError.invalidConfig("VoxGlue config dimensions must be positive.")
+        }
+        guard windowCount > 0 else {
+            throw VoxGlueError.invalidInput("Window count must be positive.")
+        }
+        let perWindowInput = winFrames * featDim
+        let perWindowBytes = perWindowInput * MemoryLayout<Float>.size
+        guard featuresF32Le.count == windowCount * perWindowBytes else {
+            throw VoxGlueError.invalidInput(
+                "Expected \(windowCount * perWindowBytes) input bytes, got \(featuresF32Le.count)."
+            )
+        }
+        try Task.checkCancellation()
+
+        let session = try await loadOrReuseSession(at: modelURL, functionName: config.functionName)
+        let fn = session.function
+
+        var riderAll = Data(capacity: windowCount * winFrames * MemoryLayout<Float>.size)
+        var eqAll = Data(capacity: windowCount * eqFrames * eqBands * MemoryLayout<Float>.size)
+        var cutAll = Data(capacity: windowCount * winFrames * cutBands * MemoryLayout<Float>.size)
+        var globalAll = Data(capacity: windowCount * globalCount * MemoryLayout<Float>.size)
+
+        var inputND = NDArray(shape: [1, winFrames, featDim], scalarType: .float32)
+        var windowSlice = [Float](repeating: 0.0, count: perWindowInput)
+        var riderBuf = [Float](repeating: 0.0, count: winFrames)
+        var eqBuf = [Float](repeating: 0.0, count: eqFrames * eqBands)
+        var cutBuf = [Float](repeating: 0.0, count: winFrames * cutBands)
+        var globalBuf = [Float](repeating: 0.0, count: globalCount)
+
+        for w in 0..<windowCount {
+            try Task.checkCancellation()
+            onProgress?(Double(w) / Double(windowCount))
+
+            let byteStart = featuresF32Le.startIndex + w * perWindowBytes
+            let byteEnd = byteStart + perWindowBytes
+            windowSlice.withUnsafeMutableBytes { dstRaw in
+                _ = featuresF32Le.copyBytes(to: dstRaw, from: byteStart..<byteEnd)
+            }
+            #if _endian(big)
+            for i in 0..<perWindowInput {
+                windowSlice[i] = Float(bitPattern: windowSlice[i].bitPattern.byteSwapped)
+            }
+            #endif
+            try Self.copyToNDArray(windowSlice, expectedShape: [1, winFrames, featDim], into: &inputND)
+
+            var outputs: InferenceFunction.Outputs
+            do {
+                outputs = try await fn.run(inputs: [config.inputTensorName: inputND])
+            } catch {
+                throw VoxGlueError.inferenceFailed("CoreAI VoxGlue inference failed on window \(w + 1).")
+            }
+
+            guard let riderVal = outputs.remove(config.riderOutputName), let riderND = riderVal.ndArray else {
+                throw VoxGlueError.inferenceFailed("Missing output tensor '\(config.riderOutputName)'.")
+            }
+            guard let eqVal = outputs.remove(config.vocalEqOutputName), let eqND = eqVal.ndArray else {
+                throw VoxGlueError.inferenceFailed("Missing output tensor '\(config.vocalEqOutputName)'.")
+            }
+            guard let cutVal = outputs.remove(config.bgmMidCutOutputName), let cutND = cutVal.ndArray else {
+                throw VoxGlueError.inferenceFailed("Missing output tensor '\(config.bgmMidCutOutputName)'.")
+            }
+            guard let globVal = outputs.remove(config.globalParamsOutputName), let globND = globVal.ndArray else {
+                throw VoxGlueError.inferenceFailed("Missing output tensor '\(config.globalParamsOutputName)'.")
+            }
+
+            try Self.copyFromNDArray(riderND, expectedShape: [1, winFrames, 1], into: &riderBuf)
+            try Self.copyFromNDArray(eqND, expectedShape: [1, eqFrames, eqBands], into: &eqBuf)
+            try Self.copyFromNDArray(cutND, expectedShape: [1, winFrames, cutBands], into: &cutBuf)
+            try Self.copyFromNDArray(globND, expectedShape: [1, globalCount], into: &globalBuf)
+
+            Self.appendFloatsLittleEndian(riderBuf, to: &riderAll)
+            Self.appendFloatsLittleEndian(eqBuf, to: &eqAll)
+            Self.appendFloatsLittleEndian(cutBuf, to: &cutAll)
+            Self.appendFloatsLittleEndian(globalBuf, to: &globalAll)
+        }
+
+        _ = session.model
+        onProgress?(1.0)
+        return VoxGluePredictedByteBuffers(
+            windowCount: windowCount,
+            riderDbF32Le: riderAll,
+            vocalEqDbF32Le: eqAll,
+            bgmMidCutDbF32Le: cutAll,
+            globalParamsF32Le: globalAll,
+            elapsedSeconds: Self.elapsedSeconds(since: startTime)
+        )
+        #endif
+    }
+
+    private static func appendFloatsLittleEndian(_ samples: [Float], to data: inout Data) {
+        #if _endian(big)
+        for sample in samples {
+            var le = sample.bitPattern.littleEndian
+            withUnsafeBytes(of: &le) { data.append(contentsOf: $0) }
+        }
+        #else
+        samples.withUnsafeBytes { raw in
+            data.append(contentsOf: raw)
+        }
         #endif
     }
 
