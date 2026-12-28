@@ -124,7 +124,7 @@ internal struct IOSHostTimeTimelineAligner: Sendable {
     }
 }
 
-private final class IOSFileConverterReader: @unchecked Sendable {
+private final class IOSFileConverterReader {
     let file: AVAudioFile
     let buffer: AVAudioPCMBuffer
     var eof = false
@@ -136,19 +136,6 @@ private final class IOSFileConverterReader: @unchecked Sendable {
         }
         self.file = file
         self.buffer = buffer
-    }
-}
-
-private final class IOSAsyncResultBox<T: Sendable>: @unchecked Sendable {
-    private let lock = NSLock()
-    private var result: Result<T, Error>?
-
-    func set(_ value: Result<T, Error>) {
-        lock.withLock { result = value }
-    }
-
-    func get() -> Result<T, Error>? {
-        lock.withLock { result }
     }
 }
 
@@ -441,40 +428,6 @@ public final class IOSAudioEngine: @unchecked Sendable {
     }
 
     // MARK: - Accompaniment Loading (Audio & Video)
-
-    public func loadAccompanimentFile(url: URL) throws(IOSAudioEngineError) -> Double {
-        let didAccess = url.startAccessingSecurityScopedResource()
-        defer {
-            if didAccess {
-                url.stopAccessingSecurityScopedResource()
-            }
-        }
-
-        let decoded: [Float]
-        if let audioSamples = try? Self.decodeAudioFileToInterleavedStereo48k(url: url), !audioSamples.isEmpty {
-            decoded = audioSamples
-        } else {
-            let box = IOSAsyncResultBox<[Float]>()
-            let semaphore = DispatchSemaphore(value: 0)
-            Task.detached(priority: .userInitiated) {
-                do {
-                    let videoAudio = try await Self.decodeVideoAudioTrackToInterleavedStereo48k(url: url)
-                    box.set(.success(videoAudio))
-                } catch {
-                    box.set(.failure(error))
-                }
-                semaphore.signal()
-            }
-            semaphore.wait()
-            switch box.get() {
-            case let .success(samples) where !samples.isEmpty:
-                decoded = samples
-            default:
-                throw .fileLoadFailed
-            }
-        }
-        return try installDecodedAccompaniment(decoded)
-    }
 
     public func loadAccompanimentAsset(url: URL) async throws(IOSAudioEngineError) -> Double {
         let decoded: [Float]
@@ -835,8 +788,8 @@ public final class IOSAudioEngine: @unchecked Sendable {
     private func stopAndDisposeRemoteIOUnitOnlyLocked() {
         if let unit = remoteIOUnit {
             _ = AudioOutputUnitStop(unit)
-            waitForAllCallbacksQuiescence()
             singee_rt_ios_set_remote_io_unit(rtCtx, nil)
+            waitForAllCallbacksQuiescence()
             _ = AudioUnitUninitialize(unit)
             _ = AudioComponentInstanceDispose(unit)
             remoteIOUnit = nil

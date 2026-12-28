@@ -23,8 +23,7 @@ static const float kReverbDamp = 0.35f;
 static const float kReverbAllpassFeedback = 0.50f;
 static const float kVocalClipThreshold = 0.99f;
 
-static _Atomic uint32_t g_active_tap_id = 0u;
-static _Atomic uint32_t g_active_agg_id = 0u;
+static _Atomic uint64_t g_active_tap_pair = 0u;
 
 static inline uint32_t singee_rt_float_to_bits(float value) {
     uint32_t bits = 0u;
@@ -365,22 +364,6 @@ bool singee_rt_meta_ring_push(SingeeRTChunkMetaRing *ring, SingeeRTChunkMeta met
     return true;
 }
 
-static inline bool singee_rt_meta_ring_peek(
-    SingeeRTChunkMetaRing *ring,
-    SingeeRTChunkMeta *out_meta
-) {
-    if (!ring || !ring->storage || !out_meta) {
-        return false;
-    }
-    const uint32_t tail = atomic_load_explicit(&ring->tail, memory_order_relaxed);
-    const uint32_t head = atomic_load_explicit(&ring->head, memory_order_acquire);
-    if (head == tail) {
-        return false;
-    }
-    *out_meta = ring->storage[tail & ring->mask];
-    return true;
-}
-
 bool singee_rt_meta_ring_pop(SingeeRTChunkMetaRing *ring, SingeeRTChunkMeta *out_meta) {
     if (!ring || !ring->storage || !out_meta) {
         return false;
@@ -527,9 +510,18 @@ bool singee_rt_ctx_init(
     atomic_init(&ctx->bgm_meta.tail, 0u);
     atomic_init(&ctx->bgm_meta.dropped_chunks, 0u);
 
+    atomic_init(&ctx->file_bgm_samples_addr, 0u);
     atomic_init(&ctx->file_bgm_total_frames, 0u);
     atomic_init(&ctx->file_bgm_cursor_frame, 0u);
     atomic_init(&ctx->file_playback_active, 0u);
+
+#if TARGET_OS_OSX
+    atomic_init(&ctx->input_unit_addr, 0u);
+    atomic_init(&ctx->output_unit_addr, 0u);
+    atomic_init(&ctx->tap_unit_addr, 0u);
+#elif TARGET_OS_IOS
+    atomic_init(&ctx->remote_io_unit_addr, 0u);
+#endif
 
     atomic_init(&ctx->monitor_enabled, 0u);
     atomic_init(&ctx->reverb_enabled, 0u);
@@ -679,7 +671,11 @@ void singee_rt_ctx_set_recording_active(SingeeRTContext *ctx, bool active) {
     if (!ctx) {
         return;
     }
-    atomic_store_explicit(&ctx->recording_active, active ? 1u : 0u, memory_order_release);
+    atomic_store_explicit(
+        &ctx->recording_active,
+        active ? 1u : 0u,
+        active ? memory_order_release : memory_order_seq_cst
+    );
 }
 
 void singee_rt_ctx_set_emergency_muted(SingeeRTContext *ctx, bool muted) {
@@ -736,7 +732,7 @@ void singee_rt_ctx_set_file_bgm(
     if (!ctx) {
         return;
     }
-    ctx->file_bgm_samples = samples;
+    atomic_store_explicit(&ctx->file_bgm_samples_addr, (uintptr_t)samples, memory_order_release);
     atomic_store_explicit(&ctx->file_bgm_cursor_frame, 0u, memory_order_relaxed);
     atomic_store_explicit(&ctx->file_bgm_total_frames, (samples != NULL) ? total_frames : 0u, memory_order_release);
 }
@@ -751,11 +747,12 @@ void singee_rt_ctx_set_file_playback_active(
     }
     if (active) {
         const uint64_t total = atomic_load_explicit(&ctx->file_bgm_total_frames, memory_order_acquire);
+        const uintptr_t samples_addr = atomic_load_explicit(&ctx->file_bgm_samples_addr, memory_order_acquire);
         const uint64_t clamped_start = (start_frame < total) ? start_frame : total;
         atomic_store_explicit(&ctx->file_bgm_cursor_frame, clamped_start, memory_order_relaxed);
-        atomic_store_explicit(&ctx->file_playback_active, (total > 0u && ctx->file_bgm_samples != NULL) ? 1u : 0u, memory_order_release);
+        atomic_store_explicit(&ctx->file_playback_active, (total > 0u && samples_addr != 0u) ? 1u : 0u, memory_order_release);
     } else {
-        atomic_store_explicit(&ctx->file_playback_active, 0u, memory_order_release);
+        atomic_store_explicit(&ctx->file_playback_active, 0u, memory_order_seq_cst);
     }
 }
 
@@ -809,6 +806,7 @@ bool singee_rt_ctx_any_capture_cb_in_flight(SingeeRTContext *ctx) {
     if (!ctx) {
         return false;
     }
+    atomic_thread_fence(memory_order_seq_cst);
     return atomic_load_explicit(&ctx->input_cb_in_flight, memory_order_acquire) != 0u ||
         atomic_load_explicit(&ctx->tap_cb_in_flight, memory_order_acquire) != 0u ||
         atomic_load_explicit(&ctx->output_cb_in_flight, memory_order_acquire) != 0u;
@@ -818,6 +816,7 @@ bool singee_rt_ctx_output_cb_in_flight(SingeeRTContext *ctx) {
     if (!ctx) {
         return false;
     }
+    atomic_thread_fence(memory_order_seq_cst);
     return atomic_load_explicit(&ctx->output_cb_in_flight, memory_order_acquire) != 0u;
 }
 
@@ -844,11 +843,25 @@ static uint32_t singee_rt_pop_capture_chunk(
         return 0u;
     }
     SingeeRTChunkMeta meta = { 0u, 0u, 0u };
-    if (!singee_rt_meta_ring_peek(meta_ring, &meta) || meta.frames > max_frames) {
-        return 0u;
-    }
     if (!singee_rt_meta_ring_pop(meta_ring, &meta)) {
         return 0u;
+    }
+    if (meta.frames > max_frames) {
+        const uint32_t samples_to_read = max_frames * channels;
+        const uint32_t samples_read = singee_rt_ring_pop(pcm_ring, dst, samples_to_read);
+        const uint32_t excess_samples = (meta.frames - max_frames) * channels;
+        const uint32_t discarded = singee_rt_ring_discard(pcm_ring, excess_samples);
+        if (discarded > 0u) {
+            atomic_fetch_add_explicit(
+                &pcm_ring->dropped_samples,
+                (uint64_t)discarded,
+                memory_order_relaxed
+            );
+        }
+        if (out_host_time) {
+            *out_host_time = meta.host_time;
+        }
+        return samples_read / channels;
     }
     const uint32_t samples_needed = meta.frames * channels;
     const uint32_t samples_read = singee_rt_ring_pop(pcm_ring, dst, samples_needed);
@@ -1049,7 +1062,8 @@ static void singee_rt_process_output_chunk(
 
     if (file_active) {
         bgm_enabled = true;
-        const float *samples = ctx->file_bgm_samples;
+        const float *samples =
+            (const float *)atomic_load_explicit(&ctx->file_bgm_samples_addr, memory_order_acquire);
         const uint64_t total = atomic_load_explicit(&ctx->file_bgm_total_frames, memory_order_acquire);
         const uint64_t cursor = atomic_load_explicit(&ctx->file_bgm_cursor_frame, memory_order_relaxed);
         uint32_t copy_frames = 0u;
@@ -1162,28 +1176,86 @@ static void singee_rt_process_output_chunk(
         dsp->consecutive_clip_frames = 0u;
     }
 
+    const bool vocal_silent =
+        (!monitor_enabled || emergency_muted) &&
+        (v_gain <= 1e-7f) &&
+        (target_vocal_gain <= 1e-7f);
+    const bool reverb_silent =
+        (!reverb_enabled) &&
+        (r_wet <= 1e-7f) &&
+        (target_reverb_wet <= 1e-7f);
+
+    if (vocal_silent) {
+        v_gain = 0.0f;
+        r_wet = 0.0f;
+        const bool bgm_silent =
+            emergency_muted ||
+            (!bgm_enabled && (b_gain <= 1e-7f) && (target_bgm_gain <= 1e-7f));
+        if (bgm_silent) {
+            memset(out_interleaved_stereo, 0, (size_t)stereo_samples * sizeof(float));
+            if (!bgm_enabled && (b_gain <= 1e-7f) && (target_bgm_gain <= 1e-7f)) {
+                b_gain = 0.0f;
+            } else if (fabsf(b_gain - target_bgm_gain) > 1e-7f) {
+                for (uint32_t i = 0u; i < num_frames; ++i) {
+                    b_gain = singee_apple_rt_smooth_gain(b_gain, target_bgm_gain, SINGEE_RT_GAIN_SMOOTH_COEFF);
+                }
+            } else {
+                b_gain = target_bgm_gain;
+            }
+            if (fabsf(fade - target_fade) > 1e-7f) {
+                for (uint32_t i = 0u; i < num_frames; ++i) {
+                    fade = singee_apple_rt_smooth_gain(fade, target_fade, SINGEE_RT_FADE_SMOOTH_COEFF);
+                }
+            } else {
+                fade = target_fade;
+            }
+        } else {
+            for (uint32_t i = 0u; i < num_frames; ++i) {
+                b_gain = singee_apple_rt_smooth_gain(b_gain, target_bgm_gain, SINGEE_RT_GAIN_SMOOTH_COEFF);
+                fade = singee_apple_rt_smooth_gain(fade, target_fade, SINGEE_RT_FADE_SMOOTH_COEFF);
+                const float gain = b_gain * fade;
+                out_interleaved_stereo[i * 2u] =
+                    singee_apple_rt_clamp_sample(ctx->out_bgm_scratch[i * 2u] * gain);
+                out_interleaved_stereo[i * 2u + 1u] =
+                    singee_apple_rt_clamp_sample(ctx->out_bgm_scratch[i * 2u + 1u] * gain);
+            }
+        }
+
+        dsp->current_vocal_gain = v_gain;
+        dsp->current_bgm_gain = b_gain;
+        dsp->current_reverb_wet = r_wet;
+        dsp->current_fade_gain = fade;
+        return;
+    }
+
+    if (reverb_silent) {
+        r_wet = 0.0f;
+    }
+
     for (uint32_t i = 0u; i < num_frames; ++i) {
         v_gain = singee_apple_rt_smooth_gain(v_gain, emergency_muted ? 0.0f : target_vocal_gain, SINGEE_RT_GAIN_SMOOTH_COEFF);
         b_gain = singee_apple_rt_smooth_gain(b_gain, target_bgm_gain, SINGEE_RT_GAIN_SMOOTH_COEFF);
-        r_wet = singee_apple_rt_smooth_gain(r_wet, target_reverb_wet, SINGEE_RT_GAIN_SMOOTH_COEFF);
         fade = singee_apple_rt_smooth_gain(fade, target_fade, SINGEE_RT_FADE_SMOOTH_COEFF);
 
         const float dry_raw = ctx->out_vocal_scratch[i];
         const float hpf_vocal = singee_rt_biquad_process(&dsp->vocal_hpf, dry_raw);
 
-        // Constant-time stereo Schroeder/Freeverb-style reverb (zero lookahead).
-        const float rev_in = (reverb_enabled && monitor_enabled && !emergency_muted)
-            ? (hpf_vocal * kReverbInputGain)
-            : 0.0f;
         float wet_l = 0.0f;
         float wet_r = 0.0f;
-        for (uint32_t c = 0u; c < SINGEE_RT_NUM_COMBS; ++c) {
-            wet_l += singee_rt_comb_process(&dsp->combs_l[c], rev_in);
-            wet_r += singee_rt_comb_process(&dsp->combs_r[c], rev_in);
-        }
-        for (uint32_t a = 0u; a < SINGEE_RT_NUM_ALLPASS; ++a) {
-            wet_l = singee_rt_allpass_process(&dsp->allpass_l[a], wet_l);
-            wet_r = singee_rt_allpass_process(&dsp->allpass_r[a], wet_r);
+        if (!reverb_silent) {
+            r_wet = singee_apple_rt_smooth_gain(r_wet, target_reverb_wet, SINGEE_RT_GAIN_SMOOTH_COEFF);
+            // Constant-time stereo Schroeder/Freeverb-style reverb (zero lookahead).
+            const float rev_in = (reverb_enabled && monitor_enabled && !emergency_muted)
+                ? (hpf_vocal * kReverbInputGain)
+                : 0.0f;
+            for (uint32_t c = 0u; c < SINGEE_RT_NUM_COMBS; ++c) {
+                wet_l += singee_rt_comb_process(&dsp->combs_l[c], rev_in);
+                wet_r += singee_rt_comb_process(&dsp->combs_r[c], rev_in);
+            }
+            for (uint32_t a = 0u; a < SINGEE_RT_NUM_ALLPASS; ++a) {
+                wet_l = singee_rt_allpass_process(&dsp->allpass_l[a], wet_l);
+                wet_r = singee_rt_allpass_process(&dsp->allpass_r[a], wet_r);
+            }
         }
 
         if (emergency_muted) {
@@ -1192,8 +1264,12 @@ static void singee_rt_process_output_chunk(
             continue;
         }
 
-        const float vocal_l = (hpf_vocal * (1.0f - r_wet) + wet_l * r_wet) * v_gain;
-        const float vocal_r = (hpf_vocal * (1.0f - r_wet) + wet_r * r_wet) * v_gain;
+        const float vocal_l = reverb_silent
+            ? (hpf_vocal * v_gain)
+            : ((hpf_vocal * (1.0f - r_wet) + wet_l * r_wet) * v_gain);
+        const float vocal_r = reverb_silent
+            ? vocal_l
+            : ((hpf_vocal * (1.0f - r_wet) + wet_r * r_wet) * v_gain);
         const float bgm_l = ctx->out_bgm_scratch[i * 2u] * b_gain;
         const float bgm_r = ctx->out_bgm_scratch[i * 2u + 1u] * b_gain;
 
@@ -1261,17 +1337,16 @@ void singee_rt_process_output_block(
 // --- Global atomic cleanup registry ---
 
 void singee_rt_register_active_tap(uint32_t tap_id, uint32_t agg_id) {
-    atomic_store_explicit(&g_active_tap_id, tap_id, memory_order_release);
-    atomic_store_explicit(&g_active_agg_id, agg_id, memory_order_release);
+    const uint64_t packed = (((uint64_t)tap_id) << 32) | (uint64_t)agg_id;
+    atomic_store_explicit(&g_active_tap_pair, packed, memory_order_release);
 }
 
 void singee_rt_take_active_tap(uint32_t *out_tap_id, uint32_t *out_agg_id) {
-    const uint32_t tap_id = atomic_exchange_explicit(&g_active_tap_id, 0u, memory_order_acq_rel);
-    const uint32_t agg_id = atomic_exchange_explicit(&g_active_agg_id, 0u, memory_order_acq_rel);
+    const uint64_t packed = atomic_exchange_explicit(&g_active_tap_pair, 0u, memory_order_acq_rel);
     if (out_tap_id) {
-        *out_tap_id = tap_id;
+        *out_tap_id = (uint32_t)(packed >> 32);
     }
     if (out_agg_id) {
-        *out_agg_id = agg_id;
+        *out_agg_id = (uint32_t)(packed & 0xffffffffu);
     }
 }

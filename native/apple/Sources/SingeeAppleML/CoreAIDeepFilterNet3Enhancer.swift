@@ -653,19 +653,21 @@ public final class CoreAIDeepFilterNet3Enhancer: Sendable {
         try Task.checkCancellation()
 
         onProgress?(0.02, "Reading vocal audio")
-        let native: LoadedMonoAudio
+        var monoNative: LoadedMonoAudio?
         do {
-            native = try OfflineAudioIO.readMonoNative(from: inputMonoURL)
+            monoNative = try OfflineAudioIO.readMonoNative(from: inputMonoURL)
         } catch let err as OfflineAudioIOError {
             throw Self.mapIOError(err)
         }
-        guard native.sourceFrameCount > 0 else {
+        guard let loadedNative = monoNative, loadedNative.sourceFrameCount > 0 else {
             throw VocalDenoiseError.invalidAudio("Input vocal audio file is empty.")
         }
+        let sourceFrameCount = loadedNative.sourceFrameCount
+        let sourceSampleRateHz = loadedNative.sourceSampleRateHz
 
         let targetFrames = OfflineAudioIO.targetFrameCount(
-            sourceFrames: native.sourceFrameCount,
-            sourceSampleRateHz: native.sourceSampleRateHz,
+            sourceFrames: sourceFrameCount,
+            sourceSampleRateHz: sourceSampleRateHz,
             outputSampleRateHz: outputSampleRateHz
         )
 
@@ -678,42 +680,46 @@ public final class CoreAIDeepFilterNet3Enhancer: Sendable {
 
         onProgress?(0.10, "Analyzing 48 kHz spectrum")
         let modelFrames = OfflineAudioIO.targetFrameCount(
-            sourceFrames: native.sourceFrameCount,
-            sourceSampleRateHz: native.sourceSampleRateHz,
+            sourceFrames: sourceFrameCount,
+            sourceSampleRateHz: sourceSampleRateHz,
             outputSampleRateHz: config.sampleRateHz
         )
-        let inputAtModelRate: [Float]
+        var analysisInput: [Float]
         do {
-            inputAtModelRate = try OfflineAudioIO.resampleMono(
-                native.samples,
-                fromRate: native.sourceSampleRateHz,
+            analysisInput = try OfflineAudioIO.resampleMono(
+                loadedNative.samples,
+                fromRate: sourceSampleRateHz,
                 toRate: Double(config.sampleRateHz),
                 targetFrames: modelFrames
             )
         } catch let err as OfflineAudioIOError {
             throw Self.mapIOError(err)
         }
+        monoNative = nil
 
         // Normalize quiet built-in mic recordings into DeepFilterNet3's nominal -6 dBFS
         // training envelope (capped at +24 dB) before STFT so libDF's fixed UNIT_NORM_INIT
         // and -100 dB ERB power floor never suppress soft opening singing phrases; divide
         // back by the exact same scalar after iSTFT for strictly unity output gain.
         var peak: Float = 0.0
-        if !inputAtModelRate.isEmpty {
-            vDSP_maxmgv(inputAtModelRate, 1, &peak, vDSP_Length(inputAtModelRate.count))
+        if !analysisInput.isEmpty {
+            vDSP_maxmgv(analysisInput, 1, &peak, vDSP_Length(analysisInput.count))
         }
         let preGain: Float = (peak.isFinite && peak >= 1e-4 && peak < 0.5)
             ? min(16.0, 0.5 / peak)
             : 1.0
-        var analysisInput = inputAtModelRate
         if preGain > 1.0, !analysisInput.isEmpty {
             var gain = preGain
-            vDSP_vsmul(inputAtModelRate, 1, &gain, &analysisInput, 1, vDSP_Length(analysisInput.count))
+            analysisInput.withUnsafeMutableBufferPointer { buf in
+                guard let base = buf.baseAddress else { return }
+                vDSP_vsmul(base, 1, &gain, base, 1, vDSP_Length(buf.count))
+            }
         }
 
         let dsp = try DFNet3DSPProcessor(config: config)
-        let (specRe, specIm, numFrames) = dsp.analyzeWithLatencyPad(analysisInput)
-        let (featErb, featSpecRe, featSpecIm) = dsp.extractShiftedFeatures(
+        var (specRe, specIm, numFrames) = dsp.analyzeWithLatencyPad(analysisInput)
+        analysisInput = []
+        var (featErb, featSpecRe, featSpecIm) = dsp.extractShiftedFeatures(
             specRe: specRe,
             specIm: specIm,
             numFrames: numFrames
@@ -830,10 +836,13 @@ public final class CoreAIDeepFilterNet3Enhancer: Sendable {
         }
 
         _ = model
+        featErb = []
+        featSpecRe = []
+        featSpecIm = []
 
         try Task.checkCancellation()
         onProgress?(0.92, "Synthesizing 48 kHz clean vocal")
-        let (enhRe, enhIm) = dsp.applyEnhancement(
+        var (enhRe, enhIm) = dsp.applyEnhancement(
             specRe: specRe,
             specIm: specIm,
             erbMasks: allMasks,
@@ -841,17 +850,25 @@ public final class CoreAIDeepFilterNet3Enhancer: Sendable {
             numFrames: numFrames,
             attenuationLimitDb: attenuationLimitDb
         )
+        specRe = []
+        specIm = []
+        allMasks = []
+        allCoefs = []
+
         var enhancedAtModelRate = dsp.synthesizeAndTrim(
             specRe: enhRe,
             specIm: enhIm,
             numFrames: numFrames,
             origFrameCount: modelFrames
         )
+        enhRe = []
+        enhIm = []
         if preGain > 1.0, !enhancedAtModelRate.isEmpty {
             var invGain = 1.0 / preGain
-            var restored = [Float](repeating: 0.0, count: enhancedAtModelRate.count)
-            vDSP_vsmul(enhancedAtModelRate, 1, &invGain, &restored, 1, vDSP_Length(enhancedAtModelRate.count))
-            enhancedAtModelRate = restored
+            enhancedAtModelRate.withUnsafeMutableBufferPointer { buf in
+                guard let base = buf.baseAddress else { return }
+                vDSP_vsmul(base, 1, &invGain, base, 1, vDSP_Length(buf.count))
+            }
         }
 
         let outMono: [Float]
@@ -901,6 +918,7 @@ public final class CoreAIDeepFilterNet3Enhancer: Sendable {
             SpecializationOptions(preferredComputeUnitKind: .neuralEngine),
             .default,
         ]
+        var lastError: Error?
         for options in candidates {
             try Task.checkCancellation()
             do {
@@ -919,10 +937,12 @@ public final class CoreAIDeepFilterNet3Enhancer: Sendable {
             } catch let err as VocalDenoiseError {
                 throw err
             } catch {
+                lastError = error
                 continue
             }
         }
-        throw VocalDenoiseError.modelLoadFailed("Failed to specialize CoreAI DeepFilterNet3 model.")
+        let detail = lastError.map { " (\($0.localizedDescription))" } ?? ""
+        throw VocalDenoiseError.modelLoadFailed("Failed to specialize CoreAI DeepFilterNet3 model\(detail).")
     }
 
     private static func expectedContiguousStrides(for shape: [Int]) -> [Int] {

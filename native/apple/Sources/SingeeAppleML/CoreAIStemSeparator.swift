@@ -480,14 +480,14 @@ public final class CoreAIStemSeparator: Sendable {
         onProgress: (@Sendable (Double, String) -> Void)? = nil
     ) async throws -> StemSeparationResult {
         let startTime = ContinuousClock.now
-        let (native, instL, instR, targetFrames, chunkCount) = try await runSeparation(
+        let (_, instL, instR, targetFrames, chunkCount) = try await runSeparation(
             inputURL: inputURL,
             modelURL: modelURL,
             config: config,
             outputSampleRateHz: outputSampleRateHz,
+            retainNativeInput: false,
             onProgress: onProgress
         )
-        _ = native
 
         try Task.checkCancellation()
         onProgress?(0.95, "Saving audio")
@@ -522,40 +522,49 @@ public final class CoreAIStemSeparator: Sendable {
         onProgress: (@Sendable (Double, String) -> Void)? = nil
     ) async throws -> StemSeparationResult {
         let startTime = ContinuousClock.now
-        let (native, instL, instR, targetFrames, chunkCount) = try await runSeparation(
+        var (nativeOpt, instL, instR, targetFrames, chunkCount) = try await runSeparation(
             inputURL: inputMonoOrStereoURL,
             modelURL: modelURL,
             config: config,
             outputSampleRateHz: outputSampleRateHz,
+            retainNativeInput: true,
             onProgress: onProgress
         )
+        guard let native = nativeOpt else {
+            throw StemSeparationError.ioFailure("Native input audio was unexpectedly released.")
+        }
 
         try Task.checkCancellation()
         onProgress?(0.94, "Extracting vocal")
 
+        let sourceSampleRateHz = native.sourceSampleRateHz
         let nativeCount = min(native.left.count, native.right.count)
         var monoNative = [Float](repeating: 0, count: nativeCount)
         for i in 0..<nativeCount {
             monoNative[i] = 0.5 * (native.left[i] + native.right[i])
         }
+        nativeOpt = nil
 
         let monoAtOutRate: [Float]
         do {
             monoAtOutRate = try OfflineAudioIO.resampleMono(
                 monoNative,
-                fromRate: native.sourceSampleRateHz,
+                fromRate: sourceSampleRateHz,
                 toRate: Double(outputSampleRateHz),
                 targetFrames: targetFrames
             )
         } catch let err as OfflineAudioIOError {
             throw Self.mapIOError(err)
         }
+        monoNative = []
 
         var vocal = [Float](repeating: 0, count: targetFrames)
         for i in 0..<targetFrames {
             let m = monoAtOutRate[i]
             vocal[i] = 0.5 * ((m - instL[i]) + (m - instR[i]))
         }
+        instL = []
+        instR = []
 
         onProgress?(0.97, "Saving audio")
         do {
@@ -586,29 +595,32 @@ public final class CoreAIStemSeparator: Sendable {
         modelURL: URL,
         config: StemModelConfig,
         outputSampleRateHz: Int,
+        retainNativeInput: Bool,
         onProgress: (@Sendable (Double, String) -> Void)?
-    ) async throws -> (native: LoadedStereoAudio, instL: [Float], instR: [Float], targetFrames: Int, chunkCount: Int) {
+    ) async throws -> (native: LoadedStereoAudio?, instL: [Float], instR: [Float], targetFrames: Int, chunkCount: Int) {
         #if !canImport(CoreAI)
-        _ = (inputURL, modelURL, config, outputSampleRateHz, onProgress)
+        _ = (inputURL, modelURL, config, outputSampleRateHz, retainNativeInput, onProgress)
         throw StemSeparationError.unsupportedOnSimulator
         #else
         try Self.validate(config: config, outputSampleRateHz: outputSampleRateHz)
         try Task.checkCancellation()
 
         onProgress?(0.02, "Reading audio")
-        let native: LoadedStereoAudio
+        var native: LoadedStereoAudio?
         do {
             native = try OfflineAudioIO.readStereoNative(from: inputURL)
         } catch let err as OfflineAudioIOError {
             throw Self.mapIOError(err)
         }
-        guard native.sourceFrameCount > 0 else {
+        guard let loadedNative = native, loadedNative.sourceFrameCount > 0 else {
             throw StemSeparationError.invalidAudio("Input audio file is empty.")
         }
+        let sourceFrameCount = loadedNative.sourceFrameCount
+        let sourceSampleRateHz = loadedNative.sourceSampleRateHz
 
         let targetFrames = OfflineAudioIO.targetFrameCount(
-            sourceFrames: native.sourceFrameCount,
-            sourceSampleRateHz: native.sourceSampleRateHz,
+            sourceFrames: sourceFrameCount,
+            sourceSampleRateHz: sourceSampleRateHz,
             outputSampleRateHz: outputSampleRateHz
         )
 
@@ -621,21 +633,25 @@ public final class CoreAIStemSeparator: Sendable {
 
         onProgress?(0.10, "Preparing audio")
         let modelFrames = OfflineAudioIO.targetFrameCount(
-            sourceFrames: native.sourceFrameCount,
-            sourceSampleRateHz: native.sourceSampleRateHz,
+            sourceFrames: sourceFrameCount,
+            sourceSampleRateHz: sourceSampleRateHz,
             outputSampleRateHz: config.sampleRateHz
         )
-        let (inL, inR): ([Float], [Float])
+        var inL: [Float]
+        var inR: [Float]
         do {
             (inL, inR) = try OfflineAudioIO.resampleStereo(
-                left: native.left,
-                right: native.right,
-                fromRate: native.sourceSampleRateHz,
+                left: loadedNative.left,
+                right: loadedNative.right,
+                fromRate: sourceSampleRateHz,
                 toRate: Double(config.sampleRateHz),
                 targetFrames: modelFrames
             )
         } catch let err as OfflineAudioIOError {
             throw Self.mapIOError(err)
+        }
+        if !retainNativeInput {
+            native = nil
         }
 
         let stft = try MDXSTFTProcessor(nFft: config.nFft, hopLength: config.hopLength, dimF: config.dimF)
@@ -679,6 +695,10 @@ public final class CoreAIStemSeparator: Sendable {
         for i in 0..<modelFrames {
             paddedL[trim + i] = inL[i] * preGain
             paddedR[trim + i] = inR[i] * preGain
+        }
+        if config.primaryStem == .instrumental {
+            inL = []
+            inR = []
         }
 
         var accumL = [Float](repeating: 0, count: modelFrames)
@@ -781,6 +801,14 @@ public final class CoreAIStemSeparator: Sendable {
 
         // Ensure model is kept alive solely through the inference loop above.
         _ = model
+        paddedL = []
+        paddedR = []
+        inL = []
+        inR = []
+        inputSpec = []
+        outputSpec = []
+        predL = []
+        predR = []
 
         for i in 0..<modelFrames {
             let w = weightSum[i]
@@ -790,6 +818,7 @@ public final class CoreAIStemSeparator: Sendable {
                 accumR[i] *= inv
             }
         }
+        weightSum = []
 
         onProgress?(0.92, "Resampling output")
         let (outL, outR): ([Float], [Float])
@@ -819,6 +848,7 @@ public final class CoreAIStemSeparator: Sendable {
             SpecializationOptions(preferredComputeUnitKind: .gpu),
             .default,
         ]
+        var lastError: Error?
         for options in candidates {
             try Task.checkCancellation()
             do {
@@ -837,10 +867,12 @@ public final class CoreAIStemSeparator: Sendable {
             } catch let err as StemSeparationError {
                 throw err
             } catch {
+                lastError = error
                 continue
             }
         }
-        throw StemSeparationError.modelLoadFailed("Failed to specialize CoreAI model.")
+        let detail = lastError.map { " (\($0.localizedDescription))" } ?? ""
+        throw StemSeparationError.modelLoadFailed("Failed to specialize CoreAI model\(detail).")
     }
 
     internal static func copySpectrogram(

@@ -512,7 +512,9 @@ internal enum OfflineAudioIO: Sendable {
             return []
         }
         if abs(fromRate - toRate) < 1e-3 {
-            return fitLength(input, to: expectedFrames)
+            var fitted = input
+            fitLengthInPlace(&fitted, to: expectedFrames)
+            return fitted
         }
 
         guard let inFormat = AVAudioFormat(
@@ -600,18 +602,18 @@ internal enum OfflineAudioIO: Sendable {
             }
         }
 
-        return fitLength(rawOutput, to: expectedFrames)
+        fitLengthInPlace(&rawOutput, to: expectedFrames)
+        return rawOutput
     }
 
-    private static func fitLength(_ samples: [Float], to count: Int) -> [Float] {
+    private static func fitLengthInPlace(_ samples: inout [Float], to count: Int) {
         if samples.count == count {
-            return samples
+            return
         }
         if samples.count > count {
-            return Array(samples.prefix(count))
+            samples.removeSubrange(count..<samples.count)
+            return
         }
-        var padded = samples
-        padded.append(contentsOf: repeatElement(Float(0.0), count: count - samples.count))
-        return padded
+        samples.append(contentsOf: repeatElement(Float(0.0), count: count - samples.count))
     }
 }

@@ -269,6 +269,7 @@ public actor CoreAIVoxGlueEngine {
             SpecializationOptions(preferredComputeUnitKind: .gpu),
             .default,
         ]
+        var lastError: Error?
         for options in candidates {
             try Task.checkCancellation()
             do {
@@ -294,10 +295,12 @@ public actor CoreAIVoxGlueEngine {
             } catch let err as VoxGlueError {
                 throw err
             } catch {
+                lastError = error
                 continue
             }
         }
-        throw VoxGlueError.modelLoadFailed("Failed to specialize CoreAI VoxGlue v4 model.")
+        let detail = lastError.map { " (\($0.localizedDescription))" } ?? ""
+        throw VoxGlueError.modelLoadFailed("Failed to specialize CoreAI VoxGlue v4 model\(detail).")
     }
 
     private static func expectedContiguousStrides(for shape: [Int]) -> [Int] {

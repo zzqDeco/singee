@@ -19,7 +19,7 @@ void singee_rt_ios_set_remote_io_unit(SingeeRTContext *ctx, AudioUnit unit) {
     if (!ctx) {
         return;
     }
-    ctx->remote_io_unit = unit;
+    atomic_store_explicit(&ctx->remote_io_unit_addr, (uintptr_t)unit, memory_order_release);
 }
 
 OSStatus singee_rt_ios_input_cb(
@@ -32,11 +32,16 @@ OSStatus singee_rt_ios_input_cb(
 ) {
     (void)ioData;
     SingeeRTContext *ctx = (SingeeRTContext *)inRefCon;
-    if (!ctx || !ctx->remote_io_unit || !ioActionFlags || !inTimeStamp || inNumberFrames == 0u) {
+    if (!ctx || !ioActionFlags || !inTimeStamp || inNumberFrames == 0u) {
         return noErr;
     }
 
-    atomic_fetch_add_explicit(&ctx->input_cb_in_flight, 1u, memory_order_acquire);
+    atomic_fetch_add_explicit(&ctx->input_cb_in_flight, 1u, memory_order_seq_cst);
+    AudioUnit unit = (AudioUnit)atomic_load_explicit(&ctx->remote_io_unit_addr, memory_order_acquire);
+    if (!unit) {
+        atomic_fetch_sub_explicit(&ctx->input_cb_in_flight, 1u, memory_order_release);
+        return noErr;
+    }
 
     const UInt32 frames =
         (inNumberFrames <= SINGEE_RT_MAX_FRAMES) ? inNumberFrames : SINGEE_RT_MAX_FRAMES;
@@ -48,7 +53,7 @@ OSStatus singee_rt_ios_input_cb(
     abl.mBuffers[0].mData = ctx->mic_scratch;
 
     const OSStatus status = AudioUnitRender(
-        ctx->remote_io_unit,
+        unit,
         ioActionFlags,
         inTimeStamp,
         bus,
@@ -83,14 +88,14 @@ OSStatus singee_rt_ios_output_cb(
         return noErr;
     }
 
-    atomic_fetch_add_explicit(&ctx->output_cb_in_flight, 1u, memory_order_acquire);
+    atomic_fetch_add_explicit(&ctx->output_cb_in_flight, 1u, memory_order_seq_cst);
 
     const uint64_t host_time = singee_rt_ios_resolve_host_time(inTimeStamp);
 
     if (ioData->mNumberBuffers == 1u) {
         float *out = (float *)ioData->mBuffers[0].mData;
-        if (out != NULL) {
-            const UInt32 channels = ioData->mBuffers[0].mNumberChannels;
+        const UInt32 channels = ioData->mBuffers[0].mNumberChannels;
+        if (out != NULL && channels > 0u) {
             if (channels == 1u) {
                 const uint32_t cap_frames =
                     ioData->mBuffers[0].mDataByteSize / (uint32_t)sizeof(float);
@@ -112,11 +117,36 @@ OSStatus singee_rt_ios_output_cb(
                     }
                     offset += chunk;
                 }
-            } else {
+            } else if (channels == 2u) {
                 const uint32_t cap_frames =
                     ioData->mBuffers[0].mDataByteSize / (2u * (uint32_t)sizeof(float));
                 const uint32_t frames = (inNumberFrames <= cap_frames) ? inNumberFrames : cap_frames;
                 singee_rt_process_output_block_with_host_time(ctx, out, frames, host_time);
+            } else {
+                const size_t frame_bytes = (size_t)channels * sizeof(float);
+                const uint32_t cap_frames =
+                    (uint32_t)((size_t)ioData->mBuffers[0].mDataByteSize / frame_bytes);
+                const uint32_t total = (inNumberFrames <= cap_frames) ? inNumberFrames : cap_frames;
+                uint32_t offset = 0u;
+                while (offset < total) {
+                    const uint32_t rem = total - offset;
+                    const uint32_t chunk = (rem <= SINGEE_RT_MAX_FRAMES) ? rem : SINGEE_RT_MAX_FRAMES;
+                    singee_rt_process_output_block_with_host_time(
+                        ctx,
+                        ctx->out_interleaved_scratch,
+                        chunk,
+                        (offset == 0u) ? host_time : 0u
+                    );
+                    for (uint32_t i = 0u; i < chunk; ++i) {
+                        float *frame_out = out + ((size_t)(offset + i) * (size_t)channels);
+                        frame_out[0] = ctx->out_interleaved_scratch[i * 2u];
+                        frame_out[1] = ctx->out_interleaved_scratch[i * 2u + 1u];
+                        for (UInt32 ch = 2u; ch < channels; ++ch) {
+                            frame_out[ch] = 0.0f;
+                        }
+                    }
+                    offset += chunk;
+                }
             }
         }
     } else if (ioData->mNumberBuffers >= 2u) {
