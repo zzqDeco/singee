@@ -244,6 +244,8 @@ final class IOSSessionStore {
     static let maxCoreGainDb: Double = 24.0
     static let minAlignmentOffsetMs: Double = -600.0
     static let maxAlignmentOffsetMs: Double = 600.0
+    static let minCoreAlignmentOffsetMs: Double = -10_000.0
+    static let maxCoreAlignmentOffsetMs: Double = 10_000.0
     static let pitchClassNames = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]
 
     private let engine: IOSAudioEngine
@@ -268,33 +270,33 @@ final class IOSSessionStore {
     let voxglueDfnet3PackEntry: ModelPackCatalogEntry
     let coreVersionText: String
 
-    private var activeRecorderSink: IOSRecorderPcmSink?
-    private var telemetryTask: Task<Void, Never>?
-    private var playbackTask: Task<Void, Never>?
-    private var alignmentDebounceTask: Task<Void, Never>?
-    private var alignmentPolishRefreshTask: Task<Void, Never>?
-    private var mixSaveDebounceTask: Task<Void, Never>?
-    private var bannerAutoDismissTask: Task<Void, Never>?
-    private var stemTask: Task<Void, Never>?
-    private var echoTask: Task<Void, Never>?
-    private var polishDebounceTask: Task<Void, Never>?
-    private var polishTask: Task<Void, Never>?
-    private var modelDownloadTask: Task<Void, Never>?
-    private var activeStemJobID: UUID?
-    private var activeEchoJobID: UUID?
-    private var activePolishJobID: UUID?
-    private var pendingAutoEchoProjectIDs: Set<String> = []
-    private var pendingAutoPolishProjectIDs: Set<String> = []
-    private var musicAnalysisCache: [String: MusicTrackAnalysis] = [:]
-    private var musicAnalysisSourceTag: [String: String] = [:]
-    private var noteEditUndoStack: [[SingeeCore.NoteEdit]] = []
-    private var noteEditRedoStack: [[SingeeCore.NoteEdit]] = []
-    private var lastSeekAt: ContinuousClock.Instant?
-    private var loadedLocalWavURL: URL?
-    private var pendingAIAction: IOSPendingAIAction?
-    private var hasBootstrapped = false
+    @ObservationIgnored private var activeRecorderSink: IOSRecorderPcmSink?
+    @ObservationIgnored private var telemetryTask: Task<Void, Never>?
+    @ObservationIgnored private var playbackTask: Task<Void, Never>?
+    @ObservationIgnored private var alignmentDebounceTask: Task<Void, Never>?
+    @ObservationIgnored private var alignmentPolishRefreshTask: Task<Void, Never>?
+    @ObservationIgnored private var mixSaveDebounceTask: Task<Void, Never>?
+    @ObservationIgnored private var bannerAutoDismissTask: Task<Void, Never>?
+    @ObservationIgnored private var stemTask: Task<Void, Never>?
+    @ObservationIgnored private var echoTask: Task<Void, Never>?
+    @ObservationIgnored private var polishDebounceTask: Task<Void, Never>?
+    @ObservationIgnored private var polishTask: Task<Void, Never>?
+    @ObservationIgnored private var modelDownloadTask: Task<Void, Never>?
+    @ObservationIgnored private var activeStemJobID: UUID?
+    @ObservationIgnored private var activeEchoJobID: UUID?
+    @ObservationIgnored private var activePolishJobID: UUID?
+    @ObservationIgnored private var pendingAutoEchoProjectIDs: Set<String> = []
+    @ObservationIgnored private var pendingAutoPolishProjectIDs: Set<String> = []
+    @ObservationIgnored private var musicAnalysisCache: [String: MusicTrackAnalysis] = [:]
+    @ObservationIgnored private var musicAnalysisSourceTag: [String: String] = [:]
+    @ObservationIgnored private var noteEditUndoStack: [[SingeeCore.NoteEdit]] = []
+    @ObservationIgnored private var noteEditRedoStack: [[SingeeCore.NoteEdit]] = []
+    @ObservationIgnored private var lastSeekAt: ContinuousClock.Instant?
+    @ObservationIgnored private var loadedLocalWavURL: URL?
+    @ObservationIgnored private var pendingAIAction: IOSPendingAIAction?
+    @ObservationIgnored private var hasBootstrapped = false
     private var isTransitioningAudio = false
-    private var healthPollCounter = 0
+    @ObservationIgnored private var healthPollCounter = 0
     private var lastExportSummary: (format: IOSExportFormat, durationMs: UInt64, peakLinear: Float)?
 
     // MARK: - Navigation & Banners
@@ -315,7 +317,13 @@ final class IOSSessionStore {
     let supportsLiveVocalMonitoring: Bool
     var selectedMode: IOSAccompanimentMode
     var health: IOSRouteHealthSnapshot
-    var telemetry: IOSAudioEngineTelemetry
+    var telemetry: IOSAudioEngineTelemetry {
+        didSet {
+            syncRecordingFlags(from: telemetry)
+        }
+    }
+    private(set) var isRecording = false
+    private(set) var isMonitoring = false
 
     // MARK: - Recording & Playback Controls
 
@@ -329,9 +337,6 @@ final class IOSSessionStore {
     var reverbWet: Float = 0.18
     var vocalMonitorGain: Float = 1.0
     var bgmMonitorGain: Float = 1.0
-
-    var vocalPeakHold: Float = 0
-    var bgmPeakHold: Float = 0
 
     // MARK: - Projects & Mix Studio
 
@@ -452,7 +457,10 @@ final class IOSSessionStore {
 
         let initialHealth = engine.healthSnapshot()
         self.health = initialHealth
-        self.telemetry = engine.telemetry()
+        let initialTelemetry = engine.telemetry()
+        self.telemetry = initialTelemetry
+        self.isRecording = initialTelemetry.isRecording
+        self.isMonitoring = initialTelemetry.isMonitoring
         self.monitorEnabled = false
         self.reverbEnabled = false
         engine.setMonitorEnabled(false)
@@ -461,13 +469,20 @@ final class IOSSessionStore {
 
     // MARK: - Derived State
 
-    var isRecording: Bool { telemetry.isRecording }
-    var isMonitoring: Bool { telemetry.isMonitoring }
+    private func syncRecordingFlags(from snapshot: IOSAudioEngineTelemetry) {
+        if isRecording != snapshot.isRecording {
+            isRecording = snapshot.isRecording
+        }
+        if isMonitoring != snapshot.isMonitoring {
+            isMonitoring = snapshot.isMonitoring
+        }
+    }
+
     var canToggleAudio: Bool { !isTransitioningAudio && !isFinishingRecording && !isLoadingAccompaniment }
 
     var currentRecordingState: SingeeCore.RecordingState {
-        if telemetry.isRecording { return .recording }
-        if telemetry.isMonitoring { return .monitoring }
+        if isRecording { return .recording }
+        if isMonitoring { return .monitoring }
         return .idle
     }
 
@@ -689,7 +704,6 @@ final class IOSSessionStore {
             if !engine.isSystemBroadcastActive() {
                 stopTelemetryLoop()
             }
-            resetMeters()
             telemetry = engine.telemetry()
         }
         activeTab = tab
@@ -848,7 +862,6 @@ final class IOSSessionStore {
                         self.setInfo(L10n.tr("ios.record.interrupted_saved"))
                     } else {
                         self.stopTelemetryLoop()
-                        self.resetMeters()
                         self.telemetry = self.engine.telemetry()
                     }
                 }
@@ -930,7 +943,6 @@ final class IOSSessionStore {
         }
         engine.stopSystemBroadcastCapture()
         isSystemBroadcastActive = false
-        bgmPeakHold = 0
         telemetry = engine.telemetry()
     }
 
@@ -1092,7 +1104,6 @@ final class IOSSessionStore {
             }
             engine.stopMonitoring()
             stopTelemetryLoop()
-            resetMeters()
             telemetry = engine.telemetry()
             return
         }
@@ -1117,7 +1128,6 @@ final class IOSSessionStore {
             refreshHealth()
             telemetry = engine.telemetry()
             isSystemBroadcastActive = telemetry.isSystemBroadcastActive
-            resetMeters()
             startTelemetryLoop()
             dismissBanner()
         } catch {
@@ -1231,7 +1241,6 @@ final class IOSSessionStore {
         activeRecorderSink = nil
         engine.stopMonitoring()
         stopTelemetryLoop()
-        resetMeters()
         telemetry = engine.telemetry()
         isSystemBroadcastActive = telemetry.isSystemBroadcastActive
 
@@ -1271,12 +1280,9 @@ final class IOSSessionStore {
 
                 let snapshot = self.engine.telemetry()
                 self.telemetry = snapshot
-                self.isSystemBroadcastActive = snapshot.isSystemBroadcastActive
-
-                let vocalLevel = min(max(snapshot.vocalPeak, 0), 1)
-                let bgmLevel = min(max(snapshot.bgmPeak, 0), 1)
-                self.vocalPeakHold = max(vocalLevel, self.vocalPeakHold * 0.90)
-                self.bgmPeakHold = max(bgmLevel, self.bgmPeakHold * 0.90)
+                if self.isSystemBroadcastActive != snapshot.isSystemBroadcastActive {
+                    self.isSystemBroadcastActive = snapshot.isSystemBroadcastActive
+                }
 
                 self.healthPollCounter += 1
                 if self.healthPollCounter >= 20 {
@@ -1295,11 +1301,6 @@ final class IOSSessionStore {
     private func stopTelemetryLoop() {
         telemetryTask?.cancel()
         telemetryTask = nil
-    }
-
-    private func resetMeters() {
-        vocalPeakHold = 0
-        bgmPeakHold = 0
     }
 
     // MARK: - Projects, Mix Preview & Export
@@ -1457,7 +1458,11 @@ final class IOSSessionStore {
 
     func updateMixAlignmentOffsetMs(_ ms: Double, immediate: Bool = false) {
         let rounded = ms.isFinite ? ms.rounded() : 0
-        let clamped = Self.clamp(rounded, min: -10_000.0, max: 10_000.0)
+        let clamped = Self.clamp(
+            rounded,
+            min: Self.minCoreAlignmentOffsetMs,
+            max: Self.maxCoreAlignmentOffsetMs
+        )
         let normalized = clamped == 0 ? 0 : clamped
         mixAlignmentOffsetMs = normalized
         alignmentDebounceTask?.cancel()
@@ -1769,6 +1774,13 @@ final class IOSSessionStore {
             try? await Task.sleep(for: .milliseconds(350))
             guard !Task.isCancelled, let self else { return }
             self.mixSaveDebounceTask = nil
+            guard let pid = self.selectedProjectID else { return }
+            if self.isProcessing(projectID: pid) {
+                if self.hasUnsavedMixChanges {
+                    self.scheduleAutoSaveMix()
+                }
+                return
+            }
             if self.hasUnsavedMixChanges {
                 self.saveSelectedProjectMix(silent: true)
             }
@@ -1779,6 +1791,7 @@ final class IOSSessionStore {
         let hadPending = mixSaveDebounceTask != nil
         mixSaveDebounceTask?.cancel()
         mixSaveDebounceTask = nil
+        guard let pid = selectedProjectID, !isProcessing(projectID: pid) else { return }
         if hadPending || hasUnsavedMixChanges {
             saveSelectedProjectMix(silent: true)
         }
@@ -1803,7 +1816,11 @@ final class IOSSessionStore {
         mixSaveDebounceTask = nil
         let vocalGainDb = Self.clamp(mixVocalGainDb, min: Self.minCoreGainDb, max: Self.maxCoreGainDb)
         let bgmGainDb = Self.clamp(mixBgmGainDb, min: Self.minCoreGainDb, max: Self.maxCoreGainDb)
-        let alignmentOffsetMs = Self.clamp(mixAlignmentOffsetMs, min: -10_000.0, max: 10_000.0)
+        let alignmentOffsetMs = Self.clamp(
+            mixAlignmentOffsetMs,
+            min: Self.minCoreAlignmentOffsetMs,
+            max: Self.maxCoreAlignmentOffsetMs
+        )
         let originalVocalMix = Self.normalizeUnit(mixOriginalVocalMix, defaultValue: 1.0)
         let useCleanVocal = mixUseCleanVocal
 
@@ -1831,13 +1848,9 @@ final class IOSSessionStore {
                 setInfo(L10n.tr("ios.mix.saved"))
             }
         } catch let error as SingeeCore.BridgeError {
-            if !silent {
-                setError(L10n.fmt("ios.error.save_mix_detail", Self.describeBridgeError(error)))
-            }
+            setError(L10n.fmt("ios.error.save_mix_detail", Self.describeBridgeError(error)))
         } catch {
-            if !silent {
-                setError(L10n.tr("ios.error.save_mix_failed"))
-            }
+            setError(L10n.tr("ios.error.save_mix_failed"))
         }
     }
 
@@ -1857,7 +1870,6 @@ final class IOSSessionStore {
         if isMonitoring {
             engine.stopMonitoring()
             stopTelemetryLoop()
-            resetMeters()
             telemetry = engine.telemetry()
         }
 
@@ -1903,12 +1915,16 @@ final class IOSSessionStore {
                 } else {
                     false
                 }
-                self.isPlaying = self.mixPlayer.isPlaying
+                let nextPlaying = self.mixPlayer.isPlaying
+                if self.isPlaying != nextPlaying {
+                    self.isPlaying = nextPlaying
+                }
                 if !withinSeekGrace {
                     self.playbackTime = self.mixPlayer.currentTime
                 }
-                if self.mixPlayer.duration > 0 {
-                    self.playbackDuration = self.mixPlayer.duration
+                let nextDur = self.mixPlayer.duration
+                if nextDur > 0, abs(self.playbackDuration - nextDur) > 1e-4 {
+                    self.playbackDuration = nextDur
                 }
                 if !self.isPlaying {
                     if self.playbackTime >= max(self.playbackDuration - 0.1, 0) {
@@ -1952,7 +1968,11 @@ final class IOSSessionStore {
             ? Self.minCoreGainDb
             : Self.clamp(mixVocalGainDb, min: Self.minCoreGainDb, max: Self.maxCoreGainDb)
         let bgmGainDb = Self.clamp(mixBgmGainDb, min: Self.minCoreGainDb, max: Self.maxCoreGainDb)
-        let alignmentOffsetMs = Self.clamp(mixAlignmentOffsetMs, min: -10_000.0, max: 10_000.0)
+        let alignmentOffsetMs = Self.clamp(
+            mixAlignmentOffsetMs,
+            min: Self.minCoreAlignmentOffsetMs,
+            max: Self.maxCoreAlignmentOffsetMs
+        )
         let includeBgm = project.hasBgm && !mixBgmMuted
         let originalVocalMix = Self.normalizeUnit(mixOriginalVocalMix, defaultValue: 1.0)
         let useCleanVocal = mixUseCleanVocal
@@ -2529,18 +2549,23 @@ final class IOSSessionStore {
                         || abs(self.mixBgmGainDb - reloaded.bgmGainDb) > 0.01
                         || abs(self.mixAlignmentOffsetMs - reloaded.alignmentOffsetMs) > 0.01
                 )
-                if !hasUnsavedGainOrAlign,
-                   let saved = try? SingeeCore.saveProjectMix(
-                       bundlePath: bundlePath,
-                       vocalGainDb: reloaded.vocalGainDb,
-                       bgmGainDb: reloaded.bgmGainDb,
-                       alignmentOffsetMs: reloaded.alignmentOffsetMs,
-                       originalVocalMix: 0.0,
-                       useCleanVocal: reloaded.useCleanVocal
-                   )
-                {
-                    if let index = self.projects.firstIndex(where: { $0.projectId == projectID }) {
-                        self.projects[index] = saved
+                if !hasUnsavedGainOrAlign {
+                    do {
+                        let saved = try SingeeCore.saveProjectMix(
+                            bundlePath: bundlePath,
+                            vocalGainDb: reloaded.vocalGainDb,
+                            bgmGainDb: reloaded.bgmGainDb,
+                            alignmentOffsetMs: reloaded.alignmentOffsetMs,
+                            originalVocalMix: 0.0,
+                            useCleanVocal: reloaded.useCleanVocal
+                        )
+                        if let index = self.projects.firstIndex(where: { $0.projectId == projectID }) {
+                            self.projects[index] = saved
+                        }
+                    } catch let error as SingeeCore.BridgeError {
+                        self.setError(L10n.fmt("ios.error.save_mix_detail", Self.describeBridgeError(error)))
+                    } catch {
+                        self.setError(L10n.tr("ios.error.save_mix_failed"))
                     }
                 }
                 if isSelected {
@@ -3010,18 +3035,23 @@ final class IOSSessionStore {
                         || abs(self.mixBgmGainDb - reloaded.bgmGainDb) > 0.01
                         || abs(self.mixAlignmentOffsetMs - reloaded.alignmentOffsetMs) > 0.01
                 )
-                if !hasUnsavedGainOrAlign,
-                   let saved = try? SingeeCore.saveProjectMix(
-                       bundlePath: bundlePath,
-                       vocalGainDb: reloaded.vocalGainDb,
-                       bgmGainDb: reloaded.bgmGainDb,
-                       alignmentOffsetMs: reloaded.alignmentOffsetMs,
-                       originalVocalMix: Self.normalizeUnit(reloaded.originalVocalMix, defaultValue: 1.0),
-                       useCleanVocal: true
-                   )
-                {
-                    if let index = self.projects.firstIndex(where: { $0.projectId == projectID }) {
-                        self.projects[index] = saved
+                if !hasUnsavedGainOrAlign {
+                    do {
+                        let saved = try SingeeCore.saveProjectMix(
+                            bundlePath: bundlePath,
+                            vocalGainDb: reloaded.vocalGainDb,
+                            bgmGainDb: reloaded.bgmGainDb,
+                            alignmentOffsetMs: reloaded.alignmentOffsetMs,
+                            originalVocalMix: Self.normalizeUnit(reloaded.originalVocalMix, defaultValue: 1.0),
+                            useCleanVocal: true
+                        )
+                        if let index = self.projects.firstIndex(where: { $0.projectId == projectID }) {
+                            self.projects[index] = saved
+                        }
+                    } catch let error as SingeeCore.BridgeError {
+                        self.setError(L10n.fmt("ios.error.save_mix_detail", Self.describeBridgeError(error)))
+                    } catch {
+                        self.setError(L10n.tr("ios.error.save_mix_failed"))
                     }
                 }
                 self.lastPolishResults.removeValue(forKey: projectID)
@@ -3053,6 +3083,7 @@ final class IOSSessionStore {
                     )
                 }
             } catch is CancellationError {
+                Self.cleanupStaleAecTempFiles(in: renderCacheURL)
                 self?.pendingAutoPolishProjectIDs.remove(projectID)
                 self?.setInfo(L10n.tr("ios.ai.echo.cancelled"))
             } catch {
@@ -3181,14 +3212,21 @@ final class IOSSessionStore {
         if next.enabled {
             isComparingDryVocal = false
             renderVocalPolishForSelectedProject()
-        } else if let updated = try? SingeeCore.saveProjectVocalPolishState(
-            bundlePath: project.bundlePath,
-            config: next
-        ) {
-            if let index = projects.firstIndex(where: { $0.projectId == updated.projectId }) {
-                projects[index] = updated
+        } else {
+            do {
+                let updated = try SingeeCore.saveProjectVocalPolishState(
+                    bundlePath: project.bundlePath,
+                    config: next
+                )
+                if let index = projects.firstIndex(where: { $0.projectId == updated.projectId }) {
+                    projects[index] = updated
+                }
+                polishConfig = updated.polishConfig
+            } catch let error as SingeeCore.BridgeError {
+                setError(L10n.fmt("ios.error.save_mix_detail", Self.describeBridgeError(error)))
+            } catch {
+                setError(L10n.tr("ios.error.save_mix_failed"))
             }
-            polishConfig = updated.polishConfig
         }
     }
 
@@ -3728,19 +3766,52 @@ final class IOSSessionStore {
         return String(format: "%.1f dBFS", 20.0 * log10(Double(linear)))
     }
 
-    static func formatCreatedAt(_ isoString: String) -> String {
-        let withFraction = ISO8601DateFormatter()
-        withFraction.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let standard = ISO8601DateFormatter()
-        standard.formatOptions = [.withInternetDateTime]
+    private static func cleanupStaleAecTempFiles(in renderCacheURL: URL) {
+        let fileManager = FileManager.default
+        guard let items = try? fileManager.contentsOfDirectory(
+            at: renderCacheURL,
+            includingPropertiesForKeys: nil
+        ) else { return }
+        for item in items {
+            let name = item.lastPathComponent
+            if (name.hasPrefix(".vocal_aec.") || name.hasPrefix(".vocal_mdx.")) && name.hasSuffix(".wav") {
+                try? fileManager.removeItem(at: item)
+            }
+        }
+    }
 
-        guard let date = withFraction.date(from: isoString) ?? standard.date(from: isoString) else {
+    @MainActor
+    private static let isoFormatterWithFraction: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
+    }()
+
+    @MainActor
+    private static let isoFormatterStandard: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
+        return formatter
+    }()
+
+    @MainActor
+    private static let createdAtDisplayFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "MM-dd HH:mm"
+        return formatter
+    }()
+
+    static func formatCreatedAt(_ isoString: String) -> String {
+        guard let date = isoFormatterWithFraction.date(from: isoString)
+            ?? isoFormatterStandard.date(from: isoString)
+        else {
             return isoString
         }
-        let display = DateFormatter()
-        display.locale = SingeeL10n.activeLocale
-        display.dateFormat = "MM-dd HH:mm"
-        return display.string(from: date)
+        let activeLocale = SingeeL10n.activeLocale
+        if createdAtDisplayFormatter.locale != activeLocale {
+            createdAtDisplayFormatter.locale = activeLocale
+        }
+        return createdAtDisplayFormatter.string(from: date)
     }
 
     static func describeEngineError(_ error: IOSAudioEngineError) -> String {
@@ -3860,6 +3931,9 @@ final class IOSSessionStore {
             case .ioFailure:
                 return L10n.tr("ios.error.echo.io_failure")
             }
+        }
+        if let stemError = error as? StemSeparationError {
+            return describeStemError(stemError)
         }
         if let bridgeError = error as? SingeeCore.BridgeError {
             return describeBridgeError(bridgeError)

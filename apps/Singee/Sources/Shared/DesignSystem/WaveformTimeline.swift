@@ -152,173 +152,6 @@ actor WaveformEnvelopeCache {
     }
 }
 
-/// Live dual-lane (or vocal-only) stage waveform for active monitoring and recording.
-struct LiveStageWaveformView: View {
-    let vocalSamples: [Float]
-    let bgmSamples: [Float]
-    let isActive: Bool
-    let isRecording: Bool
-    let vocalLabel: String
-    let bgmLabel: String
-    var showBgmLane: Bool
-
-    @Environment(\.colorScheme) private var colorScheme
-
-    init(
-        vocalSamples: [Float],
-        bgmSamples: [Float],
-        isActive: Bool,
-        isRecording: Bool,
-        vocalLabel: String,
-        bgmLabel: String,
-        showBgmLane: Bool = true
-    ) {
-        self.vocalSamples = vocalSamples
-        self.bgmSamples = bgmSamples
-        self.isActive = isActive
-        self.isRecording = isRecording
-        self.vocalLabel = vocalLabel
-        self.bgmLabel = bgmLabel
-        self.showBgmLane = showBgmLane
-    }
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
-
-        VStack(spacing: 0) {
-            lane(
-                title: vocalLabel,
-                samples: vocalSamples,
-                tint: SingeePalette.vocalAccent
-            )
-
-            if showBgmLane {
-                Rectangle()
-                    .fill(SingeePalette.cardBorder(colorScheme))
-                    .frame(height: 1)
-
-                lane(
-                    title: bgmLabel,
-                    samples: bgmSamples,
-                    tint: SingeePalette.bgmAccent
-                )
-            }
-        }
-        .frame(maxWidth: .infinity, minHeight: 112, maxHeight: .infinity)
-        .background(SingeePalette.stageBackground(colorScheme), in: shape)
-        .clipShape(shape)
-        .overlay(
-            shape.strokeBorder(
-                isRecording
-                    ? SingeePalette.vocalAccent.opacity(0.45)
-                    : SingeePalette.cardBorder(colorScheme),
-                lineWidth: isRecording ? 1.25 : 1
-            )
-        )
-        .shadow(
-            color: isRecording ? SingeePalette.vocalAccent.opacity(0.16) : Color.clear,
-            radius: isRecording ? 8 : 0,
-            x: 0,
-            y: 0
-        )
-    }
-
-    private func lane(title: String, samples: [Float], tint: Color) -> some View {
-        let scheme = colorScheme
-        let active = isActive
-        let recording = isRecording
-
-        return ZStack(alignment: .topLeading) {
-            Canvas { context, size in
-                guard size.width > 0, size.height > 0 else { return }
-
-                // Subtle vertical time gridlines
-                let gridCount = 8
-                let gridColor = Color.primary.opacity(scheme == .dark ? 0.045 : 0.04)
-                for stepIdx in 1..<gridCount {
-                    let gx = size.width * CGFloat(stepIdx) / CGFloat(gridCount)
-                    let line = CGRect(x: gx - 0.5, y: 0, width: 1, height: size.height)
-                    context.fill(Path(line), with: .color(gridColor))
-                }
-
-                // Faint horizontal center axis
-                let midY = size.height / 2
-                let axis = CGRect(x: 0, y: midY - 0.5, width: size.width, height: 1)
-                context.fill(
-                    Path(axis),
-                    with: .color(Color.primary.opacity(scheme == .dark ? 0.09 : 0.07))
-                )
-
-                let count = samples.count
-                if count > 0 {
-                    let step = size.width / CGFloat(count)
-                    let barWidth = max(1.6, min(4.0, step * 0.62))
-                    let maxHalfHeight = max(2, (size.height - 18) / 2)
-
-                    for idx in 0..<count {
-                        let sample = samples[idx]
-                        let raw = sample.isFinite ? Double(min(max(sample, 0), 1)) : 0
-                        let shaped = sqrt(raw)
-                        let halfHeight = max(1.2, CGFloat(shaped) * maxHalfHeight)
-                        let x = CGFloat(idx) * step + (step - barWidth) / 2
-                        let rect = CGRect(
-                            x: x,
-                            y: midY - halfHeight,
-                            width: barWidth,
-                            height: halfHeight * 2
-                        )
-                        let alpha: Double = raw < 0.005
-                            ? (scheme == .dark ? 0.16 : 0.13)
-                            : (active ? 0.88 : 0.36)
-                        context.fill(
-                            Path(roundedRect: rect, cornerRadius: barWidth / 2),
-                            with: .color(tint.opacity(alpha))
-                        )
-                    }
-                }
-
-                // Subtle live right-edge cursor line when active
-                if active {
-                    let cursorRect = CGRect(
-                        x: max(0, size.width - 2),
-                        y: 4,
-                        width: 1.5,
-                        height: max(0, size.height - 8)
-                    )
-                    context.fill(
-                        Path(roundedRect: cursorRect, cornerRadius: 0.75),
-                        with: .color(tint.opacity(recording ? 0.85 : 0.55))
-                    )
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-            HStack(spacing: 5) {
-                Circle()
-                    .fill(tint.opacity(active ? 0.95 : 0.45))
-                    .frame(width: 6, height: 6)
-                Text(title)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background(
-                SingeePalette.cardBackground(scheme).opacity(scheme == .dark ? 0.82 : 0.88),
-                in: Capsule()
-            )
-            .overlay(
-                Capsule()
-                    .strokeBorder(SingeePalette.cardBorder(scheme), lineWidth: 0.75)
-            )
-            .padding(8)
-            .allowsHitTesting(false)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-}
-
 /// Interactive multi-track DAW waveform scrubber with time ruler, visual vocal alignment shift,
 /// played/unplayed opacity split, and a native `Slider` accessibility representation.
 struct MultiTrackWaveformTimeline: View {
@@ -394,8 +227,8 @@ struct MultiTrackWaveformTimeline: View {
         let scheme = colorScheme
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
 
-        let vocalTaskKey = "\(vocalURL?.path ?? "")|\(buckets)|\(Int((safeDuration * 10).rounded()))"
-        let bgmTaskKey = "\(bgmURL?.path ?? "")|\(buckets)|\(Int((safeDuration * 10).rounded()))"
+        let vocalTaskKey = "\(Self.fileStamp(for: vocalURL))|\(buckets)"
+        let bgmTaskKey = "\(Self.fileStamp(for: bgmURL))|\(buckets)"
 
         GeometryReader { proxy in
             let width = max(proxy.size.width, 1)
@@ -802,6 +635,21 @@ struct MultiTrackWaveformTimeline: View {
         let mins = total / 60
         let secs = total % 60
         return String(format: "%02d:%02d", mins, secs)
+    }
+
+    private static func fileStamp(for url: URL?) -> String {
+        guard let url else { return "" }
+        let path = url.path(percentEncoded: false)
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: path) else {
+            return path
+        }
+        let size = (attrs[.size] as? NSNumber)?.int64Value ?? 0
+        let mtimeNs: Int64 = if let date = attrs[.modificationDate] as? Date {
+            Int64((date.timeIntervalSince1970 * 1_000_000_000.0).rounded())
+        } else {
+            0
+        }
+        return "\(path)|\(size)|\(mtimeNs)"
     }
 
     private static func formatOffsetMs(_ offsetMs: Double) -> String {

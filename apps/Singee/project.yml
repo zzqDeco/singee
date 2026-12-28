@@ -116,6 +116,21 @@ targets:
       - package: SingeeApple
         product: SingeeApple
 
+  SingeeMacTests:
+    type: bundle.unit-test
+    platform: macOS
+    deploymentTarget: "27.0"
+    sources:
+      - path: Tests/SingeeMacTests
+    dependencies:
+      - target: SingeeMac
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.singee.app.mactests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Singee.app/Contents/MacOS/Singee"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+
   SingeeIOSTests:
     type: bundle.unit-test
     platform: iOS
@@ -136,6 +151,10 @@ schemes:
     build:
       targets:
         SingeeMac: all
+        SingeeMacTests: [test]
+    test:
+      targets:
+        - SingeeMacTests
     run:
       config: Debug
     archive:
