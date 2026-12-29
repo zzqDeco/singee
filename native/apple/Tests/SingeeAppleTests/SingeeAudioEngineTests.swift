@@ -1216,6 +1216,67 @@ final class SingeeAudioMacEngineTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(core.minimumConfiguredMaxFramesToRender, 4_096)
     }
 
+    func testAppleMixPlayerCoreStartsCleanlyAfterOutputBufferFrameSizeTransition() throws {
+        guard let outID = MacAudioHardware.defaultOutputDeviceID() else {
+            return
+        }
+
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let vocalRaw = dir.appendingPathComponent("vocal_raw.wav")
+        let bgmRaw = dir.appendingPathComponent("bgm_raw.wav")
+        let bgmInst = dir.appendingPathComponent("bgm_inst.wav")
+        try writeFloatWav(url: vocalRaw, channels: 1, frames: 48_000)
+        try writeFloatWav(url: bgmRaw, channels: 2, frames: 48_000)
+        try writeFloatWav(url: bgmInst, channels: 2, frames: 48_000)
+
+        let origFrames = MacAudioHardware.bufferFrameSize(
+            deviceID: outID,
+            scope: kAudioObjectPropertyScopeOutput
+        )
+        defer {
+            MacAudioHardware.setPreferredBufferFrameSize(
+                deviceID: outID,
+                scope: kAudioObjectPropertyScopeOutput,
+                frames: origFrames
+            )
+        }
+
+        let core = AppleMixPlayerCore()
+        defer { core.unload() }
+
+        // 1. Simulate monitoring/recording lowering output HAL buffer size to 128 frames.
+        MacAudioHardware.setPreferredBufferFrameSize(
+            deviceID: outID,
+            scope: kAudioObjectPropertyScopeOutput,
+            frames: MacAudioHardware.preferredBufferFrames
+        )
+
+        // 2. Load and prepare mix player while monitoring is active.
+        try core.load(vocalURL: vocalRaw, bgmURL: bgmRaw, bgmInstURL: bgmInst)
+
+        // 3. Simulate stopMonitoring() restoring output HAL buffer size to >= 512 right before play().
+        MacAudioHardware.setPreferredBufferFrameSize(
+            deviceID: outID,
+            scope: kAudioObjectPropertyScopeOutput,
+            frames: max(origFrames, 512)
+        )
+        usleep(25_000)
+
+        // 4. First play() after HAL buffer restore must re-prepare cleanly without -10867.
+        core.play()
+        XCTAssertTrue(core.isPlaying)
+        XCTAssertGreaterThanOrEqual(core.minimumConfiguredMaxFramesToRender, 4_096)
+
+        core.pause()
+        XCTAssertFalse(core.isPlaying)
+        core.play()
+        XCTAssertTrue(core.isPlaying)
+        core.stop()
+        XCTAssertFalse(core.isPlaying)
+    }
+
     func testAppleAudioExporterTranscodeWavToM4A() throws {
         let dir = try makeTempDir()
         defer { try? FileManager.default.removeItem(at: dir) }
