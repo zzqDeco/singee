@@ -508,20 +508,43 @@ public final class AppleMixPlayerCore: @unchecked Sendable {
         return nodes
     }
 
-    private func ensureMaximumFramesToRenderLocked() {
-        for node in allGraphNodesLocked() {
+    private func ensureMaximumFramesToRenderLocked(prepareIfReconfigured: Bool = false) {
+        let nodes = allGraphNodesLocked()
+        var anyAllocatedBelowLimit = false
+        var anyUnallocatedBelowLimit = false
+
+        for node in nodes {
             node.withAUAudioUnit { au in
                 guard au.maximumFramesToRender < Self.minMaximumFramesToRender else { return }
                 if au.renderResourcesAllocated {
-                    au.deallocateRenderResources()
+                    anyAllocatedBelowLimit = true
+                } else {
+                    anyUnallocatedBelowLimit = true
                 }
-                au.maximumFramesToRender = Self.minMaximumFramesToRender
             }
+        }
+
+        if anyAllocatedBelowLimit {
+            // Uninitialize the entire graph via AVAudioEngine so AVAudioEngineGraph's
+            // internal initialization state stays strictly synchronized with *ioNode.
+            engine.stop()
+        }
+
+        for node in nodes {
+            node.withAUAudioUnit { au in
+                if !au.renderResourcesAllocated && au.maximumFramesToRender < Self.minMaximumFramesToRender {
+                    au.maximumFramesToRender = Self.minMaximumFramesToRender
+                }
+            }
+        }
+
+        if prepareIfReconfigured && (anyAllocatedBelowLimit || anyUnallocatedBelowLimit) {
+            engine.prepare()
         }
     }
 
     private func prepareEngineLocked() {
-        ensureMaximumFramesToRenderLocked()
+        ensureMaximumFramesToRenderLocked(prepareIfReconfigured: false)
         engine.prepare()
     }
 
@@ -535,9 +558,10 @@ public final class AppleMixPlayerCore: @unchecked Sendable {
             scheduledStartHostTime = nil
             playing = false
         }
-        ensureMaximumFramesToRenderLocked()
         if vocalFile != nil {
-            engine.prepare()
+            prepareEngineLocked()
+        } else {
+            ensureMaximumFramesToRenderLocked(prepareIfReconfigured: false)
         }
     }
 
@@ -552,9 +576,7 @@ public final class AppleMixPlayerCore: @unchecked Sendable {
 
     private func unloadLocked() {
         stopNodesLocked()
-        if engine.isRunning {
-            engine.stop()
-        }
+        engine.stop()
         vocalFile = nil
         bgmFile = nil
         bgmInstFile = nil
@@ -685,14 +707,21 @@ public final class AppleMixPlayerCore: @unchecked Sendable {
 
         onBeforeEngineStart?()
         if !engine.isRunning {
-            ensureMaximumFramesToRenderLocked()
+            ensureMaximumFramesToRenderLocked(prepareIfReconfigured: true)
             do {
                 try engine.start()
             } catch {
-                anchorTimelineTime = min(durationLocked(), clampedTimeline)
-                scheduledStartHostTime = nil
-                playing = false
-                return
+                // Recovery pass if CoreAudio HAL mutated *ioNode state asynchronously mid-transition.
+                engine.stop()
+                prepareEngineLocked()
+                do {
+                    try engine.start()
+                } catch {
+                    anchorTimelineTime = min(durationLocked(), clampedTimeline)
+                    scheduledStartHostTime = nil
+                    playing = false
+                    return
+                }
             }
         }
 
