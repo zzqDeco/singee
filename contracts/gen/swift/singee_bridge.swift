@@ -1204,6 +1204,87 @@ public func FfiConverterTypeExportResult_lift(_ buf: RustBuffer) throws -> Expor
 
 
 /**
+ * Prepared overlapping 100 Hz Log-Mel windows ready for optional `pitch-fcpe` inference.
+ */
+public struct FcpePreparedJobBytes: Equatable, Hashable {
+    public var vocalWindowCount: UInt32
+    public var refWindowCount: UInt32
+    public var windowFrames: UInt32
+    public var melBins: UInt32
+    public var outBins: UInt32
+    public var vocalMelF32Le: Data
+    public var refMelF32Le: Data
+    public var usedCleanVocalSource: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(vocalWindowCount: UInt32, refWindowCount: UInt32, windowFrames: UInt32, melBins: UInt32, outBins: UInt32, vocalMelF32Le: Data, refMelF32Le: Data, usedCleanVocalSource: Bool) {
+        self.vocalWindowCount = vocalWindowCount
+        self.refWindowCount = refWindowCount
+        self.windowFrames = windowFrames
+        self.melBins = melBins
+        self.outBins = outBins
+        self.vocalMelF32Le = vocalMelF32Le
+        self.refMelF32Le = refMelF32Le
+        self.usedCleanVocalSource = usedCleanVocalSource
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FcpePreparedJobBytes: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFcpePreparedJobBytes: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FcpePreparedJobBytes {
+        return
+            try FcpePreparedJobBytes(
+                vocalWindowCount: FfiConverterUInt32.read(from: &buf), 
+                refWindowCount: FfiConverterUInt32.read(from: &buf), 
+                windowFrames: FfiConverterUInt32.read(from: &buf), 
+                melBins: FfiConverterUInt32.read(from: &buf), 
+                outBins: FfiConverterUInt32.read(from: &buf), 
+                vocalMelF32Le: FfiConverterData.read(from: &buf), 
+                refMelF32Le: FfiConverterData.read(from: &buf), 
+                usedCleanVocalSource: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FcpePreparedJobBytes, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.vocalWindowCount, into: &buf)
+        FfiConverterUInt32.write(value.refWindowCount, into: &buf)
+        FfiConverterUInt32.write(value.windowFrames, into: &buf)
+        FfiConverterUInt32.write(value.melBins, into: &buf)
+        FfiConverterUInt32.write(value.outBins, into: &buf)
+        FfiConverterData.write(value.vocalMelF32Le, into: &buf)
+        FfiConverterData.write(value.refMelF32Le, into: &buf)
+        FfiConverterBool.write(value.usedCleanVocalSource, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFcpePreparedJobBytes_lift(_ buf: RustBuffer) throws -> FcpePreparedJobBytes {
+    return try FfiConverterTypeFcpePreparedJobBytes.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFcpePreparedJobBytes_lower(_ value: FcpePreparedJobBytes) -> RustBuffer {
+    return FfiConverterTypeFcpePreparedJobBytes.lower(value)
+}
+
+
+/**
  * Time-bounded musical key hint segment supplied by Apple `MusicUnderstanding` or callers.
  */
 public struct KeySegmentInput: Equatable, Hashable {
@@ -2974,6 +3055,23 @@ fileprivate struct FfiConverterSequenceTypeProjectSummary: FfiConverterRustBuffe
     }
 }
 /**
+ * Decodes packed little-endian IEEE-754 `f32` `[W, 1000, 360]` FCPE probability tensors into
+ * `render_cache/pitch_f0_cache.json` and/or `render_cache/pitch_ref_f0_cache.json` tagged
+ * `tracker: "fcpe"`, clearing any cached VoxGlue staging built on an older F0 contour.
+ */
+public func commitProjectFcpeF0Bytes(bundlePath: String, useCleanVocal: Bool, vocalWindowCount: UInt32, vocalProbsF32Le: Data, refWindowCount: UInt32, refProbsF32Le: Data)throws   {try rustCallWithError(FfiConverterTypeBridgeError_lift) {
+        uniffiCallStatus in
+    uniffi_singee_bridge_fn_func_commit_project_fcpe_f0_bytes(
+        FfiConverterString.lower(bundlePath),
+        FfiConverterBool.lower(useCleanVocal),
+        FfiConverterUInt32.lower(vocalWindowCount),
+        FfiConverterData.lower(vocalProbsF32Le),
+        FfiConverterUInt32.lower(refWindowCount),
+        FfiConverterData.lower(refProbsF32Le),uniffiCallStatus
+    )
+}
+}
+/**
  * Computes the clamped initial vocal-to-BGM alignment offset in milliseconds (`[-10000, 10000]`).
  */
 public func computeAlignmentOffsetMs(inputs: AlignmentInputs) -> Double  {
@@ -3037,6 +3135,20 @@ public func platformCapabilities(platform: TargetPlatform) -> PlatformCapabiliti
         uniffiCallStatus in
     uniffi_singee_bridge_fn_func_platform_capabilities(
         FfiConverterTypeTargetPlatform_lower(platform),uniffiCallStatus
+    )
+})
+}
+/**
+ * Prepares overlapping `[W, 1000, 128]` 16 kHz Log-Mel tensors packed as little-endian IEEE-754
+ * `f32` bytes for optional `pitch-fcpe` neural F0 tracking. Returns `0` windows for tracks whose
+ * fresh FCPE F0 cache already matches the current WAV stamps.
+ */
+public func prepareProjectFcpeJobBytes(bundlePath: String, useCleanVocal: Bool)throws  -> FcpePreparedJobBytes  {
+    return try  FfiConverterTypeFcpePreparedJobBytes_lift(try rustCallWithError(FfiConverterTypeBridgeError_lift) {
+        uniffiCallStatus in
+    uniffi_singee_bridge_fn_func_prepare_project_fcpe_job_bytes(
+        FfiConverterString.lower(bundlePath),
+        FfiConverterBool.lower(useCleanVocal),uniffiCallStatus
     )
 })
 }
@@ -3221,6 +3333,9 @@ private let initializationResult: InitializationResult = {
     if bindings_contract_version != scaffolding_contract_version {
         return InitializationResult.contractVersionMismatch
     }
+    if (uniffi_singee_bridge_checksum_func_commit_project_fcpe_f0_bytes() != 34861) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_singee_bridge_checksum_func_compute_alignment_offset_ms() != 61754) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -3237,6 +3352,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_singee_bridge_checksum_func_platform_capabilities() != 47690) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_singee_bridge_checksum_func_prepare_project_fcpe_job_bytes() != 46140) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_singee_bridge_checksum_func_prepare_project_voxglue_job() != 42388) {

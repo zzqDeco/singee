@@ -873,6 +873,8 @@
 "models.pack.mix_voxglue_dfnet3_v4.summary" = "Ca. 17,4 MB (FP16). Speziell für mit DeepFilterNet3 entrauschte trockene Stimmen mit Klangkompensation und Zischlaut-Schutz abgestimmt; bei aktiver Stimmenentrauschung automatisch bevorzugt.";
 "models.pack.mix_voxglue_v4.name" = "VoxGlue v4 Smart-Mix-Glue (Allgemeine trockene Stimme)";
 "models.pack.mix_voxglue_v4.summary" = "Ca. 17,4 MB (FP16). Erzeugt passend zum Spektrum der Begleitung einen dynamischen 12-Band-EQ, Vocal-Rider, De-Esser, Abbey-Road-Hall und Mittenabsenkung der Begleitung.";
+"models.pack.pitch_fcpe.name" = "FCPE Neuronale Tonhöhenerkennung (16 kHz / 100 Hz)";
+"models.pack.pitch_fcpe.summary" = "Ca. 20,7 MB (MIT-Lizenz). Hall- und Übersprechresistente neuronale F0-Erkennung für präzisere Tonhöhenanalyse von Gesang und Referenzmelodie.";
 "models.pack.stem_mdx_inst_hq_3.name" = "UVR MDX-Net Begleittrennung (Inst HQ 3)";
 "models.pack.stem_mdx_inst_hq_3.summary" = "Ca. 32 MB (FP16). Trennt offline eine hochwertige Begleitung vom Originaltitel, beschleunigt durch Apple CoreAI.";
 "root.badge.phase0_stub" = "Phase-0-Stub";

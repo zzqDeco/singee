@@ -22,6 +22,7 @@ import tarfile
 PACK_SPECS: list[tuple[str, str, str]] = [
     ("stem-mdx-inst-hq-3", "1.1.0", "stem_config.json"),
     ("denoise-dfnet3", "1.0.0", "dfnet3_config.json"),
+    ("pitch-fcpe", "1.0.0", "fcpe_config.json"),
     ("mix-voxglue-v4", "0.4.3", "voxglue_config.json"),
     ("mix-voxglue-dfnet3-v4", "0.4.3", "voxglue_config.json"),
 ]

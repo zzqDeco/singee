@@ -88,6 +88,8 @@
     <string name="model_err_unknown_pack">알 수 없는 모델 팩 ID입니다.</string>
     <string name="model_pack_denoise_name">DeepFilterNet3 전대역 보컬 노이즈 제거 (48 kHz)</string>
     <string name="model_pack_denoise_summary">약 8.5 MB (ONNX). 48 kHz 딥 필터링으로 배경 소음, 실내 잔향 및 비보컬 잔여물을 제거합니다.</string>
+    <string name="model_pack_fcpe_name">FCPE 신경망 피치 트래커 (16 kHz / 100 Hz)</string>
+    <string name="model_pack_fcpe_summary">약 41.3 MB (ONNX, MIT 라이선스). 잔향과 유입음에 강한 신경망 F0 추적으로 보컬과 원곡 멜로디의 정확도를 높입니다.</string>
     <string name="model_pack_stem_name">UVR MDX-Net 반주 분리 (Inst HQ 3)</string>
     <string name="model_pack_stem_summary">약 64 MB (ONNX). 오프라인으로 원곡에서 순수 반주를 분리하고 스피커 유입음을 제거합니다.</string>
     <string name="model_pack_voxglue_dfnet3_name">VoxGlue v4 스마트 믹스 글루 (DFNet3 클린 보컬 전용)</string>

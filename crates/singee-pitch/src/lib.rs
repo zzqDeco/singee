@@ -1181,4 +1181,94 @@ mod tests {
             "formant downshift drifted F0 by {f0_err_cents:.2} cents (expected < 5 cents)"
         );
     }
+
+    #[test]
+    fn test_15_v3_fullband_harmonic_shift_and_glottal_coherence() {
+        // Synthesize a bright glottal pulse train at 330 Hz with 22 phase-aligned harmonics
+        // (330 Hz .. 7,260 Hz, spanning well above the legacy 5 kHz crossover), plus an unvoiced
+        // high-band sibilant tail.
+        let f0_hz = 330.0_f64;
+        let harmonics: Vec<(usize, f64)> = (1..=22)
+            .map(|h| (h, 0.25 / (h as f64).powf(0.45)))
+            .collect();
+        let mut signal = synth_harmonic_tone(f0_hz, &harmonics, 0.8, SR);
+        let voiced_len = signal.len();
+        let mut rng_state = 0x9e37_79b9_7f4a_7c15_u64;
+        for i in 0..(SR as usize / 4) {
+            rng_state = rng_state
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1);
+            let r = ((rng_state >> 33) as f64 / (1_u64 << 31) as f64) - 1.0;
+            let t = i as f64 / f64::from(SR);
+            signal.push((0.15 * r * (TAU * 7_500.0 * t).sin()) as f32);
+        }
+
+        let num_frames = signal.len().div_ceil(HOP_SAMPLES);
+        let voiced_frames = voiced_len.div_ceil(HOP_SAMPLES);
+        let f0_track: Vec<f32> = (0..num_frames)
+            .map(|i| if i < voiced_frames { f0_hz as f32 } else { 0.0 })
+            .collect();
+        let ratio = 2.0_f32.powf(2.0 / 12.0); // +2.0 semitones (~1.12246)
+        let ratios = vec![ratio; num_frames];
+
+        let shifter = FormantPreservingPitchShifter::new();
+        let out = shifter.shift_mono_v2(&signal, SR, &f0_track, &ratios, None, None, HOP_SAMPLES);
+        assert_eq!(out.len(), signal.len());
+        assert!(out.iter().all(|s| s.is_finite()));
+
+        // Spectral check in 5,200..8,000 Hz: energy at shifted harmonics (h * 370.4 Hz) must
+        // dominate unshifted ghost harmonics (h * 330 Hz) by >= 20 dB. Skip coincident pairs
+        // where a shifted harmonic falls within 40 Hz of an unshifted one (e.g. 16*370.4 ≈ 18*330).
+        let shifted_f0 = f0_hz * f64::from(ratio);
+        let mut shifted_power = 0.0_f64;
+        let mut ghost_power = 0.0_f64;
+        let mut shifted_count = 0_usize;
+        let mut ghost_count = 0_usize;
+        for h in 15..=21 {
+            let f_sh = h as f64 * shifted_f0;
+            if (5_200.0..=7_900.0).contains(&f_sh) {
+                let nearest_un = (f_sh / f0_hz).round() * f0_hz;
+                if (f_sh - nearest_un).abs() >= 45.0 {
+                    shifted_power += band_power(&out[..voiced_len], SR, f_sh - 25.0, f_sh + 25.0);
+                    shifted_count += 1;
+                }
+            }
+            let f_un = h as f64 * f0_hz;
+            if (5_200.0..=7_900.0).contains(&f_un) {
+                let nearest_sh = (f_un / shifted_f0).round() * shifted_f0;
+                if (f_un - nearest_sh).abs() >= 45.0 {
+                    ghost_power += band_power(&out[..voiced_len], SR, f_un - 25.0, f_un + 25.0);
+                    ghost_count += 1;
+                }
+            }
+        }
+        assert!(
+            shifted_count > 0 && ghost_count > 0 && shifted_power > 0.0,
+            "expected non-coincident shifted ({shifted_count}) and ghost ({ghost_count}) high-band bins"
+        );
+        let avg_shifted = shifted_power / shifted_count as f64;
+        let avg_ghost = ghost_power / ghost_count as f64;
+        let suppression_db = 10.0 * (avg_shifted / avg_ghost.max(1e-12)).log10();
+        assert!(
+            suppression_db >= 20.0,
+            "high-band ghost harmonic suppression was {suppression_db:.2} dB (expected >= 20 dB)"
+        );
+
+        // Crest factor check on steady interior confirms glottal-epoch vertical phase coherence.
+        let interior_start = voiced_len / 4;
+        let interior_end = (voiced_len * 3) / 4;
+        let crest_factor = |buf: &[f32]| -> f64 {
+            let peak = buf.iter().map(|s| s.abs() as f64).fold(0.0_f64, f64::max);
+            let rms = (buf.iter().map(|&s| f64::from(s) * f64::from(s)).sum::<f64>()
+                / buf.len().max(1) as f64)
+                .sqrt();
+            peak / rms.max(1e-12)
+        };
+        let in_cf = crest_factor(&signal[interior_start..interior_end]);
+        let out_cf = crest_factor(&out[interior_start..interior_end]);
+        assert!(
+            out_cf >= 0.80 * in_cf,
+            "shifted glottal crest factor {out_cf:.3} fell below 80% of input {in_cf:.3}"
+        );
+    }
 }

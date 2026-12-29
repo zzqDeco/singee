@@ -88,6 +88,8 @@
     <string name="model_err_unknown_pack">Unknown model pack ID.</string>
     <string name="model_pack_denoise_name">DeepFilterNet3 Full-Band Vocal Denoise (48 kHz)</string>
     <string name="model_pack_denoise_summary">~8.5 MB (ONNX). 48 kHz deep filtering removes noise floor, room reverb, and non-vocal artifacts.</string>
+    <string name="model_pack_fcpe_name">FCPE Neural Pitch Tracker (16 kHz / 100 Hz)</string>
+    <string name="model_pack_fcpe_summary">~41.3 MB (ONNX, MIT license). Reverb- and bleed-resistant neural F0 tracker improving lead vocal and reference melody accuracy.</string>
     <string name="model_pack_stem_name">UVR MDX-Net Stem Separation (Inst HQ 3)</string>
     <string name="model_pack_stem_summary">~64 MB (ONNX). Separates pure instrumental backing tracks offline and removes speaker bleed.</string>
     <string name="model_pack_voxglue_dfnet3_name">VoxGlue v4 Smart Mix Glue (DFNet3 Clean Vocal Edition)</string>

@@ -29,6 +29,7 @@ import dev.singee.android.ml.AndroidOfflineEchoCanceller
 import dev.singee.android.ml.InstalledModelPackMeta
 import dev.singee.android.ml.OnnxDeepFilterNet3Enhancer
 import dev.singee.android.ml.OnnxStemSeparator
+import dev.singee.android.ml.OnnxFcpeEngine
 import dev.singee.android.ml.OnnxVoxGlueEngine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -55,11 +56,13 @@ import uniffi.singee_bridge.TargetPlatform
 import uniffi.singee_bridge.VocalPolishConfig
 import uniffi.singee_bridge.VocalPolishPreset
 import uniffi.singee_bridge.VocalPolishResult
+import uniffi.singee_bridge.commitProjectFcpeF0Bytes
 import uniffi.singee_bridge.coreVersion
 import uniffi.singee_bridge.exportMixWav
 import uniffi.singee_bridge.listProjects
 import uniffi.singee_bridge.loadProject
 import uniffi.singee_bridge.platformCapabilities
+import uniffi.singee_bridge.prepareProjectFcpeJobBytes
 import uniffi.singee_bridge.prepareProjectVoxglueJobBytes
 import uniffi.singee_bridge.presetDefaultVocalPolishConfig
 import uniffi.singee_bridge.renameProject
@@ -180,13 +183,17 @@ data class SingeeUiState(
     val denoisePackReady: Boolean
         get() = modelPacks.firstOrNull { it.entry.id == AndroidModelPackCatalog.VOCAL_DENOISE_ID }?.state?.isReady == true
 
+    val fcpePackReady: Boolean
+        get() = modelPacks.firstOrNull { it.entry.id == AndroidModelPackCatalog.PITCH_FCPE_ID }?.state?.isReady == true
+
     val readyCapabilityCount: Int
         get() {
             val stem = if (stemPackReady) 1 else 0
             val denoise = if (denoisePackReady) 1 else 0
+            val fcpe = if (fcpePackReady) 1 else 0
             val vgGen = modelPacks.firstOrNull { it.entry.id == AndroidModelPackCatalog.VOXGLUE_GENERAL_ID }?.state?.isReady == true
             val vgDf = modelPacks.firstOrNull { it.entry.id == AndroidModelPackCatalog.VOXGLUE_DFNET3_ID }?.state?.isReady == true
-            return stem + denoise + (if (vgGen && vgDf) 1 else 0)
+            return stem + denoise + fcpe + (if (vgGen && vgDf) 1 else 0)
         }
 }
 
@@ -1816,6 +1823,63 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
         config: VocalPolishConfig,
         useCleanVocal: Boolean,
     ): VocalPolishResult {
+        val fcpeReady = if (config.enabled) {
+            modelPackManager.status(AndroidModelPackCatalog.PITCH_FCPE_ID) as? AndroidModelPackState.Ready
+        } else {
+            null
+        }
+        if (fcpeReady != null) {
+            try {
+                val job = withContext(Dispatchers.IO) {
+                    prepareProjectFcpeJobBytes(
+                        bundlePath = project.bundlePath,
+                        useCleanVocal = useCleanVocal,
+                    )
+                }
+                if (job.vocalWindowCount > 0u || job.refWindowCount > 0u) {
+                    var vocalProbs = ByteArray(0)
+                    var refProbs = ByteArray(0)
+                    if (job.vocalWindowCount > 0u) {
+                        vocalProbs = inferenceMutex.withLock {
+                            withContext(Dispatchers.IO) {
+                                OnnxFcpeEngine.predictProbsBytes(
+                                    melF32Le = job.vocalMelF32Le,
+                                    windowCount = job.vocalWindowCount.toInt(),
+                                    modelFile = fcpeReady.modelFile,
+                                    configFile = fcpeReady.configFile,
+                                )
+                            }
+                        }
+                    }
+                    if (job.refWindowCount > 0u) {
+                        refProbs = inferenceMutex.withLock {
+                            withContext(Dispatchers.IO) {
+                                OnnxFcpeEngine.predictProbsBytes(
+                                    melF32Le = job.refMelF32Le,
+                                    windowCount = job.refWindowCount.toInt(),
+                                    modelFile = fcpeReady.modelFile,
+                                    configFile = fcpeReady.configFile,
+                                )
+                            }
+                        }
+                    }
+                    withContext(Dispatchers.IO) {
+                        commitProjectFcpeF0Bytes(
+                            bundlePath = project.bundlePath,
+                            useCleanVocal = useCleanVocal,
+                            vocalWindowCount = job.vocalWindowCount,
+                            vocalProbsF32Le = vocalProbs,
+                            refWindowCount = job.refWindowCount,
+                            refProbsF32Le = refProbs,
+                        )
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // Gracefully fall back to built-in YIN-Viterbi F0 tracking.
+            }
+        }
         val voxglueReady = if (
             project.hasBgm &&
             config.enabled &&

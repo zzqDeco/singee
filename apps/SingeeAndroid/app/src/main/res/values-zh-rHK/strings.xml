@@ -88,6 +88,8 @@
     <string name="model_err_unknown_pack">未知的模型包標識。</string>
     <string name="model_pack_denoise_name">DeepFilterNet3 全頻帶人聲淨噪（48 kHz）</string>
     <string name="model_pack_denoise_summary">約 8.5 MB（ONNX），48 kHz 深度濾波消除底噪、房間殘響與非人聲殘餘。</string>
+    <string name="model_pack_fcpe_name">FCPE 神經音高追蹤（16 kHz / 100 Hz）</string>
+    <string name="model_pack_fcpe_summary">約 41.3 MB（ONNX，MIT 授權），抗殘響與串音的神經基頻偵測，提升乾聲與原唱參考旋律的修音準確度。</string>
     <string name="model_pack_stem_name">UVR MDX-Net 伴奏分離（Inst HQ 3）</string>
     <string name="model_pack_stem_summary">約 64 MB（ONNX），離線從原曲中分離純伴奏並輔助外放去背景。</string>
     <string name="model_pack_voxglue_dfnet3_name">VoxGlue v4 智能混音融合（DFNet3 淨聲專版）</string>

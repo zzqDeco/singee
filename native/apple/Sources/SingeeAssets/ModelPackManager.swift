@@ -100,6 +100,8 @@ public struct ModelPackCatalogEntry: Sendable, Equatable, Codable, Identifiable 
             return L10n.tr("models.pack.stem_mdx_inst_hq_3.name")
         case ModelPackCatalog.vocalDenoiseID:
             return L10n.tr("models.pack.denoise_dfnet3.name")
+        case ModelPackCatalog.pitchFcpeID:
+            return L10n.tr("models.pack.pitch_fcpe.name")
         case ModelPackCatalog.voxglueGeneralID:
             return L10n.tr("models.pack.mix_voxglue_v4.name")
         case ModelPackCatalog.voxglueDfnet3ID:
@@ -115,6 +117,8 @@ public struct ModelPackCatalogEntry: Sendable, Equatable, Codable, Identifiable 
             return L10n.tr("models.pack.stem_mdx_inst_hq_3.summary")
         case ModelPackCatalog.vocalDenoiseID:
             return L10n.tr("models.pack.denoise_dfnet3.summary")
+        case ModelPackCatalog.pitchFcpeID:
+            return L10n.tr("models.pack.pitch_fcpe.summary")
         case ModelPackCatalog.voxglueGeneralID:
             return L10n.tr("models.pack.mix_voxglue_v4.summary")
         case ModelPackCatalog.voxglueDfnet3ID:
@@ -161,6 +165,7 @@ public struct InstalledModelPackMeta: Sendable, Equatable, Codable {
 public enum ModelPackCatalog: Sendable {
     public static let stemVocalRemovalID = "stem-mdx-inst-hq-3"
     public static let vocalDenoiseID = "denoise-dfnet3"
+    public static let pitchFcpeID = "pitch-fcpe"
     public static let voxglueGeneralID = "mix-voxglue-v4"
     public static let voxglueDfnet3ID = "mix-voxglue-dfnet3-v4"
 
@@ -210,6 +215,22 @@ public enum ModelPackCatalog: Sendable {
         ),
         ModelPackCatalogEntry(
             descriptor: ModelAssetDescriptor(
+                id: pitchFcpeID,
+                version: "1.0.0",
+                format: .aimodel,
+                sha256: "370f9ce9a9a92d8c34fb7b73d9276fa583398d8962cfbb3512cf6a227255762f",
+                sizeBytes: 21_695_675,
+                weightsLicense: "MIT",
+                attribution: "CNChTu (FCPE: Fast Context-based Pitch Estimation, MIT)",
+                minOsVersion: "27.0",
+                nonCommercialOnly: false,
+                deliveryChannel: .httpsMirror
+            ),
+            downloadURL: releaseArchiveURL(id: pitchFcpeID, version: "1.0.0"),
+            convertHintCommand: ".runtime/ml-venv/bin/python tools/model-convert/convert_fcpe_to_coreai.py --install --accept-license"
+        ),
+        ModelPackCatalogEntry(
+            descriptor: ModelAssetDescriptor(
                 id: voxglueGeneralID,
                 version: "0.4.3",
                 format: .aimodel,
@@ -254,6 +275,7 @@ public final class ModelPackManager: Sendable {
     private static let modelFilename = "model.aimodel"
     private static let stemConfigFilename = "stem_config.json"
     private static let denoiseConfigFilename = "dfnet3_config.json"
+    private static let fcpeConfigFilename = "fcpe_config.json"
     private static let voxglueConfigFilename = "voxglue_config.json"
     private static let metadataFilename = "pack_meta.json"
     private static let hashChunkSize = 1_048_576 // 1 MiB
@@ -261,6 +283,9 @@ public final class ModelPackManager: Sendable {
     private static func preferredConfigFilename(for id: String) -> String {
         if id == ModelPackCatalog.vocalDenoiseID {
             return denoiseConfigFilename
+        }
+        if id == ModelPackCatalog.pitchFcpeID {
+            return fcpeConfigFilename
         }
         if id == ModelPackCatalog.voxglueGeneralID
             || id == ModelPackCatalog.voxglueDfnet3ID
@@ -277,7 +302,7 @@ public final class ModelPackManager: Sendable {
         if fm.fileExists(atPath: primary.path) {
             return primary
         }
-        for candidate in [voxglueConfigFilename, denoiseConfigFilename, stemConfigFilename] where candidate != primaryName {
+        for candidate in [voxglueConfigFilename, fcpeConfigFilename, denoiseConfigFilename, stemConfigFilename] where candidate != primaryName {
             let url = dir.appendingPathComponent(candidate)
             if fm.fileExists(atPath: url.path) {
                 return url

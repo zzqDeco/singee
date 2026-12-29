@@ -873,6 +873,8 @@
 "models.pack.mix_voxglue_dfnet3_v4.summary" = "Environ 17,4 Mo (FP16). Calibré pour les voix sèches débruitées par DeepFilterNet3 avec compensation spectrale et garde-fou anti-sibilance ; utilisé en priorité lorsque le débruitage vocal est actif.";
 "models.pack.mix_voxglue_v4.name" = "VoxGlue v4 Mixage intelligent (voix sèche générale)";
 "models.pack.mix_voxglue_v4.summary" = "Environ 17,4 Mo (FP16). S'adapte au spectre et à l'espace de l'accompagnement pour générer un EQ dynamique 12 bandes, un lissage de niveau vocal, un dé-esseur, une réverbération Abbey Road et un creusement des médiums.";
+"models.pack.pitch_fcpe.name" = "Suivi de hauteur neuronal FCPE (16 kHz / 100 Hz)";
+"models.pack.pitch_fcpe.summary" = "Environ 20,7 Mo (licence MIT). Détecteur F0 neuronal résistant à la réverbération et à la repisse, améliorant la justesse de la voix et de la mélodie de référence.";
 "models.pack.stem_mdx_inst_hq_3.name" = "Séparation d'accompagnement UVR MDX-Net (Inst HQ 3)";
 "models.pack.stem_mdx_inst_hq_3.summary" = "Environ 32 Mo (FP16). Sépare hors ligne un accompagnement haute qualité depuis le morceau original, accéléré par Apple CoreAI.";
 "root.badge.phase0_stub" = "Stub Phase 0";

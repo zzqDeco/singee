@@ -31,6 +31,7 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 import convert_dfnet3_to_coreai as df3_conv  # noqa: E402
+import convert_fcpe_to_coreai as fcpe_conv  # noqa: E402
 import convert_mdx_to_coreai as mdx_conv  # noqa: E402
 import convert_voxglue_to_coreai as vg_conv  # noqa: E402
 
@@ -116,6 +117,101 @@ def prepare_mdx_pack(
 
     print(f"Prepared Android ONNX pack: {out_dir}")
     print(f"  input/output: {input_name} -> {output_name}")
+    print(f"  sha256:       {digest}")
+    print(f"  sizeBytes:    {total_bytes} ({total_bytes / (1024 * 1024):.2f} MiB)")
+    return out_dir
+
+
+def prepare_fcpe_pack(
+    output_root: Path,
+    *,
+    accept_license: bool,
+    window_frames: int = fcpe_conv.WINDOW_FRAMES,
+) -> Path:
+    os.environ.setdefault("OMP_NUM_THREADS", "1")
+    import numpy as np
+    import onnx
+    import onnxruntime as ort
+    import torch
+
+    torch.set_num_threads(1)
+
+    pack_id = fcpe_conv.PACK_ID
+    clean_model, _, _ = fcpe_conv.build_clean_fcpe_module()
+    clean_model.eval()
+
+    out_dir = output_root / pack_id
+    out_dir.mkdir(parents=True, exist_ok=True)
+    onnx_dst = out_dir / "model.onnx"
+
+    example = torch.zeros((1, window_frames, fcpe_conv.MEL_BINS), dtype=torch.float32)
+    export_kwargs: dict[str, Any] = {
+        "input_names": [fcpe_conv.INPUT_NAME],
+        "output_names": [fcpe_conv.OUTPUT_NAME],
+        "opset_version": 17,
+        "do_constant_folding": True,
+    }
+    if "dynamo" in inspect.signature(torch.onnx.export).parameters:
+        export_kwargs["dynamo"] = False
+
+    torch.onnx.export(clean_model, (example,), str(onnx_dst), **export_kwargs)
+    model_proto = onnx.load(str(onnx_dst))
+    onnx.checker.check_model(model_proto)
+
+    # Verify ONNXRuntime numerical parity against PyTorch.
+    rng = np.random.default_rng(20261230)
+    probe = rng.standard_normal((1, window_frames, fcpe_conv.MEL_BINS)).astype(np.float32)
+    with torch.no_grad():
+        ref_out = clean_model(torch.from_numpy(probe)).numpy()
+    sess = ort.InferenceSession(str(onnx_dst), providers=["CPUExecutionProvider"])
+    ort_out = sess.run([fcpe_conv.OUTPUT_NAME], {fcpe_conv.INPUT_NAME: probe})[0]
+    max_diff = float(np.max(np.abs(ref_out - ort_out)))
+    if max_diff > 1e-4:
+        raise RuntimeError(f"FCPE ONNXRuntime parity failed: max_abs_diff={max_diff:.6f}")
+
+    digest, total_bytes = fcpe_conv.canonical_sha256_and_size(onnx_dst)
+    now_iso = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    runtime_cfg = fcpe_conv.build_runtime_config(window_frames=window_frames)
+    (out_dir / "fcpe_config.json").write_text(
+        json.dumps(runtime_cfg, indent=2) + "\n", encoding="utf-8"
+    )
+    pack_meta: dict[str, Any] = {
+        "id": pack_id,
+        "version": fcpe_conv.PACK_VERSION,
+        "sha256": digest,
+        "sizeBytes": total_bytes,
+        "licenseAccepted": bool(accept_license),
+        "acceptedAt": now_iso if accept_license else None,
+        "weightsLicense": fcpe_conv.WEIGHTS_LICENSE,
+        "attribution": fcpe_conv.WEIGHTS_ATTRIBUTION,
+    }
+    (out_dir / "pack_meta.json").write_text(
+        json.dumps(pack_meta, indent=2) + "\n", encoding="utf-8"
+    )
+    manifest: dict[str, Any] = {
+        "schemaVersion": 1,
+        "generatedAt": now_iso,
+        "packs": [
+            {
+                "id": pack_id,
+                "version": fcpe_conv.PACK_VERSION,
+                "format": "onnx",
+                "sha256": digest,
+                "sizeBytes": total_bytes,
+                "weightsLicense": fcpe_conv.WEIGHTS_LICENSE,
+                "attribution": fcpe_conv.WEIGHTS_ATTRIBUTION,
+                "minOsVersion": "10.0",
+                "nonCommercialOnly": False,
+            }
+        ],
+    }
+    (out_dir / "model-manifest.json").write_text(
+        json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
+    )
+
+    print(f"Prepared Android ONNX pack: {out_dir}")
+    print(f"  ORT max_diff: {max_diff:.6e}")
     print(f"  sha256:       {digest}")
     print(f"  sizeBytes:    {total_bytes} ({total_bytes / (1024 * 1024):.2f} MiB)")
     return out_dir
@@ -359,6 +455,7 @@ def push_packs_with_adb(pack_dirs: list[Path]) -> None:
                 "model.onnx",
                 "stem_config.json",
                 "dfnet3_config.json",
+                "fcpe_config.json",
                 "voxglue_config.json",
                 "pack_meta.json",
                 "model-manifest.json",
@@ -393,6 +490,7 @@ def main() -> int:
             "all",
             "stem-mdx-inst-hq-3",
             "denoise-dfnet3",
+            "pitch-fcpe",
             "mix-voxglue-v4",
             "mix-voxglue-dfnet3-v4",
             "voxglue",
@@ -476,6 +574,13 @@ def main() -> int:
                 accept_license=args.accept_license,
                 chunk_frames=args.chunk_frames,
                 zip_arg=args.dfnet3_zip,
+            )
+        )
+    if args.pack in ("all", "pitch-fcpe"):
+        prepared.append(
+            prepare_fcpe_pack(
+                output_root,
+                accept_license=args.accept_license,
             )
         )
     if args.pack in ("voxglue", "mix-voxglue-v4") or (

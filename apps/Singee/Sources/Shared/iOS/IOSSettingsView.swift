@@ -88,9 +88,9 @@ struct IOSSettingsView: View {
                                         .padding(.vertical, 3)
                                         .background(SingeePalette.warnAmber.opacity(0.14), in: Capsule())
                                 } else {
-                                    Text(L10n.fmt("shared.models.summary.ready_count", store.readyCapabilityCount, 3))
+                                    Text(L10n.fmt("shared.models.summary.ready_count", store.readyCapabilityCount, 4))
                                         .font(.caption.monospacedDigit())
-                                        .foregroundStyle(store.readyCapabilityCount == 3 ? SingeePalette.okGreen : .secondary)
+                                        .foregroundStyle(store.readyCapabilityCount == 4 ? SingeePalette.okGreen : .secondary)
                                 }
                             }
                         }

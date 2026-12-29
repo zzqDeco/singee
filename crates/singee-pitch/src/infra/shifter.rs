@@ -1,8 +1,9 @@
-//! Zero-latency-aligned, zero-comb-filtering, sibilant-bypassed, true-cepstral
-//! formant-preserving phase-vocoder pitch shifter.
+//! Zero-latency-aligned, zero-comb-filtering, full-band (0–24 kHz) Harmonic-Plus-Noise (HNM)
+//! glottal-epoch vertically phase-locked pitch and formant shifter with iterative 2-pass true
+//! cepstral envelope preservation (Engine v3).
 
 use std::f32::consts::{PI as PI_F32, TAU as TAU_F32};
-use std::f64::consts::{PI as PI_F64, TAU as TAU_F64};
+use std::f64::consts::TAU as TAU_F64;
 
 use super::fft::Radix2Fft;
 
@@ -19,25 +20,24 @@ const LOG_MAG_FLOOR: f32 = 1e-7;
 const MIN_RATIO: f32 = 0.5;
 const MAX_RATIO: f32 = 2.0;
 
-const CROSSOVER_HALF_TAPS: usize = 32;
-const CROSSOVER_TAPS: usize = 2 * CROSSOVER_HALF_TAPS + 1;
-const CROSSOVER_MAX_FC_HZ: f64 = 5_000.0;
-const CROSSOVER_MAX_NYQ_FRAC: f64 = 0.38;
-
-const LOW_BAND_SIB_THRESH: f32 = 0.60;
-const HIGH_BAND_SIB_THRESH: f32 = 0.45;
-const HIGH_BAND_VOICED_WET_MAX: f32 = 0.35;
+const HARM_HF_ROLLOFF_START_HZ: f32 = 14_000.0;
+const HARM_HF_ROLLOFF_END_HZ: f32 = 22_000.0;
+const HARM_SNR_LOW: f32 = 1.6;
+const HARM_SNR_HIGH: f32 = 5.0;
+const HARM_SIB_SUPPRESS: f32 = 0.85;
+const UNITY_COMP_BLEND_EPS: f32 = 0.025;
+const EPOCH_LOCK_BAND_EPS: f32 = 0.015;
+const EPOCH_LOCK_ALPHA_MAX: f32 = 0.25;
 const RECOMB_SMOOTH_SEC: f64 = 0.004;
 
-/// Offline formant-preserving mono pitch shifter using a zero-phase 65-tap Hann-windowed sinc
-/// crossover, continuous phase-locked `2048`-point Hann STFT (`hop = 256`), true cepstral
-/// liftering spectral envelope estimation, independent cubic-Hermite formant/pitch warping,
-/// and sibilant-clean high-band recombination.
+/// Offline formant-preserving mono pitch shifter (Engine v3) using a zero-phase centered
+/// `2048`-point Hann STFT (`hop = 256`), iterative 2-pass true cepstral spectral envelope
+/// estimation, full-band (`0–24 kHz`) harmonic-plus-aperiodic decomposition, and glottal-epoch
+/// vertically coherent harmonic phase resynthesis with unshifted breath/sibilant preservation.
 #[derive(Debug, Clone)]
 pub struct FormantPreservingPitchShifter {
     fft: Radix2Fft,
     window: Vec<f32>,
-    omega: Vec<f32>,
 }
 
 impl Default for FormantPreservingPitchShifter {
@@ -47,18 +47,15 @@ impl Default for FormantPreservingPitchShifter {
 }
 
 impl FormantPreservingPitchShifter {
-    /// Creates a new shifter with periodic Hann `2048` window, `hop = 256`, and precomputed FFT.
+    /// Creates a new Engine v3 shifter with periodic Hann `2048` window, `hop = 256`, and
+    /// precomputed FFT.
     pub fn new() -> Self {
         let window = (0..FFT_SIZE)
             .map(|n| (0.5 * (1.0 - (TAU_F64 * n as f64 / FFT_SIZE as f64).cos())) as f32)
             .collect();
-        let omega = (0..BINS)
-            .map(|k| (TAU_F64 * k as f64 / FFT_SIZE as f64) as f32)
-            .collect();
         Self {
             fft: Radix2Fft::new(FFT_SIZE),
             window,
-            omega,
         }
     }
 
@@ -83,9 +80,10 @@ impl FormantPreservingPitchShifter {
         )
     }
 
-    /// Engine v2 mono pitch and formant shifter with zero dry/wet comb filtering, true cepstral
-    /// liftering formant preservation, independent formant scaling, and sibilant-bypassed
-    /// high-band recombination.
+    /// Engine v3 mono pitch and formant shifter with full-band (`0–24 kHz`) power-complementary
+    /// harmonic-plus-noise decomposition, iterative 2-pass true cepstral envelope formant
+    /// preservation, independent formant scaling, and glottal-epoch vertically locked harmonic
+    /// synthesis (zero 5 kHz dual-pitch beating and zero dry/wet comb filtering).
     #[allow(clippy::too_many_arguments)]
     pub fn shift_mono_v2(
         &self,
@@ -136,6 +134,10 @@ impl FormantPreservingPitchShifter {
         let synth_f0: Vec<f32> = (0..num_frames)
             .map(|f| sample_f0_at(f * HOP_SIZE, frame_f0_hz, analysis_hop_samples))
             .collect();
+        let sib_slice = frame_sibilant_prob.unwrap_or(&[]);
+        let synth_sib: Vec<f32> = (0..num_frames)
+            .map(|f| sample_unit_at(f * HOP_SIZE, sib_slice, analysis_hop_samples))
+            .collect();
 
         let has_f0_track = !frame_f0_hz.is_empty();
         let mut wet = vec![0.0_f32; n];
@@ -147,39 +149,46 @@ impl FormantPreservingPitchShifter {
         let mut cep_im = vec![0.0_f32; FFT_SIZE];
         let mut mag = vec![0.0_f32; BINS];
         let mut phase = vec![0.0_f32; BINS];
-        let mut prev_phase = vec![0.0_f32; BINS];
-        let mut prev_synth_phase = vec![0.0_f32; BINS];
-        let mut inst_freq = vec![0.0_f32; BINS];
         let mut log_mag = vec![0.0_f32; BINS];
-        let mut pre_log_mag = vec![0.0_f32; BINS];
+        let mut env_pass1 = vec![0.0_f32; BINS];
+        let mut cep_in = vec![0.0_f32; BINS];
         let mut env = vec![0.0_f32; BINS];
         let mut fine = vec![0.0_f32; BINS];
-        let mut out_mag = vec![0.0_f32; BINS];
-        let mut out_phase = vec![0.0_f32; BINS];
+        let mut harm_mask = vec![0.0_f32; BINS];
+        let mut harm_fine = vec![0.0_f32; BINS];
+        let mut aper_mag = vec![0.0_f32; BINS];
+        let mut delta_phi_in = vec![0.0_f32; BINS];
+        let mut out_harm_mag = vec![0.0_f32; BINS];
+        let mut out_harm_phase = vec![0.0_f32; BINS];
         let mut peaks: Vec<usize> = Vec::with_capacity(BINS / 4);
 
-        let mut has_prev_analysis = false;
+        let mut prev_voiced_active = false;
         let mut prev_synth_valid = false;
-        let mut prev_frame_was_unity = true;
+        let mut master_epoch_phase = 0.0_f32;
         let mut last_valid_f0 = DEFAULT_F0_HZ;
         let hop_f32 = HOP_SIZE as f32;
         let sr_f32 = sample_rate_hz as f32;
+        let bin_hz = sr_f32 / FFT_SIZE as f32;
 
         for f in 0..num_frames {
             let center = f * HOP_SIZE;
             let ratio = synth_ratios[f];
             let formant_ratio = synth_formants[f];
-            let f0 = synth_f0[f];
-            let f0_eff = if f0 > 0.0 {
-                last_valid_f0 = f0;
-                f0
+            let raw_f0 = synth_f0[f];
+            let sib = synth_sib[f];
+            let is_voiced = if has_f0_track { raw_f0 > 0.0 } else { true };
+            let f0_eff = if raw_f0 > 0.0 {
+                last_valid_f0 = raw_f0;
+                raw_f0
             } else {
                 last_valid_f0
             };
 
             let start_isize = center as isize - HALF_FFT as isize;
             let mut frame_energy = 0.0_f32;
-            for m in 0..FFT_SIZE {
+            // Zero-phase centered window (`fftshift` into FFT buffer) so every harmonic main lobe
+            // has flat constant phase across its bins with zero bin-index pi alternation.
+            for (m, &w) in self.window.iter().enumerate() {
                 let idx = start_isize + m as isize;
                 let s = if idx >= 0 && (idx as usize) < n {
                     dry[idx as usize]
@@ -187,10 +196,57 @@ impl FormantPreservingPitchShifter {
                     0.0
                 };
                 frame_energy += s * s;
-                re[m] = s * self.window[m];
-                im[m] = 0.0;
+                let shifted_idx = (m + HALF_FFT) & (FFT_SIZE - 1);
+                re[shifted_idx] = s * w;
+                im[shifted_idx] = 0.0;
             }
             let frame_rms = (frame_energy / FFT_SIZE as f32).sqrt();
+
+            let is_unity_frame = (ratio - 1.0).abs() < UNITY_REANCHOR_EPS
+                && (formant_ratio - 1.0).abs() < UNITY_REANCHOR_EPS;
+            let is_silent = frame_rms < SILENCE_REANCHOR_RMS;
+
+            // Fast exact passthrough for silent or unvoiced-unity frames without phase jumps.
+            if is_silent || (is_unity_frame && !is_voiced) || (is_unity_frame && !prev_voiced_active)
+            {
+                if !is_silent && is_voiced {
+                    self.fft.forward_f32(&mut re, &mut im);
+                    let f0_inst = refine_f0_subbin(&re, &im, f0_eff, sr_f32);
+                    let bin_f0 = (f0_inst / bin_hz).max(1.0);
+                    let psi0 = sample_epoch_phase_reim(&re, &im, bin_f0);
+                    master_epoch_phase = psi0;
+                    prev_voiced_active = true;
+                    prev_synth_valid = true;
+                } else {
+                    prev_voiced_active = false;
+                    if is_silent {
+                        prev_synth_valid = false;
+                    }
+                }
+                for (m, &w) in self.window.iter().enumerate() {
+                    let idx = start_isize + m as isize;
+                    if idx >= 0 && (idx as usize) < n {
+                        let i = idx as usize;
+                        wet[i] += dry[i] * w * w;
+                        win_sq_sum[i] += w * w;
+                    }
+                }
+                continue;
+            }
+
+            // Non-unity unvoiced frames: keep aperiodic breath/consonants completely unshifted.
+            if !is_voiced {
+                prev_voiced_active = false;
+                for (m, &w) in self.window.iter().enumerate() {
+                    let idx = start_isize + m as isize;
+                    if idx >= 0 && (idx as usize) < n {
+                        let i = idx as usize;
+                        wet[i] += dry[i] * w * w;
+                        win_sq_sum[i] += w * w;
+                    }
+                }
+                continue;
+            }
 
             self.fft.forward_f32(&mut re, &mut im);
 
@@ -204,178 +260,241 @@ impl FormantPreservingPitchShifter {
                 } else {
                     0.0
                 };
-                if has_prev_analysis {
-                    let delta = principal_arg(phase[k] - prev_phase[k] - self.omega[k] * hop_f32);
-                    inst_freq[k] = self.omega[k] + delta / hop_f32;
-                } else {
-                    inst_freq[k] = self.omega[k];
-                }
                 log_mag[k] = (mag[k] + LOG_MAG_FLOOR).ln();
             }
 
-            // True cepstral liftering spectral envelope with peak-preserving pre-smoothing.
-            let r_pre = (0.42 * f0_eff * FFT_SIZE as f32 / sr_f32)
-                .round()
-                .clamp(1.0, 14.0) as usize;
+            // Sub-bin refined instantaneous F0 from harmonics 1..3.
+            let f0_inst = refine_f0_subbin(&re, &im, f0_eff, sr_f32);
+            let bin_f0 = (f0_inst / bin_hz).max(1.0);
+            last_valid_f0 = f0_inst;
+
+            // Iterative 2-pass cepstral True Spectral Envelope across full 0–24 kHz band.
+            let q_cut = (sr_f32 / (1.20 * f0_inst)).round().clamp(18.0, 180.0) as usize;
+            cepstral_lifter(
+                &self.fft,
+                &log_mag,
+                q_cut,
+                &mut cep_re,
+                &mut cep_im,
+                &mut env_pass1,
+            );
             for k in 0..BINS {
-                let lo = k.saturating_sub(r_pre);
-                let hi = (k + r_pre).min(BINS - 1);
-                let mut local_max = log_mag[lo];
-                for &v in &log_mag[(lo + 1)..=hi] {
-                    if v > local_max {
-                        local_max = v;
-                    }
-                }
-                pre_log_mag[k] = 0.65 * local_max + 0.35 * log_mag[k];
+                cep_in[k] = log_mag[k].max(env_pass1[k]);
             }
-
-            cep_re[0] = pre_log_mag[0];
-            cep_im[0] = 0.0;
-            for k in 1..(BINS - 1) {
-                let val = pre_log_mag[k];
-                cep_re[k] = val;
-                cep_re[FFT_SIZE - k] = val;
-                cep_im[k] = 0.0;
-                cep_im[FFT_SIZE - k] = 0.0;
-            }
-            cep_re[BINS - 1] = pre_log_mag[BINS - 1];
-            cep_im[BINS - 1] = 0.0;
-
-            self.fft.inverse_f32(&mut cep_re, &mut cep_im);
-
-            let q_cut = (sr_f32 / (1.30 * f0_eff)).round().clamp(18.0, 180.0) as usize;
-            cep_im.fill(0.0);
-            for q in 1..q_cut {
-                let w = 0.5 * (1.0 + (PI_F32 * q as f32 / q_cut as f32).cos());
-                cep_re[q] *= w;
-                cep_re[FFT_SIZE - q] *= w;
-            }
-            for q in q_cut..=HALF_FFT {
-                cep_re[q] = 0.0;
-                cep_re[FFT_SIZE - q] = 0.0;
-            }
-
-            self.fft.forward_f32(&mut cep_re, &mut cep_im);
-
+            cepstral_lifter(
+                &self.fft,
+                &cep_in,
+                q_cut,
+                &mut cep_re,
+                &mut cep_im,
+                &mut env_pass1,
+            );
             for k in 0..BINS {
-                let e = cep_re[k].exp().max(LOG_MAG_FLOOR);
+                let e = env_pass1[k].exp().max(LOG_MAG_FLOOR);
                 env[k] = if e.is_finite() { e } else { LOG_MAG_FLOOR };
                 fine[k] = mag[k] / env[k];
             }
 
-            // Independent formant and pitch warping with cubic Hermite interpolation.
+            // Full-band (0–24 kHz) power-complementary harmonicity mask H[k].
+            let sib_factor = (1.0 - HARM_SIB_SUPPRESS * sib).clamp(0.0, 1.0);
+            let unity_blend = ((ratio - 1.0).abs() / UNITY_COMP_BLEND_EPS).clamp(0.0, 1.0);
+            let lobe_pass = 0.14_f32.min(0.65 / bin_f0.max(1.0));
+            let lobe_stop = (0.36_f32).max(1.65 / bin_f0.max(1.0)).min(0.49);
+
+            harm_mask[0] = 1.0;
+            harm_fine[0] = fine[0];
+            aper_mag[0] = 0.0;
+
+            for k in 1..BINS {
+                let freq_hz = k as f32 * bin_hz;
+                let u = k as f32 / bin_f0;
+                let h_int = u.round().max(1.0);
+                let d = (u - h_int).abs();
+
+                let lobe = if d <= lobe_pass {
+                    1.0
+                } else if d >= lobe_stop {
+                    0.0
+                } else {
+                    let t = (d - lobe_pass) / (lobe_stop - lobe_pass).max(1e-4);
+                    let c = (0.5 * PI_F32 * t).cos();
+                    c * c
+                };
+
+                // Local harmonic SNR comparing nearest harmonic peak magnitude vs mid-valley floor.
+                let pk_bin = (h_int * bin_f0).round().clamp(1.0, (BINS - 1) as f32) as usize;
+                let pk_lo = pk_bin.saturating_sub(1).max(1);
+                let pk_hi = (pk_bin + 1).min(BINS - 1);
+                let mut peak_mag = mag[pk_lo];
+                for &mv in &mag[(pk_lo + 1)..=pk_hi] {
+                    if mv > peak_mag {
+                        peak_mag = mv;
+                    }
+                }
+                let val_left = ((h_int - 0.5) * bin_f0).round().clamp(1.0, (BINS - 1) as f32) as usize;
+                let val_right = ((h_int + 0.5) * bin_f0).round().clamp(1.0, (BINS - 1) as f32) as usize;
+                let valley_mag = 0.5 * (mag[val_left] + mag[val_right]) + LOG_MAG_FLOOR;
+                let snr = peak_mag / valley_mag;
+                let snr_w = ((snr - HARM_SNR_LOW) / (HARM_SNR_HIGH - HARM_SNR_LOW)).clamp(0.0, 1.0);
+
+                // Gentle high-frequency breath roll-off strictly above 14 kHz.
+                let hf_w = if freq_hz <= HARM_HF_ROLLOFF_START_HZ {
+                    1.0
+                } else if freq_hz >= HARM_HF_ROLLOFF_END_HZ {
+                    0.0
+                } else {
+                    let t = (freq_hz - HARM_HF_ROLLOFF_START_HZ)
+                        / (HARM_HF_ROLLOFF_END_HZ - HARM_HF_ROLLOFF_START_HZ);
+                    let c = (0.5 * PI_F32 * t).cos();
+                    c * c
+                };
+
+                let h_val = (lobe * snr_w * sib_factor * hf_w).clamp(0.0, 1.0);
+                harm_mask[k] = h_val;
+                harm_fine[k] = h_val * fine[k];
+
+                // Blend amplitude-complementary near unity crossings and power-complementary when
+                // shifted to maintain flat RMS both during unity crossings and large pitch shifts.
+                let c_amp = 1.0 - h_val;
+                let c_pow = (1.0 - h_val * h_val).max(0.0).sqrt();
+                aper_mag[k] = (c_amp + unity_blend * (c_pow - c_amp)) * mag[k];
+            }
+
+            // Independent formant and pitch warping of the harmonic component across full 0–24 kHz.
             let inv_ratio = 1.0 / ratio;
             let inv_formant = 1.0 / formant_ratio;
-            for (k, slot) in out_mag.iter_mut().enumerate() {
+            let mut in_harm_energy = 0.0_f32;
+            let mut out_harm_energy = 0.0_f32;
+            for (k, slot) in out_harm_mag.iter_mut().enumerate() {
+                let ih = mag[k] * harm_mask[k];
+                in_harm_energy += ih * ih;
                 let kf = k as f32;
                 let env_w = interp_cubic(&env, kf * inv_formant, false).max(0.0);
                 let fine_w = interp_cubic(&fine, kf * inv_ratio, true).max(0.0);
-                let val = env_w * fine_w;
-                *slot = if val.is_finite() { val } else { 0.0 };
+                let mask_w = interp_linear(&harm_mask, kf * inv_ratio).clamp(0.0, 1.0);
+                let val = env_w * fine_w * mask_w;
+                let safe = if val.is_finite() { val } else { 0.0 };
+                *slot = safe;
+                out_harm_energy += safe * safe;
+            }
+            // Keep Nyquist real-safe.
+            out_harm_mag[BINS - 1] = 0.0;
+            // Compensate narrowband cubic-interpolation scalloping on sharp harmonic lobes so
+            // slow vibrato/tuning crossings through unity exhibit zero amplitude ripple.
+            if in_harm_energy > 1e-10 && out_harm_energy > 1e-10 {
+                let norm_gain = (in_harm_energy / out_harm_energy).sqrt().clamp(0.75, 1.35);
+                for slot in out_harm_mag.iter_mut().take(BINS - 1) {
+                    *slot *= norm_gain;
+                }
             }
 
-            let is_unity_frame = (ratio - 1.0).abs() < UNITY_REANCHOR_EPS
-                && (formant_ratio - 1.0).abs() < UNITY_REANCHOR_EPS;
-            let is_unvoiced_unity =
-                has_f0_track && f0 == 0.0 && is_unity_frame && prev_frame_was_unity;
-            let should_reanchor =
-                !prev_synth_valid || frame_rms < SILENCE_REANCHOR_RMS || is_unvoiced_unity;
+            // Extract input glottal-epoch phase psi_0^in at fundamental frequency bin_f0.
+            let psi0_in = sample_epoch_phase_reim(&re, &im, bin_f0);
+            for k in 0..BINS {
+                let h_k = k as f32 / bin_f0;
+                delta_phi_in[k] = principal_arg(phase[k] - h_k * psi0_in);
+            }
 
-            // Continuous phase-locked Voronoi phase update.
-            out_phase[0] = 0.0;
-            out_phase[BINS - 1] = 0.0;
-
-            if should_reanchor && is_unity_frame {
-                out_phase.copy_from_slice(&phase);
+            // Advance master synthesis glottal phase continuously with smooth unity lock.
+            if !prev_synth_valid || !prev_voiced_active {
+                master_epoch_phase = psi0_in;
             } else {
-                peaks.clear();
-                for k in 1..(BINS - 1) {
-                    if out_mag[k] > 0.0
-                        && out_mag[k] >= out_mag[k - 1]
-                        && out_mag[k] > out_mag[k + 1]
-                    {
-                        peaks.push(k);
-                    }
+                master_epoch_phase =
+                    principal_arg(master_epoch_phase + TAU_F32 * f0_inst * ratio * hop_f32 / sr_f32);
+                let dist_unity = (ratio - 1.0).abs();
+                if dist_unity < EPOCH_LOCK_BAND_EPS {
+                    let alpha_lock = EPOCH_LOCK_ALPHA_MAX * (1.0 - dist_unity / EPOCH_LOCK_BAND_EPS);
+                    master_epoch_phase = principal_arg(
+                        master_epoch_phase
+                            + alpha_lock * principal_arg(psi0_in - master_epoch_phase),
+                    );
                 }
+            }
 
-                if peaks.is_empty() {
-                    for k in 1..(BINS - 1) {
-                        let src_k_f = (k as f32 * inv_ratio).clamp(0.0, (BINS - 1) as f32);
-                        let src_k_int = (src_k_f.round() as usize).min(BINS - 1);
-                        let src_if = interp_linear(&inst_freq, src_k_f);
-                        out_phase[k] = if !should_reanchor {
-                            principal_arg(prev_synth_phase[k] + hop_f32 * src_if * ratio)
-                        } else {
-                            phase[src_k_int]
-                        };
-                    }
-                } else {
-                    let num_peaks = peaks.len();
-                    for pi in 0..num_peaks {
-                        let p = peaks[pi];
-                        let lo = if pi == 0 {
-                            1
-                        } else {
-                            (peaks[pi - 1] + p).div_ceil(2)
-                        };
-                        let hi = if pi + 1 == num_peaks {
-                            BINS - 1
-                        } else {
-                            (p + peaks[pi + 1]).div_ceil(2)
-                        };
+            // Glottal-epoch vertically locked harmonic peak phase synthesis (Voronoi lobe locking).
+            out_harm_phase[0] = 0.0;
+            out_harm_phase[BINS - 1] = 0.0;
 
-                        let src_p_f = (p as f32 * inv_ratio).clamp(0.0, (BINS - 1) as f32);
-                        let src_p_int = (src_p_f.round() as usize).min(BINS - 1);
-                        let src_if = interp_linear(&inst_freq, src_p_f);
-                        let synth_p = if !should_reanchor {
-                            principal_arg(prev_synth_phase[p] + hop_f32 * src_if * ratio)
-                        } else {
-                            phase[src_p_int]
-                        };
+            peaks.clear();
+            for k in 1..(BINS - 1) {
+                if out_harm_mag[k] > 0.0
+                    && out_harm_mag[k] >= out_harm_mag[k - 1]
+                    && out_harm_mag[k] > out_harm_mag[k + 1]
+                {
+                    peaks.push(k);
+                }
+            }
 
-                        let p_phase = phase[src_p_int];
-                        for (k, slot) in out_phase.iter_mut().enumerate().take(hi).skip(lo) {
-                            let src_k = (src_p_int as isize + (k as isize - p as isize))
-                                .clamp(0, (BINS - 1) as isize)
-                                as usize;
-                            *slot = principal_arg(synth_p + principal_arg(phase[src_k] - p_phase));
-                        }
+            let out_bin_f0 = (bin_f0 * ratio).max(1.0);
+            if peaks.is_empty() {
+                for (k, slot) in out_harm_phase.iter_mut().enumerate().take(BINS - 1).skip(1) {
+                    let src_k_f = (k as f32 * inv_ratio).clamp(0.0, (BINS - 1) as f32);
+                    let h_k = k as f32 / out_bin_f0;
+                    *slot = principal_arg(
+                        h_k * master_epoch_phase + interp_phase_linear(&delta_phi_in, src_k_f),
+                    );
+                }
+            } else {
+                let num_peaks = peaks.len();
+                for pi in 0..num_peaks {
+                    let p = peaks[pi];
+                    let lo = if pi == 0 {
+                        1
+                    } else {
+                        (peaks[pi - 1] + p).div_ceil(2)
+                    };
+                    let hi = if pi + 1 == num_peaks {
+                        BINS - 1
+                    } else {
+                        (p + peaks[pi + 1]).div_ceil(2)
+                    };
+
+                    let src_p_f = (p as f32 * inv_ratio).clamp(0.0, (BINS - 1) as f32);
+                    let src_p_int = (src_p_f.round() as usize).min(BINS - 1);
+                    let h_p = p as f32 / out_bin_f0;
+                    let synth_p = principal_arg(
+                        h_p * master_epoch_phase + interp_phase_linear(&delta_phi_in, src_p_f),
+                    );
+                    let p_phase = phase[src_p_int];
+                    for (k, slot) in out_harm_phase.iter_mut().enumerate().take(hi).skip(lo) {
+                        let src_k = (src_p_int as isize + (k as isize - p as isize))
+                            .clamp(0, (BINS - 1) as isize) as usize;
+                        *slot = principal_arg(synth_p + principal_arg(phase[src_k] - p_phase));
                     }
                 }
             }
 
-            prev_phase.copy_from_slice(&phase);
-            prev_synth_phase.copy_from_slice(&out_phase);
-            has_prev_analysis = true;
-            prev_synth_valid = true;
-            prev_frame_was_unity = is_unity_frame;
-
-            // Reconstruct Hermitian-symmetric spectrum and inverse-FFT.
-            re[0] = out_mag[0];
+            // Recombine full-band shifted harmonic + unshifted aperiodic residual directly in complex domain.
+            re[0] = out_harm_mag[0];
             im[0] = 0.0;
             for k in 1..(BINS - 1) {
-                let (s, c) = out_phase[k].sin_cos();
-                let rk = out_mag[k] * c;
-                let ik = out_mag[k] * s;
+                let (sh, ch) = out_harm_phase[k].sin_cos();
+                let (sa, ca) = phase[k].sin_cos();
+                let rk = out_harm_mag[k] * ch + aper_mag[k] * ca;
+                let ik = out_harm_mag[k] * sh + aper_mag[k] * sa;
                 re[k] = rk;
                 im[k] = ik;
                 re[FFT_SIZE - k] = rk;
                 im[FFT_SIZE - k] = -ik;
             }
-            re[BINS - 1] = out_mag[BINS - 1];
+            re[BINS - 1] = aper_mag[BINS - 1] * phase[BINS - 1].cos();
             im[BINS - 1] = 0.0;
 
             self.fft.inverse_f32(&mut re, &mut im);
 
-            for m in 0..FFT_SIZE {
+            // Undo centered window `fftshift` during Hann overlap-add.
+            for (m, &w) in self.window.iter().enumerate() {
                 let idx = start_isize + m as isize;
                 if idx >= 0 && (idx as usize) < n {
                     let i = idx as usize;
-                    let w = self.window[m];
-                    wet[i] += re[m] * w;
+                    let shifted_idx = (m + HALF_FFT) & (FFT_SIZE - 1);
+                    wet[i] += re[shifted_idx] * w;
                     win_sq_sum[i] += w * w;
                 }
             }
+
+            prev_voiced_active = true;
+            prev_synth_valid = true;
         }
 
         for i in 0..n {
@@ -385,134 +504,165 @@ impl FormantPreservingPitchShifter {
                 dry[i]
             };
         }
-        drop(win_sq_sum);
 
-        // Zero-phase 65-tap Hann-windowed sinc crossover at min(5000 Hz, 0.38 * sr).
-        let kernel = build_crossover_kernel(sample_rate_hz);
-        let dry_low = lowpass_zero_phase(&dry, &kernel);
-        let wet_low = lowpass_zero_phase(&wet, &kernel);
-
+        // Smooth 4 ms crossfade to bit-exact dry on pure unvoiced unity spans.
         let alpha = (1.0 - (-1.0 / (RECOMB_SMOOTH_SEC * f64::from(sample_rate_hz))).exp()) as f32;
-        let sib_slice = frame_sibilant_prob.unwrap_or(&[]);
+        let is_dry_target = |idx: usize| -> f32 {
+            let f0 = sample_f0_at(idx, frame_f0_hz, analysis_hop_samples);
+            let r = sample_ratio_at(idx, frame_ratios, analysis_hop_samples);
+            let fr = match frame_formant_ratios {
+                Some(s) if !s.is_empty() => sample_ratio_at(idx, s, analysis_hop_samples),
+                _ => 1.0,
+            };
+            let unvoiced = has_f0_track && f0 == 0.0;
+            let unity = (r - 1.0).abs() < UNITY_REANCHOR_EPS && (fr - 1.0).abs() < UNITY_REANCHOR_EPS;
+            if unvoiced && unity { 1.0 } else { 0.0 }
+        };
 
-        let init_f0 = sample_f0_at(0, frame_f0_hz, analysis_hop_samples);
-        let init_voiced = !has_f0_track || init_f0 > 0.0;
-        let init_sib = sample_unit_at(0, sib_slice, analysis_hop_samples);
-        let mut low_dry_mix = low_band_dry_target(init_voiced, init_sib);
-        let mut high_wet_mix = high_band_wet_target(init_voiced, init_sib);
-
+        let mut dry_mix = is_dry_target(0);
         let mut out = vec![0.0_f32; n];
-        for i in 0..n {
-            let f0 = sample_f0_at(i, frame_f0_hz, analysis_hop_samples);
-            let voiced = !has_f0_track || f0 > 0.0;
-            let sib = sample_unit_at(i, sib_slice, analysis_hop_samples);
-
-            let low_target = low_band_dry_target(voiced, sib);
-            let high_target = high_band_wet_target(voiced, sib);
-            low_dry_mix += alpha * (low_target - low_dry_mix);
-            high_wet_mix += alpha * (high_target - high_wet_mix);
-
-            let dry_lo = dry_low[i];
-            let wet_lo = wet_low[i];
-            let dry_hi = dry[i] - dry_lo;
-            let wet_hi = wet[i] - wet_lo;
-            let out_low = wet_lo * (1.0 - low_dry_mix) + dry_lo * low_dry_mix;
-            let out_high = dry_hi * (1.0 - high_wet_mix) + wet_hi * high_wet_mix;
-            let mixed = out_low + out_high;
-            out[i] = if mixed.is_finite() { mixed } else { dry[i] };
+        for (i, slot) in out.iter_mut().enumerate() {
+            let target = is_dry_target(i);
+            dry_mix += alpha * (target - dry_mix);
+            let mixed = wet[i] * (1.0 - dry_mix) + dry[i] * dry_mix;
+            *slot = if mixed.is_finite() { mixed } else { dry[i] };
         }
 
         out
     }
 }
 
-#[inline]
-fn low_band_dry_target(voiced: bool, sib: f32) -> f32 {
-    if voiced || sib <= LOW_BAND_SIB_THRESH {
-        0.0
-    } else {
-        ((sib - LOW_BAND_SIB_THRESH) / (1.0 - LOW_BAND_SIB_THRESH)).clamp(0.0, 1.0)
+/// Computes a single cepstrally liftered log-magnitude spectral envelope pass.
+fn cepstral_lifter(
+    fft: &Radix2Fft,
+    log_mag: &[f32],
+    q_cut: usize,
+    cep_re: &mut [f32],
+    cep_im: &mut [f32],
+    out_log_env: &mut [f32],
+) {
+    cep_re[0] = log_mag[0];
+    cep_im[0] = 0.0;
+    for k in 1..(BINS - 1) {
+        let val = log_mag[k];
+        cep_re[k] = val;
+        cep_re[FFT_SIZE - k] = val;
+        cep_im[k] = 0.0;
+        cep_im[FFT_SIZE - k] = 0.0;
+    }
+    cep_re[BINS - 1] = log_mag[BINS - 1];
+    cep_im[BINS - 1] = 0.0;
+
+    fft.inverse_f32(cep_re, cep_im);
+
+    cep_im.fill(0.0);
+    for q in 1..q_cut {
+        let w = 0.5 * (1.0 + (PI_F32 * q as f32 / q_cut as f32).cos());
+        cep_re[q] *= w;
+        cep_re[FFT_SIZE - q] *= w;
+    }
+    for q in q_cut..=HALF_FFT {
+        cep_re[q] = 0.0;
+        cep_re[FFT_SIZE - q] = 0.0;
+    }
+
+    fft.forward_f32(cep_re, cep_im);
+
+    for (dst, &src) in out_log_env.iter_mut().zip(cep_re.iter()) {
+        *dst = if src.is_finite() { src } else { -16.0 };
     }
 }
 
-#[inline]
-fn high_band_wet_target(voiced: bool, sib: f32) -> f32 {
-    if !voiced || sib >= HIGH_BAND_SIB_THRESH {
-        0.0
+/// Refines `f0_hint` using quadratic log-magnitude peak interpolation around harmonics 1..3.
+fn refine_f0_subbin(re: &[f32], im: &[f32], f0_hint: f32, sr_hz: f32) -> f32 {
+    let bin_hz = sr_hz / FFT_SIZE as f32;
+    let hint = if f0_hint.is_finite() && f0_hint > 40.0 {
+        f0_hint
     } else {
-        (HIGH_BAND_VOICED_WET_MAX * (1.0 - sib / HIGH_BAND_SIB_THRESH)).clamp(0.0, 1.0)
-    }
-}
+        DEFAULT_F0_HZ
+    };
+    let mut weighted_sum = 0.0_f32;
+    let mut weight_total = 0.0_f32;
 
-fn build_crossover_kernel(sample_rate_hz: u32) -> [f32; CROSSOVER_TAPS] {
-    let sr = f64::from(sample_rate_hz).max(1.0);
-    let fc = CROSSOVER_MAX_FC_HZ.min(CROSSOVER_MAX_NYQ_FRAC * sr);
-    let wc = (2.0 * fc / sr).clamp(0.001, 0.95);
-    let mut h_f64 = [0.0_f64; CROSSOVER_TAPS];
-    let mut sum = 0.0_f64;
-    for (m, slot) in h_f64.iter_mut().enumerate() {
-        let k = m as isize - CROSSOVER_HALF_TAPS as isize;
-        let sinc = if k == 0 {
-            wc
+    for h in 1..=3_u32 {
+        let target_bin = (h as f32 * hint) / bin_hz;
+        if target_bin < 2.0 || target_bin > (BINS - 3) as f32 {
+            continue;
+        }
+        let half_band = (target_bin * 0.08).max(2.0).ceil() as usize;
+        let center = target_bin.round() as usize;
+        let lo = center.saturating_sub(half_band).max(1);
+        let hi = (center + half_band).min(BINS - 2);
+        let mut best_k = center.clamp(lo, hi);
+        let mut best_m = 0.0_f32;
+        for k in lo..=hi {
+            let m = re[k].hypot(im[k]);
+            if m > best_m {
+                best_m = m;
+                best_k = k;
+            }
+        }
+        if best_m < 1e-6 || best_k == 0 || best_k >= BINS - 1 {
+            continue;
+        }
+        let y0 = (re[best_k - 1].hypot(im[best_k - 1]) + LOG_MAG_FLOOR).ln();
+        let y1 = (best_m + LOG_MAG_FLOOR).ln();
+        let y2 = (re[best_k + 1].hypot(im[best_k + 1]) + LOG_MAG_FLOOR).ln();
+        let denom = y0 - 2.0 * y1 + y2;
+        let offset = if denom.abs() > 1e-6 {
+            (0.5 * (y0 - y2) / denom).clamp(-0.5, 0.5)
         } else {
-            let kf = k as f64;
-            (PI_F64 * wc * kf).sin() / (PI_F64 * kf)
+            0.0
         };
-        let win = 0.5 * (1.0 - (TAU_F64 * m as f64 / (CROSSOVER_TAPS - 1) as f64).cos());
-        let val = sinc * win;
-        *slot = val;
-        sum += val;
+        let f_est = ((best_k as f32 + offset) * bin_hz) / h as f32;
+        if (f_est / hint - 1.0).abs() <= 0.10 {
+            let w = best_m;
+            weighted_sum += w * f_est;
+            weight_total += w;
+        }
     }
 
-    let inv_sum = if sum.abs() > 1e-12 { 1.0 / sum } else { 1.0 };
-    let mut kernel = [0.0_f32; CROSSOVER_TAPS];
-    for (dst, &src) in kernel.iter_mut().zip(h_f64.iter()) {
-        *dst = (src * inv_sum) as f32;
+    if weight_total > 0.0 {
+        weighted_sum / weight_total
+    } else {
+        hint
     }
-    kernel
 }
 
-fn lowpass_zero_phase(x: &[f32], kernel: &[f32; CROSSOVER_TAPS]) -> Vec<f32> {
-    let n = x.len();
-    let mut low = vec![0.0_f32; n];
+/// Samples the glottal-epoch phase at fractional bin `bin_f0` via complex linear interpolation.
+#[inline]
+fn sample_epoch_phase_reim(re: &[f32], im: &[f32], bin_f0: f32) -> f32 {
+    let x = bin_f0.clamp(1.0, (BINS - 2) as f32);
+    let i0 = x.floor() as usize;
+    let i1 = (i0 + 1).min(BINS - 1);
+    let frac = x - i0 as f32;
+    let r = re[i0] + frac * (re[i1] - re[i0]);
+    let i = im[i0] + frac * (im[i1] - im[i0]);
+    if r.is_finite() && i.is_finite() && (r != 0.0 || i != 0.0) {
+        i.atan2(r)
+    } else {
+        0.0
+    }
+}
+
+/// Shortest-arc linear interpolation of wrapped phase angles.
+#[inline]
+fn interp_phase_linear(phases: &[f32], x: f32) -> f32 {
+    let n = phases.len();
     if n == 0 {
-        return low;
+        return 0.0;
     }
-
-    let last = (n - 1) as isize;
-    let interior_start = CROSSOVER_HALF_TAPS.min(n);
-    let interior_end = n.saturating_sub(CROSSOVER_HALF_TAPS).max(interior_start);
-
-    for (i, slot) in low.iter_mut().enumerate().take(interior_start) {
-        let mut acc = 0.0_f32;
-        for (m, &h) in kernel.iter().enumerate() {
-            let idx = (i as isize + m as isize - CROSSOVER_HALF_TAPS as isize).clamp(0, last)
-                as usize;
-            acc += h * x[idx];
-        }
-        *slot = acc;
+    if x <= 0.0 {
+        return phases[0];
     }
-
-    let center_h = kernel[CROSSOVER_HALF_TAPS];
-    for i in interior_start..interior_end {
-        let mut acc = center_h * x[i];
-        for k in 1..=CROSSOVER_HALF_TAPS {
-            acc += kernel[CROSSOVER_HALF_TAPS - k] * (x[i - k] + x[i + k]);
-        }
-        low[i] = acc;
+    if x >= (n - 1) as f32 {
+        return phases[n - 1];
     }
-
-    for (i, slot) in low.iter_mut().enumerate().skip(interior_end) {
-        let mut acc = 0.0_f32;
-        for (m, &h) in kernel.iter().enumerate() {
-            let idx = (i as isize + m as isize - CROSSOVER_HALF_TAPS as isize).clamp(0, last)
-                as usize;
-            acc += h * x[idx];
-        }
-        *slot = acc;
-    }
-
-    low
+    let i0 = x.floor() as usize;
+    let i1 = (i0 + 1).min(n - 1);
+    let frac = x - i0 as f32;
+    let p0 = phases[i0];
+    principal_arg(p0 + frac * principal_arg(phases[i1] - p0))
 }
 
 #[inline]

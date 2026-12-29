@@ -88,6 +88,8 @@
     <string name="model_err_unknown_pack">Identifiant de pack de modèle inconnu.</string>
     <string name="model_pack_denoise_name">Débruitage vocal pleine bande DeepFilterNet3 (48 kHz)</string>
     <string name="model_pack_denoise_summary">Env. 8,5 Mo (ONNX). Filtrage profond 48 kHz éliminant souffle, réverbération et résidus non vocaux.</string>
+    <string name="model_pack_fcpe_name">Suivi de hauteur neuronal FCPE (16 kHz / 100 Hz)</string>
+    <string name="model_pack_fcpe_summary">Env. 41,3 Mo (ONNX, licence MIT). Détecteur F0 neuronal résistant à la réverbération et à la repisse.</string>
     <string name="model_pack_stem_name">Séparation UVR MDX-Net (Inst HQ 3)</string>
     <string name="model_pack_stem_summary">Env. 64 Mo (ONNX). Sépare l\'instrumental hors ligne et aide à éliminer les fuites sonores.</string>
     <string name="model_pack_voxglue_dfnet3_name">VoxGlue v4 Fusion de mixage IA (Édition DFNet3)</string>

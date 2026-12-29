@@ -255,6 +255,19 @@ pub struct VoxGlueCurveInputBytes {
     pub global_params_f32_le: Vec<u8>,
 }
 
+/// Prepared overlapping 100 Hz Log-Mel windows ready for optional `pitch-fcpe` inference.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct FcpePreparedJobBytes {
+    pub vocal_window_count: u32,
+    pub ref_window_count: u32,
+    pub window_frames: u32,
+    pub mel_bins: u32,
+    pub out_bins: u32,
+    pub vocal_mel_f32_le: Vec<u8>,
+    pub ref_mel_f32_le: Vec<u8>,
+    pub used_clean_vocal_source: bool,
+}
+
 /// Summary metadata for a persisted `.singee` project bundle.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct ProjectSummary {
@@ -1018,6 +1031,39 @@ pub fn render_project_voxglue_polish_bytes(
         bgm_lufs_db,
         use_clean_vocal,
         curves,
+    )
+}
+
+/// Prepares overlapping `[W, 1000, 128]` 16 kHz Log-Mel tensors packed as little-endian IEEE-754
+/// `f32` bytes for optional `pitch-fcpe` neural F0 tracking. Returns `0` windows for tracks whose
+/// fresh FCPE F0 cache already matches the current WAV stamps.
+#[uniffi::export]
+pub fn prepare_project_fcpe_job_bytes(
+    bundle_path: String,
+    use_clean_vocal: bool,
+) -> Result<FcpePreparedJobBytes, BridgeError> {
+    pipeline::fcpe::prepare_project_fcpe_job_bytes_impl(bundle_path, use_clean_vocal)
+}
+
+/// Decodes packed little-endian IEEE-754 `f32` `[W, 1000, 360]` FCPE probability tensors into
+/// `render_cache/pitch_f0_cache.json` and/or `render_cache/pitch_ref_f0_cache.json` tagged
+/// `tracker: "fcpe"`, clearing any cached VoxGlue staging built on an older F0 contour.
+#[uniffi::export]
+pub fn commit_project_fcpe_f0_bytes(
+    bundle_path: String,
+    use_clean_vocal: bool,
+    vocal_window_count: u32,
+    vocal_probs_f32_le: Vec<u8>,
+    ref_window_count: u32,
+    ref_probs_f32_le: Vec<u8>,
+) -> Result<(), BridgeError> {
+    pipeline::fcpe::commit_project_fcpe_f0_bytes_impl(
+        bundle_path,
+        use_clean_vocal,
+        vocal_window_count,
+        vocal_probs_f32_le,
+        ref_window_count,
+        ref_probs_f32_le,
     )
 }
 

@@ -88,6 +88,8 @@
     <string name="model_err_unknown_pack">不明なモデルパック ID です。</string>
     <string name="model_pack_denoise_name">DeepFilterNet3 フルバンド音声ノイズ除去（48 kHz）</string>
     <string name="model_pack_denoise_summary">約 8.5 MB（ONNX）。48 kHz ディープフィルタリングで環境ノイズ・室内残響・非ボーカル残留を除去します。</string>
+    <string name="model_pack_fcpe_name">FCPE ニューラルピッチトラッカー（16 kHz / 100 Hz）</string>
+    <string name="model_pack_fcpe_summary">約 41.3 MB（ONNX、MIT ライセンス）。残響や回り込みに強いニューラル F0 推定により、リードと原曲メロディの精度を高めます。</string>
     <string name="model_pack_stem_name">UVR MDX-Net 伴奏分離（Inst HQ 3）</string>
     <string name="model_pack_stem_summary">約 64 MB（ONNX）。オフラインで原曲から純伴奏を分離し、スピーカー回り込み除去を支援します。</string>
     <string name="model_pack_voxglue_dfnet3_name">VoxGlue v4 スマートミックス融合（DFNet3 浄音専用）</string>

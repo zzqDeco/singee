@@ -1,6 +1,7 @@
 //! Outbound driven implementations for pitch estimation, key analysis, FFT, and pitch shifting.
 
 mod chroma;
+pub mod fcpe;
 mod fft;
 mod shifter;
 pub(crate) mod yin;
@@ -8,6 +9,11 @@ pub(crate) mod yin;
 use crate::domain::{KeyEstimate, MusicAnalyzerPort, PitchError, PitchEstimatorPort, PitchFrame};
 
 pub use chroma::ChromaKeyAnalyzer;
+pub use fcpe::{
+    FCPE_MEL_BINS, FCPE_OUT_BINS, FCPE_OVERLAP_FRAMES, FCPE_SAMPLE_RATE_HZ, FCPE_STRIDE_FRAMES,
+    FCPE_VOICED_THRESHOLD, FCPE_WINDOW_FRAMES, FcpeMelWindows, decode_fcpe_windows,
+    extract_fcpe_mel_windows,
+};
 pub use fft::Radix2Fft;
 pub use shifter::FormantPreservingPitchShifter;
 pub use yin::{YinViterbiPitchEstimator, compute_sibilant_mask};
