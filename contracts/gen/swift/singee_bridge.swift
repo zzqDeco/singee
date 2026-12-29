@@ -1064,10 +1064,12 @@ public struct ExportRequest: Equatable, Hashable {
     public var originalVocalMix: Double
     public var useCleanVocal: Bool
     public var usePolishedVocal: Bool
+    public var trimStartMs: Double
+    public var trimEndMs: Double?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(vocalGainDb: Double, bgmGainDb: Double, alignmentOffsetMs: Double, includeBgm: Bool, originalVocalMix: Double, useCleanVocal: Bool, usePolishedVocal: Bool) {
+    public init(vocalGainDb: Double, bgmGainDb: Double, alignmentOffsetMs: Double, includeBgm: Bool, originalVocalMix: Double, useCleanVocal: Bool, usePolishedVocal: Bool, trimStartMs: Double, trimEndMs: Double?) {
         self.vocalGainDb = vocalGainDb
         self.bgmGainDb = bgmGainDb
         self.alignmentOffsetMs = alignmentOffsetMs
@@ -1075,6 +1077,8 @@ public struct ExportRequest: Equatable, Hashable {
         self.originalVocalMix = originalVocalMix
         self.useCleanVocal = useCleanVocal
         self.usePolishedVocal = usePolishedVocal
+        self.trimStartMs = trimStartMs
+        self.trimEndMs = trimEndMs
     }
 
     
@@ -1099,7 +1103,9 @@ public struct FfiConverterTypeExportRequest: FfiConverterRustBuffer {
                 includeBgm: FfiConverterBool.read(from: &buf), 
                 originalVocalMix: FfiConverterDouble.read(from: &buf), 
                 useCleanVocal: FfiConverterBool.read(from: &buf), 
-                usePolishedVocal: FfiConverterBool.read(from: &buf)
+                usePolishedVocal: FfiConverterBool.read(from: &buf), 
+                trimStartMs: FfiConverterDouble.read(from: &buf), 
+                trimEndMs: FfiConverterOptionDouble.read(from: &buf)
         )
     }
 
@@ -1111,6 +1117,8 @@ public struct FfiConverterTypeExportRequest: FfiConverterRustBuffer {
         FfiConverterDouble.write(value.originalVocalMix, into: &buf)
         FfiConverterBool.write(value.useCleanVocal, into: &buf)
         FfiConverterBool.write(value.usePolishedVocal, into: &buf)
+        FfiConverterDouble.write(value.trimStartMs, into: &buf)
+        FfiConverterOptionDouble.write(value.trimEndMs, into: &buf)
     }
 }
 
@@ -1510,10 +1518,12 @@ public struct ProjectSummary: Equatable, Hashable {
     public var usePolishedVocal: Bool
     public var hasPolishedVocal: Bool
     public var polishConfig: VocalPolishConfig
+    public var trimStartMs: Double
+    public var trimEndMs: Double?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(projectId: String, bundlePath: String, createdAt: String, sampleRateHz: UInt32, accompanimentMode: AccompanimentMode, alignmentOffsetMs: Double, hasBgm: Bool, vocalGainDb: Double, bgmGainDb: Double, vocalDurationMs: UInt64, bgmDurationMs: UInt64, originalVocalMix: Double, useCleanVocal: Bool, hasBgmInstrumental: Bool, hasCleanVocal: Bool, displayName: String?, usePolishedVocal: Bool, hasPolishedVocal: Bool, polishConfig: VocalPolishConfig) {
+    public init(projectId: String, bundlePath: String, createdAt: String, sampleRateHz: UInt32, accompanimentMode: AccompanimentMode, alignmentOffsetMs: Double, hasBgm: Bool, vocalGainDb: Double, bgmGainDb: Double, vocalDurationMs: UInt64, bgmDurationMs: UInt64, originalVocalMix: Double, useCleanVocal: Bool, hasBgmInstrumental: Bool, hasCleanVocal: Bool, displayName: String?, usePolishedVocal: Bool, hasPolishedVocal: Bool, polishConfig: VocalPolishConfig, trimStartMs: Double, trimEndMs: Double?) {
         self.projectId = projectId
         self.bundlePath = bundlePath
         self.createdAt = createdAt
@@ -1533,6 +1543,8 @@ public struct ProjectSummary: Equatable, Hashable {
         self.usePolishedVocal = usePolishedVocal
         self.hasPolishedVocal = hasPolishedVocal
         self.polishConfig = polishConfig
+        self.trimStartMs = trimStartMs
+        self.trimEndMs = trimEndMs
     }
 
     
@@ -1569,7 +1581,9 @@ public struct FfiConverterTypeProjectSummary: FfiConverterRustBuffer {
                 displayName: FfiConverterOptionString.read(from: &buf), 
                 usePolishedVocal: FfiConverterBool.read(from: &buf), 
                 hasPolishedVocal: FfiConverterBool.read(from: &buf), 
-                polishConfig: FfiConverterTypeVocalPolishConfig.read(from: &buf)
+                polishConfig: FfiConverterTypeVocalPolishConfig.read(from: &buf), 
+                trimStartMs: FfiConverterDouble.read(from: &buf), 
+                trimEndMs: FfiConverterOptionDouble.read(from: &buf)
         )
     }
 
@@ -1593,6 +1607,8 @@ public struct FfiConverterTypeProjectSummary: FfiConverterRustBuffer {
         FfiConverterBool.write(value.usePolishedVocal, into: &buf)
         FfiConverterBool.write(value.hasPolishedVocal, into: &buf)
         FfiConverterTypeVocalPolishConfig.write(value.polishConfig, into: &buf)
+        FfiConverterDouble.write(value.trimStartMs, into: &buf)
+        FfiConverterOptionDouble.write(value.trimEndMs, into: &buf)
     }
 }
 
@@ -3150,6 +3166,19 @@ public func saveProjectMix(bundlePath: String, vocalGainDb: Double, bgmGainDb: D
 })
 }
 /**
+ * Atomically updates non-destructive trim bounds (`trimStartMs`, `trimEndMs`) in `project.json`.
+ */
+public func saveProjectTrim(bundlePath: String, trimStartMs: Double, trimEndMs: Double?)throws  -> ProjectSummary  {
+    return try  FfiConverterTypeProjectSummary_lift(try rustCallWithError(FfiConverterTypeBridgeError_lift) {
+        uniffiCallStatus in
+    uniffi_singee_bridge_fn_func_save_project_trim(
+        FfiConverterString.lower(bundlePath),
+        FfiConverterDouble.lower(trimStartMs),
+        FfiConverterOptionDouble.lower(trimEndMs),uniffiCallStatus
+    )
+})
+}
+/**
  * Atomically persists vocal polish state and toggle in `project.json` without touching raw WAVs.
  */
 public func saveProjectVocalPolishState(bundlePath: String, config: VocalPolishConfig)throws  -> ProjectSummary  {
@@ -3232,6 +3261,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_singee_bridge_checksum_func_save_project_mix() != 12872) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_singee_bridge_checksum_func_save_project_trim() != 64655) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_singee_bridge_checksum_func_save_project_vocal_polish_state() != 32917) {

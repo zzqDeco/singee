@@ -359,6 +359,11 @@ RustBuffer uniffi_singee_bridge_fn_func_render_project_voxglue_polish_bytes(Rust
 RustBuffer uniffi_singee_bridge_fn_func_save_project_mix(RustBuffer bundle_path, double vocal_gain_db, double bgm_gain_db, double alignment_offset_ms, double original_vocal_mix, int8_t use_clean_vocal, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_FN_FUNC_SAVE_PROJECT_TRIM
+#define UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_FN_FUNC_SAVE_PROJECT_TRIM
+RustBuffer uniffi_singee_bridge_fn_func_save_project_trim(RustBuffer bundle_path, double trim_start_ms, RustBuffer trim_end_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_FN_FUNC_SAVE_PROJECT_VOCAL_POLISH_STATE
 #define UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_FN_FUNC_SAVE_PROJECT_VOCAL_POLISH_STATE
 RustBuffer uniffi_singee_bridge_fn_func_save_project_vocal_polish_state(RustBuffer bundle_path, RustBuffer config, RustCallStatus *_Nonnull out_status
@@ -710,6 +715,12 @@ uint16_t uniffi_singee_bridge_checksum_func_render_project_voxglue_polish_bytes(
 #ifndef UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_CHECKSUM_FUNC_SAVE_PROJECT_MIX
 #define UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_CHECKSUM_FUNC_SAVE_PROJECT_MIX
 uint16_t uniffi_singee_bridge_checksum_func_save_project_mix(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_CHECKSUM_FUNC_SAVE_PROJECT_TRIM
+#define UNIFFI_FFIDEF_UNIFFI_SINGEE_BRIDGE_CHECKSUM_FUNC_SAVE_PROJECT_TRIM
+uint16_t uniffi_singee_bridge_checksum_func_save_project_trim(void
     
 );
 #endif

@@ -40,7 +40,9 @@
         "bgmGainDb": { "type": "number", "minimum": -60, "maximum": 24 },
         "originalVocalMix": { "type": "number", "minimum": 0, "maximum": 1 },
         "useCleanVocal": { "type": "boolean" },
-        "usePolishedVocal": { "type": "boolean" }
+        "usePolishedVocal": { "type": "boolean" },
+        "trimStartMs": { "type": "number", "minimum": 0, "maximum": 86400000 },
+        "trimEndMs": { "type": "number", "minimum": 0, "maximum": 86400000 }
       }
     },
     "polish": {

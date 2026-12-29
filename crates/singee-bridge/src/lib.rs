@@ -277,6 +277,8 @@ pub struct ProjectSummary {
     pub use_polished_vocal: bool,
     pub has_polished_vocal: bool,
     pub polish_config: VocalPolishConfig,
+    pub trim_start_ms: f64,
+    pub trim_end_ms: Option<f64>,
 }
 
 /// Parameters controlling an offline stereo WAV mixdown export.
@@ -289,6 +291,8 @@ pub struct ExportRequest {
     pub original_vocal_mix: f64,
     pub use_clean_vocal: bool,
     pub use_polished_vocal: bool,
+    pub trim_start_ms: f64,
+    pub trim_end_ms: Option<f64>,
 }
 
 /// Summary metrics reported after a completed stereo WAV mixdown export.
@@ -638,6 +642,8 @@ impl From<ExportRequest> for project_adapter::ExportConfig {
             original_vocal_mix: req.original_vocal_mix,
             use_clean_vocal: req.use_clean_vocal,
             use_polished_vocal: req.use_polished_vocal,
+            trim_start_ms: req.trim_start_ms,
+            trim_end_ms: req.trim_end_ms,
         }
     }
 }
@@ -679,6 +685,8 @@ pub(crate) fn summary_from_record(
         use_polished_vocal: record.use_polished_vocal,
         has_polished_vocal: record.has_polished_vocal,
         polish_config,
+        trim_start_ms: record.trim_start_ms,
+        trim_end_ms: record.trim_end_ms,
     }
 }
 
@@ -812,6 +820,22 @@ pub fn save_project_mix(
         alignment_offset_ms,
         original_vocal_mix,
         use_clean_vocal,
+    )?;
+    Ok(summary_from_record(bundle_path, record))
+}
+
+/// Atomically updates non-destructive trim bounds (`trimStartMs`, `trimEndMs`) in `project.json`.
+#[uniffi::export]
+pub fn save_project_trim(
+    bundle_path: String,
+    trim_start_ms: f64,
+    trim_end_ms: Option<f64>,
+) -> Result<ProjectSummary, BridgeError> {
+    let record = project_adapter::save_manifest_trim(
+        &FsProjectRepository,
+        &bundle_path,
+        trim_start_ms,
+        trim_end_ms,
     )?;
     Ok(summary_from_record(bundle_path, record))
 }
@@ -1271,6 +1295,8 @@ mod tests {
                 original_vocal_mix: 0.4,
                 use_clean_vocal: true,
                 use_polished_vocal: false,
+                trim_start_ms: 0.0,
+                trim_end_ms: None,
             },
         )
         .unwrap();
@@ -1393,6 +1419,8 @@ mod tests {
                 original_vocal_mix: 1.0,
                 use_clean_vocal: false,
                 use_polished_vocal: true,
+                trim_start_ms: 0.0,
+                trim_end_ms: None,
             },
         )
         .unwrap();
@@ -1517,6 +1545,8 @@ mod tests {
                 original_vocal_mix: 0.0,
                 use_clean_vocal: false,
                 use_polished_vocal: true,
+                trim_start_ms: 0.0,
+                trim_end_ms: None,
             },
         )
         .unwrap();
@@ -1616,6 +1646,8 @@ mod tests {
                 original_vocal_mix: 1.0,
                 use_clean_vocal: false,
                 use_polished_vocal: true,
+                trim_start_ms: 0.0,
+                trim_end_ms: None,
             },
         )
         .unwrap();
