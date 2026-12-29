@@ -33,7 +33,10 @@
     <string name="editor_menu_use_clean_vocal">使用 AI 淨聲乾聲</string>
     <string name="editor_menu_use_raw_vocal">切換為原始乾聲</string>
     <string name="editor_options_cd">作品選項</string>
+    <string name="export_sheet_title">匯出與分享</string>
     <string name="export_summary_wav_fmt">已匯出無損 WAV · %1$s</string>
+    <string name="export_tab_audio">匯出音訊</string>
+    <string name="export_tab_vinyl">黑膠影片</string>
     <string name="ml_aec_cancelling">正在消除聲學回聲…</string>
     <string name="ml_aec_detecting">正在檢測外放串音…</string>
     <string name="ml_aec_done">聲學回聲消除完成</string>
@@ -163,6 +166,8 @@
     <string name="msg_stem_model_required">請先在「設定 → 離線 AI 模型」中下載或匯入並啓用 UVR MDX-Net 模型。</string>
     <string name="msg_stem_separation_done">伴奏原唱分離完成，已自動切至純伴奏。</string>
     <string name="msg_stem_separation_failed_fmt">伴奏分離失敗：%1$s</string>
+    <string name="msg_vinyl_export_done">黑膠影片已產生，可直接分享。</string>
+    <string name="msg_vinyl_export_failed">黑膠影片產生失敗，請檢查剩餘空間後重試。</string>
     <string name="nav_projects">作品</string>
     <string name="nav_record">錄音</string>
     <string name="nav_settings">設定</string>
@@ -260,6 +265,7 @@
     <string name="scale_chromatic_short">半音</string>
     <string name="scale_major">大調</string>
     <string name="scale_minor">小調</string>
+    <string name="settings_about_subtitle">儲存空間、支援與診斷資訊</string>
     <string name="settings_appearance_dark">錄音棚暗色</string>
     <string name="settings_appearance_light">淺色</string>
     <string name="settings_appearance_system">跟隨系統</string>
@@ -271,6 +277,7 @@
     <string name="settings_diagnostics_title">系統能力與音訊引擎診斷</string>
     <string name="settings_echo_ai_subtitle">串聯聲學回聲消除 → MDX 去殘留伴奏 → DeepFilterNet3 淨噪。</string>
     <string name="settings_echo_ai_title">外放提取啓用三級 AI 淨聲</string>
+    <string name="settings_general_subtitle">外觀主題與介面語言</string>
     <string name="settings_info_capture_format">內部採集規格</string>
     <string name="settings_info_core_version">核心版本</string>
     <string name="settings_info_inference_engine">端側推理引擎</string>
@@ -293,6 +300,7 @@
     <string name="settings_offline_ai_subtitle">可選分離、降噪與智慧混音；未裝模型也可完整使用核心功能</string>
     <string name="settings_privacy_policy">隱私權政策</string>
     <string name="settings_rescan_staging">掃描預置模型目錄</string>
+    <string name="settings_section_about">關於</string>
     <string name="settings_section_appearance_prefs">外觀與預設偏好</string>
     <string name="settings_section_audio_engine">音訊與引擎</string>
     <string name="settings_section_general">一般</string>
@@ -301,6 +309,7 @@
     <string name="settings_section_studio_audio">錄音室與音訊</string>
     <string name="settings_storage_summary_fmt">%1$s 個專案（%2$s）· 模型 %3$s</string>
     <string name="settings_storage_title">儲存空間</string>
+    <string name="settings_studio_audio_subtitle">預設修音風格與 AI 淨聲選項</string>
     <string name="settings_support_faq">技術支援與常見問題</string>
     <string name="settings_voxglue_bundle_name">VoxGlue v4 智慧混音</string>
     <string name="settings_voxglue_bundle_summary">離線神經響度平衡與頻段貼合，同時涵蓋原生乾聲與降噪後人聲。</string>
@@ -308,6 +317,7 @@
     <string name="settings_voxglue_general_short">通用乾聲（General .onnx）</string>
     <string name="settings_voxglue_partial_fmt">已就緒 %1$s/2</string>
     <string name="settings_voxglue_subweights">子權重明細（General + DFNet3）</string>
+    <string name="share_video_chooser_title">分享黑膠影片</string>
     <string name="share_wav_chooser_title">分享匯出的 WAV 作品</string>
     <string name="stage_aec">聲學回聲消除</string>
     <string name="stage_dfnet3">DeepFilterNet3 淨噪</string>
@@ -317,4 +327,21 @@
     <string name="track_mute">靜音</string>
     <string name="track_solo">獨奏</string>
     <string name="track_vocal">人聲</string>
+    <string name="trim_badge_active_fmt">已裁切 %1$s</string>
+    <string name="trim_button">裁切</string>
+    <string name="trim_done">完成</string>
+    <string name="trim_duration_label">片段</string>
+    <string name="trim_end_label">終點</string>
+    <string name="trim_preview">試聽片段</string>
+    <string name="trim_reset">重設</string>
+    <string name="trim_set_end">設為終點</string>
+    <string name="trim_set_start">設為起點</string>
+    <string name="trim_start_label">起點</string>
+    <string name="vinyl_change_cover">更換封面照片</string>
+    <string name="vinyl_export_action">匯出黑膠影片 (MP4)</string>
+    <string name="vinyl_export_share_action">匯出並分享黑膠影片</string>
+    <string name="vinyl_exporting_fmt">正在產生黑膠影片 (%1$s%%)…</string>
+    <string name="vinyl_pick_cover">選擇專輯封面照片</string>
+    <string name="vinyl_reset_cover">恢復預設封面</string>
+    <string name="vinyl_subtitle">1080×1080 MP4 · 黑膠旋轉動畫配目前作品音訊</string>
 </resources>
