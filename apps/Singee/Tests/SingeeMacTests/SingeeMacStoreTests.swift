@@ -124,6 +124,65 @@ final class SingeeMacStoreTests: XCTestCase {
         XCTAssertEqual(SingeeSessionStore.formatCreatedAt("not-a-timestamp"), "not-a-timestamp")
     }
 
+    func testBluetoothHeadphoneOutputAutoPairsWithNonBluetoothMic() {
+        let btMic = AudioDeviceInfo(
+            id: 101,
+            uid: "bt-airpods",
+            name: "AirPods Pro",
+            isBluetooth: true,
+            isBuiltInSpeaker: false,
+            nominalSampleRate: 24_000,
+            latencyFrames: 0,
+            safetyOffsetFrames: 0,
+            streamLatencyFrames: 0
+        )
+        let builtInMic = AudioDeviceInfo(
+            id: 102,
+            uid: "builtin-mic",
+            name: "MacBook Pro Microphone",
+            isBluetooth: false,
+            isBuiltInSpeaker: false,
+            nominalSampleRate: 48_000,
+            latencyFrames: 0,
+            safetyOffsetFrames: 0,
+            streamLatencyFrames: 0
+        )
+        let btOut = AudioDeviceInfo(
+            id: 201,
+            uid: "bt-airpods",
+            name: "AirPods Pro",
+            isBluetooth: true,
+            isBuiltInSpeaker: false,
+            nominalSampleRate: 48_000,
+            latencyFrames: 0,
+            safetyOffsetFrames: 0,
+            streamLatencyFrames: 0
+        )
+
+        // When Bluetooth headphones are output and user has not manually forced Bluetooth mic,
+        // Singee auto-pairs with the 48 kHz built-in mic to keep A2DP stereo output + 48 kHz BGM tap.
+        let autoPaired = SingeeSessionStore.resolvedInputDeviceIDForRoute(
+            currentInputID: btMic.id,
+            currentOutput: btOut,
+            inputDevices: [btMic, builtInMic],
+            preferredNonBluetoothMic: builtInMic,
+            defaultInputID: btMic.id,
+            userExplicitlyChoseBluetoothInput: false
+        )
+        XCTAssertEqual(autoPaired, builtInMic.id)
+
+        // When the user explicitly selects the Bluetooth mic in the menu, respect their explicit choice.
+        let explicitChoice = SingeeSessionStore.resolvedInputDeviceIDForRoute(
+            currentInputID: btMic.id,
+            currentOutput: btOut,
+            inputDevices: [btMic, builtInMic],
+            preferredNonBluetoothMic: builtInMic,
+            defaultInputID: btMic.id,
+            userExplicitlyChoseBluetoothInput: true
+        )
+        XCTAssertEqual(explicitChoice, btMic.id)
+    }
+
     func testAppleStudioBundlePathsTrackSelectionAndGluedFallback() throws {
         let fm = FileManager.default
         let bundle = fm.temporaryDirectory
@@ -151,7 +210,9 @@ final class SingeeMacStoreTests: XCTestCase {
             displayName: nil,
             usePolishedVocal: true,
             hasPolishedVocal: true,
-            polishConfig: SingeeCore.presetDefaultVocalPolishConfig(preset: .popKtv)
+            polishConfig: SingeeCore.presetDefaultVocalPolishConfig(preset: .popKtv),
+            trimStartMs: 0.0,
+            trimEndMs: nil
         )
 
         // Vocal selection precedence: polished -> clean -> raw (and dry A/B bypasses polished).

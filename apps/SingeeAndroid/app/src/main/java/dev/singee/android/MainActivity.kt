@@ -10,12 +10,14 @@ import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.background
@@ -78,10 +80,12 @@ import androidx.core.content.FileProvider
 import dev.singee.android.audio.SingeeCaptureService
 import dev.singee.android.i18n.SingeeI18n
 import dev.singee.android.ui.AndroidWorkspaceTab
+import dev.singee.android.ui.ExportShareBottomSheet
 import dev.singee.android.ui.FloatingToastBanner
 import dev.singee.android.ui.ProjectsScreen
 import dev.singee.android.ui.RecordScreen
 import dev.singee.android.ui.SettingsScreen
+import dev.singee.android.ui.SettingsSubpage
 import dev.singee.android.ui.SingeeColors
 import dev.singee.android.ui.SingeeTheme
 import dev.singee.android.ui.SingeeUiState
@@ -95,6 +99,7 @@ class MainActivity : ComponentActivity() {
     private var serviceBound = false
     private var pendingAfterMicPermission: (() -> Unit)? = null
     private var pendingModelImportPackId: String? = null
+    private var selectedCoverPhotoUri by mutableStateOf<Uri?>(null)
 
     private val serviceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
@@ -148,6 +153,14 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val coverPhotoPickerLauncher = registerForActivityResult(
+        ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri != null) {
+            selectedCoverPhotoUri = uri
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -184,6 +197,14 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                         onShareExport = { path -> shareExportedWav(path) },
+                        onShareVideo = { path -> shareExportedVideo(path) },
+                        coverPhotoUri = selectedCoverPhotoUri,
+                        onPickCoverPhoto = {
+                            coverPhotoPickerLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                            )
+                        },
+                        onResetCoverPhoto = { selectedCoverPhotoUri = null },
                         onPickModelOnnx = { packId ->
                             pendingModelImportPackId = packId
                             modelFilePickerLauncher.launch(arrayOf("*/*"))
@@ -245,6 +266,23 @@ class MainActivity : ComponentActivity() {
             ),
         )
     }
+
+    private fun shareExportedVideo(filePath: String) {
+        val file = File(filePath)
+        if (!file.isFile) return
+        val uri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", file)
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "video/mp4"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivity(
+            Intent.createChooser(
+                shareIntent,
+                viewModel.i18n.str(R.string.share_video_chooser_title),
+            ),
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -257,6 +295,10 @@ private fun SingeeAppScaffold(
     onToggleLevelPreview: () -> Unit,
     onToggleRecording: () -> Unit,
     onShareExport: (String) -> Unit,
+    onShareVideo: (String) -> Unit,
+    coverPhotoUri: Uri?,
+    onPickCoverPhoto: () -> Unit,
+    onResetCoverPhoto: () -> Unit,
     onPickModelOnnx: (String) -> Unit,
 ) {
     val context = LocalContext.current
@@ -265,10 +307,13 @@ private fun SingeeAppScaffold(
     } else {
         null
     }
+    var settingsSubpage by remember(state.activeTab) { mutableStateOf(SettingsSubpage.ROOT) }
+    var showExportSheet by remember(editingProject?.projectId) { mutableStateOf(false) }
     var showEditorMenu by remember { mutableStateOf(false) }
     var showRenameDialog by remember { mutableStateOf(false) }
     var renameDraft by remember { mutableStateOf("") }
     var showDeleteDialog by remember { mutableStateOf(false) }
+    val inSettingsSubpage = state.activeTab == AndroidWorkspaceTab.SETTINGS && settingsSubpage != SettingsSubpage.ROOT
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -289,12 +334,35 @@ private fun SingeeAppScaffold(
                                 modifier = Modifier.size(28.dp),
                             )
                         }
+                    } else if (inSettingsSubpage) {
+                        IconButton(onClick = { settingsSubpage = SettingsSubpage.ROOT }) {
+                            Icon(
+                                imageVector = Icons.Rounded.ChevronLeft,
+                                contentDescription = singeeString(R.string.editor_back_cd),
+                                modifier = Modifier.size(28.dp),
+                            )
+                        }
                     }
                 },
                 title = {
                     if (editingProject != null) {
                         Text(
                             text = SingeeViewModel.displayProjectTitle(editingProject, context),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    } else if (inSettingsSubpage) {
+                        val subTitleRes = when (settingsSubpage) {
+                            SettingsSubpage.GENERAL -> R.string.settings_section_general
+                            SettingsSubpage.STUDIO_AUDIO -> R.string.settings_section_studio_audio
+                            SettingsSubpage.OFFLINE_AI -> R.string.settings_section_offline_ai
+                            SettingsSubpage.ABOUT -> R.string.settings_section_about
+                            SettingsSubpage.ROOT -> R.string.nav_settings
+                        }
+                        Text(
+                            text = singeeString(subTitleRes),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
@@ -321,10 +389,10 @@ private fun SingeeAppScaffold(
                 actions = {
                     if (editingProject != null) {
                         IconButton(
-                            onClick = { viewModel.exportAndShareSelectedWav(onShareExport) },
-                            enabled = !state.isBusyProcessingAi,
+                            onClick = { showExportSheet = true },
+                            enabled = !state.isSeparatingStem && !state.isExtractingCleanVocal && !state.isPolishing,
                         ) {
-                            if (state.isExporting) {
+                            if (state.isExporting || state.isExportingVinyl) {
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(18.dp),
                                     strokeWidth = 2.dp,
@@ -550,6 +618,9 @@ private fun SingeeAppScaffold(
                         onCloseEditor = { viewModel.closeProjectEditor() },
                         onTogglePlayback = { viewModel.togglePlayback() },
                         onSeekPlayback = { viewModel.seekPlayback(it) },
+                        onUpdateTrimRange = { start, end, commit -> viewModel.updateTrimRange(start, end, commit) },
+                        onResetTrimRange = { viewModel.resetTrimRange() },
+                        onPreviewTrimRange = { viewModel.previewTrimRange() },
                         onChangeVocalGainDb = { viewModel.updateMixVocalGainDb(it) },
                         onChangeBgmGainDb = { viewModel.updateMixBgmGainDb(it) },
                         onChangeAlignmentOffsetMs = { viewModel.updateMixAlignmentOffsetMs(it) },
@@ -574,6 +645,8 @@ private fun SingeeAppScaffold(
                 AndroidWorkspaceTab.SETTINGS -> {
                     SettingsScreen(
                         state = state,
+                        subpage = settingsSubpage,
+                        onNavigateSubpage = { settingsSubpage = it },
                         onSelectAppearanceMode = { viewModel.setAppearanceMode(it) },
                         onSelectLanguage = { viewModel.setAppLanguage(it) },
                         onSelectDefaultPolishPreset = { viewModel.setDefaultPolishPreset(it) },
@@ -597,6 +670,21 @@ private fun SingeeAppScaffold(
                 modifier = Modifier.align(Alignment.TopCenter),
             )
         }
+    }
+
+    if (showExportSheet && editingProject != null) {
+        ExportShareBottomSheet(
+            state = state,
+            songTitle = SingeeViewModel.displayProjectTitle(editingProject, context),
+            coverUri = coverPhotoUri,
+            onPickCoverPhoto = onPickCoverPhoto,
+            onResetCoverPhoto = onResetCoverPhoto,
+            onExportAndShareWav = { viewModel.exportAndShareSelectedWav(onShareExport) },
+            onExportAndShareVinyl = { viewModel.exportVinylVideo(coverPhotoUri, onShareVideo) },
+            onCancelVinylExport = { viewModel.cancelVinylExport() },
+            onShareExistingVideo = onShareVideo,
+            onDismiss = { showExportSheet = false },
+        )
     }
 
     if (showRenameDialog && editingProject != null) {

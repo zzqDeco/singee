@@ -6,6 +6,7 @@ import Foundation
 import SingeeApple
 import SingeeCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Unified, calm macOS 27 project studio: compact searchable take list on the left,
 /// centered single-flow editor on the right (Header & Export -> Waveform Player ->
@@ -26,6 +27,8 @@ struct MixExportView: View {
     @State private var showBgmDetails = false
     @State private var showPolishDetails = false
     @State private var wideAlignmentRange = false
+    @State private var isTrimMode = false
+    @State private var showVinylExportSheet = false
     @State private var pendingDeleteProject: SingeeCore.ProjectSummary?
     @State private var pendingRenameProject: SingeeCore.ProjectSummary?
     @State private var renameDraft = ""
@@ -113,6 +116,11 @@ struct MixExportView: View {
             )
         ) {
             NoteTuningSheet(store: store)
+                .preferredColorScheme(appearanceMode.preferredColorScheme)
+                .environment(\.locale, SingeeLocaleController.shared.activeLocale)
+        }
+        .sheet(isPresented: $showVinylExportSheet) {
+            MacVinylVideoExportSheet(store: store)
                 .preferredColorScheme(appearanceMode.preferredColorScheme)
                 .environment(\.locale, SingeeLocaleController.shared.activeLocale)
         }
@@ -509,6 +517,19 @@ struct MixExportView: View {
                 .disabled(isProcessing || store.isExporting)
 
                 Button {
+                    showVinylExportSheet = true
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "opticaldisc.fill")
+                        Text(L10n.tr("shared.vinyl.button"))
+                    }
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.regular)
+                .disabled(isProcessing || store.isExporting || store.isExportingVinylVideo)
+                .accessibilityIdentifier("btn-open-vinyl-export")
+
+                Button {
                     Task { await store.exportSelectedProject(format: store.selectedExportFormat) }
                 } label: {
                     HStack(spacing: 5) {
@@ -528,7 +549,7 @@ struct MixExportView: View {
                 .buttonStyle(.borderedProminent)
                 .tint(SingeePalette.vocalAccent)
                 .controlSize(.regular)
-                .disabled(isProcessing || store.isExporting)
+                .disabled(isProcessing || store.isExporting || store.isExportingVinylVideo)
                 .accessibilityIdentifier("btn-export")
             }
 
@@ -581,6 +602,15 @@ struct MixExportView: View {
                 isEnabled: total > 0.01,
                 compact: false,
                 seekAccessibilityId: "slider-seek",
+                trimStartSec: store.mixTrimStartSec,
+                trimEndSec: store.mixTrimEndSec,
+                isTrimEditing: isTrimMode,
+                onChangeTrim: { startSec, endSec in
+                    store.updateTrimRange(startSec: startSec, endSec: endSec, commit: false)
+                },
+                onCommitTrim: { startSec, endSec in
+                    store.updateTrimRange(startSec: startSec, endSec: endSec, commit: true)
+                },
                 onScrub: { target in
                     isScrubbing = true
                     scrubDraftTime = target
@@ -632,7 +662,48 @@ struct MixExportView: View {
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier("label-playback-time")
 
+                if store.hasActiveTrim && !isTrimMode {
+                    let clipDur = max(0, store.effectiveTrimEndSec - store.mixTrimStartSec)
+                    Text(L10n.fmt("shared.trim.badge_active", SingeeSessionStore.formatDuration(seconds: clipDur)))
+                        .font(.caption2.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(SingeePalette.warnAmber)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(SingeePalette.warnAmber.opacity(0.14), in: Capsule())
+                }
+
                 Spacer(minLength: 8)
+
+                Button {
+                    withAnimation(.snappy(duration: 0.18)) {
+                        isTrimMode.toggle()
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "scissors")
+                            .font(.caption2.weight(.semibold))
+                        Text(isTrimMode ? L10n.tr("shared.trim.done") : L10n.tr("shared.trim.button"))
+                            .font(.caption2.weight(.semibold))
+                    }
+                    .foregroundStyle(
+                        isTrimMode
+                            ? Color.white
+                            : (store.hasActiveTrim ? SingeePalette.warnAmber : Color.secondary)
+                    )
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(
+                        isTrimMode
+                            ? SingeePalette.warnAmber
+                            : (store.hasActiveTrim
+                                ? SingeePalette.warnAmber.opacity(0.14)
+                                : SingeePalette.insetBackground(colorScheme)),
+                        in: Capsule()
+                    )
+                }
+                .buttonStyle(.plain)
+                .disabled(total <= 0.25 || isExportingThis || store.isExportingVinylVideo)
+                .accessibilityIdentifier("btn-toggle-trim")
 
                 Button {
                     store.setComparingDryVocal(!store.isComparingDryVocal)
@@ -671,6 +742,60 @@ struct MixExportView: View {
                 .opacity(abEnabled ? 1.0 : 0.45)
                 .accessibilityIdentifier("btn-ab-dry-compare")
                 .help(L10n.tr("mac.projects.ab.help"))
+            }
+
+            if isTrimMode && total > 0.25 {
+                let effectiveEnd = store.effectiveTrimEndSec
+                let clipDur = max(0, effectiveEnd - store.mixTrimStartSec)
+                HStack(spacing: 8) {
+                    Text("\(L10n.tr("shared.trim.start_label")) \(SingeeSessionStore.formatDuration(seconds: store.mixTrimStartSec))")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                    Text("→")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                    Text("\(L10n.tr("shared.trim.end_label")) \(SingeeSessionStore.formatDuration(seconds: effectiveEnd))")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                    Text("· \(L10n.tr("shared.trim.duration_label")) \(SingeeSessionStore.formatDuration(seconds: clipDur))")
+                        .font(.caption.weight(.medium).monospacedDigit())
+                        .foregroundStyle(SingeePalette.warnAmber)
+
+                    Spacer(minLength: 6)
+
+                    Button(L10n.tr("shared.trim.set_start")) {
+                        let newStart = min(displayedTime, max(0, effectiveEnd - 0.25))
+                        store.updateTrimRange(startSec: newStart, endSec: store.mixTrimEndSec, commit: true)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+
+                    Button(L10n.tr("shared.trim.set_end")) {
+                        let newEnd = max(displayedTime, min(total, store.mixTrimStartSec + 0.25))
+                        store.updateTrimRange(startSec: store.mixTrimStartSec, endSec: newEnd, commit: true)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+
+                    Button(L10n.tr("shared.trim.preview")) {
+                        store.previewTrimRange()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+
+                    Button(L10n.tr("shared.trim.reset")) {
+                        store.resetTrimRange()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+                    .disabled(!store.hasActiveTrim)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .background(
+                    SingeePalette.insetBackground(colorScheme),
+                    in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                )
             }
         }
         .studioCard(cornerRadius: 16, padding: 14)
@@ -1792,6 +1917,7 @@ struct MixExportView: View {
         showVocalDetails = false
         showBgmDetails = false
         showPolishDetails = false
+        isTrimMode = false
         pendingDeleteProject = nil
         pendingRenameProject = nil
         if let project {
@@ -1868,6 +1994,185 @@ struct MixExportView: View {
             get: { store.mixUseCleanVocal },
             set: { store.updateMixUseCleanVocal($0) }
         )
+    }
+}
+
+private struct MacVinylVideoExportSheet: View {
+    let store: SingeeSessionStore
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var coverImageData: Data? = nil
+    @State private var isDropTargeted = false
+
+    private var songTitle: String {
+        guard let project = store.selectedProject else { return "Singee" }
+        return SingeeProjectTitleFormatter.displayTitle(SingeeSessionStore.projectTitle(project))
+    }
+
+    var body: some View {
+        VStack(spacing: 16) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L10n.tr("shared.vinyl.export_title"))
+                        .font(.headline)
+                    Text(L10n.tr("shared.vinyl.subtitle"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button(L10n.tr("mac.common.done")) {
+                    if store.isExportingVinylVideo {
+                        store.cancelVinylVideoExport()
+                    }
+                    dismiss()
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
+
+            SpinningVinylPreviewView(
+                coverImageData: coverImageData,
+                title: songTitle,
+                isSpinning: true,
+                size: 248
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .strokeBorder(
+                        isDropTargeted ? SingeePalette.vocalAccent : Color.clear,
+                        style: StrokeStyle(lineWidth: 2, dash: [6, 4])
+                    )
+            )
+            .onDrop(of: [.fileURL, .image], isTargeted: $isDropTargeted) { providers in
+                handleImageDrop(providers)
+            }
+
+            Text(L10n.tr("shared.vinyl.drop_cover_hint"))
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+
+            HStack(spacing: 10) {
+                Button {
+                    pickCoverImage()
+                } label: {
+                    Label(
+                        L10n.tr(coverImageData == nil ? "shared.vinyl.pick_cover" : "shared.vinyl.change_cover"),
+                        systemImage: "photo.on.rectangle"
+                    )
+                }
+                .buttonStyle(.bordered)
+                .disabled(store.isExportingVinylVideo)
+
+                if coverImageData != nil {
+                    Button(L10n.tr("shared.vinyl.reset_cover")) {
+                        coverImageData = nil
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(store.isExportingVinylVideo)
+                }
+            }
+
+            if store.isExportingVinylVideo {
+                VStack(spacing: 8) {
+                    ProgressView(value: min(max(store.vinylExportProgress, 0), 1))
+                        .tint(SingeePalette.vocalAccent)
+                    HStack {
+                        Text(
+                            L10n.fmt(
+                                "shared.vinyl.exporting_progress",
+                                String(Int((store.vinylExportProgress * 100).rounded()))
+                            )
+                        )
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        Spacer()
+                        Button(L10n.tr("mac.common.cancel"), role: .destructive) {
+                            store.cancelVinylVideoExport()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    }
+                }
+            } else {
+                HStack(spacing: 10) {
+                    Button {
+                        Task {
+                            _ = await store.exportVinylVideoForSelectedProject(
+                                coverImageData: coverImageData,
+                                promptForDestination: true
+                            )
+                        }
+                    } label: {
+                        Label(L10n.tr("shared.vinyl.export_action"), systemImage: "film")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(SingeePalette.vocalAccent)
+                    .controlSize(.large)
+                }
+            }
+
+            if let vinylURL = store.lastExportedVinylURL, !store.isExportingVinylVideo {
+                HStack(spacing: 10) {
+                    ShareLink(item: vinylURL) {
+                        Label(L10n.tr("shared.vinyl.share_video"), systemImage: "square.and.arrow.up")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(SingeePalette.okGreen)
+
+                    Button(L10n.tr("mac.projects.action.reveal_in_finder")) {
+                        NSWorkspace.shared.activateFileViewerSelecting([vinylURL])
+                    }
+                    .buttonStyle(.bordered)
+                }
+            }
+        }
+        .padding(20)
+        .frame(width: 440)
+        .background(SingeePalette.canvasBackground(colorScheme))
+    }
+
+    private func pickCoverImage() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [.image]
+        if panel.runModal() == .OK, let url = panel.url, let data = try? Data(contentsOf: url) {
+            coverImageData = data
+        }
+    }
+
+    private func handleImageDrop(_ providers: [NSItemProvider]) -> Bool {
+        guard let provider = providers.first else { return false }
+        if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
+            provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, _ in
+                let url: URL? = if let data = item as? Data {
+                    URL(dataRepresentation: data, relativeTo: nil)
+                } else {
+                    item as? URL
+                }
+                if let url, let bytes = try? Data(contentsOf: url) {
+                    Task { @MainActor in
+                        self.coverImageData = bytes
+                    }
+                }
+            }
+            return true
+        }
+        if provider.hasItemConformingToTypeIdentifier(UTType.image.identifier) {
+            provider.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { data, _ in
+                if let data {
+                    Task { @MainActor in
+                        self.coverImageData = data
+                    }
+                }
+            }
+            return true
+        }
+        return false
     }
 }
 #endif

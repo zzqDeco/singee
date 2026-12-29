@@ -186,23 +186,7 @@ struct IOSRecordView: View {
     private var modeContextStrip: some View {
         switch store.selectedMode {
         case .replaykitBroadcast:
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(store.isSystemBroadcastActive ? SingeePalette.okGreen : Color.secondary.opacity(0.45))
-                    .frame(width: 6, height: 6)
-                Text(
-                    store.isSystemBroadcastActive
-                        ? L10n.tr("ios.record.broadcast_ready_hint")
-                        : L10n.tr("ios.record.broadcast_idle_hint")
-                )
-                .font(.caption)
-                .foregroundStyle(store.isSystemBroadcastActive ? SingeePalette.okGreen : Color.secondary)
-                .lineLimit(2)
-                .multilineTextAlignment(.center)
-                .minimumScaleFactor(0.88)
-            }
-            .frame(maxWidth: .infinity, alignment: .center)
-            .padding(.vertical, 4)
+            EmptyView()
 
         case .filePlayback:
             filePlaybackStrip
@@ -371,7 +355,9 @@ struct IOSRecordView: View {
     // MARK: - Airy Bottom Transport Bar
 
     private var bottomTransportBar: some View {
-        HStack(alignment: .center, spacing: 0) {
+        // Aligns the geometric centers of the 50pt side circles and 78pt Record circle onto
+        // one horizontal line: (78 - 50) / 2 = 14pt top padding on the side buttons.
+        HStack(alignment: .top, spacing: 0) {
             // Left: Mic level preview
             Button {
                 Task { await store.toggleMonitoring() }
@@ -394,6 +380,7 @@ struct IOSRecordView: View {
                         .font(.caption2.weight(.medium))
                         .foregroundStyle(store.isMonitoring ? SingeePalette.vocalAccent : Color.secondary)
                 }
+                .padding(.top, 14)
                 .frame(width: 68)
             }
             .buttonStyle(.plain)
@@ -402,7 +389,7 @@ struct IOSRecordView: View {
 
             Spacer(minLength: 16)
 
-            // Center: Sculpted Record / Stop button
+            // Center: Sculpted Record / Stop button (directly initiates internal capture in broadcast mode)
             Button {
                 Task { await store.toggleRecording() }
             } label: {
@@ -436,7 +423,7 @@ struct IOSRecordView: View {
 
             Spacer(minLength: 16)
 
-            // Right: Contextual control (single source of truth for internal capture)
+            // Right: Contextual control (symmetric spacer in system capture & vocal-only modes)
             rightTransportControl
         }
     }
@@ -444,49 +431,6 @@ struct IOSRecordView: View {
     @ViewBuilder
     private var rightTransportControl: some View {
         switch store.selectedMode {
-        case .replaykitBroadcast:
-            let active = store.isSystemBroadcastActive
-            Button {
-                if active {
-                    store.stopSystemBroadcast()
-                } else {
-                    store.startSystemBroadcastPicker()
-                }
-            } label: {
-                VStack(spacing: 6) {
-                    ZStack(alignment: .topTrailing) {
-                        Circle()
-                            .fill(
-                                active
-                                    ? SingeePalette.okGreen.opacity(0.16)
-                                    : SingeePalette.cardBackground(colorScheme)
-                            )
-                            .frame(width: 50, height: 50)
-                            .overlay {
-                                Image(systemName: "dot.radiowaves.left.and.right")
-                                    .font(.body.weight(.semibold))
-                                    .foregroundStyle(active ? SingeePalette.okGreen : SingeePalette.bgmAccent)
-                            }
-
-                        if active {
-                            Circle()
-                                .fill(SingeePalette.okGreen)
-                                .frame(width: 9, height: 9)
-                                .offset(x: -1, y: 1)
-                        }
-                    }
-
-                    Text(active ? L10n.tr("ios.record.stop_internal_capture") : L10n.tr("ios.record.start_internal_capture"))
-                        .font(.caption2.weight(.medium))
-                        .foregroundStyle(active ? SingeePalette.okGreen : Color.secondary)
-                }
-                .frame(width: 68)
-            }
-            .buttonStyle(.plain)
-            .disabled(store.isRecording)
-            .opacity(store.isRecording ? 0.42 : 1.0)
-            .accessibilityLabel(active ? L10n.tr("ios.record.stop_internal_capture_a11y") : L10n.tr("ios.record.start_internal_capture_a11y"))
-
         case .filePlayback:
             Button {
                 showBgmVolumeSheet = true
@@ -505,14 +449,15 @@ struct IOSRecordView: View {
                         .font(.caption2.weight(.medium))
                         .foregroundStyle(.secondary)
                 }
+                .padding(.top, 14)
                 .frame(width: 68)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(L10n.tr("ios.record.bgm_volume_a11y"))
 
-        case .externalMixVocalOnly:
+        case .replaykitBroadcast, .externalMixVocalOnly:
             Color.clear
-                .frame(width: 68, height: 68)
+                .frame(width: 68, height: 78)
                 .accessibilityHidden(true)
         }
     }

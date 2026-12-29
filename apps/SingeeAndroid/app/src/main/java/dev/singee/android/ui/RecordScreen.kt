@@ -222,45 +222,17 @@ fun RecordScreen(
             }
         }
 
-        // 2. Lightweight contextual mode strip (matches iOS)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            when (state.selectedMode) {
-                AccompanimentMode.SYSTEM_PASSTHROUGH -> {
-                    val ready = state.telemetry.isSystemCaptureAuthorized
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (ready) SingeeColors.OkGreen else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
-                                ),
-                        )
-                        Text(
-                            text = singeeString(
-                                if (ready) {
-                                    R.string.record_hint_system_ready
-                                } else {
-                                    R.string.record_hint_system_setup
-                                },
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (ready) SingeeColors.OkGreen else MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
+        // 2. Lightweight contextual mode strip (matches iOS — clean empty stage in system capture)
+        when (state.selectedMode) {
+            AccompanimentMode.SYSTEM_PASSTHROUGH -> Unit
 
-                AccompanimentMode.FILE_PLAYBACK -> {
+            AccompanimentMode.FILE_PLAYBACK -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
                     FileStripCard(
                         fileName = state.loadedFileName,
                         durationSec = state.loadedFileDurationSec,
@@ -269,8 +241,15 @@ fun RecordScreen(
                         onImport = onImportAccompaniment,
                     )
                 }
+            }
 
-                else -> {
+            else -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
                     Text(
                         text = singeeString(R.string.record_hint_vocal_only),
                         style = MaterialTheme.typography.bodySmall,
@@ -355,12 +334,14 @@ fun RecordScreen(
 
         Spacer(modifier = Modifier.weight(1f))
 
-        // 4. Clean bottom thumb-zone transport dock
+        // 4. Clean bottom thumb-zone transport dock.
+        // Aligns the 54.dp side circles with the 82.dp Record circle on one exact horizontal center axis:
+        // (82 - 54) / 2 = 14.dp top padding inside DockActionButton.
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp, vertical = 20.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             DockActionButton(
@@ -378,7 +359,7 @@ fun RecordScreen(
                 onClick = onToggleLevelPreview,
             )
 
-            // Hero concentric Record / Stop trigger
+            // Hero concentric Record / Stop trigger (directly triggers internal capture when needed)
             val recording = state.telemetry.isRecording
             val recEnabled = !state.isFinishingRecording && !state.isLoadingFile
             Box(
@@ -413,48 +394,17 @@ fun RecordScreen(
                 )
             }
 
-            when (state.selectedMode) {
-                AccompanimentMode.FILE_PLAYBACK -> {
-                    DockActionButton(
-                        icon = Icons.AutoMirrored.Rounded.VolumeUp,
-                        label = singeeString(R.string.record_action_bgm_volume),
-                        active = false,
-                        accent = SingeeColors.BgmAccent,
-                        enabled = true,
-                        onClick = { showBgmVolumeSheet = true },
-                    )
-                }
-
-                AccompanimentMode.SYSTEM_PASSTHROUGH -> {
-                    val active = state.telemetry.isSystemCaptureAuthorized
-                    DockActionButton(
-                        icon = Icons.Rounded.Cast,
-                        label = singeeString(
-                            if (active) {
-                                R.string.record_action_stop_capture
-                            } else {
-                                R.string.record_action_start_capture
-                            },
-                        ),
-                        active = active,
-                        accent = if (active) SingeeColors.OkGreen else SingeeColors.BgmAccent,
-                        enabled = !state.telemetry.isRecording,
-                        onClick = {
-                            if (active) onRevokeMediaProjection() else onRequestMediaProjection()
-                        },
-                    )
-                }
-
-                else -> {
-                    DockActionButton(
-                        icon = Icons.Rounded.LibraryMusic,
-                        label = singeeString(R.string.record_action_library),
-                        active = false,
-                        accent = MaterialTheme.colorScheme.onSurface,
-                        enabled = !state.telemetry.isRecording,
-                        onClick = onOpenProjects,
-                    )
-                }
+            if (state.selectedMode == AccompanimentMode.FILE_PLAYBACK) {
+                DockActionButton(
+                    icon = Icons.AutoMirrored.Rounded.VolumeUp,
+                    label = singeeString(R.string.record_action_bgm_volume),
+                    active = false,
+                    accent = SingeeColors.BgmAccent,
+                    enabled = true,
+                    onClick = { showBgmVolumeSheet = true },
+                )
+            } else {
+                Spacer(modifier = Modifier.width(84.dp))
             }
         }
     }
@@ -664,6 +614,7 @@ private fun DockActionButton(
         verticalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier
             .width(84.dp)
+            .padding(top = 14.dp)
             .clickable(enabled = enabled, onClick = onClick),
     ) {
         Box(

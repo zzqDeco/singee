@@ -158,6 +158,9 @@ final class IOSSessionStore {
     @ObservationIgnored private var hasBootstrapped = false
     private var isTransitioningAudio = false
     @ObservationIgnored private var healthPollCounter = 0
+    @ObservationIgnored private var pendingStartRecordingAfterBroadcast = false
+    @ObservationIgnored private var trimSaveDebounceTask: Task<Void, Never>?
+    @ObservationIgnored private var vinylExportTask: Task<Void, Never>?
     private var lastExportSummary: (format: IOSExportFormat, durationMs: UInt64, peakLinear: Float)?
 
     // MARK: - Navigation & Banners
@@ -215,6 +218,11 @@ final class IOSSessionStore {
     var isPlaying = false
     var playbackTime: Double = 0
     var playbackDuration: Double = 0
+    var mixTrimStartSec: Double = 0
+    var mixTrimEndSec: Double? = nil
+    var isExportingVinylVideo = false
+    var vinylExportProgress: Double = 0
+    var lastExportedVinylURL: URL? = nil
 
     // MARK: - Model Packs & Offline AI
 
@@ -697,6 +705,11 @@ final class IOSSessionStore {
                 self.telemetry = self.engine.telemetry()
                 if active {
                     self.startTelemetryLoop()
+                    if self.pendingStartRecordingAfterBroadcast {
+                        self.pendingStartRecordingAfterBroadcast = false
+                        await self.startRecording()
+                        return
+                    }
                     if self.selectedMode == .replaykitBroadcast && !self.isMonitoring && !self.isRecording {
                         await self.ensureLevelMonitoringForSystemBroadcast()
                     }
@@ -704,6 +717,7 @@ final class IOSSessionStore {
                         self.setInfo(L10n.tr("ios.broadcast.connected"))
                     }
                 } else {
+                    self.pendingStartRecordingAfterBroadcast = false
                     if self.isRecording && self.selectedMode == .replaykitBroadcast {
                         await self.stopRecording()
                         self.setInfo(L10n.tr("ios.broadcast.stopped_saved"))
@@ -1017,7 +1031,22 @@ final class IOSSessionStore {
         }
         if selectedMode == .replaykitBroadcast && !engine.isSystemBroadcastActive() {
             isSystemBroadcastActive = false
-            setError(L10n.tr("ios.error.start_broadcast_before_record"))
+            if isPlaying {
+                stopPlayback()
+            }
+            let granted = await engine.requestMicrophoneAccess()
+            guard granted else {
+                setError(L10n.tr("ios.error.mic_permission_denied"))
+                return
+            }
+            pendingStartRecordingAfterBroadcast = true
+            do {
+                try engine.presentSystemBroadcastPicker()
+                dismissBanner()
+            } catch {
+                pendingStartRecordingAfterBroadcast = false
+                setError(Self.describeEngineError(error))
+            }
             return
         }
 
@@ -1215,6 +1244,8 @@ final class IOSSessionStore {
         alignmentPolishRefreshTask = nil
         mixSaveDebounceTask?.cancel()
         mixSaveDebounceTask = nil
+        trimSaveDebounceTask?.cancel()
+        trimSaveDebounceTask = nil
         polishDebounceTask?.cancel()
         polishDebounceTask = nil
         isComparingDryVocal = false
@@ -1225,6 +1256,7 @@ final class IOSSessionStore {
         lastExportNotice = nil
         lastExportSummary = nil
         lastExportedFileURL = nil
+        lastExportedVinylURL = nil
         mixVocalMuted = false
         mixBgmMuted = false
         soloTrack = .none
@@ -1234,6 +1266,8 @@ final class IOSSessionStore {
             mixPlayer.unload()
             mixOriginalVocalMix = 1.0
             mixUseCleanVocal = false
+            mixTrimStartSec = 0
+            mixTrimEndSec = nil
             var defaultPolish = SingeeCore.presetDefaultVocalPolishConfig(preset: Self.preferredDefaultPolishPreset())
             defaultPolish.enabled = false
             polishConfig = defaultPolish
@@ -1247,9 +1281,12 @@ final class IOSSessionStore {
         mixAlignmentOffsetMs = project.alignmentOffsetMs
         mixOriginalVocalMix = Self.normalizeUnit(project.originalVocalMix, defaultValue: 1.0)
         mixUseCleanVocal = project.useCleanVocal
+        mixTrimStartSec = max(0, project.trimStartMs / 1_000.0)
+        mixTrimEndSec = project.trimEndMs.map { max(0, $0 / 1_000.0) }
         polishConfig = project.polishConfig
-        playbackTime = 0
-        playbackDuration = Double(max(project.vocalDurationMs, project.bgmDurationMs)) / 1_000.0
+        let fallbackDuration = Double(max(project.vocalDurationMs, project.bgmDurationMs)) / 1_000.0
+        playbackDuration = fallbackDuration
+        playbackTime = min(mixTrimStartSec, fallbackDuration)
 
         loadSelectedProjectIntoPlayer()
     }
@@ -1718,6 +1755,82 @@ final class IOSSessionStore {
         }
     }
 
+    var effectiveTrimEndSec: Double {
+        let dur = max(playbackDuration, 0)
+        guard let end = mixTrimEndSec, end.isFinite, end > 0 else { return dur }
+        return min(max(end, min(mixTrimStartSec + 0.2, dur)), dur)
+    }
+
+    var hasActiveTrim: Bool {
+        let dur = max(playbackDuration, 0)
+        guard dur > 0.25 else { return false }
+        return mixTrimStartSec > 0.05 || effectiveTrimEndSec < dur - 0.05
+    }
+
+    func updateTrimRange(startSec: Double, endSec: Double?, commit: Bool) {
+        guard let project = selectedProject else { return }
+        let dur = max(playbackDuration, Double(max(project.vocalDurationMs, project.bgmDurationMs)) / 1_000.0)
+        guard dur > 0.2 else { return }
+        let minSpan = min(0.25, dur)
+        let clampedStart = Self.clamp(startSec.isFinite ? startSec : 0, min: 0, max: max(0, dur - minSpan))
+        let clampedEnd: Double? = endSec.map { raw in
+            let safe = raw.isFinite ? raw : dur
+            return Self.clamp(safe, min: min(dur, clampedStart + minSpan), max: dur)
+        }
+        let normalizedStart = clampedStart <= 0.01 ? 0.0 : clampedStart
+        let normalizedEnd: Double? = if let e = clampedEnd, e < dur - 0.01 { e } else { nil }
+        mixTrimStartSec = normalizedStart
+        mixTrimEndSec = normalizedEnd
+
+        let effectiveEnd = normalizedEnd ?? dur
+        if playbackTime < normalizedStart || playbackTime > effectiveEnd {
+            seekPlayback(to: normalizedStart)
+        }
+
+        trimSaveDebounceTask?.cancel()
+        if commit {
+            persistSelectedProjectTrim()
+        } else {
+            trimSaveDebounceTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .milliseconds(300))
+                guard !Task.isCancelled, let self else { return }
+                self.trimSaveDebounceTask = nil
+                self.persistSelectedProjectTrim()
+            }
+        }
+    }
+
+    func resetTrimRange() {
+        updateTrimRange(startSec: 0, endSec: nil, commit: true)
+    }
+
+    func previewTrimRange() {
+        seekPlayback(to: mixTrimStartSec)
+        if !isPlaying {
+            togglePlayback()
+        }
+    }
+
+    private func persistSelectedProjectTrim() {
+        guard let project = selectedProject else { return }
+        let startMs = max(0, (mixTrimStartSec * 1_000.0).rounded())
+        let endMs = mixTrimEndSec.map { max(startMs + 200.0, ($0 * 1_000.0).rounded()) }
+        do {
+            let updated = try SingeeCore.saveProjectTrim(
+                bundlePath: project.bundlePath,
+                trimStartMs: startMs,
+                trimEndMs: endMs
+            )
+            if let idx = projects.firstIndex(where: { $0.projectId == updated.projectId }) {
+                projects[idx] = updated
+            }
+            mixTrimStartSec = max(0, updated.trimStartMs / 1_000.0)
+            mixTrimEndSec = updated.trimEndMs.map { max(0, $0 / 1_000.0) }
+        } catch {
+            // Non-fatal while user adjusts trim handles.
+        }
+    }
+
     func togglePlayback() {
         guard selectedProject != nil else { return }
         if isPlaying {
@@ -1744,6 +1857,13 @@ final class IOSSessionStore {
         }
         applyMixGainsToPlayer()
         mixPlayer.setAlignmentOffsetMs(mixAlignmentOffsetMs)
+        let trimStart = mixTrimStartSec
+        let trimEnd = effectiveTrimEndSec
+        if hasActiveTrim && (playbackTime < trimStart - 0.02 || playbackTime >= trimEnd - 0.05) {
+            mixPlayer.seek(to: trimStart)
+            playbackTime = trimStart
+            lastSeekAt = ContinuousClock.now
+        }
         mixPlayer.play()
         isPlaying = mixPlayer.isPlaying
         playbackDuration = max(mixPlayer.duration, playbackDuration)
@@ -1788,6 +1908,13 @@ final class IOSSessionStore {
                 }
                 if !withinSeekGrace {
                     self.playbackTime = self.mixPlayer.currentTime
+                    if self.hasActiveTrim && self.playbackTime >= self.effectiveTrimEndSec - 0.02 {
+                        self.mixPlayer.pause()
+                        self.isPlaying = false
+                        self.mixPlayer.seek(to: self.mixTrimStartSec)
+                        self.playbackTime = self.mixTrimStartSec
+                        break
+                    }
                 }
                 let nextDur = self.mixPlayer.duration
                 if nextDur > 0, abs(self.playbackDuration - nextDur) > 1e-4 {
@@ -1795,7 +1922,7 @@ final class IOSSessionStore {
                 }
                 if !self.isPlaying {
                     if self.playbackTime >= max(self.playbackDuration - 0.1, 0) {
-                        self.playbackTime = 0
+                        self.playbackTime = self.hasActiveTrim ? self.mixTrimStartSec : 0
                     }
                     break
                 }
@@ -1844,6 +1971,8 @@ final class IOSSessionStore {
         let originalVocalMix = Self.normalizeUnit(mixOriginalVocalMix, defaultValue: 1.0)
         let useCleanVocal = mixUseCleanVocal
         let usePolishedVocal = polishConfig.enabled && project.hasPolishedVocal
+        let trimStartMs = max(0, (mixTrimStartSec * 1_000.0).rounded())
+        let trimEndMs = mixTrimEndSec.map { max(trimStartMs + 200.0, ($0 * 1_000.0).rounded()) }
 
         do {
             let result = try await Task.detached(priority: .userInitiated) {
@@ -1854,7 +1983,9 @@ final class IOSSessionStore {
                     includeBgm: includeBgm,
                     originalVocalMix: originalVocalMix,
                     useCleanVocal: useCleanVocal,
-                    usePolishedVocal: usePolishedVocal
+                    usePolishedVocal: usePolishedVocal,
+                    trimStartMs: trimStartMs,
+                    trimEndMs: trimEndMs
                 )
                 switch format {
                 case .wav:
@@ -1897,6 +2028,113 @@ final class IOSSessionStore {
         }
     }
 
+    func cancelVinylVideoExport() {
+        vinylExportTask?.cancel()
+        vinylExportTask = nil
+    }
+
+    @discardableResult
+    func exportVinylVideoForSelectedProject(coverImageData: Data?) async -> URL? {
+        guard let project = selectedProject,
+              !isProcessing(projectID: project.projectId),
+              !isExporting,
+              !isExportingVinylVideo
+        else { return nil }
+
+        flushPendingMixSaveIfNeeded()
+        trimSaveDebounceTask?.cancel()
+        trimSaveDebounceTask = nil
+        persistSelectedProjectTrim()
+
+        guard ensureStorageDirectoriesExist() else {
+            setError(L10n.tr("ios.error.create_exports_dir_failed"))
+            return nil
+        }
+
+        let displayTitle = SingeeProjectTitleFormatter.displayTitle(Self.projectTitle(project))
+        let fileStem = Self.safeExportFileStem(Self.projectTitle(project), fallback: project.projectId)
+        let destinationURL = exportsDirectoryURL.appendingPathComponent("\(fileStem)-vinyl.mp4")
+
+        isExportingVinylVideo = true
+        vinylExportProgress = 0.01
+        lastExportedVinylURL = nil
+        defer {
+            isExportingVinylVideo = false
+            vinylExportTask = nil
+        }
+
+        let bundlePath = project.bundlePath
+        let vocalGainDb = mixVocalMuted
+            ? Self.minCoreGainDb
+            : Self.clamp(mixVocalGainDb, min: Self.minCoreGainDb, max: Self.maxCoreGainDb)
+        let bgmGainDb = Self.clamp(mixBgmGainDb, min: Self.minCoreGainDb, max: Self.maxCoreGainDb)
+        let alignmentOffsetMs = Self.clamp(
+            mixAlignmentOffsetMs,
+            min: Self.minCoreAlignmentOffsetMs,
+            max: Self.maxCoreAlignmentOffsetMs
+        )
+        let includeBgm = project.hasBgm && !mixBgmMuted
+        let originalVocalMix = Self.normalizeUnit(mixOriginalVocalMix, defaultValue: 1.0)
+        let useCleanVocal = mixUseCleanVocal
+        let usePolishedVocal = polishConfig.enabled && project.hasPolishedVocal
+        let trimStartMs = max(0, (mixTrimStartSec * 1_000.0).rounded())
+        let trimEndMs = mixTrimEndSec.map { max(trimStartMs + 200.0, ($0 * 1_000.0).rounded()) }
+
+        let reportProgress: @Sendable (Double) -> Void = { [weak self] p in
+            Task { @MainActor [weak self] in
+                self?.vinylExportProgress = p
+            }
+        }
+        let task = Task.detached(priority: .userInitiated) { () throws -> URL in
+            let fm = FileManager()
+            let tempWav = fm.temporaryDirectory.appendingPathComponent("singee-ios-vinyl-\(UUID().uuidString).wav")
+            defer { try? fm.removeItem(at: tempWav) }
+
+            let request = SingeeCore.ExportRequest(
+                vocalGainDb: vocalGainDb,
+                bgmGainDb: bgmGainDb,
+                alignmentOffsetMs: alignmentOffsetMs,
+                includeBgm: includeBgm,
+                originalVocalMix: originalVocalMix,
+                useCleanVocal: useCleanVocal,
+                usePolishedVocal: usePolishedVocal,
+                trimStartMs: trimStartMs,
+                trimEndMs: trimEndMs
+            )
+            _ = try SingeeCore.exportMixWav(
+                bundlePath: bundlePath,
+                outputWavPath: tempWav.path(percentEncoded: false),
+                request: request
+            )
+            try Task.checkCancellation()
+
+            try await AppleVinylVideoExporter.exportVinylVideo(
+                audioWavURL: tempWav,
+                coverImageData: coverImageData,
+                outputMP4URL: destinationURL,
+                options: .init(width: 1080, height: 1080, fps: 30, title: displayTitle),
+                onProgress: reportProgress
+            )
+            return destinationURL
+        }
+        vinylExportTask = Task { _ = try? await task.value }
+
+        do {
+            let url = try await task.value
+            lastExportedVinylURL = url
+            vinylExportProgress = 1.0
+            setInfo(L10n.tr("shared.vinyl.export_done"))
+            return url
+        } catch is CancellationError {
+            return nil
+        } catch AppleVinylVideoExporter.ExportError.cancelled {
+            return nil
+        } catch {
+            setError(L10n.tr("shared.vinyl.export_failed"))
+            return nil
+        }
+    }
+
     func deleteProject(id: String) {
         guard !isProcessing(projectID: id) else {
             setError(L10n.tr("ios.error.delete_while_processing"))
@@ -1911,6 +2149,10 @@ final class IOSSessionStore {
             alignmentDebounceTask = nil
             mixSaveDebounceTask?.cancel()
             mixSaveDebounceTask = nil
+            trimSaveDebounceTask?.cancel()
+            trimSaveDebounceTask = nil
+            vinylExportTask?.cancel()
+            vinylExportTask = nil
             stopPlayback()
             mixPlayer.unload()
             if let index = projects.firstIndex(where: { $0.projectId == id }) {

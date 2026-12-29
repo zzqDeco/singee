@@ -53,6 +53,12 @@ internal class AndroidMixPlayer {
     @Volatile
     private var alignmentOffsetMs: Double = 0.0
 
+    @Volatile
+    private var trimStartSec: Double = 0.0
+
+    @Volatile
+    private var trimEndSec: Double? = null
+
     private var vocalStereo: FloatArray = FloatArray(0)
     private var vocalFrames: Int = 0
     private var bgmStereo: FloatArray = FloatArray(0)
@@ -243,13 +249,30 @@ internal class AndroidMixPlayer {
         originalVocalMix = if (mix.isFinite()) mix.coerceIn(0f, 1f) else 1f
     }
 
+    fun setTrimRange(startSec: Double, endSec: Double?) {
+        synchronized(lock) {
+            trimStartSec = if (startSec.isFinite()) max(0.0, startSec) else 0.0
+            trimEndSec = endSec?.takeIf { it.isFinite() && it > 0.0 }
+        }
+    }
+
+    private fun trimBoundsFramesLocked(total: Long): Pair<Long, Long> {
+        if (total <= 0L) return 0L to 0L
+        val startF = (trimStartSec * SINGEE_SAMPLE_RATE_HZ.toDouble()).roundToLong().coerceIn(0L, total)
+        val rawEnd = trimEndSec?.let { (it * SINGEE_SAMPLE_RATE_HZ.toDouble()).roundToLong() } ?: total
+        val endF = rawEnd.coerceIn(min(total, startF + 1L), total)
+        return startF to endF
+    }
+
     fun play() {
         synchronized(lock) {
             if (playingFlag.get()) return
             val total = totalFramesLocked()
             if (total <= 0L) return
-            if (cursorFrame.get() >= total) {
-                cursorFrame.set(0L)
+            val (startF, endF) = trimBoundsFramesLocked(total)
+            val cur = cursorFrame.get()
+            if (cur < startF || cur >= endF) {
+                cursorFrame.set(startF)
             }
             startPlaybackLocked()
         }
@@ -356,13 +379,20 @@ internal class AndroidMixPlayer {
             var busEnvSq = 0.0
             while (playingFlag.get()) {
                 val startFrame = cursorFrame.get()
-                if (startFrame >= total) {
+                val trimStartF = (trimStartSec * SINGEE_SAMPLE_RATE_HZ.toDouble()).roundToLong().coerceIn(0L, total)
+                val trimEndF = trimEndSec
+                    ?.let { (it * SINGEE_SAMPLE_RATE_HZ.toDouble()).roundToLong().coerceIn(min(total, trimStartF + 1L), total) }
+                    ?: total
+                if (startFrame >= trimEndF) {
                     playingFlag.set(false)
-                    cursorFrame.set(0L)
-                    _state.value = _state.value.copy(isPlaying = false, currentTimeSec = 0.0)
+                    cursorFrame.set(trimStartF)
+                    _state.value = _state.value.copy(
+                        isPlaying = false,
+                        currentTimeSec = trimStartF.toDouble() / SINGEE_SAMPLE_RATE_HZ.toDouble(),
+                    )
                     break
                 }
-                val frames = min(blockFrames.toLong(), total - startFrame).toInt()
+                val frames = min(blockFrames.toLong(), trimEndF - startFrame).toInt()
                 val vGain = vocalGainLinear
                 val bGain = bgmGainLinear
                 val origMix = originalVocalMix
