@@ -27,7 +27,16 @@ NON_COMMERCIAL_LICENSE_RE = re.compile(
     re.IGNORECASE,
 )
 
-VALID_PLATFORMS = frozenset({"macos-arm64", "macos-universal", "ios-arm64", "checksums"})
+VALID_PLATFORMS = frozenset(
+    {
+        "macos-arm64",
+        "macos-universal",
+        "ios-arm64",
+        "android-arm64",
+        "android-universal",
+        "checksums",
+    }
+)
 VALID_PACK_FORMATS = frozenset({"aimodel", "aimodelc", "onnx"})
 
 RELEASE_ROOT_KEYS = frozenset(
