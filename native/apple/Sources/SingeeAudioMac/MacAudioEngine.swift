@@ -429,6 +429,8 @@ public final class MacAudioEngine: @unchecked Sendable {
     private var selectedOutputID: AudioObjectID?
     private var activeInputID: AudioObjectID?
     private var activeOutputID: AudioObjectID?
+    private var savedOutputBufferFrames: (deviceID: AudioObjectID, frames: UInt32)?
+    private var savedInputBufferFrames: (deviceID: AudioObjectID, frames: UInt32)?
 
     private var inputUnit: AudioUnit?
     private var outputUnit: AudioUnit?
@@ -833,6 +835,13 @@ public final class MacAudioEngine: @unchecked Sendable {
 
         do {
             // 1. Start output AUHAL FIRST so Core Audio registers our process object for tap exclusion.
+            let prevOutFrames = MacAudioHardware.bufferFrameSize(
+                deviceID: outID,
+                scope: kAudioObjectPropertyScopeOutput
+            )
+            if prevOutFrames != MacAudioHardware.preferredBufferFrames {
+                savedOutputBufferFrames = (outID, prevOutFrames)
+            }
             let outUnit = try MacAudioHardware.makeOutputAUHAL(
                 deviceID: outID,
                 context: rtCtx,
@@ -847,6 +856,13 @@ public final class MacAudioEngine: @unchecked Sendable {
             if let inID {
                 let auth = AVCaptureDevice.authorizationStatus(for: .audio)
                 if auth != .denied && auth != .restricted {
+                    let prevInFrames = MacAudioHardware.bufferFrameSize(
+                        deviceID: inID,
+                        scope: kAudioObjectPropertyScopeInput
+                    )
+                    if prevInFrames != MacAudioHardware.preferredBufferFrames {
+                        savedInputBufferFrames = (inID, prevInFrames)
+                    }
                     let inUnit = try MacAudioHardware.makeInputAUHAL(
                         deviceID: inID,
                         channels: 1,
@@ -915,6 +931,23 @@ public final class MacAudioEngine: @unchecked Sendable {
         if let outUnit = outputUnit {
             MacAudioHardware.disposeUnit(outUnit)
             outputUnit = nil
+        }
+
+        if let savedIn = savedInputBufferFrames {
+            MacAudioHardware.setPreferredBufferFrameSize(
+                deviceID: savedIn.deviceID,
+                scope: kAudioObjectPropertyScopeInput,
+                frames: savedIn.frames
+            )
+            savedInputBufferFrames = nil
+        }
+        if let savedOut = savedOutputBufferFrames {
+            MacAudioHardware.setPreferredBufferFrameSize(
+                deviceID: savedOut.deviceID,
+                scope: kAudioObjectPropertyScopeOutput,
+                frames: savedOut.frames
+            )
+            savedOutputBufferFrames = nil
         }
 
         activeInputID = nil

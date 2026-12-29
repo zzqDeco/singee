@@ -1180,6 +1180,42 @@ final class SingeeAudioMacEngineTests: XCTestCase {
         XCTAssertEqual(core.duration, 1.0, accuracy: 1e-3)
     }
 
+    func testAppleMixPlayerCoreMaintainsMaximumFramesToRenderCapacity() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let vocalRaw = dir.appendingPathComponent("vocal_raw.wav")
+        let vocalClean = dir.appendingPathComponent("vocal_clean.wav")
+        let bgmRaw = dir.appendingPathComponent("bgm_raw.wav")
+        let bgmInst = dir.appendingPathComponent("bgm_inst.wav")
+        try writeFloatWav(url: vocalRaw, channels: 1, frames: 24_000)
+        try writeFloatWav(url: vocalClean, channels: 1, frames: 24_000)
+        try writeFloatWav(url: bgmRaw, channels: 2, frames: 24_000)
+        try writeFloatWav(url: bgmInst, channels: 2, frames: 24_000)
+
+        let core = AppleMixPlayerCore()
+        defer { core.unload() }
+
+        XCTAssertGreaterThanOrEqual(core.minimumConfiguredMaxFramesToRender, 4_096)
+
+        try core.load(vocalURL: vocalRaw, bgmURL: bgmRaw, bgmInstURL: bgmInst)
+        XCTAssertGreaterThanOrEqual(core.minimumConfiguredMaxFramesToRender, 4_096)
+
+        try core.replaceVocalTrack(url: vocalClean)
+        XCTAssertGreaterThanOrEqual(core.minimumConfiguredMaxFramesToRender, 4_096)
+
+        try core.replaceTracks(vocalURL: vocalRaw, bgmURL: bgmRaw, bgmInstURL: nil, mixGlue: 0.5)
+        XCTAssertGreaterThanOrEqual(core.minimumConfiguredMaxFramesToRender, 4_096)
+
+        core.play()
+        core.pause()
+        core.stop()
+        core.unload()
+
+        try core.load(vocalURL: vocalRaw, bgmURL: bgmRaw, bgmInstURL: bgmInst)
+        XCTAssertGreaterThanOrEqual(core.minimumConfiguredMaxFramesToRender, 4_096)
+    }
+
     func testAppleAudioExporterTranscodeWavToM4A() throws {
         let dir = try makeTempDir()
         defer { try? FileManager.default.removeItem(at: dir) }

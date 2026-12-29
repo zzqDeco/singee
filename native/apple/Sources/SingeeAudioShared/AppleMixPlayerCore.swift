@@ -17,6 +17,7 @@ import Foundation
 /// (e.g. `-(d_in + d_out)`) skips ahead in the vocal track to compensate for capture latency.
 public final class AppleMixPlayerCore: @unchecked Sendable {
     private static let startLeadNs: UInt64 = 35_000_000 // 35 ms shared start lead-in
+    private static let minMaximumFramesToRender: AUAudioFrameCount = 4_096
     private static let maxLinearGain: Float = 16.0      // ~+24.08 dB
     private static let minGainDb: Double = -60.0
     private static let maxGainDb: Double = 24.0
@@ -46,6 +47,7 @@ public final class AppleMixPlayerCore: @unchecked Sendable {
     private var anchorTimelineTime: TimeInterval = 0.0
     private var scheduledStartHostTime: UInt64?
     private var playing: Bool = false
+    private var configChangeObserver: NSObjectProtocol?
 
     public init(
         skipZeroLengthAuxiliaryFiles: Bool = false,
@@ -120,9 +122,24 @@ public final class AppleMixPlayerCore: @unchecked Sendable {
 
         applyVolumesLocked()
         applyMixGlueLocked()
+        ensureMaximumFramesToRenderLocked()
+
+        configChangeObserver = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange,
+            object: engine,
+            queue: nil
+        ) { [weak self] _ in
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                self?.handleEngineConfigurationChange()
+            }
+        }
     }
 
     deinit {
+        if let observer = configChangeObserver {
+            NotificationCenter.default.removeObserver(observer)
+            configChangeObserver = nil
+        }
         unload()
     }
 
@@ -161,7 +178,7 @@ public final class AppleMixPlayerCore: @unchecked Sendable {
         self.mixGlueAmount = clampMix(mixGlue)
         applyVolumesLocked()
         applyMixGlueLocked()
-        engine.prepare()
+        prepareEngineLocked()
     }
 
     /// Stops playback, stops `AVAudioEngine`, disconnects player outputs, and releases all
@@ -278,7 +295,7 @@ public final class AppleMixPlayerCore: @unchecked Sendable {
         }
         applyVolumesLocked()
         applyMixGlueLocked()
-        engine.prepare()
+        prepareEngineLocked()
 
         let updatedTotal = durationLocked()
         let clampedResume = min(updatedTotal, max(0.0, resumeTime))
@@ -327,7 +344,7 @@ public final class AppleMixPlayerCore: @unchecked Sendable {
 
         vocalFile = newVocal
         applyVolumesLocked()
-        engine.prepare()
+        prepareEngineLocked()
 
         let updatedTotal = durationLocked()
         let clampedResume = min(updatedTotal, max(0.0, resumeTime))
@@ -458,7 +475,71 @@ public final class AppleMixPlayerCore: @unchecked Sendable {
         return (bgmNode.volume, bgmInstNode.volume)
     }
 
+    /// Minimum `maximumFramesToRender` configured across all attached engine nodes (for diagnostics and unit tests).
+    public var minimumConfiguredMaxFramesToRender: UInt32 {
+        lock.lock()
+        defer { lock.unlock() }
+        var minFrames: UInt32 = .max
+        for node in allGraphNodesLocked() {
+            node.withAUAudioUnit { au in
+                minFrames = min(minFrames, UInt32(au.maximumFramesToRender))
+            }
+        }
+        return minFrames == .max ? 0 : minFrames
+    }
+
     // MARK: - Helpers (caller holds lock)
+
+    private func allGraphNodesLocked() -> [AVAudioNode] {
+        var nodes: [AVAudioNode] = [
+            engine.outputNode,
+            engine.mainMixerNode,
+            mixNode,
+            vocalNode,
+            bgmNode,
+            bgmInstNode,
+        ]
+        if let busGlueNode {
+            nodes.append(busGlueNode)
+        }
+        if let limiterNode {
+            nodes.append(limiterNode)
+        }
+        return nodes
+    }
+
+    private func ensureMaximumFramesToRenderLocked() {
+        for node in allGraphNodesLocked() {
+            node.withAUAudioUnit { au in
+                guard au.maximumFramesToRender < Self.minMaximumFramesToRender else { return }
+                if au.renderResourcesAllocated {
+                    au.deallocateRenderResources()
+                }
+                au.maximumFramesToRender = Self.minMaximumFramesToRender
+            }
+        }
+    }
+
+    private func prepareEngineLocked() {
+        ensureMaximumFramesToRenderLocked()
+        engine.prepare()
+    }
+
+    private func handleEngineConfigurationChange() {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !engine.isRunning else { return }
+        if playing {
+            anchorTimelineTime = currentTimeLocked()
+            stopNodesLocked()
+            scheduledStartHostTime = nil
+            playing = false
+        }
+        ensureMaximumFramesToRenderLocked()
+        if vocalFile != nil {
+            engine.prepare()
+        }
+    }
 
     private func openAuxiliaryFile(_ url: URL?) throws -> AVAudioFile? {
         guard let url else { return nil }
@@ -604,6 +685,7 @@ public final class AppleMixPlayerCore: @unchecked Sendable {
 
         onBeforeEngineStart?()
         if !engine.isRunning {
+            ensureMaximumFramesToRenderLocked()
             do {
                 try engine.start()
             } catch {
@@ -616,39 +698,56 @@ public final class AppleMixPlayerCore: @unchecked Sendable {
 
         let startHostTime = mach_absolute_time() &+ nanosecondsToHostTicks(Self.startLeadNs)
         var startedAny = false
+        var trackStartFailed = false
 
         if canPlayVocal {
-            startedAny = scheduleTrack(
+            if scheduleTrack(
                 node: vocalNode,
                 file: vocal,
                 trackPosSec: vocalPosSec,
                 baseStartHostTime: startHostTime
-            ) || startedAny
+            ) {
+                startedAny = true
+            } else {
+                trackStartFailed = true
+            }
         }
 
-        if let bgm = bgmFile, canPlayBgm {
-            startedAny = scheduleTrack(
+        if !trackStartFailed, let bgm = bgmFile, canPlayBgm {
+            if scheduleTrack(
                 node: bgmNode,
                 file: bgm,
                 trackPosSec: clampedTimeline,
                 baseStartHostTime: startHostTime
-            ) || startedAny
+            ) {
+                startedAny = true
+            } else {
+                trackStartFailed = true
+            }
         }
 
-        if let bgmInst = bgmInstFile, canPlayBgmInst {
-            startedAny = scheduleTrack(
+        if !trackStartFailed, let bgmInst = bgmInstFile, canPlayBgmInst {
+            if scheduleTrack(
                 node: bgmInstNode,
                 file: bgmInst,
                 trackPosSec: clampedTimeline,
                 baseStartHostTime: startHostTime
-            ) || startedAny
+            ) {
+                startedAny = true
+            } else {
+                trackStartFailed = true
+            }
         }
 
-        if startedAny {
+        if startedAny && !trackStartFailed {
             anchorTimelineTime = clampedTimeline
             scheduledStartHostTime = startHostTime
             playing = true
         } else {
+            stopNodesLocked()
+            if engine.isRunning {
+                engine.pause()
+            }
             anchorTimelineTime = min(durationLocked(), clampedTimeline)
             scheduledStartHostTime = nil
             playing = false
@@ -678,7 +777,7 @@ public final class AppleMixPlayerCore: @unchecked Sendable {
             )
             do {
                 try node.playAudio(at: AVAudioTime(hostTime: baseStartHostTime))
-                return true
+                return node.isPlaying
             } catch {
                 return false
             }
@@ -694,7 +793,7 @@ public final class AppleMixPlayerCore: @unchecked Sendable {
             )
             do {
                 try node.playAudio(at: AVAudioTime(hostTime: baseStartHostTime &+ delayTicks))
-                return true
+                return node.isPlaying
             } catch {
                 return false
             }
