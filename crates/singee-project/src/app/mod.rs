@@ -2,7 +2,7 @@
 
 pub use crate::domain::{
     NoteEditModeKind, NoteEditRecord, PolishPresetKind, ScaleModeKind, VocalPolishSettings,
-    validate_display_name, validate_polish_settings,
+    validate_display_name, validate_polish_settings, validate_trim_bounds,
 };
 use crate::domain::{
     ProjectError, ProjectId, ProjectMetadata, ProjectRecord, ProjectRepositoryPort,
@@ -114,6 +114,17 @@ pub fn save_manifest_polish(
     repo.save_manifest_polish(bundle_path, use_polished_vocal, polish)
 }
 
+/// Validates non-destructive trim bounds and atomically persists them via `repo`.
+pub fn save_manifest_trim(
+    repo: &dyn ProjectRepositoryPort,
+    bundle_path: &str,
+    trim_start_ms: f64,
+    trim_end_ms: Option<f64>,
+) -> Result<ProjectRecord, ProjectError> {
+    let (start, end) = validate_trim_bounds(trim_start_ms, trim_end_ms)?;
+    repo.save_manifest_trim(bundle_path, start, end)
+}
+
 /// Lists valid `.singee` project manifests in `parent_dir` via `repo`.
 pub fn list_manifests(
     repo: &dyn ProjectRepositoryPort,
@@ -185,6 +196,14 @@ mod tests {
                 _: &VocalPolishSettings,
             ) -> Result<ProjectRecord, ProjectError> {
                 unreachable!("repo must not be called for invalid polish settings")
+            }
+            fn save_manifest_trim(
+                &self,
+                _: &str,
+                _: f64,
+                _: Option<f64>,
+            ) -> Result<ProjectRecord, ProjectError> {
+                unreachable!()
             }
             fn list_manifests(&self, _: &str) -> Result<Vec<(String, ProjectRecord)>, ProjectError> {
                 unreachable!()

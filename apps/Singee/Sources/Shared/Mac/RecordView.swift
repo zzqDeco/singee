@@ -646,36 +646,64 @@ struct RecordView: View {
     // MARK: - 5. Airy Bottom Studio Transport Bar
 
     private var transportBar: some View {
-        HStack(spacing: 16) {
-            // Left: Ear-return toggle + compact popover tuning
-            HStack(spacing: 10) {
-                Toggle(L10n.tr("mac.record.transport.monitor_toggle"), isOn: monitorEnabledBinding)
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
-                    .fixedSize(horizontal: true, vertical: false)
-                    .disabled(store.health.monitoringLockedOff)
-                    .accessibilityIdentifier("toggle-monitor")
-
-                Button {
-                    showVocalMonitorOptions.toggle()
-                } label: {
-                    Label(L10n.tr("mac.record.transport.monitor_tuning"), systemImage: "slider.horizontal.3")
-                        .font(.caption.weight(.medium))
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .disabled(store.health.monitoringLockedOff)
-                .popover(isPresented: $showVocalMonitorOptions, arrowEdge: .top) {
-                    vocalMonitorPopover
-                }
-                .help(L10n.tr("mac.record.transport.monitor_tuning_help"))
-            }
-            .frame(minWidth: 218, alignment: .leading)
-
-            Spacer(minLength: 8)
-
-            // Center: Mic test + Sculpted Record / Stop
+        ZStack {
             HStack(spacing: 16) {
+                // Left: Ear-return toggle + compact popover tuning
+                HStack(spacing: 10) {
+                    Toggle(L10n.tr("mac.record.transport.monitor_toggle"), isOn: monitorEnabledBinding)
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .disabled(store.health.monitoringLockedOff)
+                        .accessibilityIdentifier("toggle-monitor")
+
+                    Button {
+                        showVocalMonitorOptions.toggle()
+                    } label: {
+                        Label(L10n.tr("mac.record.transport.monitor_tuning"), systemImage: "slider.horizontal.3")
+                            .font(.caption.weight(.medium))
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(store.health.monitoringLockedOff)
+                    .popover(isPresented: $showVocalMonitorOptions, arrowEdge: .top) {
+                        vocalMonitorPopover
+                    }
+                    .help(L10n.tr("mac.record.transport.monitor_tuning_help"))
+                }
+
+                Spacer(minLength: 16)
+
+                // Right: Contextual BGM monitor volume (clean empty area in passthrough mode)
+                if showsBgmMonitorSlider {
+                    HStack(spacing: 8) {
+                        Image(systemName: "speaker.wave.2.fill")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(SingeePalette.bgmAccent)
+
+                        StudioFaderSlider(
+                            value: bgmGainDoubleBinding,
+                            range: 0.0...1.5,
+                            defaultMark: 1.0,
+                            snapEpsilon: 0.03,
+                            tint: SingeePalette.bgmAccent,
+                            isEnabled: true,
+                            accessibilityId: nil,
+                            accessibilityTitle: L10n.tr("mac.record.transport.bgm_monitor_volume")
+                        )
+                        .frame(width: 112)
+
+                        Text("\(Int((min(store.bgmMonitorGain, 1.5) * 100).rounded()))%")
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .frame(width: 38, alignment: .trailing)
+                    }
+                    .help(L10n.tr("mac.record.transport.bgm_monitor_help"))
+                }
+            }
+
+            // Center: Mic test + Sculpted Record / Stop aligned strictly on the same horizontal center axis
+            HStack(alignment: .center, spacing: 14) {
                 Button {
                     Task { await store.toggleMonitoring() }
                 } label: {
@@ -690,8 +718,8 @@ struct RecordView: View {
                             .font(.subheadline.weight(.medium))
                     }
                     .foregroundStyle(store.isMonitoring ? SingeePalette.okGreen : Color.primary)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 9)
+                    .padding(.horizontal, 16)
+                    .frame(height: 48)
                     .background(
                         store.isMonitoring
                             ? SingeePalette.okGreen.opacity(0.14)
@@ -707,6 +735,7 @@ struct RecordView: View {
                                 lineWidth: 1
                             )
                     )
+                    .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
                 .disabled(!store.canToggleAudio || store.isRecording)
@@ -723,7 +752,7 @@ struct RecordView: View {
                                     SingeePalette.dangerRed.opacity(store.isRecording ? 0.85 : 0.45),
                                     lineWidth: 2.2
                                 )
-                                .frame(width: 44, height: 44)
+                                .frame(width: 40, height: 40)
 
                             if store.isFinishingRecording {
                                 ProgressView()
@@ -731,11 +760,11 @@ struct RecordView: View {
                             } else if store.isRecording {
                                 RoundedRectangle(cornerRadius: 4.5, style: .continuous)
                                     .fill(SingeePalette.dangerRed)
-                                    .frame(width: 16, height: 16)
+                                    .frame(width: 15, height: 15)
                             } else {
                                 Circle()
                                     .fill(SingeePalette.dangerRed)
-                                    .frame(width: 30, height: 30)
+                                    .frame(width: 28, height: 28)
                             }
                         }
 
@@ -753,7 +782,7 @@ struct RecordView: View {
                     }
                     .padding(.leading, 5)
                     .padding(.trailing, 16)
-                    .padding(.vertical, 4)
+                    .frame(height: 48)
                     .background(
                         Capsule()
                             .fill(
@@ -782,42 +811,6 @@ struct RecordView: View {
                         : L10n.tr("mac.record.transport.start_recording")
                 )
             }
-
-            Spacer(minLength: 8)
-
-            // Right: Contextual BGM monitor volume
-            Group {
-                if showsBgmMonitorSlider {
-                    HStack(spacing: 8) {
-                        Image(systemName: "speaker.wave.2.fill")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(SingeePalette.bgmAccent)
-
-                        StudioFaderSlider(
-                            value: bgmGainDoubleBinding,
-                            range: 0.0...1.5,
-                            defaultMark: 1.0,
-                            snapEpsilon: 0.03,
-                            tint: SingeePalette.bgmAccent,
-                            isEnabled: true,
-                            accessibilityId: nil,
-                            accessibilityTitle: L10n.tr("mac.record.transport.bgm_monitor_volume")
-                        )
-                        .frame(width: 112)
-
-                        Text("\(Int((min(store.bgmMonitorGain, 1.5) * 100).rounded()))%")
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                            .frame(width: 38, alignment: .trailing)
-                    }
-                    .help(L10n.tr("mac.record.transport.bgm_monitor_help"))
-                } else {
-                    Text(L10n.tr("mac.record.transport.passthrough_note"))
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
-                }
-            }
-            .frame(minWidth: 218, alignment: .trailing)
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 12)

@@ -17,9 +17,10 @@ use singee_core_shared::schema::PROJECT_SCHEMA_V1;
 use singee_core_shared::timebase::ms_to_frames;
 
 use crate::domain::{
-    AccompanimentModeKind, ExportConfig, ExportStats, NoteEditModeKind, NoteEditRecord,
-    PolishPresetKind, ProjectError, ProjectId, ProjectRecord, ProjectRepositoryPort, ScaleModeKind,
-    VocalPolishSettings, validate_display_name, validate_polish_settings,
+    AccompanimentModeKind, ExportConfig, ExportStats, MAX_TRIM_MS, NoteEditModeKind,
+    NoteEditRecord, PolishPresetKind, ProjectError, ProjectId, ProjectRecord,
+    ProjectRepositoryPort, ScaleModeKind, VocalPolishSettings, validate_display_name,
+    validate_polish_settings, validate_trim_bounds,
 };
 use crate::infra::wav::{
     WavFloatReader, WavFloatWriter, frames_to_duration_ms, inspect_wav_duration_ms,
@@ -88,6 +89,10 @@ struct MixManifestV1 {
     use_clean_vocal: Option<bool>,
     #[serde(rename = "usePolishedVocal", default, skip_serializing_if = "is_false")]
     use_polished_vocal: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    trim_start_ms: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    trim_end_ms: Option<f64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -454,10 +459,12 @@ fn parse_and_validate_manifest(bundle_path: &Path) -> Result<(ProjectManifestV1,
         .mix
         .original_vocal_mix
         .unwrap_or(DEFAULT_ORIGINAL_VOCAL_MIX);
+    let trim_start = manifest.mix.trim_start_ms.unwrap_or(0.0);
     if validate_offset(offset).is_err()
         || validate_gain(manifest.mix.vocal_gain_db).is_err()
         || validate_gain(manifest.mix.bgm_gain_db).is_err()
         || validate_original_vocal_mix(original_vocal_mix).is_err()
+        || validate_trim_bounds(trim_start, manifest.mix.trim_end_ms).is_err()
         || manifest
             .polish
             .as_ref()
@@ -575,6 +582,8 @@ fn build_record(
             .polish
             .as_ref()
             .map_or_else(VocalPolishSettings::default, PolishManifest::to_domain),
+        trim_start_ms: normalize_zero(manifest.mix.trim_start_ms.unwrap_or(0.0)),
+        trim_end_ms: manifest.mix.trim_end_ms.map(normalize_zero),
     }
 }
 
@@ -771,6 +780,8 @@ impl FsTakeRecorder {
                 original_vocal_mix: None,
                 use_clean_vocal: None,
                 use_polished_vocal: false,
+                trim_start_ms: None,
+                trim_end_ms: None,
             },
             polish: None,
         };
@@ -936,6 +947,40 @@ pub fn save_project_polish(
     ))
 }
 
+/// Atomically updates non-destructive `mix.trimStartMs` and `mix.trimEndMs` in `project.json`.
+///
+/// Omits `trimStartMs` when `<= 0.5` ms and omits `trimEndMs` when `None`.
+/// Never modifies `vocal_raw.wav` or `bgm_raw.wav`.
+pub fn save_project_trim(
+    bundle_path: &Path,
+    trim_start_ms: f64,
+    trim_end_ms: Option<f64>,
+) -> Result<ProjectRecord, ProjectError> {
+    let (start, end) = validate_trim_bounds(trim_start_ms, trim_end_ms)?;
+    let started = Instant::now();
+
+    let (mut manifest, mode, has_bgm) = parse_and_validate_manifest(bundle_path)?;
+    let (vocal_duration_ms, bgm_duration_ms) = inspect_bundle_durations(bundle_path, has_bgm)?;
+    let caches = inspect_derived_caches(bundle_path);
+
+    manifest.mix.trim_start_ms = if start <= 0.5 { None } else { Some(start) };
+    manifest.mix.trim_end_ms = end;
+
+    write_manifest_atomic(bundle_path, &manifest)?;
+
+    let duration_ns = started.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64;
+    log_event(LogLevel::Info, "singee-project", "trim_saved", "ok", duration_ns);
+
+    Ok(build_record(
+        &manifest,
+        mode,
+        has_bgm,
+        vocal_duration_ms,
+        bgm_duration_ms,
+        caches,
+    ))
+}
+
 /// Lists valid `.singee` bundles under `parent_dir`, sorted descending by `created_at` then `project_id`.
 pub fn list_project_bundles(parent_dir: &Path) -> Result<Vec<(String, ProjectRecord)>, ProjectError> {
     let entries = match fs::read_dir(parent_dir) {
@@ -988,6 +1033,16 @@ pub fn export_mix_wav(
     let bgm_gain = validate_gain(config.bgm_gain_db)?;
     let offset_ms = validate_offset(config.alignment_offset_ms)?;
     let original_vocal_mix = validate_original_vocal_mix(config.original_vocal_mix)?;
+    if !config.trim_start_ms.is_finite() || !(0.0..=MAX_TRIM_MS).contains(&config.trim_start_ms) {
+        return Err(ProjectError::InvalidArgument);
+    }
+    if let Some(end_ms) = config.trim_end_ms
+        && (!end_ms.is_finite()
+            || !(0.0..=MAX_TRIM_MS).contains(&end_ms)
+            || (end_ms - config.trim_start_ms) < 50.0)
+    {
+        return Err(ProjectError::InvalidArgument);
+    }
 
     if output_wav_path.as_os_str().is_empty() || output_wav_path.file_name().is_none() {
         return Err(ProjectError::InvalidArgument);
@@ -1096,10 +1151,34 @@ pub fn export_mix_wav(
     };
 
     let offset_frames = ms_to_frames(offset_ms, INTERNAL_SAMPLE_RATE_HZ);
-    let total_frames = if offset_frames < 0 {
+    let full_total_frames = if offset_frames < 0 {
         bgm_frames.max(vocal_frames.saturating_sub(offset_frames.unsigned_abs()))
     } else {
         bgm_frames.max(vocal_frames.saturating_add(offset_frames as u64))
+    };
+
+    let start_frame = (ms_to_frames(config.trim_start_ms, INTERNAL_SAMPLE_RATE_HZ).max(0) as u64)
+        .min(full_total_frames);
+    let end_frame = match config.trim_end_ms {
+        Some(ms) => {
+            (ms_to_frames(ms, INTERNAL_SAMPLE_RATE_HZ).max(0) as u64).min(full_total_frames)
+        }
+        None => full_total_frames,
+    };
+    if full_total_frames > 0 && start_frame >= end_frame {
+        return Err(ProjectError::InvalidArgument);
+    }
+    let trimmed_total_frames = end_frame.saturating_sub(start_frame);
+    // Apply smooth half-cosine anti-click micro-fades at non-zero trimmed boundaries.
+    let fade_in_frames: u64 = if start_frame > 0 {
+        720_u64.min(trimmed_total_frames / 4)
+    } else {
+        0
+    };
+    let fade_out_frames: u64 = if end_frame < full_total_frames {
+        1200_u64.min(trimmed_total_frames / 4)
+    } else {
+        0
     };
 
     let vocal_lin = db_to_linear(vocal_gain);
@@ -1134,12 +1213,12 @@ pub fn export_mix_wav(
     let mut peak_linear = 0.0_f32;
 
     let stream_res = (|| -> io::Result<()> {
-        let mut block_start: u64 = 0;
+        let mut block_start: u64 = start_frame;
         let offset_i128 = i128::from(offset_frames);
         let vocal_total_i128 = i128::from(vocal_frames);
 
-        while block_start < total_frames {
-            let block_len = (total_frames - block_start).min(EXPORT_BLOCK_FRAMES as u64) as usize;
+        while block_start < end_frame {
+            let block_len = (end_frame - block_start).min(EXPORT_BLOCK_FRAMES as u64) as usize;
             vocal_block[..block_len * vocal_channels].fill(0.0);
 
             let req_start = i128::from(block_start) - offset_i128;
@@ -1205,11 +1284,26 @@ pub fn export_mix_wav(
                 } else {
                     (0.0, 0.0)
                 };
-                let (sum_l, sum_r) = if let Some(glue) = export_glue.as_mut() {
+                let (mut sum_l, mut sum_r) = if let Some(glue) = export_glue.as_mut() {
                     glue.process_frame(v_l, v_r, bgm_l, bgm_r)
                 } else {
                     (v_l + bgm_l, v_r + bgm_r)
                 };
+                let rel_frame = (block_start - start_frame) + idx as u64;
+                let mut fade_env = 1.0_f32;
+                if fade_in_frames > 0 && rel_frame < fade_in_frames {
+                    let p = rel_frame as f64 / fade_in_frames as f64;
+                    fade_env *= (0.5 * (1.0 - (std::f64::consts::PI * p).cos())) as f32;
+                }
+                if fade_out_frames > 0 {
+                    let rem = trimmed_total_frames.saturating_sub(1 + rel_frame);
+                    if rem < fade_out_frames {
+                        let p = rem as f64 / fade_out_frames as f64;
+                        fade_env *= (0.5 * (1.0 - (std::f64::consts::PI * p).cos())) as f32;
+                    }
+                }
+                sum_l *= fade_env;
+                sum_r *= fade_env;
                 let left = soft_limit_export(sum_l);
                 let right = soft_limit_export(sum_r);
                 peak_linear = peak_linear.max(left.abs()).max(right.abs());
@@ -1463,6 +1557,15 @@ impl ProjectRepositoryPort for FsProjectRepository {
         save_project_polish(Path::new(bundle_path), use_polished_vocal, polish)
     }
 
+    fn save_manifest_trim(
+        &self,
+        bundle_path: &str,
+        trim_start_ms: f64,
+        trim_end_ms: Option<f64>,
+    ) -> Result<ProjectRecord, ProjectError> {
+        save_project_trim(Path::new(bundle_path), trim_start_ms, trim_end_ms)
+    }
+
     fn list_manifests(&self, parent_dir: &str) -> Result<Vec<(String, ProjectRecord)>, ProjectError> {
         list_project_bundles(Path::new(parent_dir))
     }
@@ -1540,6 +1643,8 @@ mod tests {
                 original_vocal_mix: 1.0,
                 use_clean_vocal: false,
                 use_polished_vocal: false,
+                trim_start_ms: 0.0,
+                trim_end_ms: None,
             },
         )
         .unwrap();
@@ -1584,6 +1689,8 @@ mod tests {
                 original_vocal_mix: 1.0,
                 use_clean_vocal: false,
                 use_polished_vocal: false,
+                trim_start_ms: 0.0,
+                trim_end_ms: None,
             },
         )
         .unwrap();
@@ -1632,6 +1739,8 @@ mod tests {
                 original_vocal_mix: 1.0,
                 use_clean_vocal: false,
                 use_polished_vocal: false,
+                trim_start_ms: 0.0,
+                trim_end_ms: None,
             },
         )
         .unwrap();
@@ -1722,6 +1831,8 @@ mod tests {
                     original_vocal_mix: 1.0,
                     use_clean_vocal: false,
                     use_polished_vocal: false,
+                    trim_start_ms: 0.0,
+                    trim_end_ms: None,
                 },
             ),
             Err(ProjectError::InvalidArgument)
@@ -2067,6 +2178,8 @@ mod tests {
                         original_vocal_mix: bad,
                         use_clean_vocal: false,
                         use_polished_vocal: false,
+                        trim_start_ms: 0.0,
+                        trim_end_ms: None,
                     },
                 ),
                 Err(ProjectError::InvalidArgument)
@@ -2087,6 +2200,8 @@ mod tests {
                         original_vocal_mix: 1.0,
                         use_clean_vocal: false,
                         use_polished_vocal: false,
+                        trim_start_ms: 0.0,
+                        trim_end_ms: None,
                     },
                 ),
                 Err(ProjectError::InvalidArgument)
@@ -2110,6 +2225,8 @@ mod tests {
                 original_vocal_mix: 0.25,
                 use_clean_vocal: true,
                 use_polished_vocal: false,
+                trim_start_ms: 0.0,
+                trim_end_ms: None,
             },
         )
         .unwrap();
@@ -2147,6 +2264,8 @@ mod tests {
                 original_vocal_mix: 1.0,
                 use_clean_vocal: false,
                 use_polished_vocal: false,
+                trim_start_ms: 0.0,
+                trim_end_ms: None,
             },
         )
         .unwrap();
@@ -2170,6 +2289,8 @@ mod tests {
                 original_vocal_mix: 0.0,
                 use_clean_vocal: true,
                 use_polished_vocal: false,
+                trim_start_ms: 0.0,
+                trim_end_ms: None,
             },
         )
         .unwrap();
@@ -2195,6 +2316,8 @@ mod tests {
                 original_vocal_mix: 0.0,
                 use_clean_vocal: true,
                 use_polished_vocal: false,
+                trim_start_ms: 0.0,
+                trim_end_ms: None,
             },
         )
         .unwrap();
@@ -2235,6 +2358,8 @@ mod tests {
                 original_vocal_mix: 0.0,
                 use_clean_vocal: false,
                 use_polished_vocal: false,
+                trim_start_ms: 0.0,
+                trim_end_ms: None,
             },
         )
         .unwrap();
@@ -2812,6 +2937,8 @@ mod tests {
                 original_vocal_mix: 1.0,
                 use_clean_vocal: true,
                 use_polished_vocal: true,
+                trim_start_ms: 0.0,
+                trim_end_ms: None,
             },
         )
         .unwrap();
@@ -2834,6 +2961,8 @@ mod tests {
                 original_vocal_mix: 1.0,
                 use_clean_vocal: false,
                 use_polished_vocal: true,
+                trim_start_ms: 0.0,
+                trim_end_ms: None,
             },
         )
         .unwrap();
@@ -2859,6 +2988,8 @@ mod tests {
                 original_vocal_mix: 1.0,
                 use_clean_vocal: true,
                 use_polished_vocal: true,
+                trim_start_ms: 0.0,
+                trim_end_ms: None,
             },
         )
         .unwrap();
@@ -2900,6 +3031,8 @@ mod tests {
                         original_vocal_mix: 1.0,
                         use_clean_vocal: false,
                         use_polished_vocal: true,
+                        trim_start_ms: 0.0,
+                        trim_end_ms: None,
                     },
                 ),
                 Err(ProjectError::InvalidArgument)
@@ -2922,6 +3055,8 @@ mod tests {
                 original_vocal_mix: 1.0,
                 use_clean_vocal: true,
                 use_polished_vocal: false,
+                trim_start_ms: 0.0,
+                trim_end_ms: None,
             },
         )
         .unwrap();
@@ -2944,6 +3079,8 @@ mod tests {
                 original_vocal_mix: 1.0,
                 use_clean_vocal: true,
                 use_polished_vocal: true,
+                trim_start_ms: 0.0,
+                trim_end_ms: None,
             },
         )
         .unwrap();
@@ -2982,6 +3119,8 @@ mod tests {
                 original_vocal_mix: 1.0,
                 use_clean_vocal: false,
                 use_polished_vocal: true,
+                trim_start_ms: 0.0,
+                trim_end_ms: None,
             },
         )
         .unwrap();
@@ -3010,6 +3149,8 @@ mod tests {
                 original_vocal_mix: 1.0,
                 use_clean_vocal: false,
                 use_polished_vocal: true,
+                trim_start_ms: 0.0,
+                trim_end_ms: None,
             },
         )
         .unwrap();
@@ -3085,6 +3226,8 @@ mod tests {
                         original_vocal_mix: 1.0,
                         use_clean_vocal: false,
                         use_polished_vocal: true,
+                        trim_start_ms: 0.0,
+                        trim_end_ms: None,
                     },
                 ),
                 Err(ProjectError::InvalidArgument)
@@ -3109,6 +3252,8 @@ mod tests {
                 original_vocal_mix: 1.0,
                 use_clean_vocal: false,
                 use_polished_vocal: true,
+                trim_start_ms: 0.0,
+                trim_end_ms: None,
             },
         )
         .unwrap();
@@ -3130,6 +3275,8 @@ mod tests {
                 original_vocal_mix: 1.0,
                 use_clean_vocal: false,
                 use_polished_vocal: true,
+                trim_start_ms: 0.0,
+                trim_end_ms: None,
             },
         )
         .unwrap();
@@ -3201,6 +3348,8 @@ mod tests {
                 original_vocal_mix: 1.0,
                 use_clean_vocal: false,
                 use_polished_vocal: true,
+                trim_start_ms: 0.0,
+                trim_end_ms: None,
             },
         )
         .unwrap();
@@ -3215,5 +3364,95 @@ mod tests {
             idle_gain_err_db < 0.05,
             "expected pre-carved glued export idle gain within 0.05 dB of unity, got {idle_gain_err_db:.4} dB"
         );
+    }
+
+    #[test]
+    fn save_project_trim_and_trimmed_export_apply_micro_fades_and_preserve_raw() {
+        let dir = TempDir::new("trim_export");
+        let id = ProjectId::parse("trim_take_01").unwrap();
+        let rec = FsTakeRecorder::start(
+            dir.path(),
+            &id,
+            "2026-12-29T12:00:00Z",
+            AccompanimentModeKind::FilePlayback,
+            true,
+        )
+        .unwrap();
+
+        let sr = INTERNAL_SAMPLE_RATE_HZ as usize; // 48_000
+        let total_frames = sr * 2; // 2.0 s
+        let vocal = vec![0.4_f32; total_frames];
+        let bgm = vec![0.2_f32; total_frames * 2];
+        rec.append_vocal(&vocal).unwrap();
+        rec.append_bgm(&bgm).unwrap();
+        let summary = rec.finish(0.0).unwrap();
+        assert_eq!(summary.trim_start_ms, 0.0);
+        assert_eq!(summary.trim_end_ms, None);
+
+        let bundle = rec.bundle_path();
+        let raw_vocal_before = fs::read(bundle.join(VOCAL_RAW_FILE)).unwrap();
+        let raw_bgm_before = fs::read(bundle.join(BGM_RAW_FILE)).unwrap();
+
+        // Reject invalid trim spans (< 200 ms or negative).
+        assert_eq!(
+            save_project_trim(bundle, -1.0, Some(1000.0)),
+            Err(ProjectError::InvalidArgument)
+        );
+        assert_eq!(
+            save_project_trim(bundle, 500.0, Some(650.0)),
+            Err(ProjectError::InvalidArgument)
+        );
+
+        let saved = save_project_trim(bundle, 250.0, Some(1250.0)).unwrap();
+        assert_eq!(saved.trim_start_ms, 250.0);
+        assert_eq!(saved.trim_end_ms, Some(1250.0));
+
+        // Saving mix preserves trim bounds.
+        let after_mix = save_project_mix(bundle, -1.0, 0.0, 0.0, 1.0, false).unwrap();
+        assert_eq!(after_mix.trim_start_ms, 250.0);
+        assert_eq!(after_mix.trim_end_ms, Some(1250.0));
+
+        // Trimmed export writes exactly 1.0 s (48_000 frames) with smooth boundary micro-fades.
+        let out_wav = dir.path().join("trimmed_mix.wav");
+        let stats = export_mix_wav(
+            bundle,
+            &out_wav,
+            ExportConfig {
+                vocal_gain_db: 0.0,
+                bgm_gain_db: 0.0,
+                alignment_offset_ms: 0.0,
+                include_bgm: true,
+                original_vocal_mix: 1.0,
+                use_clean_vocal: false,
+                use_polished_vocal: false,
+                trim_start_ms: 250.0,
+                trim_end_ms: Some(1250.0),
+            },
+        )
+        .unwrap();
+        assert_eq!(stats.output_frames, sr as u64);
+        assert_eq!(stats.duration_ms, 1000);
+
+        let decoded = WavFloatReader::open(&out_wav)
+            .unwrap()
+            .read_frame_chunk(0, sr)
+            .unwrap();
+        // First sample and last sample should be faded to ~0 to avoid clicks.
+        assert!(decoded[0].abs() < 1e-4, "expected fade-in start near 0, got {}", decoded[0]);
+        assert!(
+            decoded[(sr - 1) * 2].abs() < 1e-4,
+            "expected fade-out end near 0, got {}",
+            decoded[(sr - 1) * 2]
+        );
+        // Middle sample should preserve full constant mix amplitude (~0.6).
+        assert!(
+            decoded[(sr / 2) * 2] > 0.55,
+            "expected steady mid amplitude > 0.55, got {}",
+            decoded[(sr / 2) * 2]
+        );
+
+        // Raw WAV files remain byte-for-byte untouched.
+        assert_eq!(raw_vocal_before, fs::read(bundle.join(VOCAL_RAW_FILE)).unwrap());
+        assert_eq!(raw_bgm_before, fs::read(bundle.join(BGM_RAW_FILE)).unwrap());
     }
 }

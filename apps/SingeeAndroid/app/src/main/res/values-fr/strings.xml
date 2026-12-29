@@ -33,7 +33,10 @@
     <string name="editor_menu_use_clean_vocal">Utiliser la voix nettoyée par IA</string>
     <string name="editor_menu_use_raw_vocal">Revenir à la voix sèche brute</string>
     <string name="editor_options_cd">Options du projet</string>
+    <string name="export_sheet_title">Exporter et partager</string>
     <string name="export_summary_wav_fmt">WAV sans perte exporté · %1$s</string>
+    <string name="export_tab_audio">Audio (WAV)</string>
+    <string name="export_tab_vinyl">Vidéo vinyle</string>
     <string name="ml_aec_cancelling">Annulation de l\'écho acoustique…</string>
     <string name="ml_aec_detecting">Détection des fuites haut-parleur…</string>
     <string name="ml_aec_done">Annulation d\'écho acoustique terminée</string>
@@ -163,6 +166,8 @@
     <string name="msg_stem_model_required">Veuillez d\'abord télécharger ou importer et activer UVR MDX-Net dans Réglages → Modèles IA hors ligne.</string>
     <string name="msg_stem_separation_done">Séparation terminée. Passage automatique à l\'instrumental pur.</string>
     <string name="msg_stem_separation_failed_fmt">Échec de la séparation : %1$s</string>
+    <string name="msg_vinyl_export_done">Vidéo vinyle prête à être partagée.</string>
+    <string name="msg_vinyl_export_failed">Échec de la création de la vidéo vinyle. Vérifiez l’espace disque.</string>
     <string name="nav_projects">Projets</string>
     <string name="nav_record">Enregistrer</string>
     <string name="nav_settings">Réglages</string>
@@ -260,6 +265,7 @@
     <string name="scale_chromatic_short">Chromatique</string>
     <string name="scale_major">Majeur</string>
     <string name="scale_minor">Mineur</string>
+    <string name="settings_about_subtitle">Stockage, assistance et diagnostic</string>
     <string name="settings_appearance_dark">Studio sombre</string>
     <string name="settings_appearance_light">Clair</string>
     <string name="settings_appearance_system">Système</string>
@@ -271,6 +277,7 @@
     <string name="settings_diagnostics_title">Capacités et diagnostic audio</string>
     <string name="settings_echo_ai_subtitle">Enchaîne annulation d\'écho acoustique → suppression résiduelle MDX → débruitage DeepFilterNet3.</string>
     <string name="settings_echo_ai_title">Nettoyage vocal IA en 3 étapes (fuite haut-parleur)</string>
+    <string name="settings_general_subtitle">Apparence et langue</string>
     <string name="settings_info_capture_format">Format de capture interne</string>
     <string name="settings_info_core_version">Version du cœur</string>
     <string name="settings_info_inference_engine">Moteur d\'inférence local</string>
@@ -293,6 +300,7 @@
     <string name="settings_offline_ai_subtitle">Séparation, débruitage et mixage IA optionnels ; le studio fonctionne sans pack</string>
     <string name="settings_privacy_policy">Politique de confidentialité</string>
     <string name="settings_rescan_staging">Analyser le dossier des modèles préchargés</string>
+    <string name="settings_section_about">À propos</string>
     <string name="settings_section_appearance_prefs">Apparence et préférences</string>
     <string name="settings_section_audio_engine">Audio et moteur</string>
     <string name="settings_section_general">Général</string>
@@ -301,6 +309,7 @@
     <string name="settings_section_studio_audio">Studio et audio</string>
     <string name="settings_storage_summary_fmt">%1$s projets (%2$s) · IA %3$s</string>
     <string name="settings_storage_title">Stockage</string>
+    <string name="settings_studio_audio_subtitle">Style par défaut et nettoyage IA</string>
     <string name="settings_support_faq">Assistance et FAQ</string>
     <string name="settings_voxglue_bundle_name">Mixage intelligent VoxGlue v4</string>
     <string name="settings_voxglue_bundle_summary">Équilibrage de volume et cohésion spectrale neuronale hors ligne pour voix brutes et débruitées.</string>
@@ -308,6 +317,7 @@
     <string name="settings_voxglue_general_short">General (.onnx)</string>
     <string name="settings_voxglue_partial_fmt">%1$s/2 prêts</string>
     <string name="settings_voxglue_subweights">Sous-poids (General + DFNet3)</string>
+    <string name="share_video_chooser_title">Partager la vidéo vinyle</string>
     <string name="share_wav_chooser_title">Partager le fichier WAV exporté</string>
     <string name="stage_aec">Annulation d\'écho</string>
     <string name="stage_dfnet3">Débruitage DeepFilterNet3</string>
@@ -317,4 +327,21 @@
     <string name="track_mute">Muet</string>
     <string name="track_solo">Solo</string>
     <string name="track_vocal">Voix</string>
+    <string name="trim_badge_active_fmt">Rogné %1$s</string>
+    <string name="trim_button">Rogner</string>
+    <string name="trim_done">Terminé</string>
+    <string name="trim_duration_label">Durée</string>
+    <string name="trim_end_label">Fin</string>
+    <string name="trim_preview">Écouter</string>
+    <string name="trim_reset">Réinitialiser</string>
+    <string name="trim_set_end">Définir fin</string>
+    <string name="trim_set_start">Définir début</string>
+    <string name="trim_start_label">Début</string>
+    <string name="vinyl_change_cover">Changer la pochette</string>
+    <string name="vinyl_export_action">Exporter en vidéo (MP4)</string>
+    <string name="vinyl_export_share_action">Exporter et partager la vidéo</string>
+    <string name="vinyl_exporting_fmt">Création de la vidéo (%1$s%%)…</string>
+    <string name="vinyl_pick_cover">Choisir une pochette</string>
+    <string name="vinyl_reset_cover">Pochette par défaut</string>
+    <string name="vinyl_subtitle">MP4 1080×1080 · Vinyle rotatif avec votre titre</string>
 </resources>

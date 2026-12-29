@@ -61,7 +61,7 @@ struct MacSettingsView: View {
 
             storageAboutTab
                 .tabItem {
-                    Label(L10n.tr("mac.settings.tab.storage_about"), systemImage: "internaldrive")
+                    Label(L10n.tr("mac.settings.tab.about"), systemImage: "info.circle")
                 }
                 .tag(MacSettingsTabID.storageAbout)
         }

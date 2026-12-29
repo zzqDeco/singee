@@ -12,6 +12,7 @@ use singee_project::domain::{
 };
 use singee_project::infra::fs::{
     FsTakeRecorder, load_project_bundle, rename_project, save_project_mix, save_project_polish,
+    save_project_trim,
 };
 
 fn validate_against_schema(manifest: &Value, schema: &Value) {
@@ -118,6 +119,14 @@ fn validate_against_schema(manifest: &Value, schema: &Value) {
     }
     if let Some(polished) = mix.get("usePolishedVocal") {
         assert!(polished.is_boolean(), "usePolishedVocal must be boolean");
+    }
+    for field in ["trimStartMs", "trimEndMs"] {
+        if let Some(raw) = mix.get(field) {
+            let val = raw.as_f64().expect("trim timestamp must be number");
+            let min = mix_props[field]["minimum"].as_f64().unwrap();
+            let max = mix_props[field]["maximum"].as_f64().unwrap();
+            assert!((min..=max).contains(&val));
+        }
     }
 
     if let Some(polish_val) = obj.get("polish") {
@@ -298,6 +307,21 @@ fn recorded_manifests_conform_to_project_schema() {
         validate_against_schema(&polished, &schema);
         assert_eq!(polished["mix"]["usePolishedVocal"].as_bool(), Some(true));
         assert_eq!(polished["polish"]["preset"].as_str(), Some("warm_folk"));
+
+        save_project_trim(rec.bundle_path(), 1250.0, Some(4800.0)).unwrap();
+        let trimmed_raw = fs::read(&manifest_path).unwrap();
+        let trimmed: Value = serde_json::from_slice(&trimmed_raw).unwrap();
+        validate_against_schema(&trimmed, &schema);
+        assert_eq!(trimmed["mix"]["trimStartMs"].as_f64(), Some(1250.0));
+        assert_eq!(trimmed["mix"]["trimEndMs"].as_f64(), Some(4800.0));
+
+        // Resetting trim omits both optional keys for schema v1 compactness.
+        save_project_trim(rec.bundle_path(), 0.0, None).unwrap();
+        let untrimmed_raw = fs::read(&manifest_path).unwrap();
+        let untrimmed: Value = serde_json::from_slice(&untrimmed_raw).unwrap();
+        validate_against_schema(&untrimmed, &schema);
+        assert!(untrimmed["mix"].get("trimStartMs").is_none());
+        assert!(untrimmed["mix"].get("trimEndMs").is_none());
         assert_eq!(polished["polish"]["highNoteSupport"].as_f64(), Some(0.48));
         assert_eq!(polished["polish"]["roomClarity"].as_f64(), Some(0.62));
         assert_eq!(polished["polish"]["mixGlue"].as_f64(), Some(0.70));

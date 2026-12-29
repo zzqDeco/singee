@@ -166,6 +166,11 @@ struct MultiTrackWaveformTimeline: View {
     var isEnabled: Bool
     var compact: Bool
     var seekAccessibilityId: String
+    var trimStartSec: Double
+    var trimEndSec: Double?
+    var isTrimEditing: Bool
+    var onChangeTrim: ((Double, Double) -> Void)?
+    var onCommitTrim: ((Double, Double) -> Void)?
     let onScrub: (Double) -> Void
     let onCommit: (Double) -> Void
 
@@ -175,6 +180,8 @@ struct MultiTrackWaveformTimeline: View {
     @State private var isDragging = false
     @State private var dragTime: Double = 0
     @State private var isHovering = false
+    @State private var dragTrimStartBase: Double? = nil
+    @State private var dragTrimEndBase: Double? = nil
 
     private static let rulerHeight: CGFloat = 18
 
@@ -190,6 +197,11 @@ struct MultiTrackWaveformTimeline: View {
         isEnabled: Bool = true,
         compact: Bool = false,
         seekAccessibilityId: String = "slider-seek",
+        trimStartSec: Double = 0,
+        trimEndSec: Double? = nil,
+        isTrimEditing: Bool = false,
+        onChangeTrim: ((Double, Double) -> Void)? = nil,
+        onCommitTrim: ((Double, Double) -> Void)? = nil,
         onScrub: @escaping (Double) -> Void,
         onCommit: @escaping (Double) -> Void
     ) {
@@ -204,6 +216,11 @@ struct MultiTrackWaveformTimeline: View {
         self.isEnabled = isEnabled
         self.compact = compact
         self.seekAccessibilityId = seekAccessibilityId
+        self.trimStartSec = trimStartSec
+        self.trimEndSec = trimEndSec
+        self.isTrimEditing = isTrimEditing
+        self.onChangeTrim = onChangeTrim
+        self.onCommitTrim = onCommitTrim
         self.onScrub = onScrub
         self.onCommit = onCommit
     }
@@ -248,6 +265,13 @@ struct MultiTrackWaveformTimeline: View {
                 height: lanesHeight / 2
             )
             let playheadX = progressFraction * width
+            let minTrimSpan = min(0.25, max(safeDuration, 0.01))
+            let effectiveTrimStart = active ? min(max(trimStartSec.isFinite ? trimStartSec : 0, 0), max(0, safeDuration - minTrimSpan)) : 0
+            let rawTrimEnd = trimEndSec ?? safeDuration
+            let effectiveTrimEnd = active ? min(max(rawTrimEnd.isFinite ? rawTrimEnd : safeDuration, min(safeDuration, effectiveTrimStart + minTrimSpan)), safeDuration) : safeDuration
+            let hasVisualTrim = active && (isTrimEditing || effectiveTrimStart > 0.05 || effectiveTrimEnd < safeDuration - 0.05)
+            let trimStartX = active ? CGFloat(effectiveTrimStart / safeDuration) * width : 0
+            let trimEndX = active ? CGFloat(effectiveTrimEnd / safeDuration) * width : width
 
             ZStack(alignment: .topLeading) {
                 Canvas { context, size in
@@ -345,6 +369,44 @@ struct MultiTrackWaveformTimeline: View {
                             active: active,
                             scheme: scheme
                         )
+                    }
+
+                    // 5b. Non-destructive trim dimming outside [trimStart, trimEnd] + boundary brackets
+                    if hasVisualTrim {
+                        let maskColor = Color.black.opacity(scheme == .dark ? 0.52 : 0.30)
+                        if trimStartX > 0.5 {
+                            context.fill(
+                                Path(CGRect(x: 0, y: rulerH, width: trimStartX, height: max(0, size.height - rulerH))),
+                                with: .color(maskColor)
+                            )
+                        }
+                        if trimEndX < size.width - 0.5 {
+                            context.fill(
+                                Path(CGRect(x: trimEndX, y: rulerH, width: max(0, size.width - trimEndX), height: max(0, size.height - rulerH))),
+                                with: .color(maskColor)
+                            )
+                        }
+                        let bracketColor = SingeePalette.warnAmber
+                        let borderW: CGFloat = isTrimEditing ? 2.5 : 1.5
+                        context.fill(
+                            Path(CGRect(x: max(0, trimStartX - borderW / 2), y: rulerH, width: borderW, height: max(0, size.height - rulerH))),
+                            with: .color(bracketColor)
+                        )
+                        context.fill(
+                            Path(CGRect(x: min(size.width - borderW, trimEndX - borderW / 2), y: rulerH, width: borderW, height: max(0, size.height - rulerH))),
+                            with: .color(bracketColor)
+                        )
+                        if isTrimEditing {
+                            let activeSpanW = max(0, trimEndX - trimStartX)
+                            context.fill(
+                                Path(CGRect(x: trimStartX, y: rulerH, width: activeSpanW, height: 2.0)),
+                                with: .color(bracketColor.opacity(0.90))
+                            )
+                            context.fill(
+                                Path(CGRect(x: trimStartX, y: size.height - 2.0, width: activeSpanW, height: 2.0)),
+                                with: .color(bracketColor.opacity(0.90))
+                            )
+                        }
                     }
 
                     // 6. Playhead vertical bar + DAW downward pointer at ruler edge (keeps 00:00 unobstructed)
@@ -478,6 +540,64 @@ struct MultiTrackWaveformTimeline: View {
             .onHover { hovering in
                 isHovering = hovering
             }
+            .overlay(alignment: .topLeading) {
+                if active && isTrimEditing && (onChangeTrim != nil || onCommitTrim != nil) {
+                    let handleW: CGFloat = compact ? 22 : 18
+                    let handleH = max(24, height - rulerH)
+                    ZStack(alignment: .topLeading) {
+                        // Start trim handle
+                        trimHandlePill(isStart: true, height: handleH)
+                            .frame(width: handleW, height: handleH)
+                            .position(
+                                x: min(max(trimStartX + handleW * 0.25, handleW * 0.5), width - handleW * 0.5),
+                                y: rulerH + handleH * 0.5
+                            )
+                            .gesture(
+                                DragGesture(minimumDistance: 0, coordinateSpace: .named("trim-track"))
+                                    .onChanged { value in
+                                        let base = dragTrimStartBase ?? effectiveTrimStart
+                                        if dragTrimStartBase == nil { dragTrimStartBase = base }
+                                        let deltaSec = Double(value.translation.width / max(width, 1)) * safeDuration
+                                        let nextStart = min(max(base + deltaSec, 0), max(0, effectiveTrimEnd - minTrimSpan))
+                                        onChangeTrim?(nextStart, effectiveTrimEnd)
+                                    }
+                                    .onEnded { value in
+                                        let base = dragTrimStartBase ?? effectiveTrimStart
+                                        dragTrimStartBase = nil
+                                        let deltaSec = Double(value.translation.width / max(width, 1)) * safeDuration
+                                        let nextStart = min(max(base + deltaSec, 0), max(0, effectiveTrimEnd - minTrimSpan))
+                                        onCommitTrim?(nextStart, effectiveTrimEnd)
+                                    }
+                            )
+
+                        // End trim handle
+                        trimHandlePill(isStart: false, height: handleH)
+                            .frame(width: handleW, height: handleH)
+                            .position(
+                                x: min(max(trimEndX - handleW * 0.25, handleW * 0.5), width - handleW * 0.5),
+                                y: rulerH + handleH * 0.5
+                            )
+                            .gesture(
+                                DragGesture(minimumDistance: 0, coordinateSpace: .named("trim-track"))
+                                    .onChanged { value in
+                                        let base = dragTrimEndBase ?? effectiveTrimEnd
+                                        if dragTrimEndBase == nil { dragTrimEndBase = base }
+                                        let deltaSec = Double(value.translation.width / max(width, 1)) * safeDuration
+                                        let nextEnd = min(max(base + deltaSec, min(safeDuration, effectiveTrimStart + minTrimSpan)), safeDuration)
+                                        onChangeTrim?(effectiveTrimStart, nextEnd)
+                                    }
+                                    .onEnded { value in
+                                        let base = dragTrimEndBase ?? effectiveTrimEnd
+                                        dragTrimEndBase = nil
+                                        let deltaSec = Double(value.translation.width / max(width, 1)) * safeDuration
+                                        let nextEnd = min(max(base + deltaSec, min(safeDuration, effectiveTrimStart + minTrimSpan)), safeDuration)
+                                        onCommitTrim?(effectiveTrimStart, nextEnd)
+                                    }
+                            )
+                    }
+                    .coordinateSpace(name: "trim-track")
+                }
+            }
         }
         .frame(height: totalHeight)
         .background(SingeePalette.stageBackground(scheme), in: shape)
@@ -528,6 +648,20 @@ struct MultiTrackWaveformTimeline: View {
                 bgmEnvelope = loaded
             }
         }
+    }
+
+    private func trimHandlePill(isStart: Bool, height: CGFloat) -> some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                .fill(SingeePalette.warnAmber)
+                .frame(width: compact ? 14 : 12, height: min(height - 6, 46))
+                .shadow(color: .black.opacity(0.28), radius: 2, y: 1)
+            VStack(spacing: 3) {
+                Capsule().fill(Color.white.opacity(0.95)).frame(width: 2.2, height: 10)
+            }
+        }
+        .contentShape(Rectangle())
+        .accessibilityLabel(L10n.tr(isStart ? "shared.trim.start_label" : "shared.trim.end_label"))
     }
 
     private func laneBadge(title: String, tint: Color, muted: Bool) -> some View {

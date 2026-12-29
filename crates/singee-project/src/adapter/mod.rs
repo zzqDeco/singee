@@ -3,7 +3,8 @@
 use crate::app;
 pub use crate::app::{
     list_manifests, load_manifest, rename_manifest, save_manifest, save_manifest_polish,
-    validate_display_name, validate_mix_params, validate_polish_settings,
+    save_manifest_trim, validate_display_name, validate_mix_params, validate_polish_settings,
+    validate_trim_bounds,
 };
 pub use crate::domain::{
     AccompanimentModeKind, ExportConfig, ExportStats, NoteEditModeKind, NoteEditRecord,

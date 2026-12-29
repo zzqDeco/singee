@@ -33,7 +33,10 @@
     <string name="editor_menu_use_clean_vocal">AI 클린 보컬 사용</string>
     <string name="editor_menu_use_raw_vocal">원본 드라이 보컬로 전환</string>
     <string name="editor_options_cd">프로젝트 옵션</string>
+    <string name="export_sheet_title">내보내기 및 공유</string>
     <string name="export_summary_wav_fmt">무손실 WAV 내보내기 완료 · %1$s</string>
+    <string name="export_tab_audio">오디오 (WAV)</string>
+    <string name="export_tab_vinyl">바이닐 영상</string>
     <string name="ml_aec_cancelling">음향 에코 제거 중…</string>
     <string name="ml_aec_detecting">스피커 유입음 감지 중…</string>
     <string name="ml_aec_done">음향 에코 제거 완료</string>
@@ -163,6 +166,8 @@
     <string name="msg_stem_model_required">먼저 \'설정 → 오프라인 AI 모델\'에서 UVR MDX-Net 모델을 다운로드하거나 가져와 활성화하세요.</string>
     <string name="msg_stem_separation_done">원곡 보컬 분리가 완료되어 순수 반주로 자동 전환되었습니다.</string>
     <string name="msg_stem_separation_failed_fmt">반주 분리 실패: %1$s</string>
+    <string name="msg_vinyl_export_done">바이닐 영상이 생성되었습니다.</string>
+    <string name="msg_vinyl_export_failed">바이닐 영상 내보내기에 실패했습니다. 저장 공간을 확인하세요.</string>
     <string name="nav_projects">프로젝트</string>
     <string name="nav_record">녹음</string>
     <string name="nav_settings">설정</string>
@@ -260,6 +265,7 @@
     <string name="scale_chromatic_short">반음계</string>
     <string name="scale_major">장조</string>
     <string name="scale_minor">단조</string>
+    <string name="settings_about_subtitle">저장 공간·지원·진단</string>
     <string name="settings_appearance_dark">스튜디오 다크</string>
     <string name="settings_appearance_light">라이트</string>
     <string name="settings_appearance_system">시스템 설정</string>
@@ -271,6 +277,7 @@
     <string name="settings_diagnostics_title">기능 및 오디오 엔진 진단</string>
     <string name="settings_echo_ai_subtitle">음향 에코 제거 → MDX 잔여 반주 제거 → DeepFilterNet3 노이즈 제거를 순차 실행합니다.</string>
     <string name="settings_echo_ai_title">스피커 유입음에 3단계 AI 클린 보컬 적용</string>
+    <string name="settings_general_subtitle">테마 및 언어</string>
     <string name="settings_info_capture_format">내부 녹음 규격</string>
     <string name="settings_info_core_version">코어 버전</string>
     <string name="settings_info_inference_engine">온디바이스 추론 엔진</string>
@@ -293,6 +300,7 @@
     <string name="settings_offline_ai_subtitle">선택형 분리·노이즈 제거·스마트 믹스(팩 없이도 핵심 기능 모두 사용 가능)</string>
     <string name="settings_privacy_policy">개인정보 처리방침</string>
     <string name="settings_rescan_staging">사전 배치 모델 폴더 다시 스캔</string>
+    <string name="settings_section_about">정보</string>
     <string name="settings_section_appearance_prefs">화면 및 기본 설정</string>
     <string name="settings_section_audio_engine">오디오 및 엔진</string>
     <string name="settings_section_general">일반</string>
@@ -301,6 +309,7 @@
     <string name="settings_section_studio_audio">스튜디오 및 오디오</string>
     <string name="settings_storage_summary_fmt">프로젝트 %1$s개 (%2$s) · AI %3$s</string>
     <string name="settings_storage_title">저장 공간</string>
+    <string name="settings_studio_audio_subtitle">기본 보정 스타일 및 AI 정리</string>
     <string name="settings_support_faq">지원 및 FAQ</string>
     <string name="settings_voxglue_bundle_name">VoxGlue v4 스마트 믹스</string>
     <string name="settings_voxglue_bundle_summary">원본 드라이 보컬과 노이즈 제거 보컬 모두를 지원하는 오프라인 신경망 라우드니스 및 대역 블렌딩.</string>
@@ -308,6 +317,7 @@
     <string name="settings_voxglue_general_short">General (.onnx)</string>
     <string name="settings_voxglue_partial_fmt">%1$s/2 준비됨</string>
     <string name="settings_voxglue_subweights">하위 가중치 상세 (General + DFNet3)</string>
+    <string name="share_video_chooser_title">바이닐 영상 공유</string>
     <string name="share_wav_chooser_title">내보낸 WAV 공유</string>
     <string name="stage_aec">음향 에코 제거</string>
     <string name="stage_dfnet3">DeepFilterNet3 노이즈 제거</string>
@@ -317,4 +327,21 @@
     <string name="track_mute">음소거</string>
     <string name="track_solo">솔로</string>
     <string name="track_vocal">보컬</string>
+    <string name="trim_badge_active_fmt">자름 %1$s</string>
+    <string name="trim_button">자르기</string>
+    <string name="trim_done">완료</string>
+    <string name="trim_duration_label">길이</string>
+    <string name="trim_end_label">끝</string>
+    <string name="trim_preview">미리 듣기</string>
+    <string name="trim_reset">초기화</string>
+    <string name="trim_set_end">끝으로 설정</string>
+    <string name="trim_set_start">시작으로 설정</string>
+    <string name="trim_start_label">시작</string>
+    <string name="vinyl_change_cover">커버 사진 변경</string>
+    <string name="vinyl_export_action">바이닐 영상 내보내기 (MP4)</string>
+    <string name="vinyl_export_share_action">바이닐 영상 내보내기 및 공유</string>
+    <string name="vinyl_exporting_fmt">바이닐 영상 생성 중 (%1$s%%)…</string>
+    <string name="vinyl_pick_cover">앨범 커버 사진 선택</string>
+    <string name="vinyl_reset_cover">기본 커버</string>
+    <string name="vinyl_subtitle">1080×1080 MP4 · 회전 바이닐 애니메이션 + 완성 곡</string>
 </resources>

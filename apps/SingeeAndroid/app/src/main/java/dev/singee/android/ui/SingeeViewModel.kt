@@ -13,6 +13,7 @@ import androidx.lifecycle.viewModelScope
 import dev.singee.android.R
 import dev.singee.android.audio.AndroidAudioTelemetry
 import dev.singee.android.audio.AndroidMixPlayer
+import dev.singee.android.audio.AndroidVinylVideoExporter
 import dev.singee.android.audio.MediaDecoder48k
 import dev.singee.android.audio.MixPlaybackState
 import dev.singee.android.audio.SINGEE_SAMPLE_RATE_HZ
@@ -65,6 +66,7 @@ import uniffi.singee_bridge.renameProject
 import uniffi.singee_bridge.renderProjectVocalPolish
 import uniffi.singee_bridge.renderProjectVoxgluePolishBytes
 import uniffi.singee_bridge.saveProjectMix
+import uniffi.singee_bridge.saveProjectTrim
 import uniffi.singee_bridge.saveProjectVocalPolishState
 import uniffi.singee_bridge.validateModeSwitch
 import java.io.File
@@ -98,7 +100,7 @@ data class SingeeUiState(
     val appLanguage: AppLanguage = AppLanguage.SYSTEM,
     val appearanceMode: AppearanceMode = AppearanceMode.SYSTEM,
     val defaultPolishPreset: VocalPolishPreset = VocalPolishPreset.POP_KTV,
-    val coreVersion: String = "0.5.2",
+    val coreVersion: String = "0.6.0",
     val modelPacks: List<AndroidModelPackUiItem> = emptyList(),
     val pendingLicensePackCount: Int = 0,
     val echoUseAiResidualCleanup: Boolean = true,
@@ -133,6 +135,8 @@ data class SingeeUiState(
     val mixVocalMuted: Boolean = false,
     val mixBgmMuted: Boolean = false,
     val soloTrack: AndroidSoloTrack = AndroidSoloTrack.NONE,
+    val mixTrimStartSec: Double = 0.0,
+    val mixTrimEndSec: Double? = null,
     val polishConfig: VocalPolishConfig? = null,
     val isComparingDryVocal: Boolean = false,
     val isSeparatingStem: Boolean = false,
@@ -142,6 +146,9 @@ data class SingeeUiState(
     val isPolishing: Boolean = false,
     val polishResult: VocalPolishResult? = null,
     val isExporting: Boolean = false,
+    val isExportingVinyl: Boolean = false,
+    val vinylExportProgress: Float = 0f,
+    val lastVinylExportPath: String? = null,
     val lastExportPath: String? = null,
     val lastExportDurationMs: Long? = null,
     val lastExportSummary: String? = null,
@@ -152,7 +159,20 @@ data class SingeeUiState(
         get() = selectedProjectId?.let { id -> projects.firstOrNull { it.projectId == id } }
 
     val isBusyProcessingAi: Boolean
-        get() = isSeparatingStem || isExtractingCleanVocal || isPolishing || isExporting
+        get() = isSeparatingStem || isExtractingCleanVocal || isPolishing || isExporting || isExportingVinyl
+
+    fun effectiveTrimEndSec(durationSec: Double): Double {
+        val dur = durationSec.coerceAtLeast(0.0)
+        val raw = mixTrimEndSec ?: return dur
+        if (!raw.isFinite() || raw <= 0.0) return dur
+        return raw.coerceIn(minOf(dur, mixTrimStartSec + 0.2), dur)
+    }
+
+    fun hasActiveTrim(durationSec: Double): Boolean {
+        val dur = durationSec.coerceAtLeast(0.0)
+        if (dur <= 0.25) return false
+        return mixTrimStartSec > 0.05 || effectiveTrimEndSec(dur) < dur - 0.05
+    }
 
     val stemPackReady: Boolean
         get() = modelPacks.firstOrNull { it.entry.id == AndroidModelPackCatalog.STEM_VOCAL_REMOVAL_ID }?.state?.isReady == true
@@ -196,8 +216,11 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
     private var polishJob: Job? = null
     private var polishDebounceJob: Job? = null
     private var aiJob: Job? = null
+    private var trimSaveDebounceJob: Job? = null
+    private var vinylExportJob: Job? = null
     private var bannerDismissJob: Job? = null
     private var storageUsageJob: Job? = null
+    private var pendingRecordAfterProjection = false
 
     private val _uiState = MutableStateFlow(SingeeUiState())
     val uiState: StateFlow<SingeeUiState> = _uiState.asStateFlow()
@@ -251,6 +274,8 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
         polishJob?.cancel()
         polishDebounceJob?.cancel()
         aiJob?.cancel()
+        trimSaveDebounceJob?.cancel()
+        vinylExportJob?.cancel()
         downloadJobs.values.forEach { it.cancel() }
         downloadJobs.clear()
         bannerDismissJob?.cancel()
@@ -600,6 +625,8 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun onMediaProjectionResult(resultCode: Int, data: Intent?) {
+        val wasPendingRecord = pendingRecordAfterProjection
+        pendingRecordAfterProjection = false
         val service = captureService
         if (service == null || data == null) {
             setError(i18n.str(R.string.msg_projection_denied))
@@ -607,7 +634,11 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
         }
         val ok = runCatching { service.attachMediaProjection(resultCode, data) }.getOrDefault(false)
         if (ok) {
-            setInfo(i18n.str(R.string.msg_projection_ready))
+            if (wasPendingRecord && !_uiState.value.telemetry.isRecording) {
+                startRecordingInternal(service)
+            } else {
+                setInfo(i18n.str(R.string.msg_projection_ready))
+            }
         } else {
             setError(i18n.str(R.string.msg_projection_start_failed))
         }
@@ -690,6 +721,7 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
         }
         val mode = _uiState.value.selectedMode
         if (mode == AccompanimentMode.SYSTEM_PASSTHROUGH && !service.hasMediaProjection()) {
+            pendingRecordAfterProjection = true
             onNeedMediaProjection()
             return
         }
@@ -698,6 +730,10 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
 
+        startRecordingInternal(service)
+    }
+
+    private fun startRecordingInternal(service: SingeeCaptureService) {
         mixPlayer.pause()
         val projectId = makeUniqueProjectId()
         val createdAt = currentIso8601Utc()
@@ -776,14 +812,19 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
         val switchingProject = projectId != _uiState.value.selectedProjectId
         polishJob?.cancel()
         polishDebounceJob?.cancel()
+        trimSaveDebounceJob?.cancel()
         if (switchingProject) {
             aiJob?.cancel()
             aiJob = null
+            vinylExportJob?.cancel()
+            vinylExportJob = null
             _uiState.update {
                 it.copy(
                     isSeparatingStem = false,
                     isExtractingCleanVocal = false,
                     isPolishing = false,
+                    isExportingVinyl = false,
+                    vinylExportProgress = 0f,
                     aiJobProgress = 0f,
                     aiJobStatusText = "",
                 )
@@ -805,16 +846,21 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
                     mixVocalMuted = false,
                     mixBgmMuted = false,
                     soloTrack = AndroidSoloTrack.NONE,
+                    mixTrimStartSec = 0.0,
+                    mixTrimEndSec = null,
                     isComparingDryVocal = false,
                     polishResult = null,
                     lastExportPath = null,
                     lastExportDurationMs = null,
                     lastExportSummary = null,
+                    lastVinylExportPath = null,
                 )
             }
             return
         }
 
+        val trimStartSec = (project.trimStartMs / 1_000.0).coerceAtLeast(0.0)
+        val trimEndSec = project.trimEndMs?.let { (it / 1_000.0).coerceAtLeast(0.0) }
         _uiState.update {
             it.copy(
                 selectedProjectId = project.projectId,
@@ -826,14 +872,18 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
                 mixVocalMuted = false,
                 mixBgmMuted = false,
                 soloTrack = AndroidSoloTrack.NONE,
+                mixTrimStartSec = trimStartSec,
+                mixTrimEndSec = trimEndSec,
                 polishConfig = project.polishConfig,
                 isComparingDryVocal = false,
                 polishResult = null,
                 lastExportPath = null,
                 lastExportDurationMs = null,
                 lastExportSummary = null,
+                lastVinylExportPath = null,
             )
         }
+        mixPlayer.setTrimRange(trimStartSec, trimEndSec)
         loadSelectedProjectIntoPlayer(project)
     }
 
@@ -939,6 +989,75 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
 
     fun seekPlayback(seconds: Double) {
         mixPlayer.seek(seconds)
+    }
+
+    fun updateTrimRange(startSec: Double, endSec: Double?, commit: Boolean) {
+        val project = _uiState.value.selectedProject ?: return
+        val fallbackDur = maxOf(project.vocalDurationMs, project.bgmDurationMs).toDouble() / 1_000.0
+        val dur = maxOf(_uiState.value.playback.durationSec, fallbackDur)
+        if (dur <= 0.2) return
+        val minSpan = minOf(0.25, dur)
+        val clampedStart = (if (startSec.isFinite()) startSec else 0.0).coerceIn(0.0, (dur - minSpan).coerceAtLeast(0.0))
+        val clampedEnd = endSec?.let { raw ->
+            val safe = if (raw.isFinite()) raw else dur
+            safe.coerceIn(minOf(dur, clampedStart + minSpan), dur)
+        }
+        val normalizedStart = if (clampedStart <= 0.01) 0.0 else clampedStart
+        val normalizedEnd = if (clampedEnd != null && clampedEnd < dur - 0.01) clampedEnd else null
+
+        _uiState.update {
+            it.copy(
+                mixTrimStartSec = normalizedStart,
+                mixTrimEndSec = normalizedEnd,
+            )
+        }
+        mixPlayer.setTrimRange(normalizedStart, normalizedEnd)
+
+        val effectiveEnd = normalizedEnd ?: dur
+        val curTime = _uiState.value.playback.currentTimeSec
+        if (curTime < normalizedStart || curTime > effectiveEnd) {
+            mixPlayer.seek(normalizedStart)
+        }
+
+        trimSaveDebounceJob?.cancel()
+        if (commit) {
+            persistSelectedProjectTrim(project.bundlePath, normalizedStart, normalizedEnd)
+        } else {
+            trimSaveDebounceJob = viewModelScope.launch {
+                delay(300L)
+                persistSelectedProjectTrim(project.bundlePath, normalizedStart, normalizedEnd)
+            }
+        }
+    }
+
+    fun resetTrimRange() {
+        updateTrimRange(startSec = 0.0, endSec = null, commit = true)
+    }
+
+    fun previewTrimRange() {
+        mixPlayer.seek(_uiState.value.mixTrimStartSec)
+        if (!_uiState.value.playback.isPlaying) {
+            togglePlayback()
+        }
+    }
+
+    private fun persistSelectedProjectTrim(bundlePath: String, startSec: Double, endSec: Double?) {
+        val startMs = round(startSec * 1_000.0).coerceAtLeast(0.0)
+        val endMs = endSec?.let { round(it * 1_000.0).coerceAtLeast(startMs + 200.0) }
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                runCatchingCancellable {
+                    saveProjectTrim(
+                        bundlePath = bundlePath,
+                        trimStartMs = startMs,
+                        trimEndMs = endMs,
+                    )
+                }
+            }
+            res.onSuccess { updated ->
+                replaceProjectInState(updated)
+            }
+        }
     }
 
     fun updateMixVocalGainDb(db: Double) {
@@ -1824,6 +1943,9 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
         val fileStem = safeExportStem(displayProjectTitle(project, i18n), project.projectId)
         val outFile = File(exportsDir, "$fileStem.wav")
 
+        val trimStartMs = round(s.mixTrimStartSec * 1_000.0).coerceAtLeast(0.0)
+        val trimEndMs = s.mixTrimEndSec?.let { round(it * 1_000.0).coerceAtLeast(trimStartMs + 200.0) }
+
         _uiState.update {
             it.copy(
                 isExporting = true,
@@ -1846,6 +1968,8 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
                             originalVocalMix = s.mixOriginalVocalMix,
                             useCleanVocal = s.mixUseCleanVocal && project.hasCleanVocal,
                             usePolishedVocal = project.usePolishedVocal && project.hasPolishedVocal,
+                            trimStartMs = trimStartMs,
+                            trimEndMs = trimEndMs,
                         ),
                     )
                 }
@@ -1870,6 +1994,81 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
                 setError(
                     if (err is BridgeException) describeBridgeException(err) else i18n.str(R.string.msg_export_failed),
                 )
+            }
+        }
+    }
+
+    fun cancelVinylExport() {
+        vinylExportJob?.cancel()
+        vinylExportJob = null
+        _uiState.update { it.copy(isExportingVinyl = false, vinylExportProgress = 0f) }
+    }
+
+    fun exportVinylVideo(coverUri: Uri?, onShareReady: ((String) -> Unit)? = null) {
+        val project = _uiState.value.selectedProject ?: return
+        if (_uiState.value.isExporting || _uiState.value.isExportingVinyl) return
+        val s = _uiState.value
+        val displayTitle = displayProjectTitle(project, i18n)
+        val fileStem = safeExportStem(displayTitle, project.projectId)
+        val outMp4 = File(exportsDir, "$fileStem-vinyl.mp4")
+        val trimStartMs = round(s.mixTrimStartSec * 1_000.0).coerceAtLeast(0.0)
+        val trimEndMs = s.mixTrimEndSec?.let { round(it * 1_000.0).coerceAtLeast(trimStartMs + 200.0) }
+        val appContext = getApplication<Application>()
+
+        vinylExportJob?.cancel()
+        _uiState.update {
+            it.copy(
+                isExportingVinyl = true,
+                vinylExportProgress = 0.01f,
+                lastVinylExportPath = null,
+            )
+        }
+        vinylExportJob = viewModelScope.launch {
+            val tempWav = File(appContext.cacheDir, "singee-vinyl-src-${System.nanoTime()}.wav")
+            try {
+                withContext(Dispatchers.IO) {
+                    exportMixWav(
+                        bundlePath = project.bundlePath,
+                        outputWavPath = tempWav.absolutePath,
+                        request = ExportRequest(
+                            vocalGainDb = if (s.mixVocalMuted) -60.0 else s.mixVocalGainDb,
+                            bgmGainDb = s.mixBgmGainDb,
+                            alignmentOffsetMs = s.mixAlignmentOffsetMs,
+                            includeBgm = project.hasBgm && !s.mixBgmMuted,
+                            originalVocalMix = s.mixOriginalVocalMix,
+                            useCleanVocal = s.mixUseCleanVocal && project.hasCleanVocal,
+                            usePolishedVocal = project.usePolishedVocal && project.hasPolishedVocal,
+                            trimStartMs = trimStartMs,
+                            trimEndMs = trimEndMs,
+                        ),
+                    )
+                    AndroidVinylVideoExporter.exportVinylVideo(
+                        context = appContext,
+                        audioWavFile = tempWav,
+                        coverUri = coverUri,
+                        title = displayTitle,
+                        outputMp4File = outMp4,
+                    ) { p ->
+                        _uiState.update { cur -> cur.copy(vinylExportProgress = p) }
+                    }
+                }
+                _uiState.update {
+                    it.copy(
+                        isExportingVinyl = false,
+                        vinylExportProgress = 1f,
+                        lastVinylExportPath = outMp4.absolutePath,
+                    )
+                }
+                setInfo(i18n.str(R.string.msg_vinyl_export_done))
+                onShareReady?.invoke(outMp4.absolutePath)
+            } catch (_: CancellationException) {
+                _uiState.update { it.copy(isExportingVinyl = false, vinylExportProgress = 0f) }
+            } catch (_: Throwable) {
+                _uiState.update { it.copy(isExportingVinyl = false, vinylExportProgress = 0f) }
+                setError(i18n.str(R.string.msg_vinyl_export_failed))
+            } finally {
+                tempWav.delete()
+                vinylExportJob = null
             }
         }
     }

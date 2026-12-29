@@ -33,7 +33,10 @@
     <string name="editor_menu_use_clean_vocal">AI クリーンボーカルを使用</string>
     <string name="editor_menu_use_raw_vocal">元のドライボーカルに切替</string>
     <string name="editor_options_cd">プロジェクトのオプション</string>
+    <string name="export_sheet_title">書き出しと共有</string>
     <string name="export_summary_wav_fmt">ロスレス WAV 書き出し完了 · %1$s</string>
+    <string name="export_tab_audio">オーディオ</string>
+    <string name="export_tab_vinyl">レコード動画</string>
     <string name="ml_aec_cancelling">音響エコーを除去中…</string>
     <string name="ml_aec_detecting">スピーカー回り込みを検出中…</string>
     <string name="ml_aec_done">音響エコーキャンセル完了</string>
@@ -163,6 +166,8 @@
     <string name="msg_stem_model_required">先に「設定 → オフライン AI モデル」で UVR MDX-Net モデルをダウンロードまたはインポートして有効化してください。</string>
     <string name="msg_stem_separation_done">原曲ボーカルの分離が完了し、純伴奏に自動切り替えしました。</string>
     <string name="msg_stem_separation_failed_fmt">伴奏分離に失敗しました：%1$s</string>
+    <string name="msg_vinyl_export_done">レコード動画を作成しました。</string>
+    <string name="msg_vinyl_export_failed">レコード動画の作成に失敗しました。空き容量を確認してください。</string>
     <string name="nav_projects">プロジェクト</string>
     <string name="nav_record">録音</string>
     <string name="nav_settings">設定</string>
@@ -260,6 +265,7 @@
     <string name="scale_chromatic_short">クロマチック</string>
     <string name="scale_major">メジャー</string>
     <string name="scale_minor">マイナー</string>
+    <string name="settings_about_subtitle">ストレージ・サポート・診断</string>
     <string name="settings_appearance_dark">スタジオダーク</string>
     <string name="settings_appearance_light">ライト</string>
     <string name="settings_appearance_system">システム設定に従う</string>
@@ -271,6 +277,7 @@
     <string name="settings_diagnostics_title">機能とオーディオエンジン診断</string>
     <string name="settings_echo_ai_subtitle">音響エコーキャンセル → MDX 残留伴奏除去 → DeepFilterNet3 ノイズ除去を連携します。</string>
     <string name="settings_echo_ai_title">スピーカー回り込みに3段階 AI 浄音を使用</string>
+    <string name="settings_general_subtitle">外観と表示言語</string>
     <string name="settings_info_capture_format">内部収録フォーマット</string>
     <string name="settings_info_core_version">コアバージョン</string>
     <string name="settings_info_inference_engine">オンデバイス推論エンジン</string>
@@ -293,6 +300,7 @@
     <string name="settings_offline_ai_subtitle">任意の分離・ノイズ除去・スマートミックス（パックなしでも基本機能は利用可能）</string>
     <string name="settings_privacy_policy">プライバシーポリシー</string>
     <string name="settings_rescan_staging">配置済みモデルフォルダを再スキャン</string>
+    <string name="settings_section_about">このアプリについて</string>
     <string name="settings_section_appearance_prefs">外観とデフォルト設定</string>
     <string name="settings_section_audio_engine">オーディオとエンジン</string>
     <string name="settings_section_general">一般</string>
@@ -301,6 +309,7 @@
     <string name="settings_section_studio_audio">スタジオとオーディオ</string>
     <string name="settings_storage_summary_fmt">%1$s 件（%2$s）・AI %3$s</string>
     <string name="settings_storage_title">ストレージ</string>
+    <string name="settings_studio_audio_subtitle">既定スタイルとAIクリーン設定</string>
     <string name="settings_support_faq">サポートと FAQ</string>
     <string name="settings_voxglue_bundle_name">VoxGlue v4 スマートミックス</string>
     <string name="settings_voxglue_bundle_summary">生ドライボーカルとノイズ除去後ボーカルの両方に対応するオフライン神経ラウドネス＆帯域馴染ませ。</string>
@@ -308,6 +317,7 @@
     <string name="settings_voxglue_general_short">General（.onnx）</string>
     <string name="settings_voxglue_partial_fmt">%1$s/2 準備完了</string>
     <string name="settings_voxglue_subweights">サブウェイト詳細（General + DFNet3）</string>
+    <string name="share_video_chooser_title">レコード動画を共有</string>
     <string name="share_wav_chooser_title">書き出した WAV を共有</string>
     <string name="stage_aec">音響エコーキャンセル</string>
     <string name="stage_dfnet3">DeepFilterNet3 ノイズ除去</string>
@@ -317,4 +327,21 @@
     <string name="track_mute">ミュート</string>
     <string name="track_solo">ソロ</string>
     <string name="track_vocal">ボーカル</string>
+    <string name="trim_badge_active_fmt">トリム %1$s</string>
+    <string name="trim_button">トリミング</string>
+    <string name="trim_done">完了</string>
+    <string name="trim_duration_label">長さ</string>
+    <string name="trim_end_label">終了</string>
+    <string name="trim_preview">試聴</string>
+    <string name="trim_reset">リセット</string>
+    <string name="trim_set_end">終了に設定</string>
+    <string name="trim_set_start">開始に設定</string>
+    <string name="trim_start_label">開始</string>
+    <string name="vinyl_change_cover">写真を変更</string>
+    <string name="vinyl_export_action">レコード動画を書き出し (MP4)</string>
+    <string name="vinyl_export_share_action">レコード動画を書き出して共有</string>
+    <string name="vinyl_exporting_fmt">レコード動画を生成中 (%1$s%%)…</string>
+    <string name="vinyl_pick_cover">ジャケット写真を選択</string>
+    <string name="vinyl_reset_cover">標準ジャケット</string>
+    <string name="vinyl_subtitle">1080×1080 MP4・回転レコード演出＋書き出し音源</string>
 </resources>

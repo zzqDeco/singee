@@ -30,6 +30,12 @@ let package = Package(
                 .linkedFramework("AudioToolbox", .when(platforms: [.macOS, .iOS])),
                 .linkedFramework("AVFAudio", .when(platforms: [.macOS, .iOS])),
                 .linkedFramework("AVFoundation", .when(platforms: [.macOS, .iOS])),
+                .linkedFramework("CoreGraphics", .when(platforms: [.macOS, .iOS])),
+                .linkedFramework("CoreImage", .when(platforms: [.macOS, .iOS])),
+                .linkedFramework("CoreMedia", .when(platforms: [.macOS, .iOS])),
+                .linkedFramework("CoreText", .when(platforms: [.macOS, .iOS])),
+                .linkedFramework("CoreVideo", .when(platforms: [.macOS, .iOS])),
+                .linkedFramework("ImageIO", .when(platforms: [.macOS, .iOS])),
             ]
         ),
         .target(

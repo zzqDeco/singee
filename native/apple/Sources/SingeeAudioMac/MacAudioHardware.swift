@@ -390,6 +390,7 @@ enum MacAudioHardware {
 
     static func makeOutputAUHAL(
         deviceID: AudioObjectID,
+        configureBufferSize: Bool = true,
         context: UnsafeMutablePointer<SingeeRTContext>,
         callback: @escaping AURenderCallback
     ) throws(MacAudioEngineError) -> AudioUnit {
@@ -399,7 +400,9 @@ enum MacAudioHardware {
             try setUnitUInt32(unit, property: kAudioOutputUnitProperty_EnableIO, scope: kAudioUnitScope_Output, element: 0, value: 1)
             try setUnitUInt32(unit, property: kAudioOutputUnitProperty_CurrentDevice, scope: kAudioUnitScope_Global, element: 0, value: deviceID)
             try setUnitUInt32(unit, property: kAudioUnitProperty_MaximumFramesPerSlice, scope: kAudioUnitScope_Global, element: 0, value: maxFramesPerSlice)
-            setPreferredBufferFrameSize(deviceID: deviceID, scope: kAudioObjectPropertyScopeOutput)
+            if configureBufferSize {
+                setPreferredBufferFrameSize(deviceID: deviceID, scope: kAudioObjectPropertyScopeOutput)
+            }
 
             var asbd = interleavedFloatASBD(channels: 2)
             try checkStatus(

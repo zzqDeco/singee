@@ -722,8 +722,8 @@ if let settingsWin = openSettingsWindow() {
         "switched=\(switchedAI) hasVoxGlueBundle=\(voxglueRow != nil) shot=\(capturedAI ? aiShot : "none")"
     )
 
-    // Storage & About tab: verify purified RootView status sheet opens and closes.
-    let switchedStorage = selectSettingsTab(settingsWin, titles: ["存储与关于", "儲存與關於", "Storage & About", "ストレージと情報", "저장 및 정보", "Stockage et à propos", "Speicher & Über"])
+    // About tab (Storage, Support & Diagnostics): verify purified RootView status sheet opens and closes.
+    let switchedStorage = selectSettingsTab(settingsWin, titles: ["关于", "關於", "About", "このアプリについて", "정보", "À propos", "Über", "存储与关于", "儲存與關於", "Storage & About", "ストレージと情報", "저장 및 정보", "Stockage et à propos", "Speicher & Über"])
     let storageShot = "\(outDir)/settings_storage.png"
     _ = captureSpecificWindow(pid: app.processIdentifier, frame: frameOf(settingsWin), to: storageShot)
     if let statusBtn = findByIdentifier(settingsWin, "btn-open-status-sheet") {

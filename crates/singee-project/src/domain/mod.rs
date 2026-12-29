@@ -220,6 +220,36 @@ pub fn validate_polish_settings(polish: &VocalPolishSettings) -> Result<(), Proj
     Ok(())
 }
 
+/// Maximum allowed non-destructive trim timestamp in milliseconds (24 hours).
+pub const MAX_TRIM_MS: f64 = 86_400_000.0;
+
+/// Minimum allowed non-destructive trimmed clip span in milliseconds when saving project trim bounds.
+pub const MIN_TRIM_SPAN_MS: f64 = 200.0;
+
+/// Validates non-destructive project trim bounds (`trim_start_ms`, optional `trim_end_ms`).
+pub fn validate_trim_bounds(
+    trim_start_ms: f64,
+    trim_end_ms: Option<f64>,
+) -> Result<(f64, Option<f64>), ProjectError> {
+    if !trim_start_ms.is_finite() || !(0.0..=MAX_TRIM_MS).contains(&trim_start_ms) {
+        return Err(ProjectError::InvalidArgument);
+    }
+    let start = if trim_start_ms == 0.0 { 0.0 } else { trim_start_ms };
+    let end = match trim_end_ms {
+        None => None,
+        Some(val) => {
+            if !val.is_finite()
+                || !(0.0..=MAX_TRIM_MS).contains(&val)
+                || (val - start) < MIN_TRIM_SPAN_MS
+            {
+                return Err(ProjectError::InvalidArgument);
+            }
+            Some(if val == 0.0 { 0.0 } else { val })
+        }
+    };
+    Ok((start, end))
+}
+
 /// Minimal project manifest metadata exposed in Phase 0.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProjectMetadata {
@@ -250,6 +280,8 @@ pub struct ProjectRecord {
     pub use_polished_vocal: bool,
     pub has_polished_vocal: bool,
     pub polish: VocalPolishSettings,
+    pub trim_start_ms: f64,
+    pub trim_end_ms: Option<f64>,
 }
 
 /// Parameters controlling an offline stereo mixdown export.
@@ -262,6 +294,8 @@ pub struct ExportConfig {
     pub original_vocal_mix: f64,
     pub use_clean_vocal: bool,
     pub use_polished_vocal: bool,
+    pub trim_start_ms: f64,
+    pub trim_end_ms: Option<f64>,
 }
 
 /// Summary statistics returned after a successful stereo mixdown export.
@@ -329,6 +363,13 @@ pub trait ProjectRepositoryPort {
         bundle_path: &str,
         use_polished_vocal: bool,
         polish: &VocalPolishSettings,
+    ) -> Result<ProjectRecord, ProjectError>;
+
+    fn save_manifest_trim(
+        &self,
+        bundle_path: &str,
+        trim_start_ms: f64,
+        trim_end_ms: Option<f64>,
     ) -> Result<ProjectRecord, ProjectError>;
 
     fn list_manifests(&self, parent_dir: &str) -> Result<Vec<(String, ProjectRecord)>, ProjectError>;

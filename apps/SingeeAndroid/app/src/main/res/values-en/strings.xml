@@ -33,7 +33,10 @@
     <string name="editor_menu_use_clean_vocal">Use AI Clean Vocal</string>
     <string name="editor_menu_use_raw_vocal">Switch to Raw Dry Vocal</string>
     <string name="editor_options_cd">Project options</string>
+    <string name="export_sheet_title">Export &amp; Share</string>
     <string name="export_summary_wav_fmt">Exported Lossless WAV · %1$s</string>
+    <string name="export_tab_audio">Audio (WAV)</string>
+    <string name="export_tab_vinyl">Vinyl Video</string>
     <string name="ml_aec_cancelling">Cancelling acoustic echo…</string>
     <string name="ml_aec_detecting">Detecting speaker bleed…</string>
     <string name="ml_aec_done">Acoustic echo cancellation complete</string>
@@ -163,6 +166,8 @@
     <string name="msg_stem_model_required">Please download or import and enable UVR MDX-Net under Settings → Offline AI Models first.</string>
     <string name="msg_stem_separation_done">Vocal removal complete. Switched automatically to pure instrumental.</string>
     <string name="msg_stem_separation_failed_fmt">Stem separation failed: %1$s</string>
+    <string name="msg_vinyl_export_done">Vinyl video ready to share.</string>
+    <string name="msg_vinyl_export_failed">Failed to export vinyl video. Please check storage and retry.</string>
     <string name="nav_projects">Projects</string>
     <string name="nav_record">Record</string>
     <string name="nav_settings">Settings</string>
@@ -260,6 +265,7 @@
     <string name="scale_chromatic_short">Chromatic</string>
     <string name="scale_major">Major</string>
     <string name="scale_minor">Minor</string>
+    <string name="settings_about_subtitle">Storage, support &amp; diagnostics</string>
     <string name="settings_appearance_dark">Studio Dark</string>
     <string name="settings_appearance_light">Light</string>
     <string name="settings_appearance_system">System</string>
@@ -271,6 +277,7 @@
     <string name="settings_diagnostics_title">Capabilities &amp; Audio Diagnostics</string>
     <string name="settings_echo_ai_subtitle">Chains Acoustic Echo Cancellation → MDX Residual Removal → DeepFilterNet3 Denoise.</string>
     <string name="settings_echo_ai_title">3-Stage AI Clean Vocal for Speaker Bleed</string>
+    <string name="settings_general_subtitle">Appearance &amp; language</string>
     <string name="settings_info_capture_format">Internal Capture Format</string>
     <string name="settings_info_core_version">Core Version</string>
     <string name="settings_info_inference_engine">On-Device Inference Engine</string>
@@ -293,6 +300,7 @@
     <string name="settings_offline_ai_subtitle">Optional separation, denoise &amp; smart mix; core studio works without packs</string>
     <string name="settings_privacy_policy">Privacy Policy</string>
     <string name="settings_rescan_staging">Scan Staged Models Folder</string>
+    <string name="settings_section_about">About</string>
     <string name="settings_section_appearance_prefs">Appearance &amp; Preferences</string>
     <string name="settings_section_audio_engine">Audio &amp; Engine</string>
     <string name="settings_section_general">General</string>
@@ -301,6 +309,7 @@
     <string name="settings_section_studio_audio">Studio &amp; Audio</string>
     <string name="settings_storage_summary_fmt">%1$s projects (%2$s) · AI %3$s</string>
     <string name="settings_storage_title">Storage</string>
+    <string name="settings_studio_audio_subtitle">Default polish style &amp; AI cleanup</string>
     <string name="settings_support_faq">Support &amp; FAQ</string>
     <string name="settings_voxglue_bundle_name">VoxGlue v4 Smart Mix</string>
     <string name="settings_voxglue_bundle_summary">Offline neural loudness balance and spectral glue for both raw and denoised vocals.</string>
@@ -308,6 +317,7 @@
     <string name="settings_voxglue_general_short">General (.onnx)</string>
     <string name="settings_voxglue_partial_fmt">%1$s/2 ready</string>
     <string name="settings_voxglue_subweights">Sub-weights (General + DFNet3)</string>
+    <string name="share_video_chooser_title">Share Vinyl Video</string>
     <string name="share_wav_chooser_title">Share Exported WAV</string>
     <string name="stage_aec">Acoustic Echo Cancellation</string>
     <string name="stage_dfnet3">DeepFilterNet3 Denoise</string>
@@ -317,4 +327,21 @@
     <string name="track_mute">Mute</string>
     <string name="track_solo">Solo</string>
     <string name="track_vocal">Vocal</string>
+    <string name="trim_badge_active_fmt">Trimmed %1$s</string>
+    <string name="trim_button">Trim</string>
+    <string name="trim_done">Done</string>
+    <string name="trim_duration_label">Clip</string>
+    <string name="trim_end_label">End</string>
+    <string name="trim_preview">Preview</string>
+    <string name="trim_reset">Reset</string>
+    <string name="trim_set_end">Set End</string>
+    <string name="trim_set_start">Set Start</string>
+    <string name="trim_start_label">Start</string>
+    <string name="vinyl_change_cover">Change Cover Photo</string>
+    <string name="vinyl_export_action">Export Vinyl Video (MP4)</string>
+    <string name="vinyl_export_share_action">Export &amp; Share Vinyl Video</string>
+    <string name="vinyl_exporting_fmt">Rendering vinyl video (%1$s%%)…</string>
+    <string name="vinyl_pick_cover">Choose Album Cover Photo</string>
+    <string name="vinyl_reset_cover">Default Cover</string>
+    <string name="vinyl_subtitle">1080×1080 MP4 · Spinning vinyl artwork with your song</string>
 </resources>

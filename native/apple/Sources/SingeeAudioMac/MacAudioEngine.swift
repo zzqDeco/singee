@@ -445,6 +445,11 @@ public final class MacAudioEngine: @unchecked Sendable {
     private var monitorEnabledRequested = false
     private var feedbackFallbackScheduled = false
 
+    private let deviceListenerQueue = DispatchQueue(label: "dev.singee.mac.audio.device-listener", qos: .utility)
+    private var deviceListChangeHandler: (@Sendable () -> Void)?
+    private var halListenerBlock: AudioObjectPropertyListenerBlock?
+    private var halListenersRegistered = false
+
     public init() {
         _ = singeeRegisterTapExitCleanup
         let ctxSize = max(singee_rt_context_size(), MemoryLayout<SingeeRTContext>.size)
@@ -487,6 +492,7 @@ public final class MacAudioEngine: @unchecked Sendable {
     }
 
     deinit {
+        setDeviceListChangeHandler(nil)
         stopMonitoring()
         if let buffer = fileBgmBuffer {
             buffer.deallocate()
@@ -512,6 +518,70 @@ public final class MacAudioEngine: @unchecked Sendable {
     public func listRunningAudioApps() -> [RunningAudioAppInfo] {
         MacAudioHardware.listRunningAudioApps()
     }
+
+    /// Registers a callback invoked on a background queue when macOS audio devices
+    /// or default input/output routes change (e.g., connecting AirPods / headphones).
+    public func setDeviceListChangeHandler(_ handler: (@Sendable () -> Void)?) {
+        stateLock.lock()
+        deviceListChangeHandler = handler
+        let shouldRegister = handler != nil && !halListenersRegistered
+        let shouldUnregister = handler == nil && halListenersRegistered
+        let existingBlock = halListenerBlock
+        if shouldRegister {
+            let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+                guard let self else { return }
+                self.stateLock.lock()
+                let cb = self.deviceListChangeHandler
+                self.stateLock.unlock()
+                cb?()
+            }
+            halListenerBlock = block
+            halListenersRegistered = true
+            stateLock.unlock()
+            for selector in Self.halDeviceChangeSelectors {
+                var address = AudioObjectPropertyAddress(
+                    mSelector: selector,
+                    mScope: kAudioObjectPropertyScopeGlobal,
+                    mElement: kAudioObjectPropertyElementMain
+                )
+                _ = AudioObjectAddPropertyListenerBlock(
+                    AudioObjectID(kAudioObjectSystemObject),
+                    &address,
+                    deviceListenerQueue,
+                    block
+                )
+            }
+            return
+        }
+        if shouldUnregister {
+            halListenerBlock = nil
+            halListenersRegistered = false
+            stateLock.unlock()
+            if let existingBlock {
+                for selector in Self.halDeviceChangeSelectors {
+                    var address = AudioObjectPropertyAddress(
+                        mSelector: selector,
+                        mScope: kAudioObjectPropertyScopeGlobal,
+                        mElement: kAudioObjectPropertyElementMain
+                    )
+                    _ = AudioObjectRemovePropertyListenerBlock(
+                        AudioObjectID(kAudioObjectSystemObject),
+                        &address,
+                        deviceListenerQueue,
+                        existingBlock
+                    )
+                }
+            }
+            return
+        }
+        stateLock.unlock()
+    }
+
+    private static let halDeviceChangeSelectors: [AudioObjectPropertySelector] = [
+        kAudioHardwarePropertyDevices,
+        kAudioHardwarePropertyDefaultInputDevice,
+        kAudioHardwarePropertyDefaultOutputDevice,
+    ]
 
     public func healthSnapshot() -> HardwareHealthSnapshot {
         stateLock.lock()
@@ -818,13 +888,14 @@ public final class MacAudioEngine: @unchecked Sendable {
         }
 
         guard let outID = selectedOutputID ?? MacAudioHardware.defaultOutputDeviceID(),
-              MacAudioHardware.deviceInfo(for: outID, scope: kAudioObjectPropertyScopeOutput) != nil else {
+              let outInfo = MacAudioHardware.deviceInfo(for: outID, scope: kAudioObjectPropertyScopeOutput) else {
             throw .noOutputDevice
         }
         let inIDCandidate = selectedInputID ?? MacAudioHardware.defaultInputDeviceID()
-        let inID = inIDCandidate.flatMap {
-            MacAudioHardware.deviceInfo(for: $0, scope: kAudioObjectPropertyScopeInput) != nil ? $0 : nil
+        let inInfo = inIDCandidate.flatMap {
+            MacAudioHardware.deviceInfo(for: $0, scope: kAudioObjectPropertyScopeInput)
         }
+        let inID = inInfo?.id
 
         singee_rt_ctx_reset_dsp(rtCtx)
         singee_rt_ctx_reset_monitor_rings(rtCtx)
@@ -835,15 +906,21 @@ public final class MacAudioEngine: @unchecked Sendable {
 
         do {
             // 1. Start output AUHAL FIRST so Core Audio registers our process object for tap exclusion.
-            let prevOutFrames = MacAudioHardware.bufferFrameSize(
-                deviceID: outID,
-                scope: kAudioObjectPropertyScopeOutput
-            )
-            if prevOutFrames != MacAudioHardware.preferredBufferFrames {
-                savedOutputBufferFrames = (outID, prevOutFrames)
+            // Never force a 128-frame HAL buffer on Bluetooth devices (causes packet underruns/crackling).
+            let configureOutBuf = !outInfo.isBluetooth
+            if configureOutBuf {
+                let prevOutFrames = MacAudioHardware.bufferFrameSize(
+                    deviceID: outID,
+                    scope: kAudioObjectPropertyScopeOutput
+                )
+                if prevOutFrames != MacAudioHardware.preferredBufferFrames {
+                    savedOutputBufferFrames = (outID, prevOutFrames)
+                }
             }
+            let preStartOutRate = outInfo.nominalSampleRate
             let outUnit = try MacAudioHardware.makeOutputAUHAL(
                 deviceID: outID,
+                configureBufferSize: configureOutBuf,
                 context: rtCtx,
                 callback: singee_rt_macos_output_cb
             )
@@ -853,21 +930,24 @@ public final class MacAudioEngine: @unchecked Sendable {
             try MacAudioHardware.checkStatus(AudioOutputUnitStart(outUnit))
 
             // 2. Start input AUHAL if a microphone is available.
-            if let inID {
+            if let inID, let inInfo {
                 let auth = AVCaptureDevice.authorizationStatus(for: .audio)
                 if auth != .denied && auth != .restricted {
-                    let prevInFrames = MacAudioHardware.bufferFrameSize(
-                        deviceID: inID,
-                        scope: kAudioObjectPropertyScopeInput
-                    )
-                    if prevInFrames != MacAudioHardware.preferredBufferFrames {
-                        savedInputBufferFrames = (inID, prevInFrames)
+                    let configureInBuf = !inInfo.isBluetooth
+                    if configureInBuf {
+                        let prevInFrames = MacAudioHardware.bufferFrameSize(
+                            deviceID: inID,
+                            scope: kAudioObjectPropertyScopeInput
+                        )
+                        if prevInFrames != MacAudioHardware.preferredBufferFrames {
+                            savedInputBufferFrames = (inID, prevInFrames)
+                        }
                     }
                     let inUnit = try MacAudioHardware.makeInputAUHAL(
                         deviceID: inID,
                         channels: 1,
                         preferLastChannels: false,
-                        configureBufferSize: true,
+                        configureBufferSize: configureInBuf,
                         context: rtCtx,
                         callback: singee_rt_macos_input_cb
                     )
@@ -875,6 +955,45 @@ public final class MacAudioEngine: @unchecked Sendable {
                     inputUnit = inUnit
                     activeInputID = inID
                     try MacAudioHardware.checkStatus(AudioOutputUnitStart(inUnit))
+
+                    // If Bluetooth or shared-codec headset input triggered an on-the-fly hardware
+                    // sample-rate transition (e.g. A2DP 48 kHz -> HFP 16/24 kHz), rebuild outUnit
+                    // against the settled hardware format so its AudioConverter stays clock-synced.
+                    if inInfo.isBluetooth || inInfo.uid == outInfo.uid {
+                        var settledOutRate = MacAudioHardware.deviceInfo(
+                            for: outID,
+                            scope: kAudioObjectPropertyScopeOutput
+                        )?.nominalSampleRate ?? preStartOutRate
+                        if inInfo.isBluetooth && outInfo.isBluetooth {
+                            for _ in 0..<8 {
+                                if abs(settledOutRate - preStartOutRate) > 1.0 {
+                                    break
+                                }
+                                usleep(15_000)
+                                settledOutRate = MacAudioHardware.deviceInfo(
+                                    for: outID,
+                                    scope: kAudioObjectPropertyScopeOutput
+                                )?.nominalSampleRate ?? preStartOutRate
+                            }
+                        }
+                        if abs(settledOutRate - preStartOutRate) > 1.0, let staleOut = outputUnit {
+                            _ = AudioOutputUnitStop(staleOut)
+                            singee_rt_macos_set_output_unit(rtCtx, nil)
+                            waitForOutputCallbackQuiescence()
+                            MacAudioHardware.disposeUnit(staleOut)
+                            outputUnit = nil
+
+                            let rebuiltOut = try MacAudioHardware.makeOutputAUHAL(
+                                deviceID: outID,
+                                configureBufferSize: configureOutBuf,
+                                context: rtCtx,
+                                callback: singee_rt_macos_output_cb
+                            )
+                            singee_rt_macos_set_output_unit(rtCtx, rebuiltOut)
+                            outputUnit = rebuiltOut
+                            try MacAudioHardware.checkStatus(AudioOutputUnitStart(rebuiltOut))
+                        }
+                    }
                 }
             }
 
@@ -988,15 +1107,37 @@ public final class MacAudioEngine: @unchecked Sendable {
         target: TapTargetSelection
     ) throws(MacAudioEngineError) {
         let selfID = resolveSelfObjectIDWithRetry()
-        let outUID = activeOutputID.flatMap {
-            MacAudioHardware.deviceInfo(for: $0, scope: kAudioObjectPropertyScopeOutput)?.uid
+        let outInfo = activeOutputID.flatMap {
+            MacAudioHardware.deviceInfo(for: $0, scope: kAudioObjectPropertyScopeOutput)
         }
-        let created = try MacAudioHardware.createProcessTapAggregate(
-            mode: mode,
-            target: target,
-            selfObjectID: selfID,
-            outputUID: outUID
-        )
+        let outUID = outInfo?.uid
+        let avoidSlavingToOutputClock =
+            (outInfo?.isBluetooth == true) || ((outInfo?.nominalSampleRate ?? 48_000) < 44_100)
+        let created: MacAudioHardware.CreatedTap
+        if avoidSlavingToOutputClock {
+            do {
+                created = try MacAudioHardware.createProcessTapAggregate(
+                    mode: mode,
+                    target: target,
+                    selfObjectID: selfID,
+                    outputUID: nil
+                )
+            } catch {
+                created = try MacAudioHardware.createProcessTapAggregate(
+                    mode: mode,
+                    target: target,
+                    selfObjectID: selfID,
+                    outputUID: outUID
+                )
+            }
+        } else {
+            created = try MacAudioHardware.createProcessTapAggregate(
+                mode: mode,
+                target: target,
+                selfObjectID: selfID,
+                outputUID: outUID
+            )
+        }
         activeTapID = created.tapID
         activeAggregateID = created.aggregateDeviceID
         singee_rt_register_active_tap(UInt32(created.tapID), UInt32(created.aggregateDeviceID))

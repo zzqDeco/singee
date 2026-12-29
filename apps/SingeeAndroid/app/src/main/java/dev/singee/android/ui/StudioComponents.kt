@@ -311,10 +311,28 @@ fun DualTrackWaveformTimeline(
     onScrub: (Double) -> Unit,
     onScrubFinished: (Double) -> Unit,
     modifier: Modifier = Modifier,
+    trimStartSec: Double = 0.0,
+    trimEndSec: Double? = null,
+    isTrimEditing: Boolean = false,
+    onChangeTrim: ((Double, Double) -> Unit)? = null,
+    onCommitTrim: ((Double, Double) -> Unit)? = null,
 ) {
     val safeDuration = durationSec.coerceAtLeast(0.1)
+    val minTrimSpan = minOf(0.25, safeDuration)
+    val effectiveTrimStart = trimStartSec.coerceIn(0.0, (safeDuration - minTrimSpan).coerceAtLeast(0.0))
+    val effectiveTrimEnd = (trimEndSec ?: safeDuration).coerceIn(minOf(safeDuration, effectiveTrimStart + minTrimSpan), safeDuration)
+    val hasVisualTrim = isTrimEditing || effectiveTrimStart > 0.05 || effectiveTrimEnd < safeDuration - 0.05
+    val trimStartFrac = (effectiveTrimStart / safeDuration).toFloat().coerceIn(0f, 1f)
+    val trimEndFrac = (effectiveTrimEnd / safeDuration).toFloat().coerceIn(0f, 1f)
+
     val latestOnScrub by rememberUpdatedState(onScrub)
     val latestOnScrubFinished by rememberUpdatedState(onScrubFinished)
+    val latestOnChangeTrim by rememberUpdatedState(onChangeTrim)
+    val latestOnCommitTrim by rememberUpdatedState(onCommitTrim)
+    val latestIsTrimEditing by rememberUpdatedState(isTrimEditing)
+    val latestTrimStart by rememberUpdatedState(effectiveTrimStart)
+    val latestTrimEnd by rememberUpdatedState(effectiveTrimEnd)
+
     val playFraction = (currentTimeSec / safeDuration).toFloat().coerceIn(0f, 1f)
     val offsetFraction = ((alignmentOffsetMs / 1000.0) / safeDuration).toFloat().coerceIn(-0.45f, 0.45f)
     val vocalActiveColor = if (isComparingDry) SingeeColors.WarnAmber else SingeeColors.VocalAccent
@@ -336,24 +354,77 @@ fun DualTrackWaveformTimeline(
                 }
             }
             .pointerInput(safeDuration) {
+                var dragMode = 0 // 0=scrub, 1=trimStart, 2=trimEnd
                 var lastDragTimeSec = 0.0
+                var lastStartSec = 0.0
+                var lastEndSec = safeDuration
                 detectHorizontalDragGestures(
                     onDragStart = { offset ->
-                        val frac = (offset.x / max(size.width.toFloat(), 1f)).coerceIn(0f, 1f)
-                        lastDragTimeSec = (frac * safeDuration).coerceIn(0.0, safeDuration)
-                        latestOnScrub(lastDragTimeSec)
+                        val w = max(size.width.toFloat(), 1f)
+                        val curStartX = (latestTrimStart / safeDuration).toFloat() * w
+                        val curEndX = (latestTrimEnd / safeDuration).toFloat() * w
+                        val handleHitPx = 30.dp.toPx()
+                        lastStartSec = latestTrimStart
+                        lastEndSec = latestTrimEnd
+                        dragMode = if (latestIsTrimEditing && (latestOnChangeTrim != null || latestOnCommitTrim != null)) {
+                            val dStart = kotlin.math.abs(offset.x - curStartX)
+                            val dEnd = kotlin.math.abs(offset.x - curEndX)
+                            when {
+                                dStart <= handleHitPx && dStart <= dEnd -> 1
+                                dEnd <= handleHitPx -> 2
+                                else -> 0
+                            }
+                        } else {
+                            0
+                        }
+                        val frac = (offset.x / w).coerceIn(0f, 1f)
+                        val t = (frac * safeDuration).coerceIn(0.0, safeDuration)
+                        when (dragMode) {
+                            1 -> {
+                                lastStartSec = t.coerceIn(0.0, (lastEndSec - minTrimSpan).coerceAtLeast(0.0))
+                                latestOnChangeTrim?.invoke(lastStartSec, lastEndSec)
+                            }
+                            2 -> {
+                                lastEndSec = t.coerceIn(minOf(safeDuration, lastStartSec + minTrimSpan), safeDuration)
+                                latestOnChangeTrim?.invoke(lastStartSec, lastEndSec)
+                            }
+                            else -> {
+                                lastDragTimeSec = t
+                                latestOnScrub(lastDragTimeSec)
+                            }
+                        }
                     },
                     onDragEnd = {
-                        latestOnScrubFinished(lastDragTimeSec.coerceIn(0.0, safeDuration))
+                        when (dragMode) {
+                            1, 2 -> latestOnCommitTrim?.invoke(lastStartSec, lastEndSec)
+                            else -> latestOnScrubFinished(lastDragTimeSec.coerceIn(0.0, safeDuration))
+                        }
                     },
                     onDragCancel = {
-                        latestOnScrubFinished(lastDragTimeSec.coerceIn(0.0, safeDuration))
+                        when (dragMode) {
+                            1, 2 -> latestOnCommitTrim?.invoke(lastStartSec, lastEndSec)
+                            else -> latestOnScrubFinished(lastDragTimeSec.coerceIn(0.0, safeDuration))
+                        }
                     },
                     onHorizontalDrag = { change, _ ->
                         change.consume()
-                        val frac = (change.position.x / max(size.width.toFloat(), 1f)).coerceIn(0f, 1f)
-                        lastDragTimeSec = (frac * safeDuration).coerceIn(0.0, safeDuration)
-                        latestOnScrub(lastDragTimeSec)
+                        val w = max(size.width.toFloat(), 1f)
+                        val frac = (change.position.x / w).coerceIn(0f, 1f)
+                        val t = (frac * safeDuration).coerceIn(0.0, safeDuration)
+                        when (dragMode) {
+                            1 -> {
+                                lastStartSec = t.coerceIn(0.0, (lastEndSec - minTrimSpan).coerceAtLeast(0.0))
+                                latestOnChangeTrim?.invoke(lastStartSec, lastEndSec)
+                            }
+                            2 -> {
+                                lastEndSec = t.coerceIn(minOf(safeDuration, lastStartSec + minTrimSpan), safeDuration)
+                                latestOnChangeTrim?.invoke(lastStartSec, lastEndSec)
+                            }
+                            else -> {
+                                lastDragTimeSec = t
+                                latestOnScrub(lastDragTimeSec)
+                            }
+                        }
                     },
                 )
             },
@@ -418,6 +489,70 @@ fun DualTrackWaveformTimeline(
                         topLeft = Offset(x, bCenterY - halfH),
                         size = Size(bBarW, halfH * 2f),
                         cornerRadius = CornerRadius(bBarW * 0.5f, bBarW * 0.5f),
+                    )
+                }
+            }
+
+            // Non-destructive trim overlay shading + amber handles
+            if (hasVisualTrim) {
+                val trimStartX = width * trimStartFrac
+                val trimEndX = width * trimEndFrac
+                val maskColor = Color.Black.copy(alpha = 0.36f)
+                if (trimStartX > 1f) {
+                    drawRect(
+                        color = maskColor,
+                        topLeft = Offset(-8f, -10f),
+                        size = Size(trimStartX + 8f, height + 20f),
+                    )
+                }
+                if (trimEndX < width - 1f) {
+                    drawRect(
+                        color = maskColor,
+                        topLeft = Offset(trimEndX, -10f),
+                        size = Size(width - trimEndX + 8f, height + 20f),
+                    )
+                }
+                val bracketColor = SingeeColors.WarnAmber
+                val strokeW = if (isTrimEditing) 4f else 2.2f
+                drawLine(
+                    color = bracketColor,
+                    start = Offset(trimStartX, -8f),
+                    end = Offset(trimStartX, height + 8f),
+                    strokeWidth = strokeW,
+                )
+                drawLine(
+                    color = bracketColor,
+                    start = Offset(trimEndX, -8f),
+                    end = Offset(trimEndX, height + 8f),
+                    strokeWidth = strokeW,
+                )
+                if (isTrimEditing) {
+                    drawLine(
+                        color = bracketColor,
+                        start = Offset(trimStartX, -8f),
+                        end = Offset(trimEndX, -8f),
+                        strokeWidth = 3f,
+                    )
+                    drawLine(
+                        color = bracketColor,
+                        start = Offset(trimStartX, height + 8f),
+                        end = Offset(trimEndX, height + 8f),
+                        strokeWidth = 3f,
+                    )
+                    val handleW = 14f
+                    val handleH = (height * 0.56f).coerceIn(26f, 54f)
+                    val handleTop = (height - handleH) * 0.5f
+                    drawRoundRect(
+                        color = bracketColor,
+                        topLeft = Offset((trimStartX - handleW * 0.3f).coerceIn(0f, width - handleW), handleTop),
+                        size = Size(handleW, handleH),
+                        cornerRadius = CornerRadius(5f, 5f),
+                    )
+                    drawRoundRect(
+                        color = bracketColor,
+                        topLeft = Offset((trimEndX - handleW * 0.7f).coerceIn(0f, width - handleW), handleTop),
+                        size = Size(handleW, handleH),
+                        cornerRadius = CornerRadius(5f, 5f),
                     )
                 }
             }
