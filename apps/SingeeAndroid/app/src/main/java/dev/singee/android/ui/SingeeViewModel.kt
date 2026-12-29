@@ -98,7 +98,7 @@ data class SingeeUiState(
     val appLanguage: AppLanguage = AppLanguage.SYSTEM,
     val appearanceMode: AppearanceMode = AppearanceMode.SYSTEM,
     val defaultPolishPreset: VocalPolishPreset = VocalPolishPreset.POP_KTV,
-    val coreVersion: String = "0.5.0",
+    val coreVersion: String = "0.5.1",
     val modelPacks: List<AndroidModelPackUiItem> = emptyList(),
     val pendingLicensePackCount: Int = 0,
     val echoUseAiResidualCleanup: Boolean = true,
