@@ -120,6 +120,46 @@ class ReleaseManifestTests(unittest.TestCase):
             self.assertEqual(verify.returncode, 0, verify.stderr)
             self.assertIn("v0.1.0", verify.stdout)
 
+    def test_create_and_verify_macos_dmg_and_android_apk_bundle(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            art_dir = Path(tmp) / "release-assets"
+            art_dir.mkdir()
+            dmg_bytes = b"singee-macos-dmg-v0.5.0"
+            apk_bytes = b"singee-android-apk-v0.5.0"
+            sums_bytes = b"sha256-sums-v0.5.0\n"
+            dmg = art_dir / "Singee-v0.5.0-macos-arm64.dmg"
+            apk = art_dir / "Singee-v0.5.0-android-arm64.apk"
+            sums = art_dir / "SHA256SUMS.txt"
+            dmg.write_bytes(dmg_bytes)
+            apk.write_bytes(apk_bytes)
+            sums.write_bytes(sums_bytes)
+
+            res = run_cli(
+                "create-release",
+                "--repository", "zzqDeco/singee",
+                "--version", "v0.5.0",
+                "--sha", VALID_SHA,
+                "--project-schema-version", "1",
+                "--artifact", f"macos-arm64:signed:{dmg}",
+                "--artifact", f"android-arm64:signed:{apk}",
+                "--artifact", f"checksums:unsigned:{sums}",
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+            parsed = json.loads(res.stdout)
+            self.assertEqual(
+                [(a["name"], a["platform"], a["signed"]) for a in parsed["artifacts"]],
+                [
+                    ("SHA256SUMS.txt", "checksums", False),
+                    ("Singee-v0.5.0-android-arm64.apk", "android-arm64", True),
+                    ("Singee-v0.5.0-macos-arm64.dmg", "macos-arm64", True),
+                ],
+            )
+            manifest_path = art_dir / "release-manifest.json"
+            manifest_path.write_text(res.stdout, encoding="utf-8")
+            verify = run_cli("verify-release", "--manifest", str(manifest_path), "--artifacts-dir", str(art_dir))
+            self.assertEqual(verify.returncode, 0, verify.stderr)
+            self.assertIn("3 artifact(s)", verify.stdout)
+
     def test_create_without_artifacts_and_verify_schema_only(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             res = run_cli(
