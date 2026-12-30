@@ -96,6 +96,8 @@
     <string name="model_pack_voxglue_dfnet3_summary">Ca. 34,4 MB (ONNX). Speziell für DeepFilterNet3-bereinigte Stimmen mit Frequenzkompensation und Zischlautschutz abgestimmt; automatisch priorisiert.</string>
     <string name="model_pack_voxglue_general_name">VoxGlue v4 Smart-Mix-Einbettung (Allgemeine trockene Stimme)</string>
     <string name="model_pack_voxglue_general_summary">Ca. 34,4 MB (ONNX). Analysiert das Begleitspektrum für 12-Band-Dynamic-EQ, Pegelautomatik, De-Essing, Abbey-Road-Hall und Mitten-Ducking.</string>
+    <string name="model_pack_voxtune_name">VoxTune v1.1 Neuronale Tonhöhenkorrektur (100 Hz)</string>
+    <string name="model_pack_voxtune_summary">Ca. 10,8 MB (ONNX, CC BY-NC-SA 4.0, nicht-kommerziell). Begleitungsbewusste neuronale Tonhöhenkorrektur mit natürlichem Vibrato.</string>
     <string name="model_status_downloading_fmt">Wird geladen %1$s%%</string>
     <string name="model_status_failed">Fehlgeschlagen</string>
     <string name="model_status_not_installed">Nicht installiert</string>

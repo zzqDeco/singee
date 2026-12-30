@@ -31,6 +31,7 @@ import dev.singee.android.ml.OnnxDeepFilterNet3Enhancer
 import dev.singee.android.ml.OnnxStemSeparator
 import dev.singee.android.ml.OnnxFcpeEngine
 import dev.singee.android.ml.OnnxVoxGlueEngine
+import dev.singee.android.ml.OnnxVoxTuneEngine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -56,7 +57,9 @@ import uniffi.singee_bridge.TargetPlatform
 import uniffi.singee_bridge.VocalPolishConfig
 import uniffi.singee_bridge.VocalPolishPreset
 import uniffi.singee_bridge.VocalPolishResult
+import uniffi.singee_bridge.VoxTuneCurveInputBytes
 import uniffi.singee_bridge.commitProjectFcpeF0Bytes
+import uniffi.singee_bridge.commitProjectVoxtuneCurveBytes
 import uniffi.singee_bridge.coreVersion
 import uniffi.singee_bridge.exportMixWav
 import uniffi.singee_bridge.listProjects
@@ -64,6 +67,7 @@ import uniffi.singee_bridge.loadProject
 import uniffi.singee_bridge.platformCapabilities
 import uniffi.singee_bridge.prepareProjectFcpeJobBytes
 import uniffi.singee_bridge.prepareProjectVoxglueJobBytes
+import uniffi.singee_bridge.prepareProjectVoxtuneJobBytes
 import uniffi.singee_bridge.presetDefaultVocalPolishConfig
 import uniffi.singee_bridge.renameProject
 import uniffi.singee_bridge.renderProjectVocalPolish
@@ -186,14 +190,18 @@ data class SingeeUiState(
     val fcpePackReady: Boolean
         get() = modelPacks.firstOrNull { it.entry.id == AndroidModelPackCatalog.PITCH_FCPE_ID }?.state?.isReady == true
 
+    val voxtunePackReady: Boolean
+        get() = modelPacks.firstOrNull { it.entry.id == AndroidModelPackCatalog.PITCH_VOXTUNE_ID }?.state?.isReady == true
+
     val readyCapabilityCount: Int
         get() {
             val stem = if (stemPackReady) 1 else 0
             val denoise = if (denoisePackReady) 1 else 0
             val fcpe = if (fcpePackReady) 1 else 0
+            val voxtune = if (voxtunePackReady) 1 else 0
             val vgGen = modelPacks.firstOrNull { it.entry.id == AndroidModelPackCatalog.VOXGLUE_GENERAL_ID }?.state?.isReady == true
             val vgDf = modelPacks.firstOrNull { it.entry.id == AndroidModelPackCatalog.VOXGLUE_DFNET3_ID }?.state?.isReady == true
-            return stem + denoise + fcpe + (if (vgGen && vgDf) 1 else 0)
+            return stem + denoise + fcpe + voxtune + (if (vgGen && vgDf) 1 else 0)
         }
 }
 
@@ -1878,6 +1886,54 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
                 throw e
             } catch (_: Throwable) {
                 // Gracefully fall back to built-in YIN-Viterbi F0 tracking.
+            }
+        }
+        val voxtuneReady = if (config.enabled) {
+            modelPackManager.status(AndroidModelPackCatalog.PITCH_VOXTUNE_ID) as? AndroidModelPackState.Ready
+        } else {
+            null
+        }
+        if (voxtuneReady != null) {
+            try {
+                val vtJob = withContext(Dispatchers.IO) {
+                    prepareProjectVoxtuneJobBytes(
+                        bundlePath = project.bundlePath,
+                        config = config,
+                        keySegments = emptyList(),
+                        useCleanVocal = useCleanVocal,
+                    )
+                }
+                if (vtJob.windowCount > 0u) {
+                    val vtPred = inferenceMutex.withLock {
+                        withContext(Dispatchers.IO) {
+                            OnnxVoxTuneEngine.predictPitchBytes(
+                                featuresF32Le = vtJob.featuresF32Le,
+                                controlsF32Le = vtJob.controlsF32Le,
+                                windowCount = vtJob.windowCount.toInt(),
+                                modelFile = voxtuneReady.modelFile,
+                                configFile = voxtuneReady.configFile,
+                            )
+                        }
+                    }
+                    withContext(Dispatchers.IO) {
+                        commitProjectVoxtuneCurveBytes(
+                            bundlePath = project.bundlePath,
+                            config = config,
+                            keySegments = emptyList(),
+                            useCleanVocal = useCleanVocal,
+                            curves = VoxTuneCurveInputBytes(
+                                windowCount = vtPred.windowCount.toUInt(),
+                                deltaCentsF32Le = vtPred.deltaCentsF32Le,
+                                noteBoundaryProbsF32Le = vtPred.noteBoundaryProbsF32Le,
+                                noteCenterDeltaCentsF32Le = vtPred.noteCenterDeltaCentsF32Le,
+                            ),
+                        )
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // Gracefully fall back to built-in pure-DSP pitch curve planner.
             }
         }
         val voxglueReady = if (

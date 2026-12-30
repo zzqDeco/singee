@@ -96,6 +96,8 @@
     <string name="model_pack_voxglue_dfnet3_summary">約 34.4 MB（ONNX）。DeepFilterNet3 処理済みボーカル向けに周波数補正と歯擦音ガードを最適化し、浄音有効時に自動優先されます。</string>
     <string name="model_pack_voxglue_general_name">VoxGlue v4 スマートミックス融合（汎用ドライボーカル）</string>
     <string name="model_pack_voxglue_general_summary">約 34.4 MB（ONNX）。伴奏スペクトルを解析し、12バンド動的EQ・レベル自動追従・ディエッサー・Abbey Road リバーブ・中域ダッキングを生成します。</string>
+    <string name="model_pack_voxtune_name">VoxTune v1.1 ニューラルピッチ補正（100 Hz）</string>
+    <string name="model_pack_voxtune_summary">約 10.8 MB（ONNX、CC BY-NC-SA 4.0 非商用）。伴奏和声と原曲メロディを参照し、自然なビブラートを保ちながら音程を補正します。</string>
     <string name="model_status_downloading_fmt">ダウンロード中 %1$s%%</string>
     <string name="model_status_failed">失敗</string>
     <string name="model_status_not_installed">未インストール</string>

@@ -96,6 +96,8 @@
     <string name="model_pack_voxglue_dfnet3_summary">Env. 34,4 Mo (ONNX). Calibré pour les voix nettoyées par DeepFilterNet3 avec compensation spectrale et contrôle des sibilantes ; priorisé automatiquement.</string>
     <string name="model_pack_voxglue_general_name">VoxGlue v4 Fusion de mixage IA (Voix sèche générale)</string>
     <string name="model_pack_voxglue_general_summary">Env. 34,4 Mo (ONNX). Analyse le spectre de l\'accompagnement pour EQ dynamique 12 bandes, gain vocal, dé-esseur, réverbération Abbey Road et creusement médium.</string>
+    <string name="model_pack_voxtune_name">VoxTune v1.1 Correction de hauteur neuronale (100 Hz)</string>
+    <string name="model_pack_voxtune_summary">Env. 10,8 Mo (ONNX, CC BY-NC-SA 4.0, non commercial). Moteur neuronal de correction de hauteur sensible à l\'accompagnement.</string>
     <string name="model_status_downloading_fmt">Téléchargement %1$s%%</string>
     <string name="model_status_failed">Échec</string>
     <string name="model_status_not_installed">Non installé</string>

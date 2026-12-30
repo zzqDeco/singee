@@ -206,8 +206,8 @@ fun SettingsScreen(
                             )
                         } else {
                             StudioStatusPill(
-                                text = singeeString(R.string.settings_models_ready_fmt, state.readyCapabilityCount, 4),
-                                tint = if (state.readyCapabilityCount == 4) {
+                                text = singeeString(R.string.settings_models_ready_fmt, state.readyCapabilityCount, 5),
+                                tint = if (state.readyCapabilityCount == 5) {
                                     SingeeColors.OkGreen
                                 } else {
                                     MaterialTheme.colorScheme.onSurfaceVariant
@@ -526,6 +526,7 @@ private fun OfflineAiManagerSubpageContent(
     val stemItem = state.modelPacks.firstOrNull { it.entry.id == AndroidModelPackCatalog.STEM_VOCAL_REMOVAL_ID }
     val denoiseItem = state.modelPacks.firstOrNull { it.entry.id == AndroidModelPackCatalog.VOCAL_DENOISE_ID }
     val fcpeItem = state.modelPacks.firstOrNull { it.entry.id == AndroidModelPackCatalog.PITCH_FCPE_ID }
+    val voxtuneItem = state.modelPacks.firstOrNull { it.entry.id == AndroidModelPackCatalog.PITCH_VOXTUNE_ID }
     val voxGlueGeneral = state.modelPacks.firstOrNull { it.entry.id == AndroidModelPackCatalog.VOXGLUE_GENERAL_ID }
     val voxGlueDfnet3 = state.modelPacks.firstOrNull { it.entry.id == AndroidModelPackCatalog.VOXGLUE_DFNET3_ID }
     val pendingItems = state.modelPacks.filter { it.state is AndroidModelPackState.InstalledPendingLicense }
@@ -538,8 +539,8 @@ private fun OfflineAiManagerSubpageContent(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             StudioStatusPill(
-                text = singeeString(R.string.settings_models_ready_fmt, state.readyCapabilityCount, 4),
-                tint = if (state.readyCapabilityCount == 4) {
+                text = singeeString(R.string.settings_models_ready_fmt, state.readyCapabilityCount, 5),
+                tint = if (state.readyCapabilityCount == 5) {
                     SingeeColors.OkGreen
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
@@ -646,6 +647,20 @@ private fun OfflineAiManagerSubpageContent(
                 onImport = { onPickModelOnnx(fcpeItem.entry.id) },
                 onReviewLicense = { onRequestReviewLicenses(listOf(fcpeItem)) },
                 onRemove = { onRemoveModelPacks(listOf(fcpeItem.entry.id)) },
+            )
+        }
+    }
+
+    if (voxtuneItem != null) {
+        StudioSurfaceCard(contentPadding = PaddingValues(14.dp)) {
+            SingleModelPackCardContent(
+                item = voxtuneItem,
+                busy = busy,
+                onDownload = { onDownloadModelPack(voxtuneItem.entry.id) },
+                onCancelDownload = { onCancelModelDownload(voxtuneItem.entry.id) },
+                onImport = { onPickModelOnnx(voxtuneItem.entry.id) },
+                onReviewLicense = { onRequestReviewLicenses(listOf(voxtuneItem)) },
+                onRemove = { onRemoveModelPacks(listOf(voxtuneItem.entry.id)) },
             )
         }
     }

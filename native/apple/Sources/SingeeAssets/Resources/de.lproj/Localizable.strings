@@ -875,6 +875,8 @@
 "models.pack.mix_voxglue_v4.summary" = "Ca. 17,4 MB (FP16). Erzeugt passend zum Spektrum der Begleitung einen dynamischen 12-Band-EQ, Vocal-Rider, De-Esser, Abbey-Road-Hall und Mittenabsenkung der Begleitung.";
 "models.pack.pitch_fcpe.name" = "FCPE Neuronale Tonhöhenerkennung (16 kHz / 100 Hz)";
 "models.pack.pitch_fcpe.summary" = "Ca. 20,7 MB (MIT-Lizenz). Hall- und Übersprechresistente neuronale F0-Erkennung für präzisere Tonhöhenanalyse von Gesang und Referenzmelodie.";
+"models.pack.pitch_voxtune.name" = "VoxTune v1.1 Neuronale Tonhöhenkorrektur (100 Hz)";
+"models.pack.pitch_voxtune.summary" = "Ca. 5,1 MB (CC BY-NC-SA 4.0, nicht-kommerziell). Begleitungsbewusste neuronale Tonhöhenkorrektur, die schiefe Töne präzise korrigiert und natürliches Vibrato sowie Übergänge erhält.";
 "models.pack.stem_mdx_inst_hq_3.name" = "UVR MDX-Net Begleittrennung (Inst HQ 3)";
 "models.pack.stem_mdx_inst_hq_3.summary" = "Ca. 32 MB (FP16). Trennt offline eine hochwertige Begleitung vom Originaltitel, beschleunigt durch Apple CoreAI.";
 "root.badge.phase0_stub" = "Phase-0-Stub";

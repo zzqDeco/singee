@@ -436,6 +436,103 @@ def prepare_voxglue_pack(
     return out_dir
 
 
+def prepare_voxtune_pack(
+    output_root: Path,
+    *,
+    accept_license: bool,
+    onnx_arg: Path | None = None,
+    cache_dir: Path | None = None,
+) -> Path:
+    import onnx
+
+    pack_id = "pitch-voxtune"
+    version = "1.1.0"
+    weights_license = "CC BY-NC-SA 4.0"
+    attribution = (
+        "VoxTune v1.1 (Apache-2.0 code); weights trained on GTSinger / OpenSinger / "
+        "M4Singer / VocalSet / Vocadito (CC BY-NC-SA 4.0, non-commercial only)"
+    )
+
+    if onnx_arg is not None:
+        onnx_src = onnx_arg.expanduser().resolve()
+    elif cache_dir is not None and (cache_dir / pack_id / "model.onnx").is_file():
+        onnx_src = (cache_dir / pack_id / "model.onnx").resolve()
+    else:
+        raise SystemExit(
+            f"VoxTune ONNX source not found for {pack_id}. "
+            f"Pass --voxtune-onnx or stage under {cache_dir}/{pack_id}/model.onnx."
+        )
+    if not onnx_src.is_file():
+        raise SystemExit(f"ONNX file not found: {onnx_src}")
+
+    out_dir = output_root / pack_id
+    out_dir.mkdir(parents=True, exist_ok=True)
+    onnx_dst = out_dir / "model.onnx"
+    if onnx_src.resolve() != onnx_dst.resolve():
+        shutil.copy2(onnx_src, onnx_dst)
+
+    onnx.checker.check_model(str(onnx_dst))
+    sibling_cfg = onnx_src.parent / "voxtune_config.json"
+    if sibling_cfg.is_file():
+        shutil.copy2(sibling_cfg, out_dir / "voxtune_config.json")
+    else:
+        default_cfg: dict[str, Any] = {
+            "windowFrames": 1000,
+            "featureDim": 36,
+            "controlsDim": 4,
+            "featuresInputName": "features",
+            "controlsInputName": "controls",
+            "deltaOutputName": "delta_cents",
+            "boundaryOutputName": "note_boundary_probs",
+            "centerDeltaOutputName": "note_center_delta_cents",
+        }
+        (out_dir / "voxtune_config.json").write_text(
+            json.dumps(default_cfg, indent=2) + "\n", encoding="utf-8"
+        )
+
+    digest, total_bytes = mdx_conv.canonical_sha256_and_size(onnx_dst)
+    now_iso = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    pack_meta: dict[str, Any] = {
+        "id": pack_id,
+        "version": version,
+        "sha256": digest,
+        "sizeBytes": total_bytes,
+        "licenseAccepted": bool(accept_license),
+        "acceptedAt": now_iso if accept_license else None,
+        "weightsLicense": weights_license,
+        "attribution": attribution,
+    }
+    (out_dir / "pack_meta.json").write_text(
+        json.dumps(pack_meta, indent=2) + "\n", encoding="utf-8"
+    )
+    manifest: dict[str, Any] = {
+        "schemaVersion": 1,
+        "generatedAt": now_iso,
+        "packs": [
+            {
+                "id": pack_id,
+                "version": version,
+                "format": "onnx",
+                "sha256": digest,
+                "sizeBytes": total_bytes,
+                "weightsLicense": weights_license,
+                "attribution": attribution,
+                "minOsVersion": "10.0",
+                "nonCommercialOnly": True,
+            }
+        ],
+    }
+    (out_dir / "model-manifest.json").write_text(
+        json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
+    )
+
+    print(f"Prepared Android ONNX pack: {out_dir}")
+    print(f"  sha256:    {digest}")
+    print(f"  sizeBytes: {total_bytes} ({total_bytes / (1024 * 1024):.2f} MiB)")
+    return out_dir
+
+
 def push_packs_with_adb(pack_dirs: list[Path]) -> None:
     adb = shutil.which("adb")
     if not adb:
@@ -456,6 +553,7 @@ def push_packs_with_adb(pack_dirs: list[Path]) -> None:
                 "stem_config.json",
                 "dfnet3_config.json",
                 "fcpe_config.json",
+                "voxtune_config.json",
                 "voxglue_config.json",
                 "pack_meta.json",
                 "model-manifest.json",
@@ -491,6 +589,7 @@ def main() -> int:
             "stem-mdx-inst-hq-3",
             "denoise-dfnet3",
             "pitch-fcpe",
+            "pitch-voxtune",
             "mix-voxglue-v4",
             "mix-voxglue-dfnet3-v4",
             "voxglue",
@@ -521,6 +620,12 @@ def main() -> int:
         type=Path,
         default=None,
         help="Optional pre-downloaded DeepFilterNet3.zip path.",
+    )
+    parser.add_argument(
+        "--voxtune-onnx",
+        type=Path,
+        default=None,
+        help="Optional path to exported pitch-voxtune model.onnx.",
     )
     parser.add_argument(
         "--voxglue-general-onnx",
@@ -581,6 +686,17 @@ def main() -> int:
             prepare_fcpe_pack(
                 output_root,
                 accept_license=args.accept_license,
+            )
+        )
+    if args.pack == "pitch-voxtune" or (
+        args.pack == "all" and args.voxtune_onnx is not None
+    ):
+        prepared.append(
+            prepare_voxtune_pack(
+                output_root,
+                accept_license=args.accept_license,
+                onnx_arg=args.voxtune_onnx,
+                cache_dir=cache_dir,
             )
         )
     if args.pack in ("voxglue", "mix-voxglue-v4") or (

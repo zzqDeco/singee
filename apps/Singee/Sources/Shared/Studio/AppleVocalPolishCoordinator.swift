@@ -23,6 +23,8 @@ enum AppleVocalPolishCoordinator {
         analyzer: MusicUnderstandingAnalyzer,
         fcpePack: (modelURL: URL, configURL: URL?)? = nil,
         fcpeRunner: CoreAIFcpeEngine? = nil,
+        voxtunePack: (modelURL: URL, configURL: URL?)? = nil,
+        voxtuneRunner: CoreAIVoxTuneEngine? = nil,
         voxgluePack: (modelURL: URL, configURL: URL?)?,
         voxglueRunner: CoreAIVoxGlueEngine,
         inferenceGate: AppleCoreAIInferenceGate
@@ -90,6 +92,47 @@ enum AppleVocalPolishCoordinator {
                     rootPitchClass: seg.rootPitchClass,
                     scale: seg.isMinor ? .minor : .major
                 )
+            }
+            if config.enabled, let voxtunePack, let voxtuneRunner {
+                do {
+                    let vtJob = try SingeeCore.prepareProjectVoxtuneJobBytes(
+                        bundlePath: bundlePath,
+                        config: config,
+                        keySegments: keyHints,
+                        useCleanVocal: useCleanVocal
+                    )
+                    try Task.checkCancellation()
+                    if vtJob.windowCount > 0 {
+                        let vtCfg = try voxtunePack.configURL.map { try VoxTuneModelConfig.load(from: $0) } ?? .defaultV1
+                        let vtPred = try await inferenceGate.withLock {
+                            try await voxtuneRunner.predictPitchBytes(
+                                featuresF32Le: vtJob.featuresF32Le,
+                                controlsF32Le: vtJob.controlsF32Le,
+                                windowCount: Int(vtJob.windowCount),
+                                modelURL: voxtunePack.modelURL,
+                                config: vtCfg
+                            )
+                        }
+                        try Task.checkCancellation()
+                        let vtCurves = SingeeCore.VoxTuneCurveInputBytes(
+                            windowCount: UInt32(vtPred.windowCount),
+                            deltaCentsF32Le: vtPred.deltaCentsF32Le,
+                            noteBoundaryProbsF32Le: vtPred.noteBoundaryProbsF32Le,
+                            noteCenterDeltaCentsF32Le: vtPred.noteCenterDeltaCentsF32Le
+                        )
+                        try SingeeCore.commitProjectVoxtuneCurveBytes(
+                            bundlePath: bundlePath,
+                            config: config,
+                            keySegments: keyHints,
+                            useCleanVocal: useCleanVocal,
+                            curves: vtCurves
+                        )
+                    }
+                } catch is CancellationError {
+                    throw CancellationError()
+                } catch {
+                    // Gracefully fall back to built-in pure-DSP pitch curve planner.
+                }
             }
             if let voxgluePack {
                 do {

@@ -96,6 +96,8 @@
     <string name="model_pack_voxglue_dfnet3_summary">약 34.4 MB (ONNX). DeepFilterNet3 클린 보컬에 맞춰 주파수 보상과 치찰음 가드레일을 최적화했으며 클린 보컬 사용 시 자동 우선 적용됩니다.</string>
     <string name="model_pack_voxglue_general_name">VoxGlue v4 스마트 믹스 글루 (일반 드라이 보컬)</string>
     <string name="model_pack_voxglue_general_summary">약 34.4 MB (ONNX). 반주 스펙트럼을 분석해 12밴드 다이내믹 EQ, 보컬 라이딩, 치찰음 제어, Abbey Road 리버브, 중역 덕킹을 생성합니다.</string>
+    <string name="model_pack_voxtune_name">VoxTune v1.1 신경망 피치 보정 (100 Hz)</string>
+    <string name="model_pack_voxtune_summary">약 10.8 MB (ONNX, CC BY-NC-SA 4.0 비상업적). 반주 화성과 원곡 멜로디를 참고해 자연스러운 비브라토를 유지하며 음정을 보정합니다.</string>
     <string name="model_status_downloading_fmt">다운로드 중 %1$s%%</string>
     <string name="model_status_failed">실패</string>
     <string name="model_status_not_installed">미설치</string>

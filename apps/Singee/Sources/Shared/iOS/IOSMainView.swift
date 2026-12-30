@@ -182,11 +182,11 @@ struct IOSOfflineModelsContentView: View {
             return L10n.fmt(
                 "shared.models.summary.ready_with_size",
                 store.readyCapabilityCount,
-                4,
+                5,
                 SingeeDiskUsage.formatBytes(store.modelsStorageBytes)
             )
         }
-        return L10n.fmt("shared.models.summary.ready_count", store.readyCapabilityCount, 4)
+        return L10n.fmt("shared.models.summary.ready_count", store.readyCapabilityCount, 5)
     }
 
     var body: some View {
@@ -220,6 +220,14 @@ struct IOSOfflineModelsContentView: View {
                     meta: store.fcpePackMetadata,
                     iconName: "tuningfork",
                     iconTint: SingeePalette.okGreen
+                )
+
+                singleCapabilityCard(
+                    entry: store.voxtunePackEntry,
+                    state: store.voxtunePackState,
+                    meta: store.voxtunePackMetadata,
+                    iconName: "waveform.path.ecg",
+                    iconTint: SingeePalette.vocalAccent
                 )
 
                 voxGlueBundleCard
@@ -319,8 +327,8 @@ struct IOSOfflineModelsContentView: View {
                         Spacer(minLength: 4)
                         statusPill(
                             text: readySummaryText,
-                            tint: store.readyCapabilityCount == 4 ? SingeePalette.okGreen : .secondary,
-                            isNeutral: store.readyCapabilityCount != 3
+                            tint: store.readyCapabilityCount == 5 ? SingeePalette.okGreen : .secondary,
+                            isNeutral: store.readyCapabilityCount != 5
                         )
                     }
                     Text(L10n.tr("shared.models.core_independent_short"))

@@ -73,6 +73,7 @@ object AndroidModelPackCatalog {
     const val STEM_VOCAL_REMOVAL_ID = "stem-mdx-inst-hq-3"
     const val VOCAL_DENOISE_ID = "denoise-dfnet3"
     const val PITCH_FCPE_ID = "pitch-fcpe"
+    const val PITCH_VOXTUNE_ID = "pitch-voxtune"
     const val VOXGLUE_GENERAL_ID = "mix-voxglue-v4"
     const val VOXGLUE_DFNET3_ID = "mix-voxglue-dfnet3-v4"
 
@@ -115,6 +116,19 @@ object AndroidModelPackCatalog {
             downloadUrl = null,
             expectedSha256 = "2dea8a5ab21a866afda0108f70931baf0db7396377cd2ff360982434a9affeba",
             preferredConfigFilename = "fcpe_config.json",
+        ),
+        AndroidModelPackEntry(
+            id = PITCH_VOXTUNE_ID,
+            version = "1.1.0",
+            displayNameRes = R.string.model_pack_voxtune_name,
+            summaryRes = R.string.model_pack_voxtune_summary,
+            weightsLicense = "CC BY-NC-SA 4.0",
+            attribution = "VoxTune v1.1 (Apache-2.0 code); weights trained on GTSinger / OpenSinger / M4Singer / VocalSet / Vocadito (CC BY-NC-SA 4.0, non-commercial only)",
+            nonCommercialOnly = true,
+            approxSizeBytes = 11_288_362L,
+            downloadUrl = null,
+            expectedSha256 = "391e9aa35b1de909458d1d762a2ca845fe88bafba722b193602a44b250b9b5d7",
+            preferredConfigFilename = "voxtune_config.json",
         ),
         AndroidModelPackEntry(
             id = VOXGLUE_GENERAL_ID,

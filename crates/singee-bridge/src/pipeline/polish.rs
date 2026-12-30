@@ -10,7 +10,7 @@ use singee_mix::infra::{SpectralRoomPurifier, StudioVocalChainProcessor};
 use singee_pitch::adapter as pitch_adapter;
 use singee_pitch::infra::{
     ChromaKeyAnalyzer, FormantPreservingPitchShifter, YinViterbiPitchEstimator,
-    compute_sibilant_mask,
+    build_voxtune_pitch_curve_v2, compute_sibilant_mask,
 };
 use singee_project::adapter as project_adapter;
 use singee_project::infra::fs::{
@@ -204,9 +204,14 @@ pub(crate) fn prepare_vocal_polish_stage(
     let stamp = file_stamp(&source_path);
     let cache_path = bundle_dir.join(PITCH_F0_CACHE_FILE);
 
-    let (frames, used_f0_cache) = if let Some(cached) =
-        try_load_f0_cache(&cache_path, source_kind, sample_rate_hz, total_frames, stamp, hop_ms)
-    {
+    let (frames, used_f0_cache) = if let Some(cached) = try_load_f0_cache(
+        &cache_path,
+        source_kind,
+        sample_rate_hz,
+        total_frames,
+        stamp,
+        hop_ms,
+    ) {
         (cached, true)
     } else {
         let estimator = YinViterbiPitchEstimator::new();
@@ -405,18 +410,37 @@ pub(crate) fn prepare_vocal_polish_stage(
         hop_ms,
         chromatic_guard,
     );
-    let tune_params = pitch_adapter::PitchTuneParams {
-        amount: config.pitch_amount,
-        speed: config.pitch_speed,
-        key_segments: active_segments,
-        overrides,
+    let curve_v2 = if let Some(vt) = super::voxtune::try_get_committed_voxtune_curve(
+        bundle_path,
+        &record,
+        used_clean_vocal_source,
+        config,
+        key_segments,
+        frames.len(),
+    ) {
+        build_voxtune_pitch_curve_v2(
+            &frames,
+            &notes,
+            &vt.delta_cents,
+            &vt.note_center_delta_cents,
+            config.pitch_amount,
+            config.high_note_support,
+            &sibilant_prob,
+        )
+    } else {
+        let tune_params = pitch_adapter::PitchTuneParams {
+            amount: config.pitch_amount,
+            speed: config.pitch_speed,
+            key_segments: active_segments,
+            overrides,
+        };
+        let curve_v2_params = pitch_adapter::PitchCurveV2Params {
+            base: &tune_params,
+            high_note_support: config.high_note_support,
+            sibilant_prob: &sibilant_prob,
+        };
+        pitch_adapter::build_pitch_curve_v2(&frames, &notes, &curve_v2_params, hop_ms)
     };
-    let curve_v2_params = pitch_adapter::PitchCurveV2Params {
-        base: &tune_params,
-        high_note_support: config.high_note_support,
-        sibilant_prob: &sibilant_prob,
-    };
-    let curve_v2 = pitch_adapter::build_pitch_curve_v2(&frames, &notes, &curve_v2_params, hop_ms);
     let curve = curve_v2.base;
     let formant_ratios = curve_v2.formant_ratios;
 
@@ -434,10 +458,10 @@ pub(crate) fn prepare_vocal_polish_stage(
     let frame_f0_hz: Vec<f32> = frames.iter().map(|f| f.frequency_hz).collect();
     let frame_conf: Vec<f32> = frames.iter().map(|f| f.confidence).collect();
 
-    let needs_pitch_shift = config.pitch_amount > 1e-4
-        && curve.ratios.iter().any(|&r| (r - 1.0).abs() > 1e-4);
-    let needs_formant_shift = config.high_note_support > 1e-4
-        && formant_ratios.iter().any(|&g| (g - 1.0).abs() > 1e-4);
+    let needs_pitch_shift =
+        config.pitch_amount > 1e-4 && curve.ratios.iter().any(|&r| (r - 1.0).abs() > 1e-4);
+    let needs_formant_shift =
+        config.high_note_support > 1e-4 && formant_ratios.iter().any(|&g| (g - 1.0).abs() > 1e-4);
     let tuned_mono = if needs_pitch_shift || needs_formant_shift {
         let shifter = FormantPreservingPitchShifter::new();
         shifter.shift_mono_v2(
@@ -573,12 +597,13 @@ pub(crate) fn render_project_vocal_polish_impl(
     } else {
         None
     };
-    let bgm_glue_ctx = aligned_bgm_mono.as_deref().map(|aligned| {
-        mix_adapter::AccompanimentGlueContext {
-            aligned_bgm_mono: aligned,
-            bgm_sample_rate_hz: sample_rate_hz,
-        }
-    });
+    let bgm_glue_ctx =
+        aligned_bgm_mono
+            .as_deref()
+            .map(|aligned| mix_adapter::AccompanimentGlueContext {
+                aligned_bgm_mono: aligned,
+                bgm_sample_rate_hz: sample_rate_hz,
+            });
 
     let polished_stereo = mix_adapter::polish_vocal_glued(
         &StudioVocalChainProcessor,

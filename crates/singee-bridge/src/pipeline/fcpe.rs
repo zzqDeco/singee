@@ -9,8 +9,8 @@ use singee_pitch::infra::{
 };
 use singee_project::adapter as project_adapter;
 use singee_project::infra::fs::{
-    BGM_INSTRUMENTAL_CACHE_FILE, FsProjectRepository, PITCH_F0_CACHE_FILE,
-    PITCH_REF_F0_CACHE_FILE, VOCAL_CLEAN_CACHE_FILE,
+    BGM_INSTRUMENTAL_CACHE_FILE, FsProjectRepository, PITCH_F0_CACHE_FILE, PITCH_REF_F0_CACHE_FILE,
+    VOCAL_CLEAN_CACHE_FILE,
 };
 
 use super::f0_cache::{
@@ -182,6 +182,7 @@ pub(crate) fn commit_project_fcpe_f0_bytes_impl(
     }
 
     if updated_any {
+        super::voxtune::clear_voxtune_cache();
         clear_stage_cache();
     }
     Ok(())

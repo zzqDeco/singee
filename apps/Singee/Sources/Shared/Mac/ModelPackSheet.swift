@@ -36,14 +36,14 @@ struct MacOfflineModelsManagerView: View {
             return L10n.fmt(
                 "shared.models.summary.ready_with_size",
                 String(store.readyCapabilityCount),
-                "4",
+                "5",
                 SingeeDiskUsage.formatBytes(store.modelsStorageBytes)
             )
         }
         return L10n.fmt(
             "shared.models.summary.ready_count",
             String(store.readyCapabilityCount),
-            "4"
+            "5"
         )
     }
 
@@ -83,6 +83,15 @@ struct MacOfflineModelsManagerView: View {
                     rowId: "row-capability-fcpe"
                 )
 
+                singleCapabilityCard(
+                    entry: store.voxtunePackEntry,
+                    state: store.voxtunePackState,
+                    meta: store.voxtunePackMetadata,
+                    iconName: "waveform.path.ecg",
+                    iconTint: SingeePalette.vocalAccent,
+                    rowId: "row-capability-voxtune"
+                )
+
                 voxGlueBundleCard
             }
 
@@ -116,7 +125,7 @@ struct MacOfflineModelsManagerView: View {
                         .font(.subheadline.weight(.semibold))
                     statusBadge(
                         readySummaryText,
-                        tint: store.readyCapabilityCount == 4 ? SingeePalette.okGreen : .secondary
+                        tint: store.readyCapabilityCount == 5 ? SingeePalette.okGreen : .secondary
                     )
                 }
                 Text(L10n.tr("shared.models.core_independent_short"))
