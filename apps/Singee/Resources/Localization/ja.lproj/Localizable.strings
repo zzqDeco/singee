@@ -35,7 +35,7 @@
 "ios.ai.echo.stage_mdx" = "残留伴奏楽器を分離中（{0}%）…";
 "ios.ai.echo.starting_dfnet3" = "DeepFilterNet3 ボーカルノイズ除去を開始中…";
 "ios.ai.polish.completed" = "ピッチ補正と仕上げが完了しました（{0}、音程 {1}¢ → {2}¢）。";
-"ios.ai.polish.completed_voxglue" = "ピッチ補正と仕上げが完了しました（VoxGlue v4 · {0}、音程 {1}¢ → {2}¢）。";
+"ios.ai.polish.completed_voxglue" = "ピッチ補正と仕上げが完了しました（VoxGlue v5 · {0}、音程 {1}¢ → {2}¢）。";
 "ios.ai.status.extracting_clean_vocal" = "クリーンボーカルを抽出中…";
 "ios.ai.status.polishing_vocal" = "音程解析とピッチ補正・仕上げ中…";
 "ios.ai.status.separating_bgm" = "伴奏を分離中…";
@@ -333,7 +333,7 @@
 "ios.settings.manage_model_packs" = "オフライン AI モデルパックを管理";
 "ios.settings.model_status.import_failed" = "読み込み失敗";
 "ios.settings.model_status.importing" = "読み込み中";
-"ios.settings.offline_ai_manage_subtitle" = "ボーカル分離・ノイズ除去・VoxGlue v4 スマートミックス";
+"ios.settings.offline_ai_manage_subtitle" = "ボーカル分離・ノイズ除去・VoxGlue v5 スマートミックス";
 "ios.settings.offline_models_footer" = "モデルパックなしでも録音・ミックス・自動ピッチ補正・書き出しをすべて利用できます。モデルを削除しても保存済みプロジェクトには影響しません。";
 "ios.settings.pending_license_count" = "{0} 件確認待ち";
 "ios.settings.platform_capabilities" = "プラットフォームと Apple 27 ML 機能";
@@ -498,7 +498,7 @@
 "mac.info.model_removed" = "「{0}」を削除しました。保存済みプロジェクトや元録音には影響ありません。";
 "mac.info.monitor_locked_speaker" = "内蔵スピーカー使用中のため、ハウリング防止でモニターをオフに固定しています。ヘッドホン接続後に有効にしてください。";
 "mac.info.polish_done" = "ピッチ補正と仕上げが完了しました（{0}、音程 {1}¢ → {2}¢、{3} 秒）。";
-"mac.info.polish_done_voxglue" = "ピッチ補正と仕上げが完了しました（VoxGlue v4 · {0}、音程 {1}¢ → {2}¢、{3} 秒）。";
+"mac.info.polish_done_voxglue" = "ピッチ補正と仕上げが完了しました（VoxGlue v5 · {0}、音程 {1}¢ → {2}¢、{3} 秒）。";
 "mac.info.project_renamed" = "プロジェクト名を変更しました。";
 "mac.info.project_trashed" = "プロジェクトをゴミ箱に入れました。";
 "mac.info.recording_saved_aligned" = "録音が完了し保存されました（推定ボーカル同期オフセット {0}）。";
@@ -869,9 +869,9 @@
 "models.error.stage_files_failed" = "モデルパックのファイルを一時配置できませんでした。";
 "models.pack.denoise_dfnet3.name" = "DeepFilterNet3 フルバンドボーカルノイズ除去（48 kHz）";
 "models.pack.denoise_dfnet3.summary" = "約 9.4 MB。48 kHz フルバンドのディープフィルタリング（210 万パラメータ）で、マイクのホワイトノイズや部屋の残響、非ボーカル成分を除去します。";
-"models.pack.mix_voxglue_dfnet3_v4.name" = "VoxGlue v4 スマートミックス融合（DFNet3 ノイズ除去専用）";
+"models.pack.mix_voxglue_dfnet3_v4.name" = "VoxGlue v5 スマートミックス融合（DFNet3 ノイズ除去専用）";
 "models.pack.mix_voxglue_dfnet3_v4.summary" = "約 17.4 MB（FP16）。DeepFilterNet3 でノイズ除去したドライボーカル向けに周波数補正と歯擦音ガードを最適化。ボーカルノイズ除去が有効な場合に自動で優先使用されます。";
-"models.pack.mix_voxglue_v4.name" = "VoxGlue v4 スマートミックス融合（汎用ドライボーカル）";
+"models.pack.mix_voxglue_v4.name" = "VoxGlue v5 スマートミックス融合（汎用ドライボーカル）";
 "models.pack.mix_voxglue_v4.summary" = "約 17.4 MB（FP16）。伴奏の周波数特性と空間に合わせて 12 バンド動的 EQ、ボーカルレベルライディング、ディエッシング、Abbey Road リバーブ、伴奏の中域ダッキングを自動生成します。";
 "models.pack.pitch_fcpe.name" = "FCPE ニューラルピッチトラッカー（16 kHz / 100 Hz）";
 "models.pack.pitch_fcpe.summary" = "約 20.7 MB（MIT ライセンス）。残響や回り込みに強いニューラル F0 推定により、リードボーカルと原曲メロディの両方の精度を高めます。";
@@ -943,7 +943,7 @@
 "shared.models.summary.ready_with_size" = "{0}/{1} 準備完了・{2}";
 "shared.models.voxglue_bundle.dfnet3_label" = "DFNet3（ノイズ除去ボーカル）";
 "shared.models.voxglue_bundle.general_label" = "General（標準ドライボーカル）";
-"shared.models.voxglue_bundle.name" = "VoxGlue v4 スマートミックス";
+"shared.models.voxglue_bundle.name" = "VoxGlue v5 スマートミックス";
 "shared.models.voxglue_bundle.partial_status" = "{0}/2 準備完了";
 "shared.models.voxglue_bundle.subweights" = "サブウェイト詳細（General + DFNet3）";
 "shared.models.voxglue_bundle.summary" = "生ドライボーカルとノイズ除去後ボーカルの両方に対応するオフライン神経ラウドネス＆帯域馴染ませ処理。";

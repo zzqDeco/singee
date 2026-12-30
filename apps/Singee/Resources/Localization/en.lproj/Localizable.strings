@@ -35,7 +35,7 @@
 "ios.ai.echo.stage_mdx" = "Removing residual backing instruments ({0}%)…";
 "ios.ai.echo.starting_dfnet3" = "Starting DeepFilterNet3 vocal denoise…";
 "ios.ai.polish.completed" = "Pitch correction & polish complete ({0}, pitch {1}¢ → {2}¢).";
-"ios.ai.polish.completed_voxglue" = "Pitch correction & polish complete (VoxGlue v4 · {0}, pitch {1}¢ → {2}¢).";
+"ios.ai.polish.completed_voxglue" = "Pitch correction & polish complete (VoxGlue v5 · {0}, pitch {1}¢ → {2}¢).";
 "ios.ai.status.extracting_clean_vocal" = "Extracting clean vocal…";
 "ios.ai.status.polishing_vocal" = "Analyzing pitch and polishing vocal…";
 "ios.ai.status.separating_bgm" = "Separating backing track…";
@@ -333,7 +333,7 @@
 "ios.settings.manage_model_packs" = "Manage Offline AI Model Packs";
 "ios.settings.model_status.import_failed" = "Import Failed";
 "ios.settings.model_status.importing" = "Importing";
-"ios.settings.offline_ai_manage_subtitle" = "Vocal removal · Denoise · VoxGlue v4 Smart Mix";
+"ios.settings.offline_ai_manage_subtitle" = "Vocal removal · Denoise · VoxGlue v5 Smart Mix";
 "ios.settings.offline_models_footer" = "Recording, mixing, auto pitch correction, and export work completely without model packs; removing models never affects saved projects.";
 "ios.settings.pending_license_count" = "{0} pending";
 "ios.settings.platform_capabilities" = "Platform & Apple 27 ML Capabilities";
@@ -498,7 +498,7 @@
 "mac.info.model_removed" = "Removed \"{0}\". Saved projects and original recordings are unaffected.";
 "mac.info.monitor_locked_speaker" = "Built-in speakers are active; live monitor is locked off to prevent feedback. Connect headphones to enable it.";
 "mac.info.polish_done" = "Pitch correction & polish complete ({0}, pitch {1}¢ → {2}¢, {3} s).";
-"mac.info.polish_done_voxglue" = "Pitch correction & polish complete (VoxGlue v4 · {0}, pitch {1}¢ → {2}¢, {3} s).";
+"mac.info.polish_done_voxglue" = "Pitch correction & polish complete (VoxGlue v5 · {0}, pitch {1}¢ → {2}¢, {3} s).";
 "mac.info.project_renamed" = "Project renamed.";
 "mac.info.project_trashed" = "Moved project to Trash.";
 "mac.info.recording_saved_aligned" = "Recording saved with estimated vocal alignment offset {0}.";
@@ -869,9 +869,9 @@
 "models.error.stage_files_failed" = "Failed to stage model pack files.";
 "models.pack.denoise_dfnet3.name" = "DeepFilterNet3 Full-Band Vocal Denoise (48 kHz)";
 "models.pack.denoise_dfnet3.summary" = "~9.4 MB. 48 kHz full-band neural deep filtering (2.1M parameters) that removes mic hiss, room reverb, and non-vocal bleed.";
-"models.pack.mix_voxglue_dfnet3_v4.name" = "VoxGlue v4 Smart Mix Glue (DFNet3 Denoised Edition)";
+"models.pack.mix_voxglue_dfnet3_v4.name" = "VoxGlue v5 Smart Mix Glue (DFNet3 Denoised Edition)";
 "models.pack.mix_voxglue_dfnet3_v4.summary" = "~17.4 MB (FP16). Tuned for DeepFilterNet3-denoised dry vocals with tonal compensation and de-ess guardrails; automatically preferred when vocal denoise is enabled.";
-"models.pack.mix_voxglue_v4.name" = "VoxGlue v4 Smart Mix Glue (General Dry Vocal)";
+"models.pack.mix_voxglue_v4.name" = "VoxGlue v5 Smart Mix Glue (General Dry Vocal)";
 "models.pack.mix_voxglue_v4.summary" = "~17.4 MB (FP16). Adapts to the backing track spectrum and space to generate 12-band dynamic EQ, vocal level riding, de-essing, Abbey Road reverb, and backing mid-scoop.";
 "models.pack.pitch_fcpe.name" = "FCPE Neural Pitch Tracker (16 kHz / 100 Hz)";
 "models.pack.pitch_fcpe.summary" = "~20.7 MB (MIT license). Reverb- and bleed-resistant neural F0 tracker improving pitch detection for both lead vocals and reference melodies.";
@@ -943,7 +943,7 @@
 "shared.models.summary.ready_with_size" = "{0}/{1} ready · {2}";
 "shared.models.voxglue_bundle.dfnet3_label" = "DFNet3 (Denoised Vocal)";
 "shared.models.voxglue_bundle.general_label" = "General (Raw Dry Vocal)";
-"shared.models.voxglue_bundle.name" = "VoxGlue v4 Smart Mix";
+"shared.models.voxglue_bundle.name" = "VoxGlue v5 Smart Mix";
 "shared.models.voxglue_bundle.partial_status" = "{0}/2 Ready";
 "shared.models.voxglue_bundle.subweights" = "Sub-weights (General + DFNet3)";
 "shared.models.voxglue_bundle.summary" = "Offline neural loudness balance and spectral glue for both raw and denoised dry vocals.";

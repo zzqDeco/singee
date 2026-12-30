@@ -283,17 +283,17 @@ class AndroidDspAndMemoryRegressionTest {
     }
 
     @Test
-    fun voxGlueCatalogIs043AndOnnxConfigSupportsV4AndV5GlobalParams() {
+    fun voxGlueCatalogIs050AndOnnxConfigSupportsV4AndV5GlobalParams() {
         val general = AndroidModelPackCatalog.entry(AndroidModelPackCatalog.VOXGLUE_GENERAL_ID)
         val dfnet3 = AndroidModelPackCatalog.entry(AndroidModelPackCatalog.VOXGLUE_DFNET3_ID)
         assertNotNull(general)
         assertNotNull(dfnet3)
-        assertEquals("0.4.3", general!!.version)
-        assertEquals("0.4.3", dfnet3!!.version)
-        assertTrue(general.attribution.contains("VoxGlue v4.3"))
-        assertTrue(dfnet3.attribution.contains("VoxGlue v4.3"))
+        assertEquals("0.5.0", general!!.version)
+        assertEquals("0.5.0", dfnet3!!.version)
+        assertTrue(general.attribution.contains("VoxGlue v5.0"))
+        assertTrue(dfnet3.attribution.contains("VoxGlue v5.0"))
 
         assertEquals(10, VoxGlueOnnxConfig.defaultV4.numGlobalParams)
-        assertEquals(13, VoxGlueOnnxConfig(numGlobalParams = 13).numGlobalParams)
+        assertEquals(13, VoxGlueOnnxConfig().numGlobalParams)
     }
 }

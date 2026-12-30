@@ -92,10 +92,10 @@
     <string name="model_pack_fcpe_summary">Ca. 41,3 MB (ONNX, MIT-Lizenz). Hall- und Übersprechresistente neuronale F0-Erkennung.</string>
     <string name="model_pack_stem_name">UVR MDX-Net Begleitungstrennung (Inst HQ 3)</string>
     <string name="model_pack_stem_summary">Ca. 64 MB (ONNX). Trennt reine Begleitung offline und hilft beim Entfernen von Übersprechen.</string>
-    <string name="model_pack_voxglue_dfnet3_name">VoxGlue v4 Smart-Mix-Einbettung (DFNet3-Edition)</string>
-    <string name="model_pack_voxglue_dfnet3_summary">Ca. 34,4 MB (ONNX). Speziell für DeepFilterNet3-bereinigte Stimmen mit Frequenzkompensation und Zischlautschutz abgestimmt; automatisch priorisiert.</string>
-    <string name="model_pack_voxglue_general_name">VoxGlue v4 Smart-Mix-Einbettung (Allgemeine trockene Stimme)</string>
-    <string name="model_pack_voxglue_general_summary">Ca. 34,4 MB (ONNX). Analysiert das Begleitspektrum für 12-Band-Dynamic-EQ, Pegelautomatik, De-Essing, Abbey-Road-Hall und Mitten-Ducking.</string>
+    <string name="model_pack_voxglue_dfnet3_name">VoxGlue v5 Smart-Mix-Einbettung (DFNet3-Edition)</string>
+    <string name="model_pack_voxglue_dfnet3_summary">Ca. 39,8 MB (ONNX). Speziell für DeepFilterNet3-bereinigte Stimmen mit Frequenzkompensation und Zischlautschutz abgestimmt; automatisch priorisiert.</string>
+    <string name="model_pack_voxglue_general_name">VoxGlue v5 Smart-Mix-Einbettung (Allgemeine trockene Stimme)</string>
+    <string name="model_pack_voxglue_general_summary">Ca. 39,8 MB (ONNX). Analysiert das Begleitspektrum für 12-Band-Dynamic-EQ, Pegelautomatik, De-Essing, Abbey-Road-Hall und Mitten-Ducking.</string>
     <string name="model_pack_voxtune_name">VoxTune v1.1 Neuronale Tonhöhenkorrektur (100 Hz)</string>
     <string name="model_pack_voxtune_summary">Ca. 10,8 MB (ONNX, CC BY-NC-SA 4.0, nicht-kommerziell). Begleitungsbewusste neuronale Tonhöhenkorrektur mit natürlichem Vibrato.</string>
     <string name="model_status_downloading_fmt">Wird geladen %1$s%%</string>
@@ -315,7 +315,7 @@
     <string name="settings_storage_title">Speicher</string>
     <string name="settings_studio_audio_subtitle">Standardstil &amp; KI-Bereinigung</string>
     <string name="settings_support_faq">Support &amp; FAQ</string>
-    <string name="settings_voxglue_bundle_name">VoxGlue v4 Smart-Mix</string>
+    <string name="settings_voxglue_bundle_name">VoxGlue v5 Smart-Mix</string>
     <string name="settings_voxglue_bundle_summary">Lokales neuronales Lautheits- und Spektral-Glue für rohe und entrauschte Gesangsspuren.</string>
     <string name="settings_voxglue_dfnet3_short">DFNet3 (.onnx)</string>
     <string name="settings_voxglue_general_short">General (.onnx)</string>

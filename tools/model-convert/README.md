@@ -26,7 +26,7 @@ python3 ops/manifest.py verify-model-manifest --manifest .runtime/models/denoise
 ```
 
 ### `convert_voxglue_to_coreai.py` (`mix-voxglue-v4`, `mix-voxglue-dfnet3-v4`)
-Converts trained `VoxGlue v4` (`v4_moe`, 171-dim 50 Hz features, Console v4) PyTorch checkpoints into FP16 Apple 27 CoreAI `.aimodel` packs (`~17.3 MiB` each, FP32 I/O), verifies FP16-vs-FP32 numerical parity, emits `voxglue_config.json`, `pack_meta.json`, and `model-manifest.json`, and can atomically install into `~/Library/Application Support/Singee/Models/<pack_id>/`:
+Converts trained `VoxGlue v5` (`v5_factored_moe`, 171-dim 50 Hz features, Console v5, 13 global params) PyTorch checkpoints into FP16 Apple 27 CoreAI `.aimodel` packs (`~20.0 MiB` each, FP32 I/O), verifies FP16-vs-FP32 numerical parity, emits `voxglue_config.json`, `pack_meta.json`, and `model-manifest.json`, and can atomically install into `~/Library/Application Support/Singee/Models/<pack_id>/`:
 
 ```sh
 .runtime/ml-venv/bin/python tools/model-convert/convert_voxglue_to_coreai.py \

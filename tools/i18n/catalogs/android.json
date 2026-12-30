@@ -837,40 +837,40 @@
     "de": "Ca. 64 MB (ONNX). Trennt reine Begleitung offline und hilft beim Entfernen von Übersprechen."
   },
   "model_pack_voxglue_dfnet3_name": {
-    "zh-Hans": "VoxGlue v4 智能混音融合（DFNet3 净声专版）",
-    "zh-Hant": "VoxGlue v4 智能混音融合（DFNet3 淨聲專版）",
-    "en": "VoxGlue v4 Smart Mix Glue (DFNet3 Clean Vocal Edition)",
-    "ja": "VoxGlue v4 スマートミックス融合（DFNet3 浄音専用）",
-    "ko": "VoxGlue v4 스마트 믹스 글루 (DFNet3 클린 보컬 전용)",
-    "fr": "VoxGlue v4 Fusion de mixage IA (Édition DFNet3)",
-    "de": "VoxGlue v4 Smart-Mix-Einbettung (DFNet3-Edition)"
+    "zh-Hans": "VoxGlue v5 智能混音融合（DFNet3 净声专版）",
+    "zh-Hant": "VoxGlue v5 智能混音融合（DFNet3 淨聲專版）",
+    "en": "VoxGlue v5 Smart Mix Glue (DFNet3 Clean Vocal Edition)",
+    "ja": "VoxGlue v5 スマートミックス融合（DFNet3 浄音専用）",
+    "ko": "VoxGlue v5 스마트 믹스 글루 (DFNet3 클린 보컬 전용)",
+    "fr": "VoxGlue v5 Fusion de mixage IA (Édition DFNet3)",
+    "de": "VoxGlue v5 Smart-Mix-Einbettung (DFNet3-Edition)"
   },
   "model_pack_voxglue_dfnet3_summary": {
-    "zh-Hans": "约 34.4 MB（ONNX），专为 DeepFilterNet3 净声干声微调频响补偿与齿音护栏，启用人声净声时自动优先调用。",
-    "zh-Hant": "約 34.4 MB（ONNX），專為 DeepFilterNet3 淨聲乾聲微調頻響補償與齒音護欄，啓用人聲淨聲時自動優先調用。",
-    "en": "~34.4 MB (ONNX). Tuned specifically for DeepFilterNet3 clean vocals with spectral compensation and sibilance guardrails; auto-prioritized when clean vocal is active.",
-    "ja": "約 34.4 MB（ONNX）。DeepFilterNet3 処理済みボーカル向けに周波数補正と歯擦音ガードを最適化し、浄音有効時に自動優先されます。",
-    "ko": "약 34.4 MB (ONNX). DeepFilterNet3 클린 보컬에 맞춰 주파수 보상과 치찰음 가드레일을 최적화했으며 클린 보컬 사용 시 자동 우선 적용됩니다.",
-    "fr": "Env. 34,4 Mo (ONNX). Calibré pour les voix nettoyées par DeepFilterNet3 avec compensation spectrale et contrôle des sibilantes ; priorisé automatiquement.",
-    "de": "Ca. 34,4 MB (ONNX). Speziell für DeepFilterNet3-bereinigte Stimmen mit Frequenzkompensation und Zischlautschutz abgestimmt; automatisch priorisiert."
+    "zh-Hans": "约 39.8 MB（ONNX），专为 DeepFilterNet3 净声干声微调频响补偿与齿音护栏，启用人声净声时自动优先调用。",
+    "zh-Hant": "約 39.8 MB（ONNX），專為 DeepFilterNet3 淨聲乾聲微調頻響補償與齒音護欄，啓用人聲淨聲時自動優先調用。",
+    "en": "~39.8 MB (ONNX). Tuned specifically for DeepFilterNet3 clean vocals with spectral compensation and sibilance guardrails; auto-prioritized when clean vocal is active.",
+    "ja": "約 39.8 MB（ONNX）。DeepFilterNet3 処理済みボーカル向けに周波数補正と歯擦音ガードを最適化し、浄音有効時に自動優先されます。",
+    "ko": "약 39.8 MB (ONNX). DeepFilterNet3 클린 보컬에 맞춰 주파수 보상과 치찰음 가드레일을 최적화했으며 클린 보컬 사용 시 자동 우선 적용됩니다.",
+    "fr": "Env. 39,8 Mo (ONNX). Calibré pour les voix nettoyées par DeepFilterNet3 avec compensation spectrale et contrôle des sibilantes ; priorisé automatiquement.",
+    "de": "Ca. 39,8 MB (ONNX). Speziell für DeepFilterNet3-bereinigte Stimmen mit Frequenzkompensation und Zischlautschutz abgestimmt; automatisch priorisiert."
   },
   "model_pack_voxglue_general_name": {
-    "zh-Hans": "VoxGlue v4 智能混音融合（通用干声）",
-    "zh-Hant": "VoxGlue v4 智能混音融合（通用乾聲）",
-    "en": "VoxGlue v4 Smart Mix Glue (General Dry Vocal)",
-    "ja": "VoxGlue v4 スマートミックス融合（汎用ドライボーカル）",
-    "ko": "VoxGlue v4 스마트 믹스 글루 (일반 드라이 보컬)",
-    "fr": "VoxGlue v4 Fusion de mixage IA (Voix sèche générale)",
-    "de": "VoxGlue v4 Smart-Mix-Einbettung (Allgemeine trockene Stimme)"
+    "zh-Hans": "VoxGlue v5 智能混音融合（通用干声）",
+    "zh-Hant": "VoxGlue v5 智能混音融合（通用乾聲）",
+    "en": "VoxGlue v5 Smart Mix Glue (General Dry Vocal)",
+    "ja": "VoxGlue v5 スマートミックス融合（汎用ドライボーカル）",
+    "ko": "VoxGlue v5 스마트 믹스 글루 (일반 드라이 보컬)",
+    "fr": "VoxGlue v5 Fusion de mixage IA (Voix sèche générale)",
+    "de": "VoxGlue v5 Smart-Mix-Einbettung (Allgemeine trockene Stimme)"
   },
   "model_pack_voxglue_general_summary": {
-    "zh-Hans": "约 34.4 MB（ONNX），结合伴奏频谱生成 12 段动态 EQ、电平骑乘、齿音控制、Abbey Road 混响与伴奏中频避让。",
-    "zh-Hant": "約 34.4 MB（ONNX），結合伴奏頻譜生成 12 段動態 EQ、電平騎乘、齒音控制、Abbey Road 殘響與伴奏中頻避讓。",
-    "en": "~34.4 MB (ONNX). Analyzes backing spectrum for 12-band dynamic EQ, vocal riding, de-essing, Abbey Road reverb, and midrange ducking.",
-    "ja": "約 34.4 MB（ONNX）。伴奏スペクトルを解析し、12バンド動的EQ・レベル自動追従・ディエッサー・Abbey Road リバーブ・中域ダッキングを生成します。",
-    "ko": "약 34.4 MB (ONNX). 반주 스펙트럼을 분석해 12밴드 다이내믹 EQ, 보컬 라이딩, 치찰음 제어, Abbey Road 리버브, 중역 덕킹을 생성합니다.",
-    "fr": "Env. 34,4 Mo (ONNX). Analyse le spectre de l'accompagnement pour EQ dynamique 12 bandes, gain vocal, dé-esseur, réverbération Abbey Road et creusement médium.",
-    "de": "Ca. 34,4 MB (ONNX). Analysiert das Begleitspektrum für 12-Band-Dynamic-EQ, Pegelautomatik, De-Essing, Abbey-Road-Hall und Mitten-Ducking."
+    "zh-Hans": "约 39.8 MB（ONNX），结合伴奏频谱生成 12 段动态 EQ、电平骑乘、齿音控制、Abbey Road 混响与伴奏中频避让。",
+    "zh-Hant": "約 39.8 MB（ONNX），結合伴奏頻譜生成 12 段動態 EQ、電平騎乘、齒音控制、Abbey Road 殘響與伴奏中頻避讓。",
+    "en": "~39.8 MB (ONNX). Analyzes backing spectrum for 12-band dynamic EQ, vocal riding, de-essing, Abbey Road reverb, and midrange ducking.",
+    "ja": "約 39.8 MB（ONNX）。伴奏スペクトルを解析し、12バンド動的EQ・レベル自動追従・ディエッサー・Abbey Road リバーブ・中域ダッキングを生成します。",
+    "ko": "약 39.8 MB (ONNX). 반주 스펙트럼을 분석해 12밴드 다이내믹 EQ, 보컬 라이딩, 치찰음 제어, Abbey Road 리버브, 중역 덕킹을 생성합니다.",
+    "fr": "Env. 39,8 Mo (ONNX). Analyse le spectre de l'accompagnement pour EQ dynamique 12 bandes, gain vocal, dé-esseur, réverbération Abbey Road et creusement médium.",
+    "de": "Ca. 39,8 MB (ONNX). Analysiert das Begleitspektrum für 12-Band-Dynamic-EQ, Pegelautomatik, De-Essing, Abbey-Road-Hall und Mitten-Ducking."
   },
   "model_status_downloading_fmt": {
     "zh-Hans": "下载中 {0}%",
@@ -2826,13 +2826,13 @@
     "de": "Support & FAQ"
   },
   "settings_voxglue_bundle_name": {
-    "zh-Hans": "VoxGlue v4 智能混音",
-    "zh-Hant": "VoxGlue v4 智慧混音",
-    "en": "VoxGlue v4 Smart Mix",
-    "ja": "VoxGlue v4 スマートミックス",
-    "ko": "VoxGlue v4 스마트 믹스",
-    "fr": "Mixage intelligent VoxGlue v4",
-    "de": "VoxGlue v4 Smart-Mix"
+    "zh-Hans": "VoxGlue v5 智能混音",
+    "zh-Hant": "VoxGlue v5 智慧混音",
+    "en": "VoxGlue v5 Smart Mix",
+    "ja": "VoxGlue v5 スマートミックス",
+    "ko": "VoxGlue v5 스마트 믹스",
+    "fr": "Mixage intelligent VoxGlue v5",
+    "de": "VoxGlue v5 Smart-Mix"
   },
   "settings_voxglue_bundle_summary": {
     "zh-Hans": "离线神经响度平衡与频段贴合，同时覆盖原生干声与降噪后人声。",

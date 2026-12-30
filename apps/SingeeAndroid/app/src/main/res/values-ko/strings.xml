@@ -92,10 +92,10 @@
     <string name="model_pack_fcpe_summary">약 41.3 MB (ONNX, MIT 라이선스). 잔향과 유입음에 강한 신경망 F0 추적으로 보컬과 원곡 멜로디의 정확도를 높입니다.</string>
     <string name="model_pack_stem_name">UVR MDX-Net 반주 분리 (Inst HQ 3)</string>
     <string name="model_pack_stem_summary">약 64 MB (ONNX). 오프라인으로 원곡에서 순수 반주를 분리하고 스피커 유입음을 제거합니다.</string>
-    <string name="model_pack_voxglue_dfnet3_name">VoxGlue v4 스마트 믹스 글루 (DFNet3 클린 보컬 전용)</string>
-    <string name="model_pack_voxglue_dfnet3_summary">약 34.4 MB (ONNX). DeepFilterNet3 클린 보컬에 맞춰 주파수 보상과 치찰음 가드레일을 최적화했으며 클린 보컬 사용 시 자동 우선 적용됩니다.</string>
-    <string name="model_pack_voxglue_general_name">VoxGlue v4 스마트 믹스 글루 (일반 드라이 보컬)</string>
-    <string name="model_pack_voxglue_general_summary">약 34.4 MB (ONNX). 반주 스펙트럼을 분석해 12밴드 다이내믹 EQ, 보컬 라이딩, 치찰음 제어, Abbey Road 리버브, 중역 덕킹을 생성합니다.</string>
+    <string name="model_pack_voxglue_dfnet3_name">VoxGlue v5 스마트 믹스 글루 (DFNet3 클린 보컬 전용)</string>
+    <string name="model_pack_voxglue_dfnet3_summary">약 39.8 MB (ONNX). DeepFilterNet3 클린 보컬에 맞춰 주파수 보상과 치찰음 가드레일을 최적화했으며 클린 보컬 사용 시 자동 우선 적용됩니다.</string>
+    <string name="model_pack_voxglue_general_name">VoxGlue v5 스마트 믹스 글루 (일반 드라이 보컬)</string>
+    <string name="model_pack_voxglue_general_summary">약 39.8 MB (ONNX). 반주 스펙트럼을 분석해 12밴드 다이내믹 EQ, 보컬 라이딩, 치찰음 제어, Abbey Road 리버브, 중역 덕킹을 생성합니다.</string>
     <string name="model_pack_voxtune_name">VoxTune v1.1 신경망 피치 보정 (100 Hz)</string>
     <string name="model_pack_voxtune_summary">약 10.8 MB (ONNX, CC BY-NC-SA 4.0 비상업적). 반주 화성과 원곡 멜로디를 참고해 자연스러운 비브라토를 유지하며 음정을 보정합니다.</string>
     <string name="model_status_downloading_fmt">다운로드 중 %1$s%%</string>
@@ -315,7 +315,7 @@
     <string name="settings_storage_title">저장 공간</string>
     <string name="settings_studio_audio_subtitle">기본 보정 스타일 및 AI 정리</string>
     <string name="settings_support_faq">지원 및 FAQ</string>
-    <string name="settings_voxglue_bundle_name">VoxGlue v4 스마트 믹스</string>
+    <string name="settings_voxglue_bundle_name">VoxGlue v5 스마트 믹스</string>
     <string name="settings_voxglue_bundle_summary">원본 드라이 보컬과 노이즈 제거 보컬 모두를 지원하는 오프라인 신경망 라우드니스 및 대역 블렌딩.</string>
     <string name="settings_voxglue_dfnet3_short">DFNet3 (.onnx)</string>
     <string name="settings_voxglue_general_short">General (.onnx)</string>

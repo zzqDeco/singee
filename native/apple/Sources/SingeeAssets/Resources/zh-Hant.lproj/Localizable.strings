@@ -35,7 +35,7 @@
 "ios.ai.echo.stage_mdx" = "分離殘留伴奏樂器（{0}%）…";
 "ios.ai.echo.starting_dfnet3" = "正在啓動 DeepFilterNet3 人聲淨噪…";
 "ios.ai.polish.completed" = "修音與潤色完成（{0}，音准 {1}¢ → {2}¢）。";
-"ios.ai.polish.completed_voxglue" = "修音與潤色完成（VoxGlue v4 · {0}，音准 {1}¢ → {2}¢）。";
+"ios.ai.polish.completed_voxglue" = "修音與潤色完成（VoxGlue v5 · {0}，音准 {1}¢ → {2}¢）。";
 "ios.ai.status.extracting_clean_vocal" = "正在提取乾淨人聲…";
 "ios.ai.status.polishing_vocal" = "正在分析音高與修音潤色…";
 "ios.ai.status.separating_bgm" = "正在分離伴奏…";
@@ -333,7 +333,7 @@
 "ios.settings.manage_model_packs" = "管理離線 AI 模型包";
 "ios.settings.model_status.import_failed" = "匯入失敗";
 "ios.settings.model_status.importing" = "匯入中";
-"ios.settings.offline_ai_manage_subtitle" = "伴奏人聲分離 · 人聲降噪 · VoxGlue v4 智慧混音";
+"ios.settings.offline_ai_manage_subtitle" = "伴奏人聲分離 · 人聲降噪 · VoxGlue v5 智慧混音";
 "ios.settings.offline_models_footer" = "零模型包也可完整使用錄音、混音、自動修音與匯出；移除模型不會影響已儲存作品。";
 "ios.settings.pending_license_count" = "{0} 待確認";
 "ios.settings.platform_capabilities" = "平台與 Apple 27 ML 能力";
@@ -498,7 +498,7 @@
 "mac.info.model_removed" = "已移除「{0}」，已儲存的作品與原始錄音不受影響。";
 "mac.info.monitor_locked_speaker" = "當前正在使用內置揚聲器，為防止嘯叫已鎖定關閉耳返。請佩戴耳機後再開啓。";
 "mac.info.polish_done" = "修音與潤色完成（{0}，音准 {1}¢ → {2}¢，耗時 {3} 秒）。";
-"mac.info.polish_done_voxglue" = "修音與潤色完成（VoxGlue v4 · {0}，音准 {1}¢ → {2}¢，耗時 {3} 秒）。";
+"mac.info.polish_done_voxglue" = "修音與潤色完成（VoxGlue v5 · {0}，音准 {1}¢ → {2}¢，耗時 {3} 秒）。";
 "mac.info.project_renamed" = "作品已重命名。";
 "mac.info.project_trashed" = "已將作品移至廢紙簍。";
 "mac.info.recording_saved_aligned" = "錄制完成，已自動儲存並估算人聲對齊偏移 {0}。";
@@ -869,9 +869,9 @@
 "models.error.stage_files_failed" = "無法暫存模型包檔案。";
 "models.pack.denoise_dfnet3.name" = "DeepFilterNet3 全頻帶人聲淨噪（48 kHz）";
 "models.pack.denoise_dfnet3.summary" = "約 9.4 MB，48 kHz 全頻帶神經網路深度濾波（210 萬參數），消除唱歌時的麥克風底噪、房間殘響與非人聲殘餘。";
-"models.pack.mix_voxglue_dfnet3_v4.name" = "VoxGlue v4 智能混音融合（DFNet3 淨聲專版）";
+"models.pack.mix_voxglue_dfnet3_v4.name" = "VoxGlue v5 智能混音融合（DFNet3 淨聲專版）";
 "models.pack.mix_voxglue_dfnet3_v4.summary" = "約 17.4 MB（FP16），專為 DeepFilterNet3 淨聲後的乾聲微調頻響補償與齒音護欄，開啓人聲淨聲時自動優先啓用。";
-"models.pack.mix_voxglue_v4.name" = "VoxGlue v4 智能混音融合（通用乾聲）";
+"models.pack.mix_voxglue_v4.name" = "VoxGlue v5 智能混音融合（通用乾聲）";
 "models.pack.mix_voxglue_v4.summary" = "約 17.4 MB（FP16），結合伴奏頻譜與空間實時生成 12 段動態 EQ、人聲電平騎乘、齒音控制、Abbey Road 殘響與伴奏中頻避讓。";
 "models.pack.pitch_fcpe.name" = "FCPE 神經音高追蹤（16 kHz / 100 Hz）";
 "models.pack.pitch_fcpe.summary" = "約 20.7 MB（MIT 授權），抗殘響與串音的神經基頻偵測，同時提升乾聲與原唱參考旋律的修音準確度。";
@@ -943,7 +943,7 @@
 "shared.models.summary.ready_with_size" = "已就緒 {0}/{1} · {2}";
 "shared.models.voxglue_bundle.dfnet3_label" = "降噪人聲權重（DFNet3）";
 "shared.models.voxglue_bundle.general_label" = "通用乾聲權重（General）";
-"shared.models.voxglue_bundle.name" = "VoxGlue v4 智慧混音";
+"shared.models.voxglue_bundle.name" = "VoxGlue v5 智慧混音";
 "shared.models.voxglue_bundle.partial_status" = "已就緒 {0}/2";
 "shared.models.voxglue_bundle.subweights" = "子權重明細（General + DFNet3）";
 "shared.models.voxglue_bundle.summary" = "離線神經響度平衡與頻段貼合，同時涵蓋原生乾聲與降噪後人聲。";

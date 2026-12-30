@@ -35,7 +35,7 @@
 "ios.ai.echo.stage_mdx" = "잔여 반주 악기 분리 중 ({0}%)…";
 "ios.ai.echo.starting_dfnet3" = "DeepFilterNet3 보컬 노이즈 제거 시작 중…";
 "ios.ai.polish.completed" = "음정 보정 및 톤 보정 완료 ({0}, 음정 {1}¢ → {2}¢).";
-"ios.ai.polish.completed_voxglue" = "음정 보정 및 톤 보정 완료 (VoxGlue v4 · {0}, 음정 {1}¢ → {2}¢).";
+"ios.ai.polish.completed_voxglue" = "음정 보정 및 톤 보정 완료 (VoxGlue v5 · {0}, 음정 {1}¢ → {2}¢).";
 "ios.ai.status.extracting_clean_vocal" = "깨끗한 보컬 추출 중…";
 "ios.ai.status.polishing_vocal" = "음높이 분석 및 음정 보정 중…";
 "ios.ai.status.separating_bgm" = "반주 분리 중…";
@@ -333,7 +333,7 @@
 "ios.settings.manage_model_packs" = "오프라인 AI 모델 팩 관리";
 "ios.settings.model_status.import_failed" = "가져오기 실패";
 "ios.settings.model_status.importing" = "가져오는 중";
-"ios.settings.offline_ai_manage_subtitle" = "보컬 분리 · 노이즈 제거 · VoxGlue v4 스마트 믹스";
+"ios.settings.offline_ai_manage_subtitle" = "보컬 분리 · 노이즈 제거 · VoxGlue v5 스마트 믹스";
 "ios.settings.offline_models_footer" = "모델 팩 없이도 녹음, 믹싱, 자동 음정 보정 및 내보내기를 모두 사용할 수 있으며, 모델을 제거해도 저장된 프로젝트에 영향을 주지 않습니다.";
 "ios.settings.pending_license_count" = "{0}개 확인 대기";
 "ios.settings.platform_capabilities" = "플랫폼 및 Apple 27 ML 기능";
@@ -498,7 +498,7 @@
 "mac.info.model_removed" = "'{0}'을(를) 제거했습니다. 저장된 프로젝트와 원본 녹음은 영향을 받지 않습니다.";
 "mac.info.monitor_locked_speaker" = "내장 스피커 사용 중 하울링 방지를 위해 실시간 모니터가 꺼짐으로 고정되어 있습니다. 헤드폰 연결 후 켜주세요.";
 "mac.info.polish_done" = "음정 보정 및 다듬기 완료 ({0}, 음정 {1}¢ → {2}¢, {3}초).";
-"mac.info.polish_done_voxglue" = "음정 보정 및 다듬기 완료 (VoxGlue v4 · {0}, 음정 {1}¢ → {2}¢, {3}초).";
+"mac.info.polish_done_voxglue" = "음정 보정 및 다듬기 완료 (VoxGlue v5 · {0}, 음정 {1}¢ → {2}¢, {3}초).";
 "mac.info.project_renamed" = "프로젝트 이름을 변경했습니다.";
 "mac.info.project_trashed" = "프로젝트를 휴지통으로 이동했습니다.";
 "mac.info.recording_saved_aligned" = "녹음이 자동 저장되었으며 보컬 정렬 오프셋이 {0}로 추정되었습니다.";
@@ -869,9 +869,9 @@
 "models.error.stage_files_failed" = "모델 팩 파일을 임시 준비하지 못했습니다.";
 "models.pack.denoise_dfnet3.name" = "DeepFilterNet3 풀밴드 보컬 노이즈 제거 (48 kHz)";
 "models.pack.denoise_dfnet3.summary" = "약 9.4 MB. 48 kHz 풀밴드 신경망 딥 필터링(210만 파라미터)으로 마이크 노이즈, 실내 잔향 및 비보컬 잔여음을 제거합니다.";
-"models.pack.mix_voxglue_dfnet3_v4.name" = "VoxGlue v4 스마트 믹스 글루 (DFNet3 정제 전용)";
+"models.pack.mix_voxglue_dfnet3_v4.name" = "VoxGlue v5 스마트 믹스 글루 (DFNet3 정제 전용)";
 "models.pack.mix_voxglue_dfnet3_v4.summary" = "약 17.4 MB(FP16). DeepFilterNet3로 정제된 드라이 보컬에 맞춰 주파수 보상과 치찰음 보호를 최적화했으며, 보컬 노이즈 제거가 켜져 있으면 자동으로 우선 적용됩니다.";
-"models.pack.mix_voxglue_v4.name" = "VoxGlue v4 스마트 믹스 글루 (범용 드라이 보컬)";
+"models.pack.mix_voxglue_v4.name" = "VoxGlue v5 스마트 믹스 글루 (범용 드라이 보컬)";
 "models.pack.mix_voxglue_v4.summary" = "약 17.4 MB(FP16). 반주 스펙트럼과 공간에 맞춰 12밴드 다이내믹 EQ, 보컬 레벨 라이딩, 치찰음 제어, Abbey Road 리버브 및 반주 중역대 덕킹을 생성합니다.";
 "models.pack.pitch_fcpe.name" = "FCPE 신경망 피치 트래커 (16 kHz / 100 Hz)";
 "models.pack.pitch_fcpe.summary" = "약 20.7 MB (MIT 라이선스). 잔향과 유입음에 강한 신경망 F0 추적으로 리드 보컬과 원곡 멜로디의 음정 인식 정확도를 높입니다.";
@@ -943,7 +943,7 @@
 "shared.models.summary.ready_with_size" = "{0}/{1} 준비됨 · {2}";
 "shared.models.voxglue_bundle.dfnet3_label" = "DFNet3 (노이즈 제거 보컬)";
 "shared.models.voxglue_bundle.general_label" = "General (일반 드라이 보컬)";
-"shared.models.voxglue_bundle.name" = "VoxGlue v4 스마트 믹스";
+"shared.models.voxglue_bundle.name" = "VoxGlue v5 스마트 믹스";
 "shared.models.voxglue_bundle.partial_status" = "{0}/2 준비됨";
 "shared.models.voxglue_bundle.subweights" = "하위 가중치 상세 (General + DFNet3)";
 "shared.models.voxglue_bundle.summary" = "원본 드라이 보컬과 노이즈 제거 보컬 모두를 지원하는 오프라인 신경망 라우드니스 및 대역 블렌딩.";

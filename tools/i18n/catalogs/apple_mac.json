@@ -1323,13 +1323,13 @@
     "de": "Tonhöhenkorrektur & Veredelung fertig ({0}, Intonation {1}¢ → {2}¢, {3} s)."
   },
   "mac.info.polish_done_voxglue": {
-    "zh-Hans": "修音与润色完成（VoxGlue v4 · {0}，音准 {1}¢ → {2}¢，耗时 {3} 秒）。",
-    "zh-Hant": "修音與潤色完成（VoxGlue v4 · {0}，音准 {1}¢ → {2}¢，耗時 {3} 秒）。",
-    "en": "Pitch correction & polish complete (VoxGlue v4 · {0}, pitch {1}¢ → {2}¢, {3} s).",
-    "ja": "ピッチ補正と仕上げが完了しました（VoxGlue v4 · {0}、音程 {1}¢ → {2}¢、{3} 秒）。",
-    "ko": "음정 보정 및 다듬기 완료 (VoxGlue v4 · {0}, 음정 {1}¢ → {2}¢, {3}초).",
-    "fr": "Correction et polissage terminés (VoxGlue v4 · {0}, justesse {1}¢ → {2}¢, {3} s).",
-    "de": "Tonhöhenkorrektur & Veredelung fertig (VoxGlue v4 · {0}, Intonation {1}¢ → {2}¢, {3} s)."
+    "zh-Hans": "修音与润色完成（VoxGlue v5 · {0}，音准 {1}¢ → {2}¢，耗时 {3} 秒）。",
+    "zh-Hant": "修音與潤色完成（VoxGlue v5 · {0}，音准 {1}¢ → {2}¢，耗時 {3} 秒）。",
+    "en": "Pitch correction & polish complete (VoxGlue v5 · {0}, pitch {1}¢ → {2}¢, {3} s).",
+    "ja": "ピッチ補正と仕上げが完了しました（VoxGlue v5 · {0}、音程 {1}¢ → {2}¢、{3} 秒）。",
+    "ko": "음정 보정 및 다듬기 완료 (VoxGlue v5 · {0}, 음정 {1}¢ → {2}¢, {3}초).",
+    "fr": "Correction et polissage terminés (VoxGlue v5 · {0}, justesse {1}¢ → {2}¢, {3} s).",
+    "de": "Tonhöhenkorrektur & Veredelung fertig (VoxGlue v5 · {0}, Intonation {1}¢ → {2}¢, {3} s)."
   },
   "mac.info.project_renamed": {
     "zh-Hans": "作品已重命名。",
