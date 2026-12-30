@@ -125,7 +125,7 @@ struct SingeeSheetScaffold<Content: View>: View {
             }
         } else {
             let button = Button(sheetAction.title, action: sheetAction.action)
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.singeePrimary)
                 .disabled(!sheetAction.isEnabled)
             if let id = sheetAction.accessibilityIdentifier {
                 button.accessibilityIdentifier(id)

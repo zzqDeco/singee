@@ -303,7 +303,7 @@ struct IOSOfflineModelsContentView: View {
                         Text(L10n.tr("shared.models.action.review_all_licenses"))
                             .frame(maxWidth: .infinity, minHeight: SingeeSpacing.xxl + SingeeSpacing.m)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.singeePrimary)
                 } else if store.hasDownloadableMissingPacks {
                     Button {
                         store.downloadAllMissingModelPacks()
@@ -311,7 +311,7 @@ struct IOSOfflineModelsContentView: View {
                         Label(L10n.tr("shared.models.action.download_all"), systemImage: "icloud.and.arrow.down")
                             .frame(maxWidth: .infinity, minHeight: SingeeSpacing.xxl + SingeeSpacing.m)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.singeePrimary)
                 }
             }
             .padding(.vertical, SingeeSpacing.xs)
@@ -393,7 +393,7 @@ struct IOSOfflineModelsContentView: View {
                         Label(L10n.tr("ios.model_pack.download_button"), systemImage: "icloud.and.arrow.down")
                             .frame(maxWidth: .infinity, minHeight: SingeeSpacing.xxl + SingeeSpacing.m)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.singeePrimary)
                     .disabled(store.isImportingModelPack)
                 }
                 if case .failed = state {
@@ -414,7 +414,7 @@ struct IOSOfflineModelsContentView: View {
                     Text(L10n.tr("shared.models.action.review_license"))
                         .frame(maxWidth: .infinity, minHeight: SingeeSpacing.xxl + SingeeSpacing.m)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.singeePrimary)
                 .disabled(store.isImportingModelPack)
 
                 Button(L10n.tr("ios.model_pack.remove_short"), role: .destructive) {
@@ -558,7 +558,7 @@ struct IOSOfflineModelsContentView: View {
                         Text(L10n.tr("shared.models.action.review_license"))
                             .frame(maxWidth: .infinity, minHeight: SingeeSpacing.xxl + SingeeSpacing.m)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.singeePrimary)
                     .disabled(store.isImportingModelPack)
 
                     Button(L10n.tr("ios.model_pack.remove_short"), role: .destructive) {
@@ -575,7 +575,7 @@ struct IOSOfflineModelsContentView: View {
                     Label(L10n.tr("ios.model_pack.download_button"), systemImage: "icloud.and.arrow.down")
                         .frame(maxWidth: .infinity, minHeight: SingeeSpacing.xxl + SingeeSpacing.m)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.singeePrimary)
                 .disabled(store.isImportingModelPack)
             } else if voxGlueAnyInstalled {
                 HStack {

@@ -353,7 +353,7 @@ struct DesignSystemGallery: View {
                 Button("Start Recording") {
                     isRecording = true
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.singeePrimary)
             }
             .frame(minHeight: 180)
         }
