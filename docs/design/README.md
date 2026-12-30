@@ -1,0 +1,110 @@
+# Singee Design System
+
+Singee's UI unifies macOS 27 and iOS 27 around one semantic system while keeping each platform faithful to its own human interface conventions.
+
+## 1. Core Principles
+
+1. **Hybrid visual language**: Shell chrome (navigation, sidebars, `Form`/`List`/`Section` settings, project lists, and modal sheets) uses native macOS 27 / iOS 27 HIG controls, semantic system backgrounds, and default system glass materials. The studio stage (waveforms, level meters, faders, piano roll, and hero timer) uses custom Studio styling.
+2. **Unified semantics, platform-native layout**: macOS and iOS share tokens, component roles, terminology, workflow steps, and feedback patterns. Page layout, navigation containers, and pointer vs. touch ergonomics follow each platform's native idioms.
+3. **Strict shell vs. stage boundary**: `SingeeColor.stage*` surfaces (`stageCanvas`, `stageSurface`, `stageInset`, `stageBorder`, `stageDivider`) and `singeeStageSurface(_:)` are reserved exclusively for the studio stage. Never apply custom stage backgrounds, custom card borders, or drop shadows to shell settings, lists, or forms.
+4. **Adaptive Light and Dark stage**: The studio stage adapts to both Light and Dark appearances via Asset Catalog color sets rather than locking the entire app to a dark-only palette.
+
+## 2. Source of Truth
+
+Code in `apps/Singee/Sources/Shared/DesignSystem/` is the single source of truth. Do not duplicate numeric token values in documentation or maintain external Figma specs.
+
+- **Tokens**: `apps/Singee/Sources/Shared/DesignSystem/Tokens/` (`SingeeColor`, `SingeeSpacing`, `SingeeRadius`, `SingeeOpacity`, `SingeeTextRole` / `singeeTextStyle(_:)`, `singeeStageSurface(_:)`).
+- **Color assets**: `apps/Singee/Resources/Assets.xcassets/AccentColor.colorset` and `apps/Singee/Resources/Assets.xcassets/Singee/*.colorset` (Light, Dark, and optional High Contrast variants).
+- **Live gallery**: `apps/Singee/Sources/Shared/DesignSystem/DesignSystemGallery.swift` renders all tokens and components across Light/Dark, macOS/iOS, and maximum Dynamic Type (`#Preview`).
+- **Companion guides**: [patterns.md](patterns.md) (feedback, capabilities, editor flow, navigation), [glossary.md](glossary.md) (canonical 7-language terms), and [l10n-keys.md](l10n-keys.md) (key naming and `L10N001`).
+
+## 3. Color Semantics
+
+| Token | Semantic Role | Constraints |
+|---|---|---|
+| `SingeeColor.brand` | Primary actions (`.borderedProminent`), active selection, focus rings | Bound to `Color.accentColor` (`AccentColor.colorset`). Never leave `AccentColor` unset (system blue collides with `bgm`). Never use `brand` to identify audio tracks. |
+| `SingeeColor.vocal` | Vocal track graphics (waveforms, meters, fader fills, track icons) | Reserved strictly for vocal track identity. Never apply as `.tint(...)` on generic buttons or shell navigation. |
+| `SingeeColor.vocalText` | Vocal track text labels on light/dark backgrounds | Paired with `vocal` when rendering small text labels. |
+| `SingeeColor.bgm` | Backing track graphics (waveforms, meters, fader fills, track icons) | Reserved strictly for backing/accompaniment track identity. Never apply as `.tint(...)` on generic buttons or shell controls. |
+| `SingeeColor.bgmText` | Backing track text labels on light/dark backgrounds | Paired with `bgm` when rendering small text labels. |
+| `SingeeColor.record` | Record transport (`SingeeRecordButtonStyle`), active recording indicator | System red (`Color.red`). Only `SingeeRecordButtonStyle` and active recording indicators may use `record`. |
+| `SingeeColor.danger` | Destructive actions (`Button(role: .destructive)`) and critical errors | System red (`Color.red`). |
+| `SingeeColor.success` / `SingeeColor.warning` | Status badges, latency indicators, inline issue severity | System green (`Color.green`) and system orange (`Color.orange`). |
+| `SingeeColor.stage*` | Studio stage canvas, card surface, inset well, border, and divider | Stage-only (`DesignSystem/` and stage views). Forbidden in shell `Form`/`List` screens. |
+
+Secondary actions use neutral `.bordered` button styling rather than borrowing track colors.
+
+### WCAG Contrast Rationale
+
+WCAG 2.2 AA requires at least **4.5:1** contrast for normal text and **3:1** for non-text graphics and UI components:
+
+- Darkened Light Mode track graphics (`vocal`, `bgm`) ensure waveforms, faders, and track icons clear the 3:1 floor on light stage surfaces (the legacy cyan backing color fell below 3:1 on white).
+- Separate text tokens (`vocalText`, `bgmText`) darken the Light Mode chroma further so track labels and inline readouts clear the 4.5:1 text threshold without dulling Dark Mode waveforms.
+
+## 4. Typography Roles
+
+All text styles use `SingeeTextRole` via `.singeeTextStyle(_:)` in `DesignSystem/Tokens/`:
+
+- **Shell roles** (`screenTitle`, `sectionTitle`, `body`, `bodyEmphasized`, `caption`, `captionEmphasized`, `footnote`): map directly to system SwiftUI text styles with full Dynamic Type scaling.
+- **Stage roles** (`stageLabel`, `stageValue`, `heroTimer`): scale via `@ScaledMetric` and cap at `.xxLarge` inside the modifier so meter labels, timeline readouts, and the recording timer remain geometrically aligned at extreme accessibility sizes. Only `heroTimer` uses the `.rounded` font design.
+- **Numeric stability**: Every fluctuating number (timers, dB meters, percentages, alignment milliseconds, pitch cents) must apply `.monospacedDigit()`.
+
+## 5. Spacing, Radius, and Concentricity
+
+- **Spacing**: All layout spacing and padding must use `SingeeSpacing` (`xxs`, `xs`, `s`, `m`, `l`, `xl`, `xxl`) on the 4pt grid defined in `DesignSystem/Tokens/`. Do not hardcode ad-hoc numeric spacing or padding constants.
+- **Corner radii**: All rounded containers and controls must use `SingeeRadius` (`small`, `medium`, `large`) or `Capsule()`.
+- **Concentric radii rule**: When nesting a rounded child inside a padded rounded container, compute the inner radius with `SingeeRadius.concentric(outer:padding:)` instead of guessing constants.
+- **Stage drawing exception**: Fine geometry inside custom-drawn canvas waveforms, meters, and piano-roll notes may use pixel-level coordinates when annotated with `// ds-allow: <reason>`.
+
+## 6. Accessibility Baseline
+
+Singee treats **WCAG 2.2 AA** as a hard engineering floor:
+
+1. **Contrast**: Text ≥ 4.5:1; graphics, icons, and interactive borders ≥ 3:1 across Light, Dark, and High Contrast appearances.
+2. **Touch targets**: Every interactive element on iOS must provide at least a 44×44 pt hit target (`.contentShape(...)` + `frame(minWidth:minHeight:)`).
+3. **Never rely on color alone**:
+   - Tracks always pair color with an icon and localized label (`SingeeTrackLabel`: `mic.fill` for Vocal, `music.note` for Backing Track).
+   - `SingeeRecordButtonStyle` morphs from a circle to a rounded square while recording.
+   - `SingeeStatusBadge` pairs semantic color with capsule geometry and optional SF Symbols; clipping indicators change shape/label rather than tinting only.
+4. **Motion and contrast preferences**: Respect `@Environment(\.accessibilityReduceMotion)` (replace spring transitions with opacity fades) and Increase Contrast.
+5. **Adjustable custom controls**: Custom faders, timeline scrubbers, and piano-roll note controls must expose `accessibilityValue` and implement `accessibilityAdjustableAction` for VoiceOver / Switch Control stepping.
+
+## 7. Adding a New Component
+
+1. Check `DesignSystem/Components/` and `DesignSystem/Feedback/` first—do not duplicate an existing pattern.
+2. Consume only `SingeeColor`, `SingeeSpacing`, `SingeeRadius`, `SingeeOpacity`, and `SingeeTextRole`.
+3. Keep `DesignSystem/` purely visual and presentational: never place `UserDefaults` keys, disk usage helpers, URLs, or business state inside `DesignSystem/`.
+4. Support both macOS 27 and iOS 27; isolate platform idioms with `#if os(...)` only when HIG behavior genuinely differs (e.g., sheet action bars, pointer hover vs. 44pt touch target).
+5. Verify WCAG AA contrast, Reduce Motion, Dynamic Type scaling, and VoiceOver labels/actions.
+6. Add a live example to `DesignSystem/DesignSystemGallery.swift` and run `bash ops/check-design-system.sh --report` to confirm zero violations.
+
+## 8. Design Gate (`ops/check-design-system.sh`)
+
+`ops/check-design-system.sh` scans `apps/Singee/Sources/Shared/` (excluding `DesignSystem/Tokens/`, `DesignSystem/Components/`, `DesignSystem/Feedback/`, and `DesignSystem/DesignSystemGallery.swift`) plus `en.lproj/Localizable.strings`:
+
+| Rule | Disallowed Pattern |
+|---|---|
+| `DS000` | Inline `// ds-allow` waiver missing a non-empty reason (`// ds-allow: <reason>`) |
+| `DS001` | Literal `cornerRadius: <number>` outside `DesignSystem` tokens/components |
+| `DS002` | Hardcoded `.font(.system(size: ...))` |
+| `DS003` | Non-token `spacing: <number>` outside the `SingeeSpacing` scale |
+| `DS004` | Non-token `.padding(<number>)` outside the `SingeeSpacing` scale |
+| `DS005` | Raw `Color.white.opacity(...)` or `Color.black.opacity(...)` |
+| `DS006` | Raw `Color(red: ...)` |
+| `DS007` | Deprecated `SingeePalette.*`, `studioCard(`, or `studioInset(` |
+| `DS008` | Track colors (`vocal` / `bgm`) passed to `.tint(...)` |
+| `L10N001` | Duplicate English string values across multiple keys in `en.lproj/Localizable.strings` |
+
+- **Inline waivers**: Append `// ds-allow: <reason>` to a single line only for genuinely custom-drawn studio graphics geometry. A waiver without a concrete reason fails `DS000`.
+- **Rollout**: `make check-design` runs `--report` (exit 0, non-blocking) during migration waves; `make check-design-strict` runs `--strict` (exit 1 on any violation) and becomes blocking in `make check` and CI once existing violations reach zero.
+
+## 9. Visual Screenshot Matrix vs. Hardware Acceptance
+
+`ops/screenshot-matrix.sh` runs an `XCTest` + `ImageRenderer` harness over `PreviewFixtures` to generate visual review artifacts across:
+
+- **Platforms**: macOS and iOS
+- **Appearances**: Light and Dark
+- **Locales**: `en` and `zh-Hans`
+- **Dynamic Type**: default and maximum accessibility size
+
+The screenshot matrix produces human-reviewable comparison images only—never brittle pixel-equality assertions. Visual regression artifacts are completely separate from real-hardware / real-Apple-ML acceptance (`SINGEE_HARDWARE_ACCEPTANCE=1` in [live-hardware-acceptance.md](../architecture/live-hardware-acceptance.md)), and both must be reported independently.
