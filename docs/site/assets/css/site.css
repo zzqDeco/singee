@@ -98,7 +98,7 @@ html {
   background: #08090d;
 }
 
-@media (min-width: 960px) and (prefers-reduced-motion: no-preference) {
+@media (min-width: 1024px) and (min-height: 720px) and (prefers-reduced-motion: no-preference) {
   html.has-chapters {
     scroll-snap-type: y proximity;
   }
@@ -206,7 +206,7 @@ img {
 .nav-menu {
   display: flex;
   align-items: center;
-  gap: 22px;
+  gap: clamp(14px, 1.8vw, 22px);
   font-size: 0.78rem;
   font-weight: 500;
   opacity: 0.86;
@@ -282,13 +282,14 @@ img {
 }
 
 /* ===== Floating Right-Edge Apple Chapter Pager ===== */
+/* Shown only when viewport is wide & tall enough for dedicated clean margin */
 .chapter-pager {
   position: fixed;
-  right: 20px;
+  right: 18px;
   top: 50%;
   transform: translateY(-50%);
   z-index: 90;
-  display: flex;
+  display: none;
   flex-direction: column;
   align-items: center;
   gap: 10px;
@@ -298,6 +299,19 @@ img {
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+@media (min-width: 1120px) and (min-height: 720px) {
+  .chapter-pager {
+    display: flex;
+  }
+}
+
+@media (min-width: 1120px) and (max-width: 1380px) and (min-height: 720px) {
+  .wrap,
+  .wrap-wide {
+    padding-right: 68px;
+  }
 }
 
 .pager-dot {
@@ -348,12 +362,18 @@ img {
 /* ===== Chapter Base + Scroll Reveals ===== */
 .chapter {
   position: relative;
-  min-height: 100svh;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  padding: calc(var(--nav-h) + 52px) 0 64px;
-  scroll-snap-align: start;
+  padding: calc(var(--nav-h) + 44px) 0 60px;
+}
+
+@media (min-width: 1024px) and (min-height: 720px) {
+  .chapter {
+    min-height: 100svh;
+    padding: calc(var(--nav-h) + clamp(36px, 5svh, 64px)) 0 clamp(44px, 6svh, 72px);
+    scroll-snap-align: start;
+  }
 }
 
 .reveal {
@@ -412,8 +432,8 @@ img {
 
 /* ===== Chapter 1: Keynote Hero ===== */
 .hero-chapter {
-  padding-top: calc(var(--nav-h) + 46px);
-  padding-bottom: 48px;
+  padding-top: calc(var(--nav-h) + clamp(24px, 4.5svh, 52px));
+  padding-bottom: clamp(32px, 5svh, 56px);
   overflow: clip;
 }
 
@@ -430,7 +450,7 @@ img {
   position: relative;
   text-align: center;
   max-width: 720px;
-  margin: 0 auto 38px;
+  margin: 0 auto clamp(22px, 3.6svh, 38px);
 }
 
 .hero-top .lead {
@@ -439,9 +459,9 @@ img {
 }
 
 .hero-app-icon {
-  width: 72px;
-  height: 72px;
-  margin: 0 auto 20px;
+  width: clamp(56px, 7.2svh, 72px);
+  height: clamp(56px, 7.2svh, 72px);
+  margin: 0 auto clamp(12px, 2svh, 20px);
   border-radius: 17px;
   box-shadow:
     0 22px 48px -10px rgba(244, 63, 94, 0.42),
@@ -535,7 +555,7 @@ img {
 /* 3D-Tilting Frameless Hero Device Stage */
 .hero-stage {
   position: relative;
-  max-width: 980px;
+  max-width: min(960px, 128svh);
   margin: 0 auto;
   padding-bottom: 18px;
   perspective: 1800px;
@@ -559,9 +579,9 @@ img {
 
 .iphone-bezel {
   position: absolute;
-  right: -18px;
-  bottom: -14px;
-  width: clamp(160px, 21%, 212px);
+  right: 12px;
+  bottom: -10px;
+  width: clamp(132px, 19.5%, 204px);
   padding: 7px;
   border-radius: 34px;
   background: linear-gradient(155deg, #2d313c, #12141a 52%, #242833);
@@ -606,48 +626,135 @@ img {
   color: #ffffff;
 }
 
-/* ===== Chapter 2: Apple Sticky 3-Slide Scrollytelling Tour ===== */
+/* ===== Chapter 2: Adaptive Scrollytelling / Editorial Tour ===== */
+/* Baseline (mobile, tablet, and short desktop windows <720px tall):
+   All 3 slides are visible in a clean vertical editorial sequence so nothing is ever clipped or hidden! */
 .tour-section {
   position: relative;
-  height: 300svh;
+  padding: 64px 0;
 }
 
-.tour-waypoints {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-
-.tour-waypoint {
-  height: 100svh;
-  scroll-snap-align: start;
+.tour-waypoints,
+.tour-pills,
+.tour-stage-frame {
+  display: none;
 }
 
 .tour-sticky {
-  position: sticky;
-  top: var(--nav-h);
-  height: calc(100svh - var(--nav-h));
-  display: flex;
-  align-items: center;
+  position: static;
+  height: auto;
 }
 
 .tour-grid {
   width: 100%;
-  display: grid;
-  grid-template-columns: minmax(0, 440px) minmax(0, 1fr);
-  gap: 48px;
-  align-items: center;
+  display: block;
 }
 
-.tour-pills {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 4px;
-  border-radius: 999px;
-  background: var(--s-inset);
-  border: 1px solid var(--s-line);
-  margin-bottom: 26px;
+.tour-copy-stack {
+  display: grid;
+  gap: 56px;
+}
+
+.tour-slide-copy {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 24px;
+  align-items: center;
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+
+@media (min-width: 740px) {
+  .tour-slide-copy {
+    grid-template-columns: minmax(290px, 5fr) minmax(0, 7fr);
+    gap: clamp(24px, 3.5vw, 44px);
+  }
+}
+
+.tour-inline-screen {
+  width: 100%;
+  border-radius: 14px;
+  box-shadow: 0 28px 68px -20px rgba(15, 23, 42, 0.24);
+}
+
+html[data-theme="dark"] .tour-inline-screen {
+  box-shadow: 0 32px 72px -18px rgba(0, 0, 0, 0.7), 0 0 0 0.5px rgba(255, 255, 255, 0.14);
+}
+
+/* Desktop Sticky 3-Slide Mode (>=1024px wide AND >=720px tall) */
+@media (min-width: 1024px) and (min-height: 720px) {
+  .tour-section {
+    height: 300svh;
+    padding: 0;
+  }
+
+  .tour-waypoints {
+    display: block;
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  .tour-waypoint {
+    height: 100svh;
+    scroll-snap-align: start;
+  }
+
+  .tour-sticky {
+    position: sticky;
+    top: var(--nav-h);
+    height: calc(100svh - var(--nav-h));
+    display: flex;
+    align-items: center;
+  }
+
+  .tour-grid {
+    display: grid;
+    grid-template-columns: minmax(320px, 5fr) minmax(0, 7fr);
+    gap: clamp(28px, 3.6vw, 52px);
+    align-items: center;
+  }
+
+  .tour-pills {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 4px;
+    border-radius: 999px;
+    background: var(--s-inset);
+    border: 1px solid var(--s-line);
+    margin-bottom: 24px;
+  }
+
+  .tour-stage-frame {
+    display: block;
+  }
+
+  .tour-inline-media {
+    display: none;
+  }
+
+  /* Grid 1/1 overlay naturally sizes to tallest slide — ZERO absolute overflow! */
+  .tour-copy-stack {
+    display: grid;
+    gap: 0;
+  }
+
+  .tour-slide-copy {
+    grid-area: 1 / 1;
+    display: block;
+    opacity: 0;
+    transform: translateY(18px);
+    pointer-events: none;
+    transition: opacity 0.45s var(--ease-apple), transform 0.45s var(--ease-apple);
+  }
+
+  .tour-slide-copy.is-active {
+    opacity: 1;
+    transform: translateY(0);
+    pointer-events: auto;
+  }
 }
 
 .tour-pill {
@@ -668,29 +775,9 @@ img {
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
 }
 
-.tour-copy-stack {
-  position: relative;
-  min-height: 295px;
-}
-
-.tour-slide-copy {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  transform: translateY(18px);
-  pointer-events: none;
-  transition: opacity 0.45s var(--ease-apple), transform 0.45s var(--ease-apple);
-}
-
-.tour-slide-copy.is-active {
-  opacity: 1;
-  transform: translateY(0);
-  pointer-events: auto;
-}
-
 .tour-slide-copy h2 {
   margin: 0 0 12px;
-  font-size: clamp(1.75rem, 3vw, 2.45rem);
+  font-size: clamp(1.7rem, 3vw, 2.45rem);
   font-weight: 740;
   line-height: 1.14;
   letter-spacing: -0.03em;
@@ -1172,12 +1259,12 @@ html[data-theme="dark"] .tour-screen {
 /* ===== Chapter 4: Apple Asymmetric Bento Grid ===== */
 .bento-head {
   max-width: 720px;
-  margin-bottom: 36px;
+  margin-bottom: 34px;
 }
 
 .bento-grid {
   display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-template-columns: 3.5fr 3.5fr 5fr;
   gap: 18px;
 }
 
@@ -1185,17 +1272,17 @@ html[data-theme="dark"] .tour-screen {
   border-radius: 24px;
   background: var(--s-elev);
   border: 1px solid var(--s-line);
-  padding: 28px;
+  padding: 26px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   overflow: hidden;
 }
 
-.bento-models { grid-column: span 7; }
-.bento-phone  { grid-column: span 5; grid-row: span 2; align-items: center; justify-content: center; text-align: center; background: linear-gradient(160deg, var(--s-elev), var(--s-inset)); }
-.bento-rt     { grid-column: span 4; }
-.bento-priv   { grid-column: span 3; }
+.bento-models { grid-column: 1 / 3; grid-row: 1; }
+.bento-phone  { grid-column: 3 / 4; grid-row: 1 / 3; align-items: center; justify-content: center; text-align: center; background: linear-gradient(160deg, var(--s-elev), var(--s-inset)); }
+.bento-rt     { grid-column: 1 / 2; grid-row: 2; }
+.bento-priv   { grid-column: 2 / 3; grid-row: 2; }
 
 .zero-pill {
   display: inline-flex;
@@ -1253,7 +1340,7 @@ html[data-theme="dark"] .tour-screen {
 
 .bento-iphone {
   position: relative;
-  width: 248px;
+  width: min(244px, 100%);
   padding: 8px;
   border-radius: 38px;
   background: linear-gradient(155deg, #2d313c, #12141a 52%, #242833);
@@ -1456,55 +1543,31 @@ details.faq summary::after {
 details.faq[open] summary::after { content: "−"; }
 details.faq p { margin: 12px 0 0; color: var(--s-ink-2); font-size: 0.92rem; }
 
-/* ===== Responsive ===== */
-@media (max-width: 959px) {
-  .chapter-pager,
+/* ===== Responsive Breakpoints ===== */
+/* Tablet & Compact Desktop (680px - 1023px) */
+@media (max-width: 1023px) {
+  .bento-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+  .bento-models { grid-column: 1 / -1; grid-row: auto; }
+  .bento-phone  { grid-column: 1 / 2; grid-row: span 2; }
+  .bento-rt     { grid-column: 2 / 3; grid-row: auto; }
+  .bento-priv   { grid-column: 2 / 3; grid-row: auto; }
+  .audition-stat { text-align: left; }
+}
+
+/* Narrow Tablet / Large Mobile (<760px) */
+@media (max-width: 759px) {
   .nav-menu {
     display: none;
-  }
-  .chapter {
-    min-height: auto;
-    padding: calc(var(--nav-h) + 40px) 0 56px;
-  }
-  .tour-section {
-    height: auto;
-    padding: 56px 0;
-  }
-  .tour-waypoints { display: none; }
-  .tour-sticky {
-    position: static;
-    height: auto;
-  }
-  .tour-grid {
-    grid-template-columns: 1fr;
-    gap: 28px;
-  }
-  .tour-copy-stack {
-    min-height: 0;
-  }
-  .tour-slide-copy {
-    position: static;
-    display: none;
-    opacity: 1;
-    transform: none;
-  }
-  .tour-slide-copy.is-active {
-    display: block;
   }
   .console-grid {
     grid-template-columns: 1fr;
   }
-  .bento-models,
-  .bento-phone,
-  .bento-rt,
-  .bento-priv {
-    grid-column: span 12;
-    grid-row: auto;
-  }
-  .audition-stat { text-align: left; }
 }
 
-@media (max-width: 640px) {
+/* Mobile (<680px) */
+@media (max-width: 679px) {
   .wrap,
   .wrap-wide { padding: 0 18px; }
   .nav-ver { display: none; }
@@ -1516,9 +1579,36 @@ details.faq p { margin: 12px 0 0; color: var(--s-ink-2); font-size: 0.92rem; }
     max-width: 240px;
     margin: 18px auto 0;
   }
+  .bento-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+  .bento-models,
+  .bento-phone {
+    grid-column: 1 / -1;
+    grid-row: auto;
+  }
+  .bento-rt   { grid-column: 1 / 2; }
+  .bento-priv { grid-column: 2 / 3; }
+  .bento-tile { padding: 22px; }
   .console-rack { padding: 18px; }
   .stage-switch { width: 100%; }
   .stage-btn { flex: 1; justify-content: center; padding: 8px 6px; font-size: 0.76rem; }
   .spec-row { flex-direction: column; gap: 4px; }
   .spec-row-meta { text-align: left; }
+}
+
+/* Compact / Ultra-Narrow Mobile (<=440px, including 375px & 320px SE) */
+@media (max-width: 440px) {
+  .bento-grid {
+    grid-template-columns: 1fr;
+  }
+  .bento-rt,
+  .bento-priv {
+    grid-column: 1 / -1;
+  }
+  .nav-tools { gap: 5px; }
+  .nav-ghost { padding: 0 8px; font-size: 0.7rem; height: 27px; }
+  .nav-cta { padding: 0 10px; font-size: 0.72rem; height: 27px; }
+  .console-rack { padding: 14px; }
+  .btn-apple { padding: 0 18px; font-size: 0.88rem; }
 }

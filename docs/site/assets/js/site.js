@@ -177,6 +177,8 @@
     const pagerDots = Array.from(document.querySelectorAll(".pager-dot"));
     const navAnchors = Array.from(document.querySelectorAll(".nav-menu a[data-nav-chapter]"));
 
+    const stickyMQ = window.matchMedia("(min-width: 1024px) and (min-height: 720px)");
+    const pagerMQ = window.matchMedia("(min-width: 1120px) and (min-height: 720px)");
     let activeTourIdx = 0;
 
     function setTourSlide(idx) {
@@ -188,11 +190,11 @@
       tourScreens.forEach((s, i) => s.classList.toggle("is-active", i === clamped));
     }
 
-    // Clickable Tour pills jump smoothly to exact waypoint on desktop or switch directly on mobile
+    // Clickable Tour pills jump smoothly to exact waypoint when desktop sticky tour is active
     tourPills.forEach((btn, idx) => {
       btn.addEventListener("click", () => {
         setTourSlide(idx);
-        if (window.innerWidth >= 960 && tourSection) {
+        if (stickyMQ.matches && tourSection) {
           const wp = tourSection.querySelectorAll(".tour-waypoint")[idx];
           if (wp) {
             wp.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -214,10 +216,10 @@
       });
     });
 
-    // Keyboard PageDown/PageUp / ArrowDown/ArrowUp chapter paging when focus is not inside inputs/controls
+    // Keyboard PageDown/PageUp chapter paging when right-edge pager is active
     let currentPagerIdx = 0;
     document.addEventListener("keydown", (e) => {
-      if (!pagerDots.length || window.innerWidth < 960) return;
+      if (!pagerDots.length || !pagerMQ.matches) return;
       const tag = (document.activeElement?.tagName || "").toLowerCase();
       if (["input", "textarea", "select", "button", "a", "summary"].includes(tag)) return;
       if (e.key === "PageDown" || (e.key === "ArrowDown" && e.altKey)) {
@@ -259,8 +261,8 @@
         heroRig.style.setProperty("--hero-scale", `${(0.97 + 0.03 * p).toFixed(4)}`);
       }
 
-      // 2. Sticky Tour slide sync on desktop
-      if (tourSection && window.innerWidth >= 960) {
+      // 2. Sticky Tour slide sync when desktop sticky tour media query matches
+      if (tourSection && stickyMQ.matches) {
         const rect = tourSection.getBoundingClientRect();
         const scrollable = Math.max(1, rect.height - vh);
         const progress = Math.max(0, Math.min(0.999, -rect.top / scrollable));
