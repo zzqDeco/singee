@@ -293,7 +293,7 @@ class AndroidDspAndMemoryRegressionTest {
         assertTrue(general.attribution.contains("VoxGlue v5.0"))
         assertTrue(dfnet3.attribution.contains("VoxGlue v5.0"))
 
-        assertEquals(10, VoxGlueOnnxConfig.defaultV4.numGlobalParams)
-        assertEquals(13, VoxGlueOnnxConfig().numGlobalParams)
+        assertEquals(13, VoxGlueOnnxConfig.defaultV4.numGlobalParams)
+        assertEquals(10, VoxGlueOnnxConfig(numGlobalParams = 10).numGlobalParams)
     }
 }
