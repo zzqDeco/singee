@@ -181,6 +181,7 @@ struct StudioFaderSlider: View {
     var onEditingEnded: ((Double) -> Void)?
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isDragging = false
     @State private var isHovering = false
     #if os(macOS)
@@ -245,11 +246,11 @@ struct StudioFaderSlider: View {
             ZStack(alignment: .leading) {
                 // Recessed capsule track
                 Capsule()
-                    .fill(Color.primary.opacity(colorScheme == .dark ? 0.14 : 0.10))
+                    .fill(Color.primary.opacity(colorScheme == .dark ? SingeeOpacity.muted : SingeeOpacity.subtle))
                     .overlay(
                         Capsule()
                             .strokeBorder(
-                                Color.black.opacity(colorScheme == .dark ? 0.28 : 0.07),
+                                SingeeColor.stageBorder,
                                 lineWidth: 0.75
                             )
                     )
@@ -260,7 +261,7 @@ struct StudioFaderSlider: View {
                     let markFraction = CGFloat((mark - lower) / span)
                     let markX = inset + usableWidth * markFraction
                     Capsule()
-                        .fill(Color.primary.opacity(colorScheme == .dark ? 0.28 : 0.22))
+                        .fill(Color.primary.opacity(colorScheme == .dark ? SingeeOpacity.medium : SingeeOpacity.muted))
                         .frame(width: 1.5, height: 11)
                         .offset(x: markX - 0.75)
                 }
@@ -273,7 +274,7 @@ struct StudioFaderSlider: View {
                     let fillWidth = abs(valCenterX - markX)
                     if fillWidth > 0.5 {
                         Capsule()
-                            .fill(tint.opacity(isEnabled ? 0.92 : 0.35))
+                            .fill(tint.opacity(isEnabled ? 0.92 : SingeeOpacity.disabled))
                             .frame(width: fillWidth, height: trackHeight)
                             .offset(x: fillStart)
                     }
@@ -281,26 +282,27 @@ struct StudioFaderSlider: View {
                     let fillWidth = max(0, min(valCenterX, width))
                     if fillWidth > 0.5 {
                         Capsule()
-                            .fill(tint.opacity(isEnabled ? 0.92 : 0.35))
+                            .fill(tint.opacity(isEnabled ? 0.92 : SingeeOpacity.disabled))
                             .frame(width: fillWidth, height: trackHeight)
                     }
                 }
 
                 // Tactile white thumb
                 Circle()
-                    .fill(Color.white.opacity(isEnabled ? 1.0 : 0.72))
+                    .fill(Color.white)
+                    .opacity(isEnabled ? 1.0 : SingeeOpacity.strong)
                     .frame(width: thumbSize, height: thumbSize)
                     .overlay(
                         Circle()
                             .strokeBorder(
                                 isEnabled
-                                    ? tint.opacity(isDragging ? 0.95 : (isHovering ? 0.65 : 0.38))
-                                    : Color.primary.opacity(0.18),
+                                    ? tint.opacity(isDragging ? 0.95 : (isHovering ? SingeeOpacity.strong : SingeeOpacity.disabled))
+                                    : Color.primary.opacity(SingeeOpacity.muted),
                                 lineWidth: isDragging ? 1.8 : 1.1
                             )
                     )
                     .shadow(
-                        color: Color.black.opacity(colorScheme == .dark ? 0.42 : 0.22),
+                        color: Color.black.opacity(colorScheme == .dark ? SingeeOpacity.strong : SingeeOpacity.muted), // ds-allow: tactile fader knob elevation shadow
                         radius: isDragging ? 3.5 : 1.8,
                         x: 0,
                         y: 1
@@ -461,10 +463,14 @@ struct StudioFaderSlider: View {
                 isHovering = hovering
             }
         }
+        #if os(iOS)
+        .frame(height: 44)
+        #else
         .frame(height: 24)
-        .opacity(isEnabled ? 1.0 : 0.55)
-        .animation(.easeOut(duration: 0.1), value: isHovering)
-        .animation(.easeOut(duration: 0.1), value: isDragging)
+        #endif
+        .opacity(isEnabled ? 1.0 : SingeeOpacity.strong)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: isHovering)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: isDragging)
         .accessibilityRepresentation {
             Slider(
                 value: Binding(
@@ -481,7 +487,38 @@ struct StudioFaderSlider: View {
             )
             .disabled(!isEnabled)
             .accessibilityLabel(accessibilityTitle)
+            .accessibilityValue(Self.formattedAccessibilityValue(clampedValue, span: span))
+            .accessibilityAdjustableAction { direction in
+                guard isEnabled else { return }
+                let step = span / 20.0
+                let delta: Double
+                switch direction {
+                case .increment:
+                    delta = step
+                case .decrement:
+                    delta = -step
+                @unknown default:
+                    return
+                }
+                let next = Self.snap(
+                    Self.clamp(value + delta, to: safeRange),
+                    to: validMark,
+                    epsilon: snapEpsilon
+                )
+                value = next
+                onEditingEnded?(next)
+            }
             .optionalAccessibilityIdentifier(accessibilityId)
+        }
+    }
+
+    private static func formattedAccessibilityValue(_ raw: Double, span: Double) -> String {
+        if span >= 20 {
+            return String(format: "%.0f", raw)
+        } else if span >= 2 {
+            return String(format: "%.1f", raw)
+        } else {
+            return String(format: "%.2f", raw)
         }
     }
 
@@ -522,6 +559,7 @@ struct SlidingCapsuleSwitch<Option: Hashable & Sendable>: View {
     var accessibilityId: String?
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var pillNamespace
 
     init(
@@ -539,43 +577,46 @@ struct SlidingCapsuleSwitch<Option: Hashable & Sendable>: View {
     }
 
     var body: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: SingeeSpacing.xxs) {
             ForEach(Array(options.enumerated()), id: \.offset) { _, option in
                 let isSelected = selection == option.value
                 Button {
                     guard isEnabled, selection != option.value else { return }
-                    withAnimation(.snappy(duration: 0.16)) {
+                    withAnimation(reduceMotion ? nil : .snappy(duration: 0.16)) {
                         selection = option.value
                     }
                 } label: {
                     Text(option.title)
-                        .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
+                        .singeeTextStyle(isSelected ? .captionEmphasized : .caption)
                         .lineLimit(1)
                         .minimumScaleFactor(0.82)
                         .foregroundStyle(isSelected ? accent : Color.secondary)
                         .frame(maxWidth: .infinity)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
+                        #if os(iOS)
+                        .frame(minHeight: 44)
+                        #endif
+                        .padding(.horizontal, SingeeSpacing.m)
+                        .padding(.vertical, SingeeSpacing.xs)
                         .background {
                             if isSelected {
                                 Capsule()
-                                    .fill(SingeePalette.cardBackground(colorScheme))
+                                    .fill(SingeeColor.stageSurface)
                                     .overlay(
                                         Capsule()
-                                            .fill(accent.opacity(colorScheme == .dark ? 0.11 : 0.06))
+                                            .fill(accent.opacity(colorScheme == .dark ? SingeeOpacity.muted : SingeeOpacity.subtle))
                                     )
                                     .overlay(
                                         Capsule()
                                             .strokeBorder(
-                                                accent.opacity(colorScheme == .dark ? 0.34 : 0.22),
+                                                accent.opacity(colorScheme == .dark ? SingeeOpacity.medium : SingeeOpacity.muted),
                                                 lineWidth: 1
                                             )
                                     )
                                     .shadow(
-                                        color: Color.black.opacity(colorScheme == .dark ? 0.28 : 0.07),
-                                        radius: 2.5,
+                                        color: colorScheme == .dark ? .clear : SingeeColor.stageBorder,
+                                        radius: colorScheme == .dark ? 0 : 2.5,
                                         x: 0,
-                                        y: 1
+                                        y: colorScheme == .dark ? 0 : 1
                                     )
                                     .matchedGeometryEffect(id: "sliding-capsule-active", in: pillNamespace)
                             }
@@ -587,14 +628,14 @@ struct SlidingCapsuleSwitch<Option: Hashable & Sendable>: View {
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
-        .padding(3)
-        .background(SingeePalette.insetBackground(colorScheme), in: Capsule())
+        .padding(SingeeSpacing.xs)
+        .background(SingeeColor.stageInset, in: Capsule())
         .overlay(
             Capsule()
-                .strokeBorder(SingeePalette.cardBorder(colorScheme), lineWidth: 1)
+                .strokeBorder(SingeeColor.stageBorder, lineWidth: 1)
         )
-        .opacity(isEnabled ? 1.0 : 0.55)
-        .animation(.snappy(duration: 0.16), value: selection)
+        .opacity(isEnabled ? 1.0 : SingeeOpacity.strong)
+        .animation(reduceMotion ? nil : .snappy(duration: 0.16), value: selection)
         .optionalAccessibilityIdentifier(accessibilityId)
     }
 }
@@ -641,36 +682,38 @@ struct AIStageStepperBar: View {
 
         let currentSteps = Self.steps
 
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 6) {
+        VStack(alignment: .leading, spacing: SingeeSpacing.m) {
+            HStack(spacing: SingeeSpacing.s) {
                 ForEach(Array(currentSteps.enumerated()), id: \.offset) { idx, step in
                     stepPill(index: idx, number: step.number, title: step.title)
                     if idx < currentSteps.count - 1 {
                         Image(systemName: "chevron.right")
-                            .font(.system(size: 9, weight: .semibold))
+                            .singeeTextStyle(.stageLabel)
                             .foregroundStyle(
                                 idx < activeStageIndex
-                                    ? SingeePalette.okGreen.opacity(0.8)
-                                    : Color.secondary.opacity(0.45)
+                                    ? SingeeColor.success.opacity(0.8)
+                                    : Color.secondary.opacity(SingeeOpacity.strong)
                             )
+                            .accessibilityHidden(true)
                     }
                 }
                 Spacer(minLength: 0)
             }
 
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 5) {
-                    HStack(spacing: 6) {
+            HStack(spacing: SingeeSpacing.m) {
+                VStack(alignment: .leading, spacing: SingeeSpacing.xs) {
+                    HStack(spacing: SingeeSpacing.s) {
                         Text(statusText)
-                            .font(.caption.weight(.medium))
+                            .singeeTextStyle(.captionEmphasized)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                             .truncationMode(.tail)
 
                         if let p = clampedProgress {
-                            Spacer(minLength: 4)
+                            Spacer(minLength: SingeeSpacing.xs)
                             Text("\(Int((p * 100).rounded()))%")
-                                .font(.caption2.monospacedDigit().weight(.semibold))
+                                .singeeTextStyle(.stageValue)
+                                .monospacedDigit()
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -680,26 +723,26 @@ struct AIStageStepperBar: View {
                             let fillWidth = max(p > 0 ? 4 : 0, proxy.size.width * CGFloat(p))
                             ZStack(alignment: .leading) {
                                 Capsule()
-                                    .fill(Color.primary.opacity(colorScheme == .dark ? 0.12 : 0.08))
+                                    .fill(Color.primary.opacity(SingeeOpacity.subtle))
                                 Capsule()
                                     .fill(
                                         LinearGradient(
-                                            colors: [SingeePalette.bgmAccent, Color.accentColor],
+                                            colors: [SingeeColor.brand.opacity(SingeeOpacity.strong), SingeeColor.brand],
                                             startPoint: .leading,
                                             endPoint: .trailing
                                         )
                                     )
                                     .frame(width: min(fillWidth, proxy.size.width))
-                                    .animation(.easeOut(duration: 0.2), value: p)
+                                    .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: p)
                             }
                         }
                         .frame(height: 5)
                     } else {
-                        HStack(spacing: 6) {
+                        HStack(spacing: SingeeSpacing.s) {
                             ProgressView()
                                 .controlSize(.small)
                             Text(L10n.tr("shared.ai_stage.preparing"))
-                                .font(.caption2)
+                                .singeeTextStyle(.caption)
                                 .foregroundStyle(.tertiary)
                         }
                     }
@@ -711,14 +754,27 @@ struct AIStageStepperBar: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
+                #if os(iOS)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+                #endif
                 .optionalAccessibilityIdentifier(cancelAccessibilityId)
             }
         }
-        .studioInset(cornerRadius: 12, padding: 12)
+        .singeeStageSurface(.inset, padding: SingeeSpacing.m)
         .onAppear {
             guard !reduceMotion else { return }
             withAnimation(.easeInOut(duration: 0.95).repeatForever(autoreverses: true)) {
                 isPulsing = true
+            }
+        }
+        .onChange(of: reduceMotion) { _, newValue in
+            if newValue {
+                isPulsing = false
+            } else {
+                withAnimation(.easeInOut(duration: 0.95).repeatForever(autoreverses: true)) {
+                    isPulsing = true
+                }
             }
         }
     }
@@ -728,40 +784,44 @@ struct AIStageStepperBar: View {
         let isCompleted = index < activeStageIndex
         let isActive = index == activeStageIndex
 
-        HStack(spacing: 5) {
+        HStack(spacing: SingeeSpacing.xs) {
             if isCompleted {
                 Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(SingeePalette.okGreen)
+                    .singeeTextStyle(.stageLabel)
+                    .foregroundStyle(SingeeColor.success)
+                    .accessibilityHidden(true)
             } else if isActive {
                 Circle()
-                    .fill(Color.accentColor)
+                    .fill(SingeeColor.brand)
                     .frame(width: 7, height: 7)
                     .scaleEffect(isPulsing && !reduceMotion ? 1.25 : 0.85)
-                    .opacity(isPulsing && !reduceMotion ? 1.0 : 0.55)
+                    .opacity(isPulsing && !reduceMotion ? 1.0 : SingeeOpacity.strong)
+                    .accessibilityHidden(true)
             } else {
                 Text("\(number)")
-                    .font(.system(size: 10, weight: .semibold, design: .rounded))
+                    .singeeTextStyle(.stageLabel)
+                    .monospacedDigit()
                     .foregroundStyle(.secondary)
                     .frame(width: 14, height: 14)
                     .background(
-                        Color.primary.opacity(colorScheme == .dark ? 0.10 : 0.07),
+                        Color.primary.opacity(SingeeOpacity.subtle),
                         in: Circle()
                     )
             }
 
             Text(isCompleted || isActive ? "\(number) \(title)" : title)
-                .font(.system(size: 11, weight: isActive ? .semibold : .medium))
+                .singeeTextStyle(.stageLabel)
+                .monospacedDigit()
                 .foregroundStyle(
                     isCompleted
-                        ? SingeePalette.okGreen
+                        ? SingeeColor.success
                         : (isActive ? Color.primary : Color.secondary)
                 )
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
         }
-        .padding(.horizontal, 9)
-        .padding(.vertical, 4)
+        .padding(.horizontal, SingeeSpacing.s)
+        .padding(.vertical, SingeeSpacing.xs)
         .background(
             pillBackground(isCompleted: isCompleted, isActive: isActive),
             in: Capsule()
@@ -773,25 +833,26 @@ struct AIStageStepperBar: View {
                     lineWidth: 1
                 )
         )
+        .accessibilityElement(children: .combine)
     }
 
     private func pillBackground(isCompleted: Bool, isActive: Bool) -> Color {
         if isCompleted {
-            return SingeePalette.okGreen.opacity(colorScheme == .dark ? 0.16 : 0.11)
+            return SingeeColor.success.opacity(colorScheme == .dark ? SingeeOpacity.muted : SingeeOpacity.subtle)
         } else if isActive {
-            return Color.accentColor.opacity(colorScheme == .dark ? 0.22 : 0.12)
+            return SingeeColor.brand.opacity(colorScheme == .dark ? SingeeOpacity.muted : SingeeOpacity.subtle)
         } else {
-            return SingeePalette.cardBackground(colorScheme).opacity(colorScheme == .dark ? 0.55 : 0.75)
+            return SingeeColor.stageSurface.opacity(colorScheme == .dark ? SingeeOpacity.strong : 0.75)
         }
     }
 
     private func pillBorder(isCompleted: Bool, isActive: Bool) -> Color {
         if isCompleted {
-            return SingeePalette.okGreen.opacity(0.32)
+            return SingeeColor.success.opacity(SingeeOpacity.medium)
         } else if isActive {
-            return Color.accentColor.opacity(0.45)
+            return SingeeColor.brand.opacity(SingeeOpacity.strong)
         } else {
-            return SingeePalette.cardBorder(colorScheme)
+            return SingeeColor.stageBorder
         }
     }
 }

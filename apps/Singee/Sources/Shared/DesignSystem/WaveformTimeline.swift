@@ -235,14 +235,14 @@ struct MultiTrackWaveformTimeline: View {
         let totalHeight: CGFloat = compact ? 94 : 134
         let hasBgm = bgmURL != nil
         let buckets = compact ? 180 : 320
-        let vocalTint = isComparingDry ? SingeePalette.warnAmber : SingeePalette.vocalAccent
+        let vocalTint = isComparingDry ? SingeeColor.warning : SingeeColor.vocal
         let safeOffsetMs = alignmentOffsetMs.isFinite ? alignmentOffsetMs : 0
         // Matches SingeeAudio / MacMixPlayer (`vocalPosSec = timeline - offsetSec`):
         // negative offset plays vocal earlier (shifts vocal waveform LEFT),
         // positive offset delays vocal (shifts vocal waveform RIGHT).
         let vocalShiftRatio = CGFloat((safeOffsetMs / 1000.0) / max(safeDuration, 0.1))
         let scheme = colorScheme
-        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: SingeeRadius.large, style: .continuous)
 
         let vocalTaskKey = "\(Self.fileStamp(for: vocalURL))|\(buckets)"
         let bgmTaskKey = "\(Self.fileStamp(for: bgmURL))|\(buckets)"
@@ -281,11 +281,11 @@ struct MultiTrackWaveformTimeline: View {
                     let rulerRect = CGRect(x: 0, y: 0, width: size.width, height: rulerH)
                     context.fill(
                         Path(rulerRect),
-                        with: .color(SingeePalette.insetBackground(scheme).opacity(0.75))
+                        with: .color(SingeeColor.stageInset.opacity(0.75))
                     )
                     context.fill(
                         Path(CGRect(x: 0, y: rulerH - 0.75, width: size.width, height: 0.75)),
-                        with: .color(SingeePalette.cardBorder(scheme))
+                        with: .color(SingeeColor.stageBorder)
                     )
 
                     // 2. Smart ruler ticks & labels
@@ -355,14 +355,14 @@ struct MultiTrackWaveformTimeline: View {
                     if hasBgm {
                         context.fill(
                             Path(CGRect(x: 0, y: bgmLaneRect.minY - 0.5, width: size.width, height: 1)),
-                            with: .color(SingeePalette.cardBorder(scheme))
+                            with: .color(SingeeColor.stageBorder)
                         )
 
                         Self.drawLane(
                             in: &context,
                             rect: bgmLaneRect,
                             envelope: bgmEnvelope,
-                            tint: SingeePalette.bgmAccent,
+                            tint: SingeeColor.bgm,
                             muted: bgmMuted,
                             shiftX: 0,
                             playheadX: playheadX,
@@ -373,7 +373,7 @@ struct MultiTrackWaveformTimeline: View {
 
                     // 5b. Non-destructive trim dimming outside [trimStart, trimEnd] + boundary brackets
                     if hasVisualTrim {
-                        let maskColor = Color.black.opacity(scheme == .dark ? 0.52 : 0.30)
+                        let maskColor = Color.black.opacity(scheme == .dark ? 0.52 : 0.30) // ds-allow: canvas dim mask outside non-destructive trim range
                         if trimStartX > 0.5 {
                             context.fill(
                                 Path(CGRect(x: 0, y: rulerH, width: trimStartX, height: max(0, size.height - rulerH))),
@@ -386,7 +386,7 @@ struct MultiTrackWaveformTimeline: View {
                                 with: .color(maskColor)
                             )
                         }
-                        let bracketColor = SingeePalette.warnAmber
+                        let bracketColor = SingeeColor.warning
                         let borderW: CGFloat = isTrimEditing ? 2.5 : 1.5
                         context.fill(
                             Path(CGRect(x: max(0, trimStartX - borderW / 2), y: rulerH, width: borderW, height: max(0, size.height - rulerH))),
@@ -413,8 +413,8 @@ struct MultiTrackWaveformTimeline: View {
                     if active {
                         let clampedX = min(max(playheadX, 1), max(1, size.width - 1))
                         let playheadColor: Color = isDragging
-                            ? SingeePalette.vocalAccent
-                            : (scheme == .dark ? Color.white.opacity(0.95) : Color.primary.opacity(0.88))
+                            ? SingeeColor.vocal
+                            : (scheme == .dark ? Color.white : Color.primary)
 
                         let stemRect = CGRect(
                             x: clampedX - 0.9,
@@ -448,39 +448,42 @@ struct MultiTrackWaveformTimeline: View {
                             title: isComparingDry
                                 ? L10n.tr("shared.waveform.dry_compare")
                                 : (vocalMuted ? L10n.tr("shared.waveform.vocal_muted") : L10n.tr("shared.waveform.vocal")),
+                            systemImage: isComparingDry ? "waveform.path" : (vocalMuted ? "mic.slash.fill" : "mic.fill"),
                             tint: vocalTint,
                             muted: vocalMuted
                         )
-                        Spacer(minLength: 4)
+                        Spacer(minLength: SingeeSpacing.xs)
                         if abs(safeOffsetMs) >= 0.5 {
                             Text(Self.formatOffsetMs(safeOffsetMs))
-                                .font(.system(size: compact ? 9 : 10, weight: .semibold, design: .monospaced))
+                                .singeeTextStyle(.stageValue)
+                                .monospacedDigit()
                                 .foregroundStyle(.secondary)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
+                                .padding(.horizontal, SingeeSpacing.s)
+                                .padding(.vertical, SingeeSpacing.xxs)
                                 .background(
-                                    SingeePalette.cardBackground(scheme).opacity(scheme == .dark ? 0.82 : 0.90),
+                                    SingeeColor.stageSurface.opacity(scheme == .dark ? 0.82 : 0.90),
                                     in: Capsule()
                                 )
                                 .overlay(
                                     Capsule()
-                                        .strokeBorder(SingeePalette.cardBorder(scheme), lineWidth: 0.75)
+                                        .strokeBorder(SingeeColor.stageBorder, lineWidth: 0.75)
                                 )
                         }
                     }
-                    .padding(compact ? 4 : 6)
+                    .padding(compact ? SingeeSpacing.xs : SingeeSpacing.s)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 
                     if hasBgm {
                         HStack(alignment: .top) {
                             laneBadge(
                                 title: bgmMuted ? L10n.tr("shared.waveform.bgm_muted") : L10n.tr("shared.waveform.bgm"),
-                                tint: SingeePalette.bgmAccent,
+                                systemImage: bgmMuted ? "speaker.slash.fill" : "music.note",
+                                tint: SingeeColor.bgm,
                                 muted: bgmMuted
                             )
                             Spacer(minLength: 0)
                         }
-                        .padding(compact ? 4 : 6)
+                        .padding(compact ? SingeeSpacing.xs : SingeeSpacing.s)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     }
                 }
@@ -542,16 +545,25 @@ struct MultiTrackWaveformTimeline: View {
             }
             .overlay(alignment: .topLeading) {
                 if active && isTrimEditing && (onChangeTrim != nil || onCommitTrim != nil) {
+                    #if os(iOS)
+                    let handleW: CGFloat = 44
+                    #else
                     let handleW: CGFloat = compact ? 22 : 18
+                    #endif
                     let handleH = max(24, height - rulerH)
                     ZStack(alignment: .topLeading) {
                         // Start trim handle
-                        trimHandlePill(isStart: true, height: handleH)
+                        trimHandlePill(isStart: true, height: handleH, currentSec: effectiveTrimStart)
                             .frame(width: handleW, height: handleH)
                             .position(
                                 x: min(max(trimStartX + handleW * 0.25, handleW * 0.5), width - handleW * 0.5),
                                 y: rulerH + handleH * 0.5
                             )
+                            .accessibilityAdjustableAction { direction in
+                                let step = direction == .increment ? 0.5 : -0.5
+                                let nextStart = min(max(effectiveTrimStart + step, 0), max(0, effectiveTrimEnd - minTrimSpan))
+                                onCommitTrim?(nextStart, effectiveTrimEnd)
+                            }
                             .gesture(
                                 DragGesture(minimumDistance: 0, coordinateSpace: .named("trim-track"))
                                     .onChanged { value in
@@ -571,12 +583,17 @@ struct MultiTrackWaveformTimeline: View {
                             )
 
                         // End trim handle
-                        trimHandlePill(isStart: false, height: handleH)
+                        trimHandlePill(isStart: false, height: handleH, currentSec: effectiveTrimEnd)
                             .frame(width: handleW, height: handleH)
                             .position(
                                 x: min(max(trimEndX - handleW * 0.25, handleW * 0.5), width - handleW * 0.5),
                                 y: rulerH + handleH * 0.5
                             )
+                            .accessibilityAdjustableAction { direction in
+                                let step = direction == .increment ? 0.5 : -0.5
+                                let nextEnd = min(max(effectiveTrimEnd + step, min(safeDuration, effectiveTrimStart + minTrimSpan)), safeDuration)
+                                onCommitTrim?(effectiveTrimStart, nextEnd)
+                            }
                             .gesture(
                                 DragGesture(minimumDistance: 0, coordinateSpace: .named("trim-track"))
                                     .onChanged { value in
@@ -600,17 +617,17 @@ struct MultiTrackWaveformTimeline: View {
             }
         }
         .frame(height: totalHeight)
-        .background(SingeePalette.stageBackground(scheme), in: shape)
+        .background(SingeeColor.stageCanvas, in: shape)
         .clipShape(shape)
         .overlay(
             shape.strokeBorder(
                 isDragging
-                    ? Color.accentColor.opacity(0.45)
-                    : SingeePalette.cardBorder(scheme),
+                    ? SingeeColor.brand.opacity(SingeeOpacity.strong)
+                    : SingeeColor.stageBorder,
                 lineWidth: 1
             )
         )
-        .opacity(isEnabled ? 1.0 : 0.6)
+        .opacity(isEnabled ? 1.0 : SingeeOpacity.strong)
         .accessibilityRepresentation {
             Slider(
                 value: Binding(
@@ -627,6 +644,7 @@ struct MultiTrackWaveformTimeline: View {
             .disabled(!active)
             .optionalTimelineAccessibilityIdentifier(seekAccessibilityId)
             .accessibilityLabel(L10n.tr("shared.waveform.playback_progress"))
+            .accessibilityValue("\(Self.formatClock(displayedTime)) / \(Self.formatClock(safeDuration))")
         }
         .task(id: vocalTaskKey) {
             guard let url = vocalURL else {
@@ -650,40 +668,44 @@ struct MultiTrackWaveformTimeline: View {
         }
     }
 
-    private func trimHandlePill(isStart: Bool, height: CGFloat) -> some View {
+    private func trimHandlePill(isStart: Bool, height: CGFloat, currentSec: Double) -> some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 5, style: .continuous)
-                .fill(SingeePalette.warnAmber)
+            RoundedRectangle(cornerRadius: SingeeRadius.small, style: .continuous)
+                .fill(SingeeColor.warning)
                 .frame(width: compact ? 14 : 12, height: min(height - 6, 46))
-                .shadow(color: .black.opacity(0.28), radius: 2, y: 1)
-            VStack(spacing: 3) {
-                Capsule().fill(Color.white.opacity(0.95)).frame(width: 2.2, height: 10)
+                .shadow(color: colorScheme == .dark ? .clear : SingeeColor.stageBorder, radius: 2, y: 1)
+            VStack(spacing: SingeeSpacing.xxs) {
+                Capsule().fill(Color.white).frame(width: 2.2, height: 10)
             }
         }
         .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel(L10n.tr(isStart ? "shared.trim.start_label" : "shared.trim.end_label"))
+        .accessibilityValue(Self.formatClock(currentSec))
     }
 
-    private func laneBadge(title: String, tint: Color, muted: Bool) -> some View {
-        HStack(spacing: 4) {
-            Circle()
-                .fill(tint.opacity(muted ? 0.35 : 0.92))
-                .frame(width: 5.5, height: 5.5)
+    private func laneBadge(title: String, systemImage: String, tint: Color, muted: Bool) -> some View {
+        HStack(spacing: SingeeSpacing.xs) {
+            Image(systemName: systemImage)
+                .singeeTextStyle(.stageLabel)
+                .foregroundStyle(tint.opacity(muted ? SingeeOpacity.disabled : 0.92))
+                .accessibilityHidden(true)
             Text(title)
-                .font(.system(size: compact ? 9.5 : 10.5, weight: .medium))
+                .singeeTextStyle(.stageLabel)
                 .foregroundStyle(muted ? HierarchicalShapeStyle.tertiary : HierarchicalShapeStyle.secondary)
                 .lineLimit(1)
         }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 2)
+        .padding(.horizontal, SingeeSpacing.s)
+        .padding(.vertical, SingeeSpacing.xxs)
         .background(
-            SingeePalette.cardBackground(colorScheme).opacity(colorScheme == .dark ? 0.80 : 0.88),
+            SingeeColor.stageSurface.opacity(colorScheme == .dark ? 0.80 : 0.88),
             in: Capsule()
         )
         .overlay(
             Capsule()
-                .strokeBorder(SingeePalette.cardBorder(colorScheme), lineWidth: 0.75)
+                .strokeBorder(SingeeColor.stageBorder, lineWidth: 0.75)
         )
+        .accessibilityElement(children: .combine)
     }
 
     private static func drawLane(
