@@ -1,46 +1,580 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="has-chapters" data-lang="en" data-theme="editorial">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Singee — On-Device Split-Track Vocal Studio</title>
-  <style>
-    :root { color-scheme: light dark; --bg: #0f1115; --card: #181c24; --fg: #f3f5f8; --muted: #a2aab8; --accent: #ff5c7c; --border: #2a3140; }
-    @media (prefers-color-scheme: light) {
-      :root { --bg: #f8f9fc; --card: #ffffff; --fg: #12161f; --muted: #5a6475; --accent: #e03d62; --border: #e3e7ef; }
-    }
-    body { margin: 0; font: 16px/1.65 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; background: var(--bg); color: var(--fg); }
-    main { max-width: 780px; margin: 0 auto; padding: 48px 20px 72px; }
-    h1 { font-size: 2.1rem; letter-spacing: -0.02em; margin: 0 0 8px; }
-    p.lead { color: var(--muted); font-size: 1.08rem; margin: 0 0 28px; }
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 22px 24px; margin-bottom: 18px; }
-    .links { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 20px; }
-    a.btn { display: inline-block; padding: 10px 18px; border-radius: 999px; text-decoration: none; font-weight: 600; border: 1px solid var(--border); color: var(--fg); }
-    a.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-    footer { margin-top: 40px; font-size: 0.9rem; color: var(--muted); }
-  </style>
+  <title>Singee — Just sing. Pure and local.</title>
+  <meta name="description" content="Your voice and music save on separate tracks, ready to polish anytime—free, open-source, and 100% private on macOS, iOS, and Android." />
+  <link rel="canonical" href="https://zzqdeco.github.io/singee/" />
+  <link rel="icon" type="image/png" href="./assets/img/favicon-64.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/img/apple-touch-icon.png" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Singee" />
+  <meta property="og:title" content="Singee — Just sing. Pure and local." />
+  <meta property="og:description" content="Your voice and music save on separate tracks, ready to polish anytime—free, open-source, and 100% on your device." />
+  <meta property="og:url" content="https://zzqdeco.github.io/singee/" />
+  <meta property="og:image" content="https://zzqdeco.github.io/singee/assets/img/og-card.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Singee — Just sing. Pure and local." />
+  <meta name="twitter:description" content="Split-track vocal studio for macOS, iOS &amp; Android. Free, private, open source." />
+  <meta name="twitter:image" content="https://zzqdeco.github.io/singee/assets/img/og-card.png" />
+  <script>
+    (function(){
+      var sl=null, st=null;
+      try { sl=localStorage.getItem('singee-lang'); st=localStorage.getItem('singee-theme'); } catch(e){}
+      var lang = sl==='zh'||sl==='en' ? sl : ((navigator.language||'').toLowerCase().indexOf('zh')===0 ? 'zh' : 'en');
+      var theme = st==='dark'||st==='editorial' ? st : 'editorial';
+      document.documentElement.dataset.lang = lang;
+      document.documentElement.dataset.theme = theme;
+      document.documentElement.lang = lang==='zh' ? 'zh-Hans' : 'en';
+    })();
+  </script>
+  <link rel="stylesheet" href="./assets/css/site.css" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "Singee",
+    "applicationCategory": "MultimediaApplication",
+    "operatingSystem": "macOS 27, iOS 27, Android",
+    "softwareVersion": "0.6.0",
+    "license": "https://www.apache.org/licenses/LICENSE-2.0",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+    "url": "https://zzqdeco.github.io/singee/",
+    "downloadUrl": "https://github.com/zzqDeco/singee/releases/latest",
+    "description": "Free, open-source, on-device split-track vocal studio for macOS, iOS, and Android."
+  }
+  </script>
 </head>
-<body>
-  <main>
-    <h1>Singee</h1>
-    <p class="lead">Free, open-source, 100% on-device split-track vocal studio for macOS 27 and iOS 27.</p>
+<body data-title-en="Singee — Just sing. Pure and local." data-title-zh="Singee — 录歌，本该如此纯粹。">
 
-    <div class="card">
-      <h2>Highlights</h2>
-      <ul>
-        <li><strong>Non-destructive split-track recording</strong>: captures clean dry vocal (<code>vocal_raw.wav</code>) and accompaniment (<code>bgm_raw.wav</code>) separately at 48 kHz.</li>
-        <li><strong>Zero cloud lock-in</strong>: monitoring, pitch refinement, mixing, and optional CoreAI neural processing run entirely on your Apple Silicon Mac, iPhone, or iPad.</li>
-        <li><strong>7 Languages</strong>: English, 简体中文, 繁體中文, 日本語, 한국어, Français, Deutsch.</li>
-        <li><strong>Free &amp; Apache-2.0</strong>: no subscription, no ads, no tracking, and no account required.</li>
-      </ul>
-      <div class="links">
-        <a class="btn primary" href="./privacy.html">Privacy Policy</a>
-        <a class="btn" href="./support.html">Support &amp; FAQ</a>
-        <a class="btn" href="https://github.com/zzqDeco/singee">GitHub Repository</a>
+  <!-- Minimalist Sticky Product Navbar -->
+  <header class="apple-nav" id="apple-nav">
+    <div class="wrap-wide nav-row">
+      <a class="nav-brand" href="#overview">
+        <img src="./assets/img/app-icon-256.webp" alt="Singee" width="24" height="24" />
+        <span>Singee</span>
+      </a>
+
+      <nav class="nav-menu" aria-label="Chapters">
+        <a href="#tour" data-nav-chapter="tour"><span data-lang-zh>体验</span><span data-lang-en>Features</span></a>
+        <a href="#audition" data-nav-chapter="audition"><span data-lang-zh>试听</span><span data-lang-en>Listen</span></a>
+        <a href="#models" data-nav-chapter="models"><span data-lang-zh>离线 AI</span><span data-lang-en>Offline AI</span></a>
+        <a href="./support.html"><span data-lang-zh>支持</span><span data-lang-en>Support</span></a>
+        <a href="./privacy.html"><span data-lang-zh>隐私</span><span data-lang-en>Privacy</span></a>
+      </nav>
+
+      <div class="nav-tools">
+        <button class="nav-ghost" type="button" data-action="toggle-lang" aria-label="Switch language">
+          <span data-lang-zh>EN</span>
+          <span data-lang-en>中文</span>
+        </button>
+        <button class="nav-ghost" type="button" data-action="toggle-theme" aria-label="Toggle studio dark mode" title="Theme">◐</button>
+        <a class="nav-cta" data-primary-dl href="https://github.com/zzqDeco/singee/releases/download/v0.6.0/Singee-v0.6.0-macos-arm64.dmg">
+          <span data-lang-zh>下载</span>
+          <span data-lang-en>Download</span>
+        </a>
       </div>
     </div>
+  </header>
 
-    <footer>Copyright © 2026 Ziqian Zhao · Core software licensed under Apache-2.0.</footer>
+  <!-- Right-Edge Vertical Chapter Pager -->
+  <aside class="chapter-pager" aria-label="Chapter Pager">
+    <button class="pager-dot is-active" type="button" data-target="#overview" data-nav-group="overview" data-label="Overview" data-label-zh="概览" data-label-en="Overview" aria-label="Go to Overview"></button>
+    <button class="pager-dot" type="button" data-target="#wp-record" data-nav-group="tour" data-label="Record" data-label-zh="伴奏内录" data-label-en="Record" aria-label="Go to Record"></button>
+    <button class="pager-dot" type="button" data-target="#wp-polish" data-nav-group="tour" data-label="Polish" data-label-zh="曲风润色" data-label-en="Polish" aria-label="Go to Polish"></button>
+    <button class="pager-dot" type="button" data-target="#wp-vinyl" data-nav-group="tour" data-label="Share" data-label-zh="黑胶分享" data-label-en="Share" aria-label="Go to Share"></button>
+    <button class="pager-dot" type="button" data-target="#audition" data-nav-group="audition" data-label="Listen" data-label-zh="试听对比" data-label-en="Listen" aria-label="Go to Listen"></button>
+    <button class="pager-dot" type="button" data-target="#models" data-nav-group="models" data-label="Offline AI" data-label-zh="离线智能" data-label-en="Offline AI" aria-label="Go to Offline AI"></button>
+    <button class="pager-dot" type="button" data-target="#specs" data-nav-group="specs" data-label="Download" data-label-zh="免费下载" data-label-en="Download" aria-label="Go to Download"></button>
+  </aside>
+
+  <main>
+    <!-- ===== SCREEN 1: HERO ===== -->
+    <section class="chapter hero-chapter surface-obsidian" id="overview">
+      <div class="hero-glow" aria-hidden="true"></div>
+      <div class="wrap">
+        <div class="hero-top">
+          <img class="hero-app-icon" src="./assets/img/app-icon-256.webp" alt="Singee" width="72" height="72" />
+          <h1 class="display-xl">
+            <span data-lang-zh>录歌，本该如此纯粹。</span>
+            <span data-lang-en>Just sing.<br />Pure and local.</span>
+          </h1>
+          <p class="lead">
+            <span data-lang-zh>人声与伴奏独立保存，后期随时重调。完全免费，一切留在你的设备里。</span>
+            <span data-lang-en>Your voice and music save on separate tracks, ready to polish anytime—free and private on your device.</span>
+          </p>
+
+          <div class="hero-cta-row">
+            <a class="btn-apple btn-coral" data-primary-dl href="https://github.com/zzqDeco/singee/releases/download/v0.6.0/Singee-v0.6.0-macos-arm64.dmg">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 16l-6-6h4V4h4v6h4l-6 6zm-7 2h14v2H5v-2z"/></svg>
+              <span data-lang-zh data-dl-label-zh>下载 macOS 版</span>
+              <span data-lang-en data-dl-label-en>Download for macOS</span>
+              <span class="btn-ver-chip mono" data-version-label>v0.6.0</span>
+            </a>
+            <a class="btn-apple btn-glass" href="https://github.com/zzqDeco/singee" target="_blank" rel="noopener noreferrer">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C6.48 2 2 6.58 2 12.26c0 4.54 2.87 8.39 6.84 9.75.5.09.68-.22.68-.49 0-.24-.01-.88-.01-1.72-2.78.62-3.37-1.37-3.37-1.37-.45-1.18-1.11-1.49-1.11-1.49-.91-.64.07-.63.07-.63 1 .07 1.53 1.05 1.53 1.05.89 1.56 2.34 1.11 2.91.85.09-.66.35-1.11.63-1.37-2.22-.26-4.56-1.14-4.56-5.07 0-1.12.39-2.03 1.03-2.75-.1-.26-.45-1.3.1-2.71 0 0 .84-.28 2.75 1.05A9.3 9.3 0 0 1 12 6.84c.85 0 1.71.12 2.51.35 1.91-1.33 2.75-1.05 2.75-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.63 1.03 2.75 0 3.94-2.34 4.81-4.57 5.06.36.32.68.94.68 1.9 0 1.37-.01 2.48-.01 2.82 0 .27.18.59.69.49A10.02 10.02 0 0 0 22 12.26C22 6.58 17.52 2 12 2z"/></svg>
+              <span>GitHub</span>
+            </a>
+          </div>
+
+          <div class="hero-sub-links">
+            <span><span data-lang-zh>支持 macOS</span><span data-lang-en>For macOS</span></span>
+            <span>·</span>
+            <a data-dl-android href="https://github.com/zzqDeco/singee/releases/download/v0.6.0/Singee-v0.6.0-android-arm64.apk"><span data-lang-zh>Android 安装包</span><span data-lang-en>Android APK</span></a>
+            <span>·</span>
+            <span data-appstore-link><span data-lang-zh>iOS 即将上架</span><span data-lang-en>iOS coming soon</span></span>
+          </div>
+        </div>
+
+        <div class="hero-stage">
+          <div class="hero-device-rig" id="hero-device-rig">
+            <img
+              class="mac-window-img"
+              src="./assets/img/macos-studio-en.webp"
+              data-src-en="./assets/img/macos-studio-en.webp"
+              data-src-zh="./assets/img/macos-studio-zh.webp"
+              data-alt-en="Singee macOS Studio window"
+              data-alt-zh="Singee macOS 录音棚界面"
+              alt="Singee macOS Studio window"
+              width="1600"
+              height="1000"
+            />
+            <div class="iphone-bezel">
+              <img
+                src="./assets/img/ios-studio-en.webp"
+                data-src-en="./assets/img/ios-studio-en.webp"
+                data-src-zh="./assets/img/ios-studio-zh.webp"
+                data-alt-en="Singee iOS Studio view"
+                data-alt-zh="Singee iOS 作品编辑界面"
+                alt="Singee iOS Studio view"
+                width="720"
+                height="1561"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== SCREEN 2: STICKY 3-SLIDE EXPERIENCE ===== -->
+    <section class="tour-section surface-daylight" id="tour">
+      <div class="tour-waypoints" aria-hidden="true">
+        <div class="tour-waypoint" id="wp-record"></div>
+        <div class="tour-waypoint" id="wp-polish"></div>
+        <div class="tour-waypoint" id="wp-vinyl"></div>
+      </div>
+
+      <div class="tour-sticky">
+        <div class="wrap-wide">
+          <div class="tour-grid">
+            <div>
+              <div class="tour-pills" role="tablist" aria-label="Product Tour">
+                <button class="tour-pill is-active" type="button"><span data-lang-zh>伴奏内录</span><span data-lang-en>Record</span></button>
+                <button class="tour-pill" type="button"><span data-lang-zh>曲风润色</span><span data-lang-en>Polish</span></button>
+                <button class="tour-pill" type="button"><span data-lang-zh>黑胶分享</span><span data-lang-en>Share</span></button>
+              </div>
+
+              <div class="tour-copy-stack">
+                <!-- Slide 1 -->
+                <article class="tour-slide-copy is-active">
+                  <div class="eyebrow"><span data-lang-zh>录制</span><span data-lang-en>Record</span></div>
+                  <h2><span data-lang-zh>播着歌，直接唱。</span><span data-lang-en>Play any song. Just hit record.</span></h2>
+                  <p>
+                    <span data-lang-zh>不用到处找伴奏，正在播放的音乐会与你的人声自动分轨保存。</span>
+                    <span data-lang-en>No hunting for backing files—music playing on your device saves on its own track alongside your voice.</span>
+                  </p>
+                  <div class="singee-widget" aria-label="Split-track waveform preview">
+                    <div class="wave-lane">
+                      <span class="wave-tag" style="color:var(--vocal)"><span class="wave-dot" style="background:var(--vocal)"></span><span data-lang-zh>人声</span><span data-lang-en>Vocal</span></span>
+                      <div class="wave-bars vocal">
+                        <span style="--h:36%;--d:0.0s"></span><span style="--h:72%;--d:0.1s"></span><span style="--h:88%;--d:0.2s"></span><span style="--h:54%;--d:0.3s"></span><span style="--h:94%;--d:0.4s"></span><span style="--h:68%;--d:0.5s"></span><span style="--h:42%;--d:0.6s"></span><span style="--h:82%;--d:0.7s"></span><span style="--h:96%;--d:0.8s"></span><span style="--h:60%;--d:0.9s"></span><span style="--h:78%;--d:1.0s"></span><span style="--h:48%;--d:1.1s"></span><span style="--h:86%;--d:1.2s"></span><span style="--h:58%;--d:1.3s"></span><span style="--h:70%;--d:1.4s"></span><span style="--h:34%;--d:1.5s"></span>
+                      </div>
+                    </div>
+                    <div class="wave-lane">
+                      <span class="wave-tag" style="color:var(--bgm)"><span class="wave-dot" style="background:var(--bgm)"></span><span data-lang-zh>伴奏</span><span data-lang-en>Music</span></span>
+                      <div class="wave-bars bgm">
+                        <span style="--h:64%;--d:0.2s"></span><span style="--h:70%;--d:0.3s"></span><span style="--h:58%;--d:0.4s"></span><span style="--h:76%;--d:0.5s"></span><span style="--h:66%;--d:0.6s"></span><span style="--h:72%;--d:0.7s"></span><span style="--h:62%;--d:0.8s"></span><span style="--h:74%;--d:0.9s"></span><span style="--h:68%;--d:1.0s"></span><span style="--h:60%;--d:1.1s"></span><span style="--h:72%;--d:1.2s"></span><span style="--h:64%;--d:1.3s"></span><span style="--h:70%;--d:1.4s"></span><span style="--h:56%;--d:1.5s"></span><span style="--h:66%;--d:1.6s"></span><span style="--h:58%;--d:1.7s"></span>
+                      </div>
+                    </div>
+                  </div>
+                </article>
+
+                <!-- Slide 2 -->
+                <article class="tour-slide-copy">
+                  <div class="eyebrow"><span data-lang-zh>润色</span><span data-lang-en>Polish</span></div>
+                  <h2><span data-lang-zh>五种风格，一键好听。</span><span data-lang-en>Five styles. One tap.</span></h2>
+                  <p>
+                    <span data-lang-zh>从自然微修到录音棚质感，随时按住对比原声，也能轻拖音符微调单字。</span>
+                    <span data-lang-en>Go from subtle touch-up to studio polish, compare with your raw voice anytime, or nudge individual notes.</span>
+                  </p>
+                  <div class="singee-widget">
+                    <div class="preset-pills" aria-label="Try Singee presets">
+                      <button class="preset-btn" type="button" data-preset="natural"><span data-lang-zh>自然微修</span><span data-lang-en>Natural</span></button>
+                      <button class="preset-btn" type="button" data-preset="pop"><span data-lang-zh>流行 KTV</span><span data-lang-en>Pop KTV</span></button>
+                      <button class="preset-btn is-active" type="button" data-preset="studio"><span data-lang-zh>录音棚</span><span data-lang-en>Studio</span></button>
+                      <button class="preset-btn" type="button" data-preset="folk"><span data-lang-zh>温暖民谣</span><span data-lang-en>Warm Folk</span></button>
+                      <button class="preset-btn" type="button" data-preset="electro"><span data-lang-zh>轻电音</span><span data-lang-en>Light Electro</span></button>
+                    </div>
+                    <div class="slider-sim">
+                      <div class="slider-row"><span><span data-lang-zh>修音</span><span data-lang-en>Pitch</span></span><div class="slider-track"><div class="slider-fill" id="sim-pitch-fill" style="width:92%"></div></div><span class="mono" id="sim-pitch-val">92%</span></div>
+                      <div class="slider-row"><span><span data-lang-zh>高音</span><span data-lang-en>Highs</span></span><div class="slider-track"><div class="slider-fill" id="sim-high-fill" style="width:60%"></div></div><span class="mono" id="sim-high-val">60%</span></div>
+                      <div class="slider-row"><span><span data-lang-zh>通透</span><span data-lang-en>Clarity</span></span><div class="slider-track"><div class="slider-fill sky" id="sim-room-fill" style="width:80%"></div></div><span class="mono" id="sim-room-val">80%</span></div>
+                      <div class="slider-row"><span><span data-lang-zh>融合</span><span data-lang-en>Blend</span></span><div class="slider-track"><div class="slider-fill sky" id="sim-glue-fill" style="width:72%"></div></div><span class="mono" id="sim-glue-val">72%</span></div>
+                    </div>
+                  </div>
+                </article>
+
+                <!-- Slide 3 -->
+                <article class="tour-slide-copy">
+                  <div class="eyebrow"><span data-lang-zh>分享</span><span data-lang-en>Share</span></div>
+                  <h2><span data-lang-zh>截一段副歌，做成黑胶。</span><span data-lang-en>Trim your chorus. Spin it on vinyl.</span></h2>
+                  <p>
+                    <span data-lang-zh>挑出最满意的一段，配上一张照片，直接导出旋转黑胶视频或无损音频。</span>
+                    <span data-lang-en>Pick your favorite moment, add a cover photo, and export a spinning vinyl video or lossless audio.</span>
+                  </p>
+                  <div class="singee-widget">
+                    <div class="vinyl-widget-row">
+                      <div class="vinyl-mini" aria-hidden="true"></div>
+                      <div style="flex:1">
+                        <div style="font-weight:700;font-size:0.9rem"><span data-lang-zh>黑胶动态视频 · 无损音频</span><span data-lang-en>Spinning Vinyl Video · Lossless Audio</span></div>
+                        <div style="font-size:0.78rem;color:var(--s-ink-3);margin-top:2px"><span data-lang-zh>自由裁切副歌 · 自选专辑封面</span><span data-lang-en>Custom chorus trim · Your own cover photo</span></div>
+                        <div class="trim-bar" aria-hidden="true"></div>
+                      </div>
+                    </div>
+                  </div>
+                </article>
+              </div>
+            </div>
+
+            <div class="tour-stage-frame">
+              <img
+                class="tour-screen is-active"
+                src="./assets/img/macos-record-en.webp"
+                data-src-en="./assets/img/macos-record-en.webp"
+                data-src-zh="./assets/img/macos-record-zh.webp"
+                data-alt-en="Singee macOS recording view"
+                data-alt-zh="Singee macOS 录音界面"
+                alt="Singee macOS recording view"
+                width="1600"
+                height="1000"
+              />
+              <img
+                class="tour-screen"
+                src="./assets/img/macos-studio-en.webp"
+                data-src-en="./assets/img/macos-studio-en.webp"
+                data-src-zh="./assets/img/macos-studio-zh.webp"
+                data-alt-en="Singee macOS studio polish view"
+                data-alt-zh="Singee macOS 作品润色界面"
+                alt="Singee macOS studio polish view"
+                width="1600"
+                height="1000"
+                loading="lazy"
+              />
+              <img
+                class="tour-screen"
+                src="./assets/img/macos-ai-en.webp"
+                data-src-en="./assets/img/macos-ai-en.webp"
+                data-src-zh="./assets/img/macos-ai-zh.webp"
+                data-alt-en="Singee macOS offline AI settings"
+                data-alt-zh="Singee macOS 离线 AI 设置"
+                alt="Singee macOS offline AI settings"
+                width="1600"
+                height="1000"
+                loading="lazy"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== SCREEN 3: LISTENING ROOM ===== -->
+    <section class="chapter audition-chapter surface-obsidian" id="audition">
+      <div class="wrap">
+        <div class="audition-header reveal">
+          <div>
+            <div class="eyebrow"><span data-lang-zh>试听对比</span><span data-lang-en>Listen</span></div>
+            <h2 class="display-lg" style="margin-bottom:0">
+              <span data-lang-zh>修准音高，留住声音温度。</span>
+              <span data-lang-en>In tune. Still unmistakably you.</span>
+            </h2>
+          </div>
+          <div class="audition-stat">
+            <div class="big-num">
+              <span data-lang-zh>自然，<em>不机械</em></span>
+              <span data-lang-en>Natural, <em>never robotic</em></span>
+            </div>
+            <div class="stat-sub"><span data-lang-zh>保留真实颤音与呼吸感</span><span data-lang-en>Keeps your real vibrato &amp; breath</span></div>
+          </div>
+        </div>
+
+        <div class="console-rack reveal" id="audition-deck">
+          <div class="console-grid">
+            <div class="turntable-unit">
+              <div class="turntable-wrap">
+                <div class="turntable-platter is-paused" id="deck-platter" aria-hidden="true"></div>
+                <svg class="tonearm-svg" id="deck-tonearm" viewBox="0 0 68 136" fill="none" aria-hidden="true">
+                  <circle cx="48" cy="22" r="14" fill="#1e222e" stroke="rgba(255,255,255,0.22)" stroke-width="1.5"/>
+                  <circle cx="48" cy="22" r="5" fill="#9aa3b4"/>
+                  <path d="M48 22 L42 88 L26 116" stroke="#d5dbe6" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+                  <rect x="19" y="112" width="11" height="17" rx="3" transform="rotate(28 24 120)" fill="#f43f5e"/>
+                </svg>
+              </div>
+              <div class="console-play-row">
+                <button class="play-circle" id="btn-deck-play" type="button" aria-label="Play or pause audition" aria-pressed="false">
+                  <svg class="icon-play" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="6,4 20,12 6,20"/></svg>
+                  <svg class="icon-pause" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" style="display:none"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+                </button>
+                <span class="mono" id="deck-time" style="font-size:0.84rem;color:var(--obs-ink-2)">0:00.0 / 0:06.4</span>
+              </div>
+            </div>
+
+            <div>
+              <div class="stage-switch" role="tablist" aria-label="Audition Stage">
+                <button class="stage-btn" type="button" role="tab" data-stage="raw" aria-selected="false">
+                  <span class="led"></span>
+                  <span data-lang-zh>原始干声</span><span data-lang-en>Raw Voice</span>
+                </button>
+                <button class="stage-btn" type="button" role="tab" data-stage="tuned" aria-selected="false">
+                  <span class="led"></span>
+                  <span data-lang-zh>自然修音</span><span data-lang-en>Tuned</span>
+                </button>
+                <button class="stage-btn" type="button" role="tab" data-stage="glued" aria-selected="true">
+                  <span class="led"></span>
+                  <span data-lang-zh>融入伴奏</span><span data-lang-en>Studio Mix</span>
+                </button>
+              </div>
+
+              <div class="scope-box">
+                <canvas id="pitch-canvas" class="pitch-canvas" aria-label="Vocal pitch curve preview"></canvas>
+                <div class="scope-scrubber" id="deck-scrubber" role="slider" aria-label="Playback position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                  <div class="scope-fill" id="deck-scrubber-fill"></div>
+                </div>
+              </div>
+
+              <div class="scope-footer">
+                <div class="legend-group">
+                  <span class="legend-item"><span class="legend-dot" style="background:var(--vocal)"></span><span data-lang-zh>原声轨迹</span><span data-lang-en>Original</span></span>
+                  <span class="legend-item"><span class="legend-dot" style="background:var(--ok)"></span><span data-lang-zh>修音后</span><span data-lang-en>Tuned</span></span>
+                  <span class="legend-item"><span class="legend-dot" style="background:var(--bgm)"></span><span data-lang-zh>空间均衡</span><span data-lang-en>Balanced</span></span>
+                </div>
+                <span style="font-size:0.78rem;color:var(--obs-ink-3)"><span data-lang-zh>播放中可随时切换对比</span><span data-lang-en>Switch anytime while playing</span></span>
+              </div>
+            </div>
+          </div>
+
+          <audio id="audio-raw" preload="auto" src="./assets/audio/demo-raw.m4a"></audio>
+          <audio id="audio-tuned" preload="auto" src="./assets/audio/demo-tuned.m4a"></audio>
+          <audio id="audio-glued" preload="auto" src="./assets/audio/demo-glued.m4a"></audio>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== SCREEN 4: BENTO GRID (OFFLINE AI & PRIVACY) ===== -->
+    <section class="chapter surface-daylight" id="models">
+      <div class="wrap">
+        <div class="bento-head reveal">
+          <div class="eyebrow"><span data-lang-zh>离线智能与隐私</span><span data-lang-en>Offline AI &amp; Privacy</span></div>
+          <h2 class="display-lg">
+            <span data-lang-zh>需要时更聪明，<br />始终只属于你。</span>
+            <span data-lang-en>Smarter when you want it.<br />Always yours.</span>
+          </h2>
+        </div>
+
+        <div class="bento-grid reveal">
+          <!-- Tile A: 5 Human-First Optional Offline AI Packs -->
+          <article class="bento-tile bento-models">
+            <div>
+              <div class="zero-pill">
+                <span>✓</span>
+                <span data-lang-zh>不装 AI 也能完整录歌 · 所有模型均在本地离线运行</span>
+                <span data-lang-en>Works without AI · Every model runs 100% offline</span>
+              </div>
+              <div class="spec-stack">
+                <div class="spec-row">
+                  <div>
+                    <div class="spec-row-name"><span data-lang-zh>任意歌曲变伴奏</span><span data-lang-en>Turn Songs into Backing</span></div>
+                    <div class="spec-row-desc"><span data-lang-zh>一键剥离原唱人声，生成干净伴奏</span><span data-lang-en>Remove lead vocals from any song file</span></div>
+                  </div>
+                  <div class="spec-row-meta mono">MDX-Net</div>
+                </div>
+                <div class="spec-row">
+                  <div>
+                    <div class="spec-row-name"><span data-lang-zh>房间底噪净化</span><span data-lang-en>Quiet Room Cleanup</span></div>
+                    <div class="spec-row-desc"><span data-lang-zh>滤除风扇、空调与环境杂音</span><span data-lang-en>Clean out fan hum and room noise</span></div>
+                  </div>
+                  <div class="spec-row-meta mono">DeepFilterNet3</div>
+                </div>
+                <div class="spec-row">
+                  <div>
+                    <div class="spec-row-name"><span data-lang-zh>精准旋律识别</span><span data-lang-en>Accurate Melody Tracking</span></div>
+                    <div class="spec-row-desc"><span data-lang-zh>环境复杂也能听准每一句起伏</span><span data-lang-en>Follows your melody cleanly</span></div>
+                  </div>
+                  <div class="spec-row-meta mono">FCPE</div>
+                </div>
+                <div class="spec-row">
+                  <div>
+                    <div class="spec-row-name"><span data-lang-zh>自然人声修音</span><span data-lang-en>Natural Pitch Polish</span></div>
+                    <div class="spec-row-desc"><span data-lang-zh>拉准跑调，完整保留颤音与转音</span><span data-lang-en>Centers pitch while keeping vibrato</span></div>
+                  </div>
+                  <div class="spec-row-meta mono"><a href="https://github.com/zzqDeco/voxtune" target="_blank" rel="noopener noreferrer">VoxTune ↗</a></div>
+                </div>
+                <div class="spec-row">
+                  <div>
+                    <div class="spec-row-name"><span data-lang-zh>智能人声混音</span><span data-lang-en>Studio Vocal Mixing</span></div>
+                    <div class="spec-row-desc"><span data-lang-zh>自动平衡通透度、混响与伴奏层次</span><span data-lang-en>Balances clarity, space, and music</span></div>
+                  </div>
+                  <div class="spec-row-meta mono"><a href="https://github.com/zzqDeco/voxglue" target="_blank" rel="noopener noreferrer">VoxGlue ↗</a></div>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <!-- Tile B: Titanium iPhone -->
+          <article class="bento-tile bento-phone">
+            <div class="bento-iphone">
+              <img
+                src="./assets/img/ios-ai-en.webp"
+                data-src-en="./assets/img/ios-ai-en.webp"
+                data-src-zh="./assets/img/ios-ai-zh.webp"
+                data-alt-en="Singee iOS Offline AI settings"
+                data-alt-zh="Singee iOS 离线 AI 管理"
+                alt="Singee iOS Offline AI"
+                width="720"
+                height="1795"
+                loading="lazy"
+              />
+            </div>
+            <div>
+              <h3><span data-lang-zh>按需免费下载</span><span data-lang-en>Free Optional Downloads</span></h3>
+              <p><span data-lang-zh>在设置中一键获取，随时可删，不影响已有作品。</span><span data-lang-en>Add in Settings with one tap. Remove anytime without touching saved songs.</span></p>
+            </div>
+          </article>
+
+          <!-- Tile C: Instant Monitoring -->
+          <article class="bento-tile bento-rt">
+            <div>
+              <div class="bento-big" style="color:var(--vocal)"><span data-lang-zh>零感延迟</span><span data-lang-en>Instant</span></div>
+              <h3><span data-lang-zh>开口即听见的实时耳返</span><span data-lang-en>Real-Time Ear Monitoring</span></h3>
+              <p><span data-lang-zh>戴上耳机，像在真录音棚里一样清晰听见自己的声音。</span><span data-lang-en>Plug in headphones and hear every nuance of your voice live.</span></p>
+            </div>
+          </article>
+
+          <!-- Tile D: Total Privacy -->
+          <article class="bento-tile bento-priv">
+            <div>
+              <div class="bento-big" style="color:var(--ok)"><span data-lang-zh>0 上传</span><span data-lang-en>0 Uploads</span></div>
+              <h3><span data-lang-zh>你的歌只留在本地</span><span data-lang-en>Stays on Your Device</span></h3>
+              <p><span data-lang-zh>无需注册账号，没有云端服务器，也没有广告追踪。</span><span data-lang-en>No account, no cloud servers, and zero tracking.</span></p>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== SCREEN 5: FINALE + COLLAPSIBLE TECH SPECS ===== -->
+    <section class="chapter surface-obsidian" id="specs">
+      <div class="wrap">
+        <div class="finale-band reveal">
+          <img class="hero-app-icon" src="./assets/img/app-icon-256.webp" alt="Singee" width="64" height="64" style="width:64px;height:64px;margin-bottom:20px" />
+          <h2 class="display-xl" style="margin-bottom:14px">
+            <span data-lang-zh>现在，只管开口唱。</span>
+            <span data-lang-en>Ready when inspiration hits.</span>
+          </h2>
+          <p class="lead" style="max-width:480px;margin:0 auto">
+            <span data-lang-zh>永久免费，开放源码，内置 7 国语言。</span>
+            <span data-lang-en>Free forever, open source, with 7 languages built in.</span>
+          </p>
+          <div class="hero-cta-row">
+            <a class="btn-apple btn-coral" data-primary-dl href="https://github.com/zzqDeco/singee/releases/download/v0.6.0/Singee-v0.6.0-macos-arm64.dmg">
+              <span data-lang-zh data-dl-label-zh>下载 macOS 版</span>
+              <span data-lang-en data-dl-label-en>Download for macOS</span>
+              <span class="btn-ver-chip mono" data-version-label>v0.6.0</span>
+            </a>
+            <a class="btn-apple btn-glass" data-dl-android href="https://github.com/zzqDeco/singee/releases/download/v0.6.0/Singee-v0.6.0-android-arm64.apk">
+              <span data-lang-zh>Android 安装包</span><span data-lang-en>Android APK</span>
+            </a>
+            <a class="btn-apple btn-glass" href="https://github.com/zzqDeco/singee" target="_blank" rel="noopener noreferrer">
+              <span>GitHub ↗</span>
+            </a>
+          </div>
+        </div>
+
+        <!-- Collapsed by default: Full Technical Specifications for Power Users -->
+        <details class="specs-drawer">
+          <summary>
+            <span data-lang-zh>查看平台支持与技术细节</span>
+            <span data-lang-en>Platform Support &amp; Technical Details</span>
+          </summary>
+          <div class="specs-table-wrap">
+            <table class="specs">
+              <thead>
+                <tr>
+                  <th><span data-lang-zh>规格项</span><span data-lang-en>Specification</span></th>
+                  <th>macOS 27 (Apple Silicon)</th>
+                  <th>iOS &amp; iPadOS 27</th>
+                  <th>Android (ARM64)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><span data-lang-zh>伴奏内录</span><span data-lang-en>Accompaniment</span></td>
+                  <td><span data-lang-zh>Core Audio 系统内录 + 本地文件</span><span data-lang-en>Core Audio Process Tap + local files</span></td>
+                  <td><code>ScreenCaptureKit</code> + <span data-lang-zh>本地文件</span><span data-lang-en>local files</span></td>
+                  <td><code>AudioPlaybackCapture</code> + <span data-lang-zh>本地文件</span><span data-lang-en>local files</span></td>
+                </tr>
+                <tr>
+                  <td><span data-lang-zh>三方静音混音</span><span data-lang-en>3rd-Party Mute-Mix</span></td>
+                  <td><span data-lang-zh>支持（三层自排除）</span><span data-lang-en>Supported (self-excluded)</span></td>
+                  <td><span data-lang-zh>不支持（系统沙盒限制）</span><span data-lang-en>Not supported (OS limit)</span></td>
+                  <td><span data-lang-zh>不支持（系统策略限制）</span><span data-lang-en>Not supported (OS limit)</span></td>
+                </tr>
+                <tr>
+                  <td><span data-lang-zh>实时引擎</span><span data-lang-en>RT Engine</span></td>
+                  <td><code>AUHAL</code> + <code>SingeeRT</code> (C/C++)</td>
+                  <td><code>RemoteIO</code> + <code>SingeeRT</code> (C/C++)</td>
+                  <td><code>Oboe</code> / AAudio + Rust JNI</td>
+                </tr>
+                <tr>
+                  <td><span data-lang-zh>端侧 AI</span><span data-lang-en>On-Device AI</span></td>
+                  <td>Apple 27 <code>CoreAI</code> FP16</td>
+                  <td>Apple 27 <code>CoreAI</code> FP16</td>
+                  <td><code>ONNX Runtime</code></td>
+                </tr>
+                <tr>
+                  <td><span data-lang-zh>音频与导出</span><span data-lang-en>Audio &amp; Export</span></td>
+                  <td>48 kHz WAV · M4A · MP4</td>
+                  <td>48 kHz WAV · M4A · MP4</td>
+                  <td>48 kHz WAV · M4A</td>
+                </tr>
+                <tr>
+                  <td><span data-lang-zh>语言与许可</span><span data-lang-en>Languages &amp; License</span></td>
+                  <td colspan="3">7 Languages (EN / 简 / 繁 / 日 / 韩 / FR / DE) · Core Apache-2.0</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </details>
+
+        <footer class="finale-footer">
+          <div>
+            <strong>Singee</strong> · © 2026 Ziqian Zhao · Apache-2.0
+          </div>
+          <div class="footer-links">
+            <a href="./support.html"><span data-lang-zh>支持与常见问题</span><span data-lang-en>Support &amp; FAQ</span></a>
+            <a href="./privacy.html"><span data-lang-zh>隐私政策</span><span data-lang-en>Privacy Policy</span></a>
+            <a href="https://github.com/zzqDeco/singee/releases" target="_blank" rel="noopener noreferrer">Releases</a>
+            <a href="https://github.com/zzqDeco/voxtune" target="_blank" rel="noopener noreferrer">VoxTune</a>
+            <a href="https://github.com/zzqDeco/voxglue" target="_blank" rel="noopener noreferrer">VoxGlue</a>
+          </div>
+        </footer>
+      </div>
+    </section>
   </main>
+
+  <script src="./assets/js/site.js" defer></script>
 </body>
 </html>

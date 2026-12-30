@@ -1,47 +1,153 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-lang="en" data-theme="editorial">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Singee Support</title>
-  <style>
-    :root { color-scheme: light dark; --bg: #0f1115; --card: #181c24; --fg: #f3f5f8; --muted: #a2aab8; --accent: #ff5c7c; --border: #2a3140; }
-    @media (prefers-color-scheme: light) {
-      :root { --bg: #f8f9fc; --card: #ffffff; --fg: #12161f; --muted: #5a6475; --accent: #e03d62; --border: #e3e7ef; }
-    }
-    body { margin: 0; font: 16px/1.68 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; background: var(--bg); color: var(--fg); }
-    main { max-width: 780px; margin: 0 auto; padding: 44px 20px 72px; }
-    h1 { margin: 0 0 8px; font-size: 1.9rem; }
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 20px 24px; margin-bottom: 16px; }
-    h2 { margin-top: 0; font-size: 1.15rem; }
-    a { color: var(--accent); }
-  </style>
+  <title>Singee Support &amp; FAQ</title>
+  <meta name="description" content="Quick start guide, optional on-device AI model packs, trim &amp; spinning vinyl video export, and troubleshooting FAQ for Singee." />
+  <link rel="canonical" href="https://zzqdeco.github.io/singee/support.html" />
+  <link rel="icon" type="image/png" href="./assets/img/favicon-64.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/img/apple-touch-icon.png" />
+  <script>
+    (function(){
+      var sl=null, st=null;
+      try { sl=localStorage.getItem('singee-lang'); st=localStorage.getItem('singee-theme'); } catch(e){}
+      var lang = sl==='zh'||sl==='en' ? sl : ((navigator.language||'').toLowerCase().indexOf('zh')===0 ? 'zh' : 'en');
+      var theme = st==='dark'||st==='editorial' ? st : 'editorial';
+      document.documentElement.dataset.lang = lang;
+      document.documentElement.dataset.theme = theme;
+      document.documentElement.lang = lang==='zh' ? 'zh-Hans' : 'en';
+    })();
+  </script>
+  <link rel="stylesheet" href="./assets/css/site.css" />
 </head>
-<body>
-  <main>
-    <h1>Singee Support &amp; FAQ</h1>
-
-    <div class="card">
-      <h2>Quick Start</h2>
-      <ol>
-        <li>Connect wired headphones for the lowest-latency experience.</li>
-        <li>Load any local audio/video backing track — or tap <strong>Try Demo Backing</strong> to start immediately.</li>
-        <li>Record your vocal take; Singee saves <code>vocal_raw.wav</code> and <code>bgm_raw.wav</code> non-destructively.</li>
-        <li>Adjust mix balance, alignment offset, pitch/vocal polish, and export lossless WAV or M4A.</li>
-      </ol>
+<body class="surface-daylight" data-title-en="Singee Support & FAQ" data-title-zh="Singee 技术支持与常见问题">
+  <header class="apple-nav is-light-bar" id="apple-nav">
+    <div class="wrap-wide nav-row">
+      <a class="nav-brand" href="./index.html">
+        <img src="./assets/img/app-icon-256.webp" alt="Singee" width="24" height="24" />
+        <span>Singee</span>
+      </a>
+      <nav class="nav-menu" aria-label="Primary">
+        <a href="./index.html"><span data-lang-zh>概览</span><span data-lang-en>Overview</span></a>
+        <a href="./support.html" aria-current="page" class="is-active"><span data-lang-zh>支持与 FAQ</span><span data-lang-en>Support</span></a>
+        <a href="./privacy.html"><span data-lang-zh>隐私政策</span><span data-lang-en>Privacy</span></a>
+      </nav>
+      <div class="nav-tools">
+        <button class="nav-ghost" type="button" data-action="toggle-lang" aria-label="Switch language">
+          <span data-lang-zh>EN</span>
+          <span data-lang-en>中文</span>
+        </button>
+        <button class="nav-ghost" type="button" data-action="toggle-theme" aria-label="Toggle studio dark mode">◐</button>
+        <a class="nav-cta" href="https://github.com/zzqDeco/singee/issues" target="_blank" rel="noopener noreferrer">Issues</a>
+      </div>
     </div>
+  </header>
 
-    <div class="card">
-      <h2>Optional On-Device AI Model Packs</h2>
-      <p>Singee works completely offline without installing any AI packs. Optional model packs (DeepFilterNet3 noise suppression, MDX-Net stem separation, and VoxGlue neural vocal mixing) can be downloaded or imported inside Settings → Model Packs, with explicit license and attribution review prior to activation.</p>
+  <main class="prose-page surface-daylight">
+    <div class="prose-wrap">
+      <a href="./index.html" style="font-size:0.84rem;color:var(--vocal);font-weight:600">
+        <span data-lang-zh>← 返回 Singee 产品页</span>
+        <span data-lang-en>← Back to Singee</span>
+      </a>
+      <h1 class="display-lg" style="margin-top:12px">
+        <span data-lang-zh>支持中心与常见问题</span>
+        <span data-lang-en>Singee Support &amp; FAQ</span>
+      </h1>
+      <p class="lead" style="margin-bottom:28px">
+        <span data-lang-zh>快速上手指南 · 端侧 AI 模型包 · 裁切与黑胶视频导出 · 音频设备排障</span>
+        <span data-lang-en>Quick Start · On-Device AI Packs · Trim &amp; Vinyl Video Export · Audio Troubleshooting</span>
+      </p>
+
+      <section class="prose-card">
+        <h2><span data-lang-zh>1. 快速开始</span><span data-lang-en>1. Quick Start</span></h2>
+        <ol>
+          <li><span data-lang-zh><strong>推荐使用有线耳机：</strong>可获得最低延迟的实时耳返体验，并彻底避免外放串音进入人声干声轨。</span><span data-lang-en><strong>Use wired headphones when possible:</strong> gives the lowest-latency ear monitoring and prevents speaker bleed into your dry vocal track.</span></li>
+          <li><span data-lang-zh><strong>直接开唱：</strong>导入本地伴奏音频/视频，点击「试用示例伴奏」，或在播放任意音乐/视频 App 时直接点击录制按钮，自动内录伴奏与干声双轨。</span><span data-lang-en><strong>Start singing:</strong> import any local backing audio/video, tap <strong>Try Demo Backing</strong>, or play music in another app and hit Record directly to capture both vocal and accompaniment tracks.</span></li>
+          <li><span data-lang-zh><strong>无损分轨保存：</strong>每次录制都会把人声干声与伴奏分开保存，后期无论怎么修改都不会损毁原声。</span><span data-lang-en><strong>Non-destructive split tracks:</strong> every take saves your dry vocal and backing music separately so raw recordings are never overwritten.</span></li>
+          <li><span data-lang-zh><strong>润色与导出：</strong>在「作品」页调整风格预设、人声对齐偏移、精简音符微调，必要时裁切副歌高光片段，导出无损 WAV、M4A 或带自定义封面的黑胶旋转视频 MP4。</span><span data-lang-en><strong>Polish &amp; export:</strong> adjust vocal style presets, alignment offset, or individual notes in Studio; optionally trim a highlight segment and export lossless WAV, M4A, or a spinning vinyl cover MP4 video.</span></li>
+        </ol>
+      </section>
+
+      <section class="prose-card">
+        <h2><span data-lang-zh>2. 可选端侧 AI 模型包</span><span data-lang-en>2. Optional On-Device AI Model Packs</span></h2>
+        <p>
+          <span data-lang-zh>不安装任何 AI 模型包时，Singee 依然可以完整完成低延迟耳返、录制、DSP 修音、混音与导出。你可以在「设置 → 离线 AI」中按需一键下载或离线导入以下 5 个本地模型包（均带 SHA-256 校验与协议告知）：</span>
+          <span data-lang-en>Singee works completely offline with zero AI packs installed. Inside <strong>Settings → Offline AI</strong>, you can optionally download or sideload 5 checksummed local packs after reviewing their licenses:</span>
+        </p>
+        <ul>
+          <li><strong>UVR MDX-Net Inst HQ 3 (v1.1.0)</strong> — <span data-lang-zh>从含原唱歌曲离线分离纯伴奏与原唱参考旋律。</span><span data-lang-en>Offline backing-track &amp; reference-vocal separation from full songs.</span></li>
+          <li><strong>DeepFilterNet3</strong> — <span data-lang-zh>智能人声降噪，净化房间底噪与环境杂音。</span><span data-lang-en>Neural noise suppression for cleaner room vocals.</span></li>
+          <li><strong>FCPE</strong> — <span data-lang-zh>抗混响与串音的高精度旋律识别。</span><span data-lang-en>Reverb-resilient melody pitch tracking.</span></li>
+          <li><strong>VoxTune</strong> — <span data-lang-zh>自然人声修音，拉准跑调同时保留颤音与滑音。</span><span data-lang-en>Natural pitch tuning preserving vibrato and slides.</span></li>
+          <li><strong>VoxGlue</strong> — <span data-lang-zh>智能人声混音，自动平衡通透度、混响与伴奏层次。</span><span data-lang-en>Automatic studio vocal mixing and backing balance.</span></li>
+        </ul>
+      </section>
+
+      <h2 style="font-size:1.2rem;margin:28px 0 14px"><span data-lang-zh>3. 常见问题（FAQ）</span><span data-lang-en>3. Frequently Asked Questions</span></h2>
+
+      <details class="faq" open>
+        <summary>
+          <span data-lang-zh>macOS 同时用蓝牙耳机输入和输出，为什么录音音质变闷或延迟偏高？</span>
+          <span data-lang-en>Why does audio sound muffled when using Bluetooth headphones for both mic input and output on macOS?</span>
+        </summary>
+        <p>
+          <span data-lang-zh>蓝牙耳机在同时启用麦克风和播放时会切入低带宽通话模式，导致音质发闷。Singee 已自动适配不同设备的采样率，但为了获得清晰人声和最低耳返延迟，建议耳机负责听、Mac 内置麦克风或 USB 麦克风负责录，或直接使用有线耳机。</span>
+          <span data-lang-en>Bluetooth headsets switch to a low-bandwidth call mode whenever their built-in mic is active. Singee automatically handles mismatched device sample rates, but for studio clarity and lowest latency we recommend wired headphones or pairing headphone output with your Mac's built-in or USB mic.</span>
+        </p>
+      </details>
+
+      <details class="faq">
+        <summary>
+          <span data-lang-zh>macOS 无法内录其他软件的伴奏声音怎么办？</span>
+          <span data-lang-en>macOS isn't capturing accompaniment audio from my music player—how do I fix it?</span>
+        </summary>
+        <p>
+          <span data-lang-zh>请前往「系统设置 → 隐私与安全性 → 录屏与系统录音」，确认已为 Singee 勾选「仅系统音频录制」权限，然后重启 Singee 即可。录制期间为防止音频路由切换造成爆音，系统会锁定伴奏模式切换。</span>
+          <span data-lang-en>Open <strong>System Settings → Privacy &amp; Security → Screen &amp; System Audio Recording</strong>, enable <strong>System Audio Recording Only</strong> for Singee, and relaunch the app. Accompaniment mode switching is intentionally locked while a take is actively recording.</span>
+        </p>
+      </details>
+
+      <details class="faq">
+        <summary>
+          <span data-lang-zh>删除 AI 模型包或关闭智能优化，会影响我之前录好的作品吗？</span>
+          <span data-lang-en>Will removing an AI model pack break or hide my previously recorded projects?</span>
+        </summary>
+        <p>
+          <span data-lang-zh>完全不会。每个作品都完整保留原始人声与伴奏，即使移除全部模型包，你依然可以随时回放、重新润色并导出。</span>
+          <span data-lang-en>Never. Every project preserves your untouched vocal and backing tracks, so you can always play, re-polish, and export even with zero model packs installed.</span>
+        </p>
+      </details>
+
+      <details class="faq">
+        <summary>
+          <span data-lang-zh>如何使用裁切与黑胶旋转封面视频导出？</span>
+          <span data-lang-en>How do I trim a take and export a spinning vinyl cover video?</span>
+        </summary>
+        <p>
+          <span data-lang-zh>在作品详情页点击波形下方的「裁切」即可拖选任意起止区间（非破坏性，不影响原音频）；点击「导出作品」选择视频导出并挑选一张相册照片，Singee 会在本地合成黑胶唱片旋转动画 MP4 视频并配上当前混音成品。</span>
+          <span data-lang-en>Tap <strong>Trim</strong> below the waveform in Studio to set non-destructive in/out markers, then choose <strong>Export Video</strong> and pick any photo as your album cover. Singee renders the spinning vinyl MP4 video paired with your current mix completely on-device.</span>
+        </p>
+      </details>
+
+      <section class="prose-card" style="margin-top:24px">
+        <h2><span data-lang-zh>4. 问题反馈与功能建议</span><span data-lang-en>4. Report an Issue or Request a Feature</span></h2>
+        <p>
+          <span data-lang-zh>如遇到 Bug、外置声卡兼容性反馈或多语言翻译建议，欢迎在 GitHub 提交 Issue：<a href="https://github.com/zzqDeco/singee/issues" target="_blank" rel="noopener noreferrer">github.com/zzqDeco/singee/issues</a>。</span>
+          <span data-lang-en>Please file bug reports, audio-interface compatibility notes, or translation feedback at <a href="https://github.com/zzqDeco/singee/issues" target="_blank" rel="noopener noreferrer">github.com/zzqDeco/singee/issues</a>.</span>
+        </p>
+      </section>
+
+      <footer class="finale-footer" style="border-top-color:var(--s-line);color:var(--s-ink-3)">
+        <div><strong>Singee</strong> · <a href="./index.html"><span data-lang-zh>产品首页</span><span data-lang-en>Overview</span></a> · <a href="./privacy.html"><span data-lang-zh>隐私政策</span><span data-lang-en>Privacy Policy</span></a></div>
+        <div class="footer-links">
+          <a href="https://github.com/zzqDeco/singee" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <a href="https://github.com/zzqDeco/singee/releases" target="_blank" rel="noopener noreferrer">Releases</a>
+        </div>
+      </footer>
     </div>
-
-    <div class="card">
-      <h2>Report an Issue or Request a Feature</h2>
-      <p>Please file bug reports, audio-interface compatibility notes, or translation feedback at <a href="https://github.com/zzqDeco/singee/issues">github.com/zzqDeco/singee/issues</a>.</p>
-    </div>
-
-    <p><a href="./index.html">← Back to Singee</a> · <a href="./privacy.html">Privacy Policy</a></p>
   </main>
+
+  <script src="./assets/js/site.js" defer></script>
 </body>
 </html>
