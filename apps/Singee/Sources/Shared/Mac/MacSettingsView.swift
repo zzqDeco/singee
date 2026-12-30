@@ -20,7 +20,6 @@ private enum MacSettingsTabID: String, Hashable {
 struct MacSettingsView: View {
     let store: SingeeSessionStore
 
-    @Environment(\.colorScheme) private var colorScheme
     @State private var localeController = SingeeLocaleController.shared
     @State private var selectedTab: MacSettingsTabID = .general
     @State private var showCalibrationSheet = false
@@ -99,23 +98,26 @@ struct MacSettingsView: View {
                 .environment(\.locale, localeController.activeLocale)
         }
         .sheet(isPresented: $showStatusSheet) {
-            VStack(spacing: 0) {
-                RootView()
-                Divider()
-                HStack {
-                    Text(L10n.fmt("mac.main.core_version", store.coreVersionText))
-                        .font(.caption.monospaced())
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Button(L10n.tr("mac.common.done")) {
-                        showStatusSheet = false
+            SingeeSheetScaffold(title: L10n.tr("shared.settings.diagnostics.title")) {
+                VStack(spacing: 0) {
+                    RootView()
+                    Divider()
+                    HStack(spacing: SingeeSpacing.s) {
+                        Text(L10n.fmt("mac.main.core_version", store.coreVersionText))
+                            .singeeTextStyle(.caption)
+                            .monospaced()
+                            .foregroundStyle(.secondary)
+                        Spacer(minLength: SingeeSpacing.s)
+                        Button(L10n.tr("mac.common.done")) {
+                            showStatusSheet = false
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.defaultAction)
+                        .accessibilityIdentifier("btn-close-status-sheet")
                     }
-                    .keyboardShortcut(.defaultAction)
-                    .accessibilityIdentifier("btn-close-status-sheet")
+                    .padding(.horizontal, SingeeSpacing.l)
+                    .padding(.vertical, SingeeSpacing.m)
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-                .background(SingeePalette.stageBackground(colorScheme))
             }
             .frame(minWidth: 520, idealWidth: 560, minHeight: 460, idealHeight: 520)
             .preferredColorScheme(appearanceMode.preferredColorScheme)
@@ -136,7 +138,7 @@ struct MacSettingsView: View {
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
-                    .frame(width: 250)
+                    .fixedSize()
                     .accessibilityIdentifier("menu-appearance-mode")
                 }
 
@@ -171,10 +173,10 @@ struct MacSettingsView: View {
                 .accessibilityIdentifier("picker-default-export-format")
 
                 Toggle(isOn: echoUseAIBinding) {
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: SingeeSpacing.xxs) {
                         Text(L10n.tr("mac.settings.models.echo_ai_toggle_title"))
                         Text(L10n.tr("mac.settings.models.echo_ai_toggle_subtitle"))
-                            .font(.caption)
+                            .singeeTextStyle(.caption)
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -184,7 +186,7 @@ struct MacSettingsView: View {
 
             Section {
                 LabeledContent(L10n.tr("mac.settings.audio.input_mic")) {
-                    HStack(spacing: 8) {
+                    HStack(spacing: SingeeSpacing.s) {
                         Text(activeInputDeviceName)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
@@ -193,10 +195,11 @@ struct MacSettingsView: View {
                             store.refreshRunningApps()
                         } label: {
                             Image(systemName: "arrow.clockwise")
-                                .font(.caption)
+                                .singeeTextStyle(.caption)
                         }
                         .buttonStyle(.borderless)
                         .help(L10n.tr("mac.settings.audio.refresh_devices"))
+                        .accessibilityLabel(L10n.tr("mac.settings.audio.refresh_devices"))
                         .disabled(store.isRecording)
                     }
                 }
@@ -207,22 +210,29 @@ struct MacSettingsView: View {
                         .lineLimit(1)
                 }
 
-                HStack(alignment: .center, spacing: 10) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(spacing: 8) {
+                HStack(alignment: .center, spacing: SingeeSpacing.m) {
+                    VStack(alignment: .leading, spacing: SingeeSpacing.xs) {
+                        HStack(spacing: SingeeSpacing.s) {
                             Text(L10n.tr("mac.settings.calibration.title"))
                             if store.activeAcousticProfile != nil {
-                                statusBadge(L10n.tr("mac.settings.calibration.badge_active"), tint: SingeePalette.okGreen)
+                                SingeeStatusBadge(
+                                    L10n.tr("mac.settings.calibration.badge_active"),
+                                    kind: .success
+                                )
                             } else {
-                                statusBadge(L10n.tr("mac.settings.calibration.badge_auto_learn"), tint: .secondary)
+                                SingeeStatusBadge(
+                                    L10n.tr("mac.settings.calibration.badge_auto_learn"),
+                                    kind: .neutral,
+                                    systemImage: "waveform.and.mic"
+                                )
                             }
                         }
                         Text(L10n.tr("mac.settings.calibration.description"))
-                            .font(.caption)
+                            .singeeTextStyle(.caption)
                             .foregroundStyle(.secondary)
                     }
 
-                    Spacer(minLength: 8)
+                    Spacer(minLength: SingeeSpacing.s)
 
                     if store.activeAcousticProfile != nil {
                         Button(L10n.tr("mac.common.clear"), role: .destructive) {
@@ -237,7 +247,6 @@ struct MacSettingsView: View {
                         showCalibrationSheet = true
                     }
                     .buttonStyle(.borderedProminent)
-                    .tint(SingeePalette.bgmAccent)
                     .controlSize(.small)
                     .disabled(store.isRecording)
                     .accessibilityIdentifier("btn-open-speaker-calibration")
@@ -254,11 +263,7 @@ struct MacSettingsView: View {
     // MARK: - 3. Offline AI Tab (Decision 2A)
 
     private var offlineAITab: some View {
-        ScrollView {
-            MacOfflineModelsManagerView(store: store, isEmbeddedInSettings: true)
-                .padding(18)
-        }
-        .background(SingeePalette.canvasBackground(colorScheme))
+        MacOfflineModelsManagerView(store: store, isEmbeddedInSettings: true)
     }
 
     // MARK: - 4. Storage & About Tab
@@ -267,7 +272,7 @@ struct MacSettingsView: View {
         Form {
             Section(L10n.tr("shared.settings.storage.title")) {
                 LabeledContent(L10n.tr("mac.settings.storage.projects_dir")) {
-                    HStack(spacing: 10) {
+                    HStack(spacing: SingeeSpacing.s) {
                         Text(
                             L10n.fmt(
                                 "shared.settings.storage.projects_detail",
@@ -275,7 +280,8 @@ struct MacSettingsView: View {
                                 SingeeDiskUsage.formatBytes(store.projectsStorageBytes)
                             )
                         )
-                        .font(.caption.monospacedDigit())
+                        .singeeTextStyle(.caption)
+                        .monospacedDigit()
                         .foregroundStyle(.secondary)
 
                         Button(L10n.tr("mac.settings.storage.open_in_finder")) {
@@ -289,7 +295,8 @@ struct MacSettingsView: View {
                 if store.supportsCoreAI {
                     LabeledContent(L10n.tr("shared.settings.storage.models_label")) {
                         Text(SingeeDiskUsage.formatBytes(store.modelsStorageBytes))
-                            .font(.caption.monospacedDigit())
+                            .singeeTextStyle(.caption)
+                            .monospacedDigit()
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -303,6 +310,7 @@ struct MacSettingsView: View {
                         Image(systemName: "arrow.up.right")
                             .font(.caption2)
                             .foregroundStyle(.tertiary)
+                            .accessibilityHidden(true)
                     }
                 }
 
@@ -313,6 +321,7 @@ struct MacSettingsView: View {
                         Image(systemName: "arrow.up.right")
                             .font(.caption2)
                             .foregroundStyle(.tertiary)
+                            .accessibilityHidden(true)
                     }
                 }
             }
@@ -320,7 +329,8 @@ struct MacSettingsView: View {
             Section(L10n.tr("mac.settings.about.section")) {
                 LabeledContent("Singee Core") {
                     Text("v\(store.coreVersionText) · Apache-2.0")
-                        .font(.caption.monospacedDigit())
+                        .singeeTextStyle(.caption)
+                        .monospacedDigit()
                         .foregroundStyle(.secondary)
                 }
 
@@ -363,18 +373,6 @@ struct MacSettingsView: View {
             return L10n.fmt("mac.device.speaker_suffix", device.name)
         }
         return device.name
-    }
-
-    private func statusBadge(_ text: String, tint: Color) -> some View {
-        Text(text)
-            .font(.caption2.weight(.semibold))
-            .foregroundStyle(tint == .secondary ? .secondary : tint)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 2)
-            .background(
-                tint == .secondary ? Color.primary.opacity(0.07) : tint.opacity(0.14),
-                in: Capsule()
-            )
     }
 
     private var appLanguageBinding: Binding<SingeeAppLanguage> {

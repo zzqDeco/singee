@@ -12,196 +12,213 @@ struct SpeakerCalibrationSheet: View {
     let store: SingeeSessionStore
 
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top, spacing: 11) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(SingeePalette.vocalAccent.opacity(0.14))
-                        .frame(width: 38, height: 38)
-                    Image(systemName: "waveform.and.mic")
-                        .font(.title3)
-                        .foregroundStyle(SingeePalette.vocalAccent)
-                }
+        SingeeSheetScaffold(title: L10n.tr("mac.calibration.title")) {
+            VStack(spacing: 0) {
+                VStack(alignment: .leading, spacing: SingeeSpacing.m) {
+                    HStack(alignment: .top, spacing: SingeeSpacing.m) {
+                        Image(systemName: "waveform.and.mic")
+                            .font(.title2)
+                            .symbolRenderingMode(.hierarchical)
+                            .foregroundStyle(SingeeColor.brand)
+                            .accessibilityHidden(true)
 
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(L10n.tr("mac.calibration.title"))
-                        .font(.headline)
-                    Text(L10n.tr("mac.calibration.subtitle"))
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer()
-            }
-
-            statusCard
-
-            if let error = store.speakerCalibrationErrorMessage {
-                HStack(spacing: 8) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(SingeePalette.dangerRed)
-                    Text(error)
-                        .font(.caption)
-                        .foregroundStyle(SingeePalette.dangerRed)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
-                .background(
-                    SingeePalette.dangerRed.opacity(0.10),
-                    in: RoundedRectangle(cornerRadius: 9, style: .continuous)
-                )
-            }
-
-            if store.isCalibratingSpeaker {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Text(store.speakerCalibrationStatusText.isEmpty ? L10n.tr("mac.calibration.status.sampling_default") : store.speakerCalibrationStatusText)
-                            .font(.caption.weight(.medium))
-                        Spacer()
-                        Text("\(Int((store.speakerCalibrationProgress * 100).rounded()))%")
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(SingeePalette.vocalAccent)
+                        VStack(alignment: .leading, spacing: SingeeSpacing.xxs) {
+                            Text(L10n.tr("mac.calibration.title"))
+                                .singeeTextStyle(.sectionTitle)
+                            Text(L10n.tr("mac.calibration.subtitle"))
+                                .singeeTextStyle(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: SingeeSpacing.s)
                     }
-                    ProgressView(value: min(max(store.speakerCalibrationProgress, 0), 1), total: 1.0)
-                        .tint(SingeePalette.vocalAccent)
+
+                    calibrationMeterCard
+
+                    if let error = store.speakerCalibrationErrorMessage {
+                        SingeeInlineIssue(
+                            SingeeIssue(
+                                id: "speaker_calibration_error",
+                                severity: .error,
+                                title: error,
+                                message: nil,
+                                recovery: nil
+                            ),
+                            onAction: { _ in }
+                        )
+                    }
+
+                    if store.isCalibratingSpeaker {
+                        let clamped = min(max(store.speakerCalibrationProgress, 0), 1)
+                        let statusTitle = store.speakerCalibrationStatusText.isEmpty
+                            ? L10n.tr("mac.calibration.status.sampling_default")
+                            : store.speakerCalibrationStatusText
+                        SingeeParameterRow(
+                            statusTitle,
+                            value: "\(Int((clamped * 100).rounded()))%"
+                        ) {
+                            ProgressView(value: clamped, total: 1.0)
+                        }
+                        .singeeStageSurface(.inset)
+                    }
+
+                    VStack(alignment: .leading, spacing: SingeeSpacing.s) {
+                        Text(L10n.tr("mac.calibration.steps.title"))
+                            .singeeTextStyle(.captionEmphasized)
+                            .foregroundStyle(.secondary)
+
+                        calibrationStepRow(step: "1", text: L10n.tr("mac.calibration.steps.step1"))
+                        calibrationStepRow(step: "2", text: L10n.tr("mac.calibration.steps.step2"))
+                        calibrationStepRow(step: "3", text: L10n.tr("mac.calibration.steps.step3"))
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                    Spacer(minLength: SingeeSpacing.xs)
                 }
-                .studioInset(cornerRadius: 10, padding: 10)
-            }
+                .padding(SingeeSpacing.l)
 
-            VStack(alignment: .leading, spacing: 6) {
-                Text(L10n.tr("mac.calibration.steps.title"))
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                Divider()
 
-                calibrationStepRow(step: "1", text: L10n.tr("mac.calibration.steps.step1"))
-                calibrationStepRow(step: "2", text: L10n.tr("mac.calibration.steps.step2"))
-                calibrationStepRow(step: "3", text: L10n.tr("mac.calibration.steps.step3"))
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .studioInset(cornerRadius: 10, padding: 10)
-
-            Spacer(minLength: 4)
-
-            Divider()
-
-            HStack(spacing: 10) {
-                if store.activeAcousticProfile != nil && !store.isCalibratingSpeaker {
-                    Button(L10n.tr("mac.calibration.action.clear_profile"), role: .destructive) {
-                        store.clearActiveSpeakerAcousticProfile()
+                HStack(spacing: SingeeSpacing.s) {
+                    if store.activeAcousticProfile != nil && !store.isCalibratingSpeaker {
+                        Button(L10n.tr("mac.calibration.action.clear_profile"), role: .destructive) {
+                            store.clearActiveSpeakerAcousticProfile()
+                        }
+                        .buttonStyle(.borderless)
+                        .singeeTextStyle(.caption)
+                        .accessibilityIdentifier("btn-clear-speaker-profile")
                     }
-                    .buttonStyle(.borderless)
-                    .font(.caption)
-                    .accessibilityIdentifier("btn-clear-speaker-profile")
+
+                    Spacer(minLength: SingeeSpacing.s)
+
+                    if store.isCalibratingSpeaker {
+                        Button(L10n.tr("mac.common.cancel")) {
+                            store.cancelSpeakerAcousticCalibration()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.regular)
+                        .accessibilityIdentifier("btn-cancel-speaker-calibration")
+                    } else {
+                        Button(
+                            store.activeAcousticProfile != nil
+                                ? L10n.tr("mac.calibration.action.retrain")
+                                : L10n.tr("mac.calibration.action.start")
+                        ) {
+                            store.startSpeakerAcousticCalibration()
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.regular)
+                        .disabled(store.isRecording || store.isBusyProcessingAudio)
+                        .accessibilityIdentifier("btn-start-speaker-calibration")
+
+                        Button(L10n.tr("mac.common.done")) {
+                            store.showSpeakerCalibrationSheet = false
+                            dismiss()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.regular)
+                        .keyboardShortcut(.cancelAction)
+                        .accessibilityIdentifier("btn-close-calibration-sheet")
+                    }
                 }
-
-                Spacer()
-
-                if store.isCalibratingSpeaker {
-                    Button(L10n.tr("mac.common.cancel")) {
-                        store.cancelSpeakerAcousticCalibration()
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.regular)
-                    .accessibilityIdentifier("btn-cancel-speaker-calibration")
-                } else {
-                    Button(
-                        store.activeAcousticProfile != nil
-                            ? L10n.tr("mac.calibration.action.retrain")
-                            : L10n.tr("mac.calibration.action.start")
-                    ) {
-                        store.startSpeakerAcousticCalibration()
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(SingeePalette.vocalAccent)
-                    .controlSize(.regular)
-                    .disabled(store.isRecording || store.isBusyProcessingAudio)
-                    .accessibilityIdentifier("btn-start-speaker-calibration")
-
-                    Button(L10n.tr("mac.common.done")) {
-                        store.showSpeakerCalibrationSheet = false
-                        dismiss()
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.regular)
-                    .keyboardShortcut(.cancelAction)
-                    .accessibilityIdentifier("btn-close-calibration-sheet")
-                }
+                .padding(.horizontal, SingeeSpacing.l)
+                .padding(.vertical, SingeeSpacing.m)
             }
         }
-        .padding(18)
-        .frame(minWidth: 530, idealWidth: 570, minHeight: 370, idealHeight: 410)
-        .background(SingeePalette.canvasBackground(colorScheme))
+        .frame(minWidth: 530, idealWidth: 570, minHeight: 390, idealHeight: 440)
         .interactiveDismissDisabled(store.isCalibratingSpeaker)
     }
 
-    @ViewBuilder
-    private var statusCard: some View {
+    // MARK: - Stage Meter Readout
+
+    private var calibrationMeterCard: some View {
         let outName = store.selectedOutputDeviceName
         let inName = store.selectedInputDeviceName
 
-        VStack(alignment: .leading, spacing: 9) {
-            HStack(spacing: 6) {
-                Image(systemName: store.activeAcousticProfile != nil ? "checkmark.seal.fill" : "circle.dashed")
-                    .foregroundStyle(store.activeAcousticProfile != nil ? SingeePalette.okGreen : Color.secondary)
+        return VStack(alignment: .leading, spacing: SingeeSpacing.s) {
+            HStack(spacing: SingeeSpacing.s) {
+                SingeeStatusBadge(
+                    store.activeAcousticProfile != nil
+                        ? L10n.tr("mac.settings.calibration.badge_active")
+                        : L10n.tr("mac.settings.calibration.badge_auto_learn"),
+                    kind: store.activeAcousticProfile != nil ? .success : .neutral,
+                    systemImage: store.activeAcousticProfile != nil ? "checkmark.seal.fill" : "circle.dashed"
+                )
                 Text(L10n.fmt("mac.calibration.device_pair", outName, inName))
-                    .font(.caption.weight(.semibold))
+                    .singeeTextStyle(.captionEmphasized)
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
 
             if let summary = store.activeAcousticProfile?.summary {
-                HStack(spacing: 10) {
-                    metricItem(title: L10n.tr("mac.calibration.metric.erle"), value: String(format: "%.1f dB", summary.erleTotalDb), tint: SingeePalette.okGreen)
-                    metricItem(title: L10n.tr("mac.calibration.metric.delay"), value: String(format: "%.1f ms", summary.nominalDelayMs), tint: .primary)
-                    metricItem(title: L10n.tr("mac.calibration.metric.drift"), value: String(format: "%+.1f ppm", summary.measuredDriftPpm), tint: .primary)
-                    metricItem(title: L10n.tr("mac.calibration.metric.noise_floor"), value: String(format: "%.1f dBFS", summary.micNoiseFloorDbfs), tint: .primary)
+                HStack(spacing: SingeeSpacing.s) {
+                    metricItem(
+                        title: L10n.tr("mac.calibration.metric.erle"),
+                        value: String(format: "%.1f dB", summary.erleTotalDb),
+                        tint: SingeeColor.success
+                    )
+                    metricItem(
+                        title: L10n.tr("mac.calibration.metric.delay"),
+                        value: String(format: "%.1f ms", summary.nominalDelayMs),
+                        tint: .primary
+                    )
+                    metricItem(
+                        title: L10n.tr("mac.calibration.metric.drift"),
+                        value: String(format: "%+.1f ppm", summary.measuredDriftPpm),
+                        tint: .primary
+                    )
+                    metricItem(
+                        title: L10n.tr("mac.calibration.metric.noise_floor"),
+                        value: String(format: "%.1f dBFS", summary.micNoiseFloorDbfs),
+                        tint: .primary
+                    )
                 }
 
                 Text(L10n.fmt("mac.calibration.profile_bound", summary.fingerprint))
-                    .font(.caption2)
+                    .singeeTextStyle(.footnote)
+                    .monospacedDigit()
                     .foregroundStyle(.secondary)
             } else {
                 Text(L10n.tr("mac.calibration.profile_missing"))
-                    .font(.caption2)
+                    .singeeTextStyle(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .studioCard(cornerRadius: 12, padding: 12)
+        .singeeStageSurface(.card)
     }
 
     private func calibrationStepRow(step: String, text: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 7) {
+        HStack(alignment: .firstTextBaseline, spacing: SingeeSpacing.s) {
             Text(step)
-                .font(.system(size: 9, weight: .bold).monospacedDigit())
-                .foregroundStyle(SingeePalette.vocalAccent)
-                .frame(width: 15, height: 15)
-                .background(SingeePalette.vocalAccent.opacity(0.14), in: Circle())
+                .singeeTextStyle(.captionEmphasized)
+                .monospacedDigit()
+                .foregroundStyle(SingeeColor.brand)
+                .frame(width: SingeeSpacing.l, height: SingeeSpacing.l)
+                .background(SingeeColor.brand.opacity(SingeeOpacity.subtle), in: Circle())
+                .accessibilityHidden(true)
 
             Text(text)
-                .font(.caption2)
+                .singeeTextStyle(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
 
     private func metricItem(title: String, value: String, tint: Color) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: SingeeSpacing.xxs) {
             Text(title)
-                .font(.caption2)
+                .singeeTextStyle(.stageLabel)
                 .foregroundStyle(.secondary)
             Text(value)
-                .font(.subheadline.weight(.semibold).monospacedDigit())
+                .singeeTextStyle(.stageValue)
                 .foregroundStyle(tint)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .studioInset(cornerRadius: 8, padding: 7)
+        .singeeStageSurface(.inset)
     }
 }
 #endif
