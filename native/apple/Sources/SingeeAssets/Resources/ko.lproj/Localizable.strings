@@ -873,6 +873,8 @@
 "models.pack.mix_voxglue_dfnet3_v4.summary" = "약 17.4 MB(FP16). DeepFilterNet3로 정제된 드라이 보컬에 맞춰 주파수 보상과 치찰음 보호를 최적화했으며, 보컬 노이즈 제거가 켜져 있으면 자동으로 우선 적용됩니다.";
 "models.pack.mix_voxglue_v4.name" = "VoxGlue v4 스마트 믹스 글루 (범용 드라이 보컬)";
 "models.pack.mix_voxglue_v4.summary" = "약 17.4 MB(FP16). 반주 스펙트럼과 공간에 맞춰 12밴드 다이내믹 EQ, 보컬 레벨 라이딩, 치찰음 제어, Abbey Road 리버브 및 반주 중역대 덕킹을 생성합니다.";
+"models.pack.pitch_fcpe.name" = "FCPE 신경망 피치 트래커 (16 kHz / 100 Hz)";
+"models.pack.pitch_fcpe.summary" = "약 20.7 MB (MIT 라이선스). 잔향과 유입음에 강한 신경망 F0 추적으로 리드 보컬과 원곡 멜로디의 음정 인식 정확도를 높입니다.";
 "models.pack.stem_mdx_inst_hq_3.name" = "UVR MDX-Net 반주 분리 (Inst HQ 3)";
 "models.pack.stem_mdx_inst_hq_3.summary" = "약 32 MB(FP16). Apple CoreAI 뉴럴 엔진 가속으로 원곡에서 고품질 순수 반주를 오프라인으로 분리합니다.";
 "root.badge.phase0_stub" = "Phase 0 스텁";

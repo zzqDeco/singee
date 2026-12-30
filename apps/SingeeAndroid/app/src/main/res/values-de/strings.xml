@@ -88,6 +88,8 @@
     <string name="model_err_unknown_pack">Unbekannte Modellpaket-ID.</string>
     <string name="model_pack_denoise_name">DeepFilterNet3 Vollband-Stimmentrauschen (48 kHz)</string>
     <string name="model_pack_denoise_summary">Ca. 8,5 MB (ONNX). 48-kHz-Deep-Filtering entfernt Grundrauschen, Raumhall und Störartefakte.</string>
+    <string name="model_pack_fcpe_name">FCPE Neuronale Tonhöhenerkennung (16 kHz / 100 Hz)</string>
+    <string name="model_pack_fcpe_summary">Ca. 41,3 MB (ONNX, MIT-Lizenz). Hall- und Übersprechresistente neuronale F0-Erkennung.</string>
     <string name="model_pack_stem_name">UVR MDX-Net Begleitungstrennung (Inst HQ 3)</string>
     <string name="model_pack_stem_summary">Ca. 64 MB (ONNX). Trennt reine Begleitung offline und hilft beim Entfernen von Übersprechen.</string>
     <string name="model_pack_voxglue_dfnet3_name">VoxGlue v4 Smart-Mix-Einbettung (DFNet3-Edition)</string>

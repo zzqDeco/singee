@@ -36,14 +36,14 @@ struct MacOfflineModelsManagerView: View {
             return L10n.fmt(
                 "shared.models.summary.ready_with_size",
                 String(store.readyCapabilityCount),
-                "3",
+                "4",
                 SingeeDiskUsage.formatBytes(store.modelsStorageBytes)
             )
         }
         return L10n.fmt(
             "shared.models.summary.ready_count",
             String(store.readyCapabilityCount),
-            "3"
+            "4"
         )
     }
 
@@ -72,6 +72,15 @@ struct MacOfflineModelsManagerView: View {
                     iconName: "ear.and.waveform",
                     iconTint: SingeePalette.bgmAccent,
                     rowId: "row-capability-denoise"
+                )
+
+                singleCapabilityCard(
+                    entry: store.fcpePackEntry,
+                    state: store.fcpePackState,
+                    meta: store.fcpePackMetadata,
+                    iconName: "tuningfork",
+                    iconTint: SingeePalette.okGreen,
+                    rowId: "row-capability-fcpe"
                 )
 
                 voxGlueBundleCard
@@ -107,7 +116,7 @@ struct MacOfflineModelsManagerView: View {
                         .font(.subheadline.weight(.semibold))
                     statusBadge(
                         readySummaryText,
-                        tint: store.readyCapabilityCount == 3 ? SingeePalette.okGreen : .secondary
+                        tint: store.readyCapabilityCount == 4 ? SingeePalette.okGreen : .secondary
                     )
                 }
                 Text(L10n.tr("shared.models.core_independent_short"))

@@ -873,6 +873,8 @@
 "models.pack.mix_voxglue_dfnet3_v4.summary" = "約 17.4 MB（FP16）。DeepFilterNet3 でノイズ除去したドライボーカル向けに周波数補正と歯擦音ガードを最適化。ボーカルノイズ除去が有効な場合に自動で優先使用されます。";
 "models.pack.mix_voxglue_v4.name" = "VoxGlue v4 スマートミックス融合（汎用ドライボーカル）";
 "models.pack.mix_voxglue_v4.summary" = "約 17.4 MB（FP16）。伴奏の周波数特性と空間に合わせて 12 バンド動的 EQ、ボーカルレベルライディング、ディエッシング、Abbey Road リバーブ、伴奏の中域ダッキングを自動生成します。";
+"models.pack.pitch_fcpe.name" = "FCPE ニューラルピッチトラッカー（16 kHz / 100 Hz）";
+"models.pack.pitch_fcpe.summary" = "約 20.7 MB（MIT ライセンス）。残響や回り込みに強いニューラル F0 推定により、リードボーカルと原曲メロディの両方の精度を高めます。";
 "models.pack.stem_mdx_inst_hq_3.name" = "UVR MDX-Net 伴奏分離（Inst HQ 3）";
 "models.pack.stem_mdx_inst_hq_3.summary" = "約 32 MB（FP16）。Apple CoreAI ニューラルエンジンで加速し、原曲から高品質な純伴奏をオフライン分離します。";
 "root.badge.phase0_stub" = "Phase 0 スタブ";

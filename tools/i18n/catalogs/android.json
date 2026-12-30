@@ -782,6 +782,24 @@
     "fr": "Env. 8,5 Mo (ONNX). Filtrage profond 48 kHz éliminant souffle, réverbération et résidus non vocaux.",
     "de": "Ca. 8,5 MB (ONNX). 48-kHz-Deep-Filtering entfernt Grundrauschen, Raumhall und Störartefakte."
   },
+  "model_pack_fcpe_name": {
+    "zh-Hans": "FCPE 神经音高追踪（16 kHz / 100 Hz）",
+    "zh-Hant": "FCPE 神經音高追蹤（16 kHz / 100 Hz）",
+    "en": "FCPE Neural Pitch Tracker (16 kHz / 100 Hz)",
+    "ja": "FCPE ニューラルピッチトラッカー（16 kHz / 100 Hz）",
+    "ko": "FCPE 신경망 피치 트래커 (16 kHz / 100 Hz)",
+    "fr": "Suivi de hauteur neuronal FCPE (16 kHz / 100 Hz)",
+    "de": "FCPE Neuronale Tonhöhenerkennung (16 kHz / 100 Hz)"
+  },
+  "model_pack_fcpe_summary": {
+    "zh-Hans": "约 41.3 MB（ONNX，MIT 许可），抗混响与串音的神经基频检测，提升干声与原唱参考旋律的修音准确度。",
+    "zh-Hant": "約 41.3 MB（ONNX，MIT 授權），抗殘響與串音的神經基頻偵測，提升乾聲與原唱參考旋律的修音準確度。",
+    "en": "~41.3 MB (ONNX, MIT license). Reverb- and bleed-resistant neural F0 tracker improving lead vocal and reference melody accuracy.",
+    "ja": "約 41.3 MB（ONNX、MIT ライセンス）。残響や回り込みに強いニューラル F0 推定により、リードと原曲メロディの精度を高めます。",
+    "ko": "약 41.3 MB (ONNX, MIT 라이선스). 잔향과 유입음에 강한 신경망 F0 추적으로 보컬과 원곡 멜로디의 정확도를 높입니다.",
+    "fr": "Env. 41,3 Mo (ONNX, licence MIT). Détecteur F0 neuronal résistant à la réverbération et à la repisse.",
+    "de": "Ca. 41,3 MB (ONNX, MIT-Lizenz). Hall- und Übersprechresistente neuronale F0-Erkennung."
+  },
   "model_pack_stem_name": {
     "zh-Hans": "UVR MDX-Net 伴奏分离（Inst HQ 3）",
     "zh-Hant": "UVR MDX-Net 伴奏分離（Inst HQ 3）",

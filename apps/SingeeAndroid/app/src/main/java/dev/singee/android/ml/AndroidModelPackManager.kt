@@ -72,6 +72,7 @@ sealed interface AndroidModelPackState {
 object AndroidModelPackCatalog {
     const val STEM_VOCAL_REMOVAL_ID = "stem-mdx-inst-hq-3"
     const val VOCAL_DENOISE_ID = "denoise-dfnet3"
+    const val PITCH_FCPE_ID = "pitch-fcpe"
     const val VOXGLUE_GENERAL_ID = "mix-voxglue-v4"
     const val VOXGLUE_DFNET3_ID = "mix-voxglue-dfnet3-v4"
 
@@ -101,6 +102,19 @@ object AndroidModelPackCatalog {
             downloadUrl = null,
             expectedSha256 = null,
             preferredConfigFilename = "dfnet3_config.json",
+        ),
+        AndroidModelPackEntry(
+            id = PITCH_FCPE_ID,
+            version = "1.0.0",
+            displayNameRes = R.string.model_pack_fcpe_name,
+            summaryRes = R.string.model_pack_fcpe_summary,
+            weightsLicense = "MIT",
+            attribution = "CNChTu (FCPE: Fast Context-based Pitch Estimation, MIT)",
+            nonCommercialOnly = false,
+            approxSizeBytes = 43_322_398L,
+            downloadUrl = null,
+            expectedSha256 = "2dea8a5ab21a866afda0108f70931baf0db7396377cd2ff360982434a9affeba",
+            preferredConfigFilename = "fcpe_config.json",
         ),
         AndroidModelPackEntry(
             id = VOXGLUE_GENERAL_ID,

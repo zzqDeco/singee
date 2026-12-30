@@ -873,6 +873,8 @@
 "models.pack.mix_voxglue_dfnet3_v4.summary" = "约 17.4 MB（FP16），专为 DeepFilterNet3 净声后的干声微调频响补偿与齿音护栏，开启人声净声时自动优先启用。";
 "models.pack.mix_voxglue_v4.name" = "VoxGlue v4 智能混音融合（通用干声）";
 "models.pack.mix_voxglue_v4.summary" = "约 17.4 MB（FP16），结合伴奏频谱与空间实时生成 12 段动态 EQ、人声电平骑乘、齿音控制、Abbey Road 混响与伴奏中频避让。";
+"models.pack.pitch_fcpe.name" = "FCPE 神经音高追踪（16 kHz / 100 Hz）";
+"models.pack.pitch_fcpe.summary" = "约 20.7 MB（MIT 许可），抗混响与串音的神经基频检测，同时提升干声与原唱参考旋律的修音准确度。";
 "models.pack.stem_mdx_inst_hq_3.name" = "UVR MDX-Net 伴奏分离（Inst HQ 3）";
 "models.pack.stem_mdx_inst_hq_3.summary" = "约 32 MB（FP16），离线从原曲中分离高质量纯伴奏（Apple CoreAI 神经网络引擎加速）。";
 "root.badge.phase0_stub" = "Phase 0 占位";

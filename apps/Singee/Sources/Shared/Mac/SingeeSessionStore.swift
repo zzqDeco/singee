@@ -170,6 +170,7 @@ final class SingeeSessionStore {
     private let modelPackManager: ModelPackManager
     private let stemSeparator: CoreAIStemSeparator
     private let vocalDenoiser: CoreAIDeepFilterNet3Enhancer
+    private let fcpeEngine: CoreAIFcpeEngine
     private let voxglueEngine: CoreAIVoxGlueEngine
     private let echoCanceller: OfflineEchoCanceller
     private let musicAnalyzer: MusicUnderstandingAnalyzer
@@ -179,6 +180,7 @@ final class SingeeSessionStore {
 
     let stemPackEntry: ModelPackCatalogEntry
     let denoisePackEntry: ModelPackCatalogEntry
+    let fcpePackEntry: ModelPackCatalogEntry
     let voxglueGeneralPackEntry: ModelPackCatalogEntry
     let voxglueDfnet3PackEntry: ModelPackCatalogEntry
 
@@ -309,6 +311,8 @@ final class SingeeSessionStore {
     var stemPackMetadata: InstalledModelPackMeta? = nil
     var denoisePackState: ModelPackInstallState = .notInstalled
     var denoisePackMetadata: InstalledModelPackMeta? = nil
+    var fcpePackState: ModelPackInstallState = .notInstalled
+    var fcpePackMetadata: InstalledModelPackMeta? = nil
     var voxglueGeneralPackState: ModelPackInstallState = .notInstalled
     var voxglueGeneralPackMetadata: InstalledModelPackMeta? = nil
     var voxglueDfnet3PackState: ModelPackInstallState = .notInstalled
@@ -377,6 +381,7 @@ final class SingeeSessionStore {
         self.modelPackManager = ModelPackManager()
         self.stemSeparator = CoreAIStemSeparator()
         self.vocalDenoiser = CoreAIDeepFilterNet3Enhancer()
+        self.fcpeEngine = CoreAIFcpeEngine()
         self.voxglueEngine = CoreAIVoxGlueEngine()
         self.echoCanceller = OfflineEchoCanceller()
         self.musicAnalyzer = MusicUnderstandingAnalyzer()
@@ -393,6 +398,7 @@ final class SingeeSessionStore {
         }
         self.stemPackEntry = ModelPackCatalog.all.first { $0.id == ModelPackCatalog.stemVocalRemovalID }!
         self.denoisePackEntry = ModelPackCatalog.all.first { $0.id == ModelPackCatalog.vocalDenoiseID }!
+        self.fcpePackEntry = ModelPackCatalog.all.first { $0.id == ModelPackCatalog.pitchFcpeID }!
         self.voxglueGeneralPackEntry = ModelPackCatalog.all.first { $0.id == ModelPackCatalog.voxglueGeneralID }!
         self.voxglueDfnet3PackEntry = ModelPackCatalog.all.first { $0.id == ModelPackCatalog.voxglueDfnet3ID }!
 
@@ -571,6 +577,8 @@ final class SingeeSessionStore {
         switch packID {
         case denoisePackEntry.id:
             return denoisePackState
+        case fcpePackEntry.id:
+            return fcpePackState
         case voxglueGeneralPackEntry.id:
             return voxglueGeneralPackState
         case voxglueDfnet3PackEntry.id:
@@ -584,6 +592,8 @@ final class SingeeSessionStore {
         switch packID {
         case denoisePackEntry.id:
             return denoisePackMetadata
+        case fcpePackEntry.id:
+            return fcpePackMetadata
         case voxglueGeneralPackEntry.id:
             return voxglueGeneralPackMetadata
         case voxglueDfnet3PackEntry.id:
@@ -597,6 +607,8 @@ final class SingeeSessionStore {
         switch packID {
         case denoisePackEntry.id:
             return denoisePackEntry
+        case fcpePackEntry.id:
+            return fcpePackEntry
         case voxglueGeneralPackEntry.id:
             return voxglueGeneralPackEntry
         case voxglueDfnet3PackEntry.id:
@@ -613,6 +625,7 @@ final class SingeeSessionStore {
     var readyCapabilityCount: Int {
         (stemPackState.isReady ? 1 : 0)
             + (denoisePackState.isReady ? 1 : 0)
+            + (fcpePackState.isReady ? 1 : 0)
             + ((voxglueGeneralPackState.isReady && voxglueDfnet3PackState.isReady) ? 1 : 0)
     }
 
@@ -630,6 +643,8 @@ final class SingeeSessionStore {
         switch activeModelSheetPackID {
         case denoisePackEntry.id:
             return denoisePackEntry
+        case fcpePackEntry.id:
+            return fcpePackEntry
         case voxglueGeneralPackEntry.id:
             return voxglueGeneralPackEntry
         case voxglueDfnet3PackEntry.id:
@@ -643,6 +658,8 @@ final class SingeeSessionStore {
         switch activeModelSheetPackID {
         case denoisePackEntry.id:
             return denoisePackState
+        case fcpePackEntry.id:
+            return fcpePackState
         case voxglueGeneralPackEntry.id:
             return voxglueGeneralPackState
         case voxglueDfnet3PackEntry.id:
@@ -656,6 +673,8 @@ final class SingeeSessionStore {
         switch activeModelSheetPackID {
         case denoisePackEntry.id:
             return denoisePackMetadata
+        case fcpePackEntry.id:
+            return fcpePackMetadata
         case voxglueGeneralPackEntry.id:
             return voxglueGeneralPackMetadata
         case voxglueDfnet3PackEntry.id:
@@ -800,6 +819,7 @@ final class SingeeSessionStore {
         var count = 0
         if stemPackState == .installedPendingLicense { count += 1 }
         if denoisePackState == .installedPendingLicense { count += 1 }
+        if fcpePackState == .installedPendingLicense { count += 1 }
         if voxglueGeneralPackState == .installedPendingLicense { count += 1 }
         if voxglueDfnet3PackState == .installedPendingLicense { count += 1 }
         return count
@@ -2343,6 +2363,8 @@ final class SingeeSessionStore {
         stemPackMetadata = modelPackManager.metadata(for: stemPackEntry.id)
         denoisePackState = modelPackManager.status(for: denoisePackEntry.id)
         denoisePackMetadata = modelPackManager.metadata(for: denoisePackEntry.id)
+        fcpePackState = modelPackManager.status(for: fcpePackEntry.id)
+        fcpePackMetadata = modelPackManager.metadata(for: fcpePackEntry.id)
         voxglueGeneralPackState = modelPackManager.status(for: voxglueGeneralPackEntry.id)
         voxglueGeneralPackMetadata = modelPackManager.metadata(for: voxglueGeneralPackEntry.id)
         voxglueDfnet3PackState = modelPackManager.status(for: voxglueDfnet3PackEntry.id)
@@ -2427,6 +2449,8 @@ final class SingeeSessionStore {
         switch packID {
         case denoisePackEntry.id:
             denoisePackState = newState
+        case fcpePackEntry.id:
+            fcpePackState = newState
         case voxglueGeneralPackEntry.id:
             voxglueGeneralPackState = newState
         case voxglueDfnet3PackEntry.id:
@@ -2591,6 +2615,8 @@ final class SingeeSessionStore {
                     let modelURL = packDir.appendingPathComponent("model.aimodel")
                     if targetEntry.id == denoisePackEntry.id {
                         CoreAIDeepFilterNet3Enhancer.purgeCompiledCache(for: modelURL)
+                    } else if targetEntry.id == fcpePackEntry.id {
+                        CoreAIFcpeEngine.purgeCompiledCache(for: modelURL)
                     } else if targetEntry.id == voxglueGeneralPackEntry.id || targetEntry.id == voxglueDfnet3PackEntry.id {
                         CoreAIVoxGlueEngine.purgeCompiledCache(for: modelURL)
                         invalidatedVoxGlue = true
@@ -3992,6 +4018,13 @@ final class SingeeSessionStore {
             ? musicAnalysisCache[projectID]
             : nil
         let analyzer = musicAnalyzer
+        let fcpePack: (modelURL: URL, configURL: URL?)? = (supportsCoreAI && config.enabled)
+            ? {
+                if case let .ready(modelURL, configURL) = fcpePackState { return (modelURL, configURL) }
+                return nil
+            }()
+            : nil
+        let fcpeRunner = fcpeEngine
         let voxgluePack: (modelURL: URL, configURL: URL?)? = (hasBgm && config.enabled && config.mixGlue > 0.0001 && project.sampleRateHz == 48_000)
             ? preferredReadyVoxGluePack(useCleanVocal: useCleanVocal)
             : nil
@@ -4019,6 +4052,8 @@ final class SingeeSessionStore {
                     bgmURL: bgmURL,
                     cachedAnalysis: cachedAnalysis,
                     analyzer: analyzer,
+                    fcpePack: fcpePack,
+                    fcpeRunner: fcpeRunner,
                     voxgluePack: voxgluePack,
                     voxglueRunner: voxglueRunner,
                     inferenceGate: inferenceGate

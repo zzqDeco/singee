@@ -9,16 +9,51 @@ final class VoxGlueEngineTests: XCTestCase {
     func testCatalogRegistersDualVoxGlueV4PacksWithNonCommercialGovernance() {
         let general = ModelPackCatalog.entry(for: ModelPackCatalog.voxglueGeneralID)
         let dfnet3 = ModelPackCatalog.entry(for: ModelPackCatalog.voxglueDfnet3ID)
+        let fcpe = ModelPackCatalog.entry(for: ModelPackCatalog.pitchFcpeID)
 
-        XCTAssertEqual(ModelPackCatalog.all.count, 4)
+        XCTAssertEqual(ModelPackCatalog.all.count, 5)
         XCTAssertNotNil(general)
         XCTAssertNotNil(dfnet3)
+        XCTAssertNotNil(fcpe)
         XCTAssertEqual(general?.descriptor.version, "0.4.3")
         XCTAssertEqual(dfnet3?.descriptor.version, "0.4.3")
         XCTAssertEqual(general?.descriptor.weightsLicense, "CC BY-NC-SA 4.0")
         XCTAssertEqual(dfnet3?.descriptor.weightsLicense, "CC BY-NC-SA 4.0")
         XCTAssertEqual(general?.descriptor.nonCommercialOnly, true)
         XCTAssertEqual(dfnet3?.descriptor.nonCommercialOnly, true)
+        XCTAssertEqual(fcpe?.descriptor.version, "1.0.0")
+        XCTAssertEqual(fcpe?.descriptor.weightsLicense, "MIT")
+        XCTAssertEqual(fcpe?.descriptor.nonCommercialOnly, false)
+    }
+
+    func testFcpeConfigDecodingAndInvalidInputGuard() async throws {
+        let partial = Data("{\"windowFrames\": 1000, \"melBins\": 128}".utf8)
+        let decoded = try JSONDecoder().decode(FcpeModelConfig.self, from: partial)
+        XCTAssertEqual(decoded.windowFrames, 1000)
+        XCTAssertEqual(decoded.melBins, 128)
+        XCTAssertEqual(decoded.outBins, 360)
+        XCTAssertEqual(decoded.inputTensorName, "mel")
+        XCTAssertEqual(decoded.outputTensorName, "pitch_probs")
+        XCTAssertEqual(decoded.functionName, "main")
+
+        #if canImport(CoreAI)
+        let runner = CoreAIFcpeEngine()
+        do {
+            _ = try await runner.predictProbsBytes(
+                melF32Le: Data([1, 2, 3, 4]),
+                windowCount: 1,
+                modelURL: URL(fileURLWithPath: "/nonexistent/model.aimodel"),
+                config: decoded
+            )
+            XCTFail("Expected invalidInput error for mismatched mel buffer size")
+        } catch let err as FcpeError {
+            if case .invalidInput = err {
+                // Expected.
+            } else {
+                XCTFail("Unexpected FcpeError: \(err)")
+            }
+        }
+        #endif
     }
 
     func testVoxGlueConfigDecodesFullAndPartialJSON() throws {

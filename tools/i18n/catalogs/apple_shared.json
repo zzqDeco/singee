@@ -388,6 +388,24 @@
     "fr": "Environ 9,4 Mo. Filtrage neuronal large bande à 48 kHz (2,1 M de paramètres) qui élimine le souffle micro, la réverbération de pièce et les bruits non vocaux.",
     "de": "Ca. 9,4 MB. Neuronale 48-kHz-Vollband-Filterung (2,1 Mio. Parameter) entfernt Mikrofonrauschen, Raumhall und Störgeräusche."
   },
+  "models.pack.pitch_fcpe.name": {
+    "zh-Hans": "FCPE 神经音高追踪（16 kHz / 100 Hz）",
+    "zh-Hant": "FCPE 神經音高追蹤（16 kHz / 100 Hz）",
+    "en": "FCPE Neural Pitch Tracker (16 kHz / 100 Hz)",
+    "ja": "FCPE ニューラルピッチトラッカー（16 kHz / 100 Hz）",
+    "ko": "FCPE 신경망 피치 트래커 (16 kHz / 100 Hz)",
+    "fr": "Suivi de hauteur neuronal FCPE (16 kHz / 100 Hz)",
+    "de": "FCPE Neuronale Tonhöhenerkennung (16 kHz / 100 Hz)"
+  },
+  "models.pack.pitch_fcpe.summary": {
+    "zh-Hans": "约 20.7 MB（MIT 许可），抗混响与串音的神经基频检测，同时提升干声与原唱参考旋律的修音准确度。",
+    "zh-Hant": "約 20.7 MB（MIT 授權），抗殘響與串音的神經基頻偵測，同時提升乾聲與原唱參考旋律的修音準確度。",
+    "en": "~20.7 MB (MIT license). Reverb- and bleed-resistant neural F0 tracker improving pitch detection for both lead vocals and reference melodies.",
+    "ja": "約 20.7 MB（MIT ライセンス）。残響や回り込みに強いニューラル F0 推定により、リードボーカルと原曲メロディの両方の精度を高めます。",
+    "ko": "약 20.7 MB (MIT 라이선스). 잔향과 유입음에 강한 신경망 F0 추적으로 리드 보컬과 원곡 멜로디의 음정 인식 정확도를 높입니다.",
+    "fr": "Environ 20,7 Mo (licence MIT). Détecteur F0 neuronal résistant à la réverbération et à la repisse, améliorant la justesse de la voix et de la mélodie de référence.",
+    "de": "Ca. 20,7 MB (MIT-Lizenz). Hall- und Übersprechresistente neuronale F0-Erkennung für präzisere Tonhöhenanalyse von Gesang und Referenzmelodie."
+  },
   "models.pack.mix_voxglue_dfnet3_v4.name": {
     "zh-Hans": "VoxGlue v4 智能混音融合（DFNet3 净声专版）",
     "zh-Hant": "VoxGlue v4 智能混音融合（DFNet3 淨聲專版）",

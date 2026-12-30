@@ -21,11 +21,63 @@ enum AppleVocalPolishCoordinator {
         bgmURL: URL?,
         cachedAnalysis: MusicTrackAnalysis?,
         analyzer: MusicUnderstandingAnalyzer,
+        fcpePack: (modelURL: URL, configURL: URL?)? = nil,
+        fcpeRunner: CoreAIFcpeEngine? = nil,
         voxgluePack: (modelURL: URL, configURL: URL?)?,
         voxglueRunner: CoreAIVoxGlueEngine,
         inferenceGate: AppleCoreAIInferenceGate
     ) async throws -> AppleVocalPolishJobOutput {
         let worker = Task.detached(priority: .userInitiated) { () async throws -> AppleVocalPolishJobOutput in
+            if config.enabled, let fcpePack, let fcpeRunner {
+                do {
+                    let job = try SingeeCore.prepareProjectFcpeJobBytes(
+                        bundlePath: bundlePath,
+                        useCleanVocal: useCleanVocal
+                    )
+                    try Task.checkCancellation()
+                    if job.vocalWindowCount > 0 || job.refWindowCount > 0 {
+                        let fcpeCfg = try fcpePack.configURL.map { try FcpeModelConfig.load(from: $0) } ?? .defaultV1
+                        var vocalProbs = Data()
+                        var refProbs = Data()
+                        if job.vocalWindowCount > 0 {
+                            let pred = try await inferenceGate.withLock {
+                                try await fcpeRunner.predictProbsBytes(
+                                    melF32Le: job.vocalMelF32Le,
+                                    windowCount: Int(job.vocalWindowCount),
+                                    modelURL: fcpePack.modelURL,
+                                    config: fcpeCfg
+                                )
+                            }
+                            vocalProbs = pred.probsF32Le
+                        }
+                        try Task.checkCancellation()
+                        if job.refWindowCount > 0 {
+                            let pred = try await inferenceGate.withLock {
+                                try await fcpeRunner.predictProbsBytes(
+                                    melF32Le: job.refMelF32Le,
+                                    windowCount: Int(job.refWindowCount),
+                                    modelURL: fcpePack.modelURL,
+                                    config: fcpeCfg
+                                )
+                            }
+                            refProbs = pred.probsF32Le
+                        }
+                        try Task.checkCancellation()
+                        try SingeeCore.commitProjectFcpeF0Bytes(
+                            bundlePath: bundlePath,
+                            useCleanVocal: useCleanVocal,
+                            vocalWindowCount: job.vocalWindowCount,
+                            vocalProbsF32Le: vocalProbs,
+                            refWindowCount: job.refWindowCount,
+                            refProbsF32Le: refProbs
+                        )
+                    }
+                } catch is CancellationError {
+                    throw CancellationError()
+                } catch {
+                    // Gracefully fall back to built-in YIN-Viterbi F0 tracking.
+                }
+            }
             var analysis = cachedAnalysis
             if analysis == nil, let bgmURL {
                 analysis = await analyzer.analyze(url: bgmURL)

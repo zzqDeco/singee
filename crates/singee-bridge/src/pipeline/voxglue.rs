@@ -60,6 +60,13 @@ struct CachedVoxGlueStage {
 
 static LAST_VOXGLUE_STAGE: Mutex<Option<CachedVoxGlueStage>> = Mutex::new(None);
 
+pub(crate) fn clear_stage_cache() {
+    let mut guard = LAST_VOXGLUE_STAGE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    *guard = None;
+}
+
 #[cfg(test)]
 pub(crate) fn is_stage_cache_empty() -> bool {
     LAST_VOXGLUE_STAGE

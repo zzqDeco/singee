@@ -873,6 +873,8 @@
 "models.pack.mix_voxglue_dfnet3_v4.summary" = "~17.4 MB (FP16). Tuned for DeepFilterNet3-denoised dry vocals with tonal compensation and de-ess guardrails; automatically preferred when vocal denoise is enabled.";
 "models.pack.mix_voxglue_v4.name" = "VoxGlue v4 Smart Mix Glue (General Dry Vocal)";
 "models.pack.mix_voxglue_v4.summary" = "~17.4 MB (FP16). Adapts to the backing track spectrum and space to generate 12-band dynamic EQ, vocal level riding, de-essing, Abbey Road reverb, and backing mid-scoop.";
+"models.pack.pitch_fcpe.name" = "FCPE Neural Pitch Tracker (16 kHz / 100 Hz)";
+"models.pack.pitch_fcpe.summary" = "~20.7 MB (MIT license). Reverb- and bleed-resistant neural F0 tracker improving pitch detection for both lead vocals and reference melodies.";
 "models.pack.stem_mdx_inst_hq_3.name" = "UVR MDX-Net Backing Separation (Inst HQ 3)";
 "models.pack.stem_mdx_inst_hq_3.summary" = "~32 MB (FP16). Offline high-quality backing track separation from full songs, accelerated by Apple CoreAI Neural Engine.";
 "root.badge.phase0_stub" = "Phase 0 Stub";
