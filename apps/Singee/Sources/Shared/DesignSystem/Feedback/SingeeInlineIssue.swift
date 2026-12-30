@@ -8,13 +8,16 @@ struct SingeeInlineIssue: View {
     let issue: SingeeIssue
     let onAction: (SingeeRecoveryAction) -> Void
     let onDismiss: (() -> Void)?
+    let actionAccessibilityIdentifier: String?
 
     init(
         _ issue: SingeeIssue,
+        actionAccessibilityIdentifier: String? = nil,
         onAction: @escaping (SingeeRecoveryAction) -> Void,
         onDismiss: (() -> Void)? = nil
     ) {
         self.issue = issue
+        self.actionAccessibilityIdentifier = actionAccessibilityIdentifier
         self.onAction = onAction
         self.onDismiss = onDismiss
     }
@@ -78,11 +81,17 @@ struct SingeeInlineIssue: View {
             }
 
             if let recovery = issue.recovery {
-                Button(recovery.title) {
+                let recoveryButton = Button(recovery.title) {
                     onAction(recovery)
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
+
+                if let actionAccessibilityIdentifier {
+                    recoveryButton.accessibilityIdentifier(actionAccessibilityIdentifier)
+                } else {
+                    recoveryButton
+                }
             }
         }
         .padding(SingeeSpacing.m)
