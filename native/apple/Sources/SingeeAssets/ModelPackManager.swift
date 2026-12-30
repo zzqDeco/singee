@@ -102,6 +102,8 @@ public struct ModelPackCatalogEntry: Sendable, Equatable, Codable, Identifiable 
             return L10n.tr("models.pack.denoise_dfnet3.name")
         case ModelPackCatalog.pitchFcpeID:
             return L10n.tr("models.pack.pitch_fcpe.name")
+        case ModelPackCatalog.pitchVoxtuneID:
+            return L10n.tr("models.pack.pitch_voxtune.name")
         case ModelPackCatalog.voxglueGeneralID:
             return L10n.tr("models.pack.mix_voxglue_v4.name")
         case ModelPackCatalog.voxglueDfnet3ID:
@@ -119,6 +121,8 @@ public struct ModelPackCatalogEntry: Sendable, Equatable, Codable, Identifiable 
             return L10n.tr("models.pack.denoise_dfnet3.summary")
         case ModelPackCatalog.pitchFcpeID:
             return L10n.tr("models.pack.pitch_fcpe.summary")
+        case ModelPackCatalog.pitchVoxtuneID:
+            return L10n.tr("models.pack.pitch_voxtune.summary")
         case ModelPackCatalog.voxglueGeneralID:
             return L10n.tr("models.pack.mix_voxglue_v4.summary")
         case ModelPackCatalog.voxglueDfnet3ID:
@@ -166,6 +170,7 @@ public enum ModelPackCatalog: Sendable {
     public static let stemVocalRemovalID = "stem-mdx-inst-hq-3"
     public static let vocalDenoiseID = "denoise-dfnet3"
     public static let pitchFcpeID = "pitch-fcpe"
+    public static let pitchVoxtuneID = "pitch-voxtune"
     public static let voxglueGeneralID = "mix-voxglue-v4"
     public static let voxglueDfnet3ID = "mix-voxglue-dfnet3-v4"
 
@@ -231,6 +236,22 @@ public enum ModelPackCatalog: Sendable {
         ),
         ModelPackCatalogEntry(
             descriptor: ModelAssetDescriptor(
+                id: pitchVoxtuneID,
+                version: "1.1.0",
+                format: .aimodel,
+                sha256: "e9977e62033f80d00875144ffed4eb7c2d756e9b67cf20f0a955dc73d4fa1063",
+                sizeBytes: 5_321_835,
+                weightsLicense: "CC BY-NC-SA 4.0",
+                attribution: "VoxTune v1.1 (Apache-2.0 code); weights trained on GTSinger / OpenSinger / M4Singer / VocalSet / Vocadito (CC BY-NC-SA 4.0, non-commercial only)",
+                minOsVersion: "27.0",
+                nonCommercialOnly: true,
+                deliveryChannel: .httpsMirror
+            ),
+            downloadURL: releaseArchiveURL(id: pitchVoxtuneID, version: "1.1.0"),
+            convertHintCommand: ".runtime/ml-venv/bin/python tools/model-convert/install_voxtune_pack.py --install"
+        ),
+        ModelPackCatalogEntry(
+            descriptor: ModelAssetDescriptor(
                 id: voxglueGeneralID,
                 version: "0.4.3",
                 format: .aimodel,
@@ -276,6 +297,7 @@ public final class ModelPackManager: Sendable {
     private static let stemConfigFilename = "stem_config.json"
     private static let denoiseConfigFilename = "dfnet3_config.json"
     private static let fcpeConfigFilename = "fcpe_config.json"
+    private static let voxtuneConfigFilename = "voxtune_config.json"
     private static let voxglueConfigFilename = "voxglue_config.json"
     private static let metadataFilename = "pack_meta.json"
     private static let hashChunkSize = 1_048_576 // 1 MiB
@@ -286,6 +308,9 @@ public final class ModelPackManager: Sendable {
         }
         if id == ModelPackCatalog.pitchFcpeID {
             return fcpeConfigFilename
+        }
+        if id == ModelPackCatalog.pitchVoxtuneID {
+            return voxtuneConfigFilename
         }
         if id == ModelPackCatalog.voxglueGeneralID
             || id == ModelPackCatalog.voxglueDfnet3ID
@@ -302,7 +327,7 @@ public final class ModelPackManager: Sendable {
         if fm.fileExists(atPath: primary.path) {
             return primary
         }
-        for candidate in [voxglueConfigFilename, fcpeConfigFilename, denoiseConfigFilename, stemConfigFilename] where candidate != primaryName {
+        for candidate in [voxglueConfigFilename, voxtuneConfigFilename, fcpeConfigFilename, denoiseConfigFilename, stemConfigFilename] where candidate != primaryName {
             let url = dir.appendingPathComponent(candidate)
             if fm.fileExists(atPath: url.path) {
                 return url

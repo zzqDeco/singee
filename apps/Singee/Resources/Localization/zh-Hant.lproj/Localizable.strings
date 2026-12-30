@@ -875,6 +875,8 @@
 "models.pack.mix_voxglue_v4.summary" = "約 17.4 MB（FP16），結合伴奏頻譜與空間實時生成 12 段動態 EQ、人聲電平騎乘、齒音控制、Abbey Road 殘響與伴奏中頻避讓。";
 "models.pack.pitch_fcpe.name" = "FCPE 神經音高追蹤（16 kHz / 100 Hz）";
 "models.pack.pitch_fcpe.summary" = "約 20.7 MB（MIT 授權），抗殘響與串音的神經基頻偵測，同時提升乾聲與原唱參考旋律的修音準確度。";
+"models.pack.pitch_voxtune.name" = "VoxTune v1.1 神經自然修音（100 Hz）";
+"models.pack.pitch_voxtune.summary" = "約 5.1 MB（CC BY-NC-SA 4.0 非商用），結合伴奏和聲、原唱參考與顫音保護的神經修音曲線引擎，精準拉準走音並零損傷保留顫音與滑音。";
 "models.pack.stem_mdx_inst_hq_3.name" = "UVR MDX-Net 伴奏分離（Inst HQ 3）";
 "models.pack.stem_mdx_inst_hq_3.summary" = "約 32 MB（FP16），離線從原曲中分離高品質純伴奏（Apple CoreAI 神經網路引擎加速）。";
 "root.badge.phase0_stub" = "Phase 0 佔位";

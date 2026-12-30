@@ -96,6 +96,8 @@
     <string name="model_pack_voxglue_dfnet3_summary">~34.4 MB (ONNX). Tuned specifically for DeepFilterNet3 clean vocals with spectral compensation and sibilance guardrails; auto-prioritized when clean vocal is active.</string>
     <string name="model_pack_voxglue_general_name">VoxGlue v4 Smart Mix Glue (General Dry Vocal)</string>
     <string name="model_pack_voxglue_general_summary">~34.4 MB (ONNX). Analyzes backing spectrum for 12-band dynamic EQ, vocal riding, de-essing, Abbey Road reverb, and midrange ducking.</string>
+    <string name="model_pack_voxtune_name">VoxTune v1.1 Neural Pitch Curve (100 Hz)</string>
+    <string name="model_pack_voxtune_summary">~10.8 MB (ONNX, CC BY-NC-SA 4.0, non-commercial). Accompaniment-aware neural pitch curve engine preserving natural vibrato, scoops, and in-tune takes.</string>
     <string name="model_status_downloading_fmt">Downloading %1$s%%</string>
     <string name="model_status_failed">Failed</string>
     <string name="model_status_not_installed">Not Installed</string>

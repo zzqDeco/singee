@@ -875,6 +875,8 @@
 "models.pack.mix_voxglue_v4.summary" = "Environ 17,4 Mo (FP16). S'adapte au spectre et à l'espace de l'accompagnement pour générer un EQ dynamique 12 bandes, un lissage de niveau vocal, un dé-esseur, une réverbération Abbey Road et un creusement des médiums.";
 "models.pack.pitch_fcpe.name" = "Suivi de hauteur neuronal FCPE (16 kHz / 100 Hz)";
 "models.pack.pitch_fcpe.summary" = "Environ 20,7 Mo (licence MIT). Détecteur F0 neuronal résistant à la réverbération et à la repisse, améliorant la justesse de la voix et de la mélodie de référence.";
+"models.pack.pitch_voxtune.name" = "VoxTune v1.1 Correction de hauteur neuronale (100 Hz)";
+"models.pack.pitch_voxtune.summary" = "Environ 5,1 Mo (CC BY-NC-SA 4.0, non commercial). Moteur neuronal de correction de hauteur sensible à l'accompagnement, corrigeant la justesse tout en préservant vibrato et nuances.";
 "models.pack.stem_mdx_inst_hq_3.name" = "Séparation d'accompagnement UVR MDX-Net (Inst HQ 3)";
 "models.pack.stem_mdx_inst_hq_3.summary" = "Environ 32 Mo (FP16). Sépare hors ligne un accompagnement haute qualité depuis le morceau original, accéléré par Apple CoreAI.";
 "root.badge.phase0_stub" = "Stub Phase 0";

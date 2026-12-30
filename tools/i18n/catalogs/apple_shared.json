@@ -406,6 +406,24 @@
     "fr": "Environ 20,7 Mo (licence MIT). Détecteur F0 neuronal résistant à la réverbération et à la repisse, améliorant la justesse de la voix et de la mélodie de référence.",
     "de": "Ca. 20,7 MB (MIT-Lizenz). Hall- und Übersprechresistente neuronale F0-Erkennung für präzisere Tonhöhenanalyse von Gesang und Referenzmelodie."
   },
+  "models.pack.pitch_voxtune.name": {
+    "zh-Hans": "VoxTune v1.1 神经自然修音（100 Hz）",
+    "zh-Hant": "VoxTune v1.1 神經自然修音（100 Hz）",
+    "en": "VoxTune v1.1 Neural Pitch Curve (100 Hz)",
+    "ja": "VoxTune v1.1 ニューラルピッチ補正（100 Hz）",
+    "ko": "VoxTune v1.1 신경망 피치 보정 (100 Hz)",
+    "fr": "VoxTune v1.1 Correction de hauteur neuronale (100 Hz)",
+    "de": "VoxTune v1.1 Neuronale Tonhöhenkorrektur (100 Hz)"
+  },
+  "models.pack.pitch_voxtune.summary": {
+    "zh-Hans": "约 5.1 MB（CC BY-NC-SA 4.0 非商用），结合伴奏和声、原唱参考与抖动保护的神经修音曲线引擎，精准拉准跑调并零损伤保留颤音与滑音。",
+    "zh-Hant": "約 5.1 MB（CC BY-NC-SA 4.0 非商用），結合伴奏和聲、原唱參考與顫音保護的神經修音曲線引擎，精準拉準走音並零損傷保留顫音與滑音。",
+    "en": "~5.1 MB (CC BY-NC-SA 4.0, non-commercial). Accompaniment-aware neural pitch curve engine that corrects off-key notes while preserving natural vibrato, scoops, and in-tune takes.",
+    "ja": "約 5.1 MB（CC BY-NC-SA 4.0 非商用）。伴奏和声と原曲メロディを参照し、自然なビブラートやしゃくりを保ちつつ音程のズレだけを補正するニューラル修音エンジンです。",
+    "ko": "약 5.1 MB (CC BY-NC-SA 4.0 비상업적). 반주 화성과 원곡 멜로디를 참고해 자연스러운 비브라토와 슬라이드를 유지하면서 음정 이탈만 정교하게 보정하는 신경망 엔진입니다.",
+    "fr": "Environ 5,1 Mo (CC BY-NC-SA 4.0, non commercial). Moteur neuronal de correction de hauteur sensible à l'accompagnement, corrigeant la justesse tout en préservant vibrato et nuances.",
+    "de": "Ca. 5,1 MB (CC BY-NC-SA 4.0, nicht-kommerziell). Begleitungsbewusste neuronale Tonhöhenkorrektur, die schiefe Töne präzise korrigiert und natürliches Vibrato sowie Übergänge erhält."
+  },
   "models.pack.mix_voxglue_dfnet3_v4.name": {
     "zh-Hans": "VoxGlue v4 智能混音融合（DFNet3 净声专版）",
     "zh-Hant": "VoxGlue v4 智能混音融合（DFNet3 淨聲專版）",

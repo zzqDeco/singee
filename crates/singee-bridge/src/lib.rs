@@ -268,6 +268,30 @@ pub struct FcpePreparedJobBytes {
     pub used_clean_vocal_source: bool,
 }
 
+/// Prepared overlapping 100 Hz 36-dim feature windows and 4-knob controls ready for optional
+/// `pitch-voxtune` (`VoxTune v1.1`) neural pitch-curve inference.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct VoxTunePreparedJobBytes {
+    pub window_count: u32,
+    pub total_frames: u32,
+    pub window_frames: u32,
+    pub feature_dim: u32,
+    pub controls_dim: u32,
+    pub features_f32_le: Vec<u8>,
+    pub controls_f32_le: Vec<u8>,
+    pub used_clean_vocal_source: bool,
+}
+
+/// Overlapping `[W, 1000]` neural pitch curves packed as little-endian IEEE-754 `f32` bytes
+/// returned from `CoreAI` / `ONNX Runtime` `pitch-voxtune` inference.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct VoxTuneCurveInputBytes {
+    pub window_count: u32,
+    pub delta_cents_f32_le: Vec<u8>,
+    pub note_boundary_probs_f32_le: Vec<u8>,
+    pub note_center_delta_cents_f32_le: Vec<u8>,
+}
+
 /// Summary metadata for a persisted `.singee` project bundle.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct ProjectSummary {
@@ -1067,6 +1091,45 @@ pub fn commit_project_fcpe_f0_bytes(
     )
 }
 
+/// Prepares overlapping `[W, 1000, 36]` 100 Hz feature windows and `[1, 4]` expressive control
+/// vector packed as little-endian IEEE-754 `f32` bytes for optional `pitch-voxtune` (`VoxTune v1.1`)
+/// inference. Returns `window_count == 0` when vocal polish is disabled or an identical neural curve
+/// is already committed in-process.
+#[uniffi::export]
+pub fn prepare_project_voxtune_job_bytes(
+    bundle_path: String,
+    config: VocalPolishConfig,
+    key_segments: Vec<KeySegmentInput>,
+    use_clean_vocal: bool,
+) -> Result<VoxTunePreparedJobBytes, BridgeError> {
+    pipeline::voxtune::prepare_project_voxtune_job_bytes_impl(
+        bundle_path,
+        config,
+        key_segments,
+        use_clean_vocal,
+    )
+}
+
+/// Decodes and Hann-stitches packed little-endian IEEE-754 `f32` `[W, 1000]` `pitch-voxtune`
+/// predictions into the in-process vocal polish cache, invalidating any cached VoxGlue staging so
+/// the subsequent vocal polish or VoxGlue render applies the neural pitch curve through HNM-PS v3.
+#[uniffi::export]
+pub fn commit_project_voxtune_curve_bytes(
+    bundle_path: String,
+    config: VocalPolishConfig,
+    key_segments: Vec<KeySegmentInput>,
+    use_clean_vocal: bool,
+    curves: VoxTuneCurveInputBytes,
+) -> Result<(), BridgeError> {
+    pipeline::voxtune::commit_project_voxtune_curve_bytes_impl(
+        bundle_path,
+        config,
+        key_segments,
+        use_clean_vocal,
+        curves,
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Mutex;
@@ -1080,6 +1143,7 @@ mod tests {
     use super::*;
     use crate::le_bytes::encode_f32_slice_le;
     use crate::pipeline::voxglue::{has_cached_stage_for_bundle, is_stage_cache_empty};
+    use crate::pipeline::voxtune::{clear_voxtune_cache, has_committed_voxtune_curve};
     use crate::pipeline::wav_io::write_stereo_wav_atomic;
 
     static TEST_COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -1259,10 +1323,8 @@ mod tests {
     #[test]
     fn bridge_take_lifecycle_mix_and_export() {
         let id = TEST_COUNTER.fetch_add(1, Ordering::Relaxed);
-        let root = std::env::temp_dir().join(format!(
-            "singee-bridge-test-{}-{id}",
-            std::process::id()
-        ));
+        let root =
+            std::env::temp_dir().join(format!("singee-bridge-test-{}-{id}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
 
         let recorder = TakeRecorder::start(
@@ -1554,14 +1616,9 @@ mod tests {
             root_pitch_class: 0,
             scale: MusicalScale::Major,
         }];
-        let res = render_project_vocal_polish(
-            summary.bundle_path.clone(),
-            cfg,
-            hint,
-            Some(-24.0),
-            false,
-        )
-        .unwrap();
+        let res =
+            render_project_vocal_polish(summary.bundle_path.clone(), cfg, hint, Some(-24.0), false)
+                .unwrap();
 
         assert!(bundle.join(PITCH_REF_F0_CACHE_FILE).exists());
         assert!(bundle.join(BGM_RAW_GLUED_CACHE_FILE).exists());
@@ -1920,5 +1977,222 @@ mod tests {
                 "mix_glue drift for {preset:?}"
             );
         }
+    }
+
+    #[test]
+    fn voxtune_prepare_commit_fuses_with_polish_voxglue_and_note_edits() {
+        let _guard = VOXGLUE_CACHE_TEST_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        clear_voxtune_cache();
+
+        let root = std::env::temp_dir().join(format!(
+            "singee_bridge_voxtune_test_{}_{}",
+            std::process::id(),
+            TEST_COUNTER.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        let projects_dir = root.join("projects");
+        let recorder = TakeRecorder::start(
+            projects_dir.to_string_lossy().into_owned(),
+            "voxtune_take_01".to_owned(),
+            "2026-12-30T09:40:00Z".to_owned(),
+            AccompanimentMode::FilePlayback,
+            true,
+        )
+        .unwrap();
+
+        let sr = 48_000_u32;
+        let total = sr as usize; // 1.0 s -> 100 frames at 100 Hz
+        let detuned_hz = 440.0 * 2.0_f32.powf(-0.35 / 12.0); // 35c flat of A4 (69)
+        let mut vocal = Vec::with_capacity(total);
+        let mut bgm_raw = Vec::with_capacity(total * 2);
+        for i in 0..total {
+            let t = i as f32 / sr as f32;
+            let env = if i < 2400 {
+                i as f32 / 2400.0
+            } else if i > total - 2400 {
+                (total - i) as f32 / 2400.0
+            } else {
+                1.0
+            };
+            vocal.push(
+                env * (0.18 * (std::f32::consts::TAU * detuned_hz * t).sin()
+                    + 0.08 * (std::f32::consts::TAU * 2.0 * detuned_hz * t).sin()),
+            );
+            let b = 0.08 * (std::f32::consts::TAU * 440.0 * t).sin();
+            bgm_raw.push(b);
+            bgm_raw.push(b);
+        }
+        recorder.append_vocal_pcm(vocal).unwrap();
+        recorder.append_bgm_pcm(bgm_raw).unwrap();
+        let summary = recorder.finish(0.0).unwrap();
+        let bundle = Path::new(&summary.bundle_path);
+        let vocal_raw_before = std::fs::read(bundle.join("vocal_raw.wav")).unwrap();
+
+        // Disabled config returns 0 windows cleanly.
+        let mut disabled_cfg = preset_default_vocal_polish_config(VocalPolishPreset::Natural);
+        disabled_cfg.enabled = false;
+        let disabled_job = prepare_project_voxtune_job_bytes(
+            summary.bundle_path.clone(),
+            disabled_cfg,
+            Vec::new(),
+            false,
+        )
+        .unwrap();
+        assert_eq!(disabled_job.window_count, 0);
+        assert!(disabled_job.features_f32_le.is_empty());
+        assert_eq!(disabled_job.controls_f32_le.len(), 4 * 4);
+
+        // Enabled config prepares [1, 1000, 36] features + [1, 4] controls.
+        let mut cfg = preset_default_vocal_polish_config(VocalPolishPreset::PopKtv);
+        cfg.key_manual = true;
+        cfg.key_root = Some(0);
+        cfg.scale = MusicalScale::Major;
+
+        let job = prepare_project_voxtune_job_bytes(
+            summary.bundle_path.clone(),
+            cfg.clone(),
+            Vec::new(),
+            false,
+        )
+        .unwrap();
+        assert_eq!(job.window_count, 1);
+        assert_eq!(job.total_frames, 100);
+        assert_eq!(job.window_frames, 1000);
+        assert_eq!(job.feature_dim, 36);
+        assert_eq!(job.controls_dim, 4);
+        assert_eq!(job.features_f32_le.len(), 1000 * 36 * 4);
+        assert_eq!(job.controls_f32_le.len(), 4 * 4);
+
+        // Commit a +35c neural pitch curve (+35c pulls 68.65 -> 69.00 A4).
+        let delta = vec![35.0_f32; 1000];
+        let bnd = vec![0.0_f32; 1000];
+        let center = vec![35.0_f32; 1000];
+        commit_project_voxtune_curve_bytes(
+            summary.bundle_path.clone(),
+            cfg.clone(),
+            Vec::new(),
+            false,
+            VoxTuneCurveInputBytes {
+                window_count: 1,
+                delta_cents_f32_le: encode_f32_slice_le(&delta),
+                note_boundary_probs_f32_le: encode_f32_slice_le(&bnd),
+                note_center_delta_cents_f32_le: encode_f32_slice_le(&center),
+            },
+        )
+        .unwrap();
+        assert!(has_committed_voxtune_curve());
+
+        // Calling prepare again with only reverb changed reuses the committed curve (0 windows).
+        let mut reverb_tweaked = cfg.clone();
+        reverb_tweaked.reverb = 0.72;
+        let cached_hit = prepare_project_voxtune_job_bytes(
+            summary.bundle_path.clone(),
+            reverb_tweaked,
+            Vec::new(),
+            false,
+        )
+        .unwrap();
+        assert_eq!(cached_hit.window_count, 0);
+
+        // Render via pure-DSP polish path consuming the committed VoxTune curve.
+        let res_vt = render_project_vocal_polish(
+            summary.bundle_path.clone(),
+            cfg.clone(),
+            Vec::new(),
+            Some(-22.0),
+            false,
+        )
+        .unwrap();
+        assert!(res_vt.summary.has_polished_vocal);
+        assert!(
+            res_vt.median_abs_cents_after < 5.0,
+            "expected +35c committed VoxTune curve to align 68.65 -> 69.00, got {}c",
+            res_vt.median_abs_cents_after
+        );
+        assert!(!res_vt.notes.is_empty());
+
+        // Manual Bypass override must leave target_midi == raw_midi on that note.
+        let first_note_id = res_vt.notes[0].note_id;
+        let mut cfg_bypass = cfg.clone();
+        cfg_bypass.note_edits = vec![NoteEdit {
+            note_id: first_note_id,
+            semitone_offset: 0,
+            mode: NoteEditMode::Bypass,
+        }];
+        let res_bypass = render_project_vocal_polish(
+            summary.bundle_path.clone(),
+            cfg_bypass,
+            Vec::new(),
+            Some(-22.0),
+            false,
+        )
+        .unwrap();
+        let voiced_pts: Vec<_> = res_bypass.contour.iter().filter(|p| p.voiced).collect();
+        assert!(!voiced_pts.is_empty());
+        assert!(
+            voiced_pts
+                .iter()
+                .all(|p| (p.target_midi - p.raw_midi).abs() < 1e-3),
+            "expected Bypass note edit to suppress neural shift"
+        );
+
+        // Manual +2 semitone offset on Auto note composes cleanly on top of VoxTune curve.
+        let mut cfg_shift = cfg.clone();
+        cfg_shift.note_edits = vec![NoteEdit {
+            note_id: first_note_id,
+            semitone_offset: 2,
+            mode: NoteEditMode::Auto,
+        }];
+        let res_shift = render_project_vocal_polish(
+            summary.bundle_path.clone(),
+            cfg_shift,
+            Vec::new(),
+            Some(-22.0),
+            false,
+        )
+        .unwrap();
+        let mid_pt = res_shift
+            .contour
+            .iter()
+            .filter(|p| p.voiced)
+            .nth(res_shift.contour.len() / 2)
+            .expect("voiced contour point");
+        assert!(
+            (mid_pt.target_midi - mid_pt.raw_midi - 2.35).abs() < 0.15,
+            "expected +2.35 st total shift (35c neural + 2 st manual), got raw={} target={}",
+            mid_pt.raw_midi,
+            mid_pt.target_midi
+        );
+
+        // VoxGlue staging composes seamlessly with committed VoxTune curve.
+        let vg_job = prepare_project_voxglue_job_bytes(
+            summary.bundle_path.clone(),
+            cfg.clone(),
+            Vec::new(),
+            Some(-22.0),
+            false,
+        )
+        .unwrap();
+        assert_eq!(vg_job.window_count, 1);
+
+        // Clearing VoxTune cache falls back cleanly to pure-DSP pitch curve.
+        clear_voxtune_cache();
+        assert!(!has_committed_voxtune_curve());
+        let res_fallback = render_project_vocal_polish(
+            summary.bundle_path.clone(),
+            cfg,
+            Vec::new(),
+            Some(-22.0),
+            false,
+        )
+        .unwrap();
+        assert!(res_fallback.summary.has_polished_vocal);
+        assert_eq!(
+            vocal_raw_before,
+            std::fs::read(bundle.join("vocal_raw.wav")).unwrap()
+        );
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

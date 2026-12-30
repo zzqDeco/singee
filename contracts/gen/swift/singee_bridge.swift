@@ -2204,6 +2204,154 @@ public func FfiConverterTypeVoxGluePreparedJobBytes_lift(_ buf: RustBuffer) thro
 
 
 /**
+ * Overlapping `[W, 1000]` neural pitch curves packed as little-endian IEEE-754 `f32` bytes
+ * returned from `CoreAI` / `ONNX Runtime` `pitch-voxtune` inference.
+ */
+public struct VoxTuneCurveInputBytes: Equatable, Hashable {
+    public var windowCount: UInt32
+    public var deltaCentsF32Le: Data
+    public var noteBoundaryProbsF32Le: Data
+    public var noteCenterDeltaCentsF32Le: Data
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(windowCount: UInt32, deltaCentsF32Le: Data, noteBoundaryProbsF32Le: Data, noteCenterDeltaCentsF32Le: Data) {
+        self.windowCount = windowCount
+        self.deltaCentsF32Le = deltaCentsF32Le
+        self.noteBoundaryProbsF32Le = noteBoundaryProbsF32Le
+        self.noteCenterDeltaCentsF32Le = noteCenterDeltaCentsF32Le
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension VoxTuneCurveInputBytes: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVoxTuneCurveInputBytes: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VoxTuneCurveInputBytes {
+        return
+            try VoxTuneCurveInputBytes(
+                windowCount: FfiConverterUInt32.read(from: &buf), 
+                deltaCentsF32Le: FfiConverterData.read(from: &buf), 
+                noteBoundaryProbsF32Le: FfiConverterData.read(from: &buf), 
+                noteCenterDeltaCentsF32Le: FfiConverterData.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: VoxTuneCurveInputBytes, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.windowCount, into: &buf)
+        FfiConverterData.write(value.deltaCentsF32Le, into: &buf)
+        FfiConverterData.write(value.noteBoundaryProbsF32Le, into: &buf)
+        FfiConverterData.write(value.noteCenterDeltaCentsF32Le, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVoxTuneCurveInputBytes_lift(_ buf: RustBuffer) throws -> VoxTuneCurveInputBytes {
+    return try FfiConverterTypeVoxTuneCurveInputBytes.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeVoxTuneCurveInputBytes_lower(_ value: VoxTuneCurveInputBytes) -> RustBuffer {
+    return FfiConverterTypeVoxTuneCurveInputBytes.lower(value)
+}
+
+
+/**
+ * Prepared overlapping 100 Hz 36-dim feature windows and 4-knob controls ready for optional
+ * `pitch-voxtune` (`VoxTune v1.1`) neural pitch-curve inference.
+ */
+public struct VoxTunePreparedJobBytes: Equatable, Hashable {
+    public var windowCount: UInt32
+    public var totalFrames: UInt32
+    public var windowFrames: UInt32
+    public var featureDim: UInt32
+    public var controlsDim: UInt32
+    public var featuresF32Le: Data
+    public var controlsF32Le: Data
+    public var usedCleanVocalSource: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(windowCount: UInt32, totalFrames: UInt32, windowFrames: UInt32, featureDim: UInt32, controlsDim: UInt32, featuresF32Le: Data, controlsF32Le: Data, usedCleanVocalSource: Bool) {
+        self.windowCount = windowCount
+        self.totalFrames = totalFrames
+        self.windowFrames = windowFrames
+        self.featureDim = featureDim
+        self.controlsDim = controlsDim
+        self.featuresF32Le = featuresF32Le
+        self.controlsF32Le = controlsF32Le
+        self.usedCleanVocalSource = usedCleanVocalSource
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension VoxTunePreparedJobBytes: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVoxTunePreparedJobBytes: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VoxTunePreparedJobBytes {
+        return
+            try VoxTunePreparedJobBytes(
+                windowCount: FfiConverterUInt32.read(from: &buf), 
+                totalFrames: FfiConverterUInt32.read(from: &buf), 
+                windowFrames: FfiConverterUInt32.read(from: &buf), 
+                featureDim: FfiConverterUInt32.read(from: &buf), 
+                controlsDim: FfiConverterUInt32.read(from: &buf), 
+                featuresF32Le: FfiConverterData.read(from: &buf), 
+                controlsF32Le: FfiConverterData.read(from: &buf), 
+                usedCleanVocalSource: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: VoxTunePreparedJobBytes, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.windowCount, into: &buf)
+        FfiConverterUInt32.write(value.totalFrames, into: &buf)
+        FfiConverterUInt32.write(value.windowFrames, into: &buf)
+        FfiConverterUInt32.write(value.featureDim, into: &buf)
+        FfiConverterUInt32.write(value.controlsDim, into: &buf)
+        FfiConverterData.write(value.featuresF32Le, into: &buf)
+        FfiConverterData.write(value.controlsF32Le, into: &buf)
+        FfiConverterBool.write(value.usedCleanVocalSource, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVoxTunePreparedJobBytes_lift(_ buf: RustBuffer) throws -> VoxTunePreparedJobBytes {
+    return try FfiConverterTypeVoxTunePreparedJobBytes.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeVoxTunePreparedJobBytes_lower(_ value: VoxTunePreparedJobBytes) -> RustBuffer {
+    return FfiConverterTypeVoxTunePreparedJobBytes.lower(value)
+}
+
+
+/**
  * Accompaniment capture and monitoring routing mode for a recording session.
  */
 
@@ -3072,6 +3220,22 @@ public func commitProjectFcpeF0Bytes(bundlePath: String, useCleanVocal: Bool, vo
 }
 }
 /**
+ * Decodes and Hann-stitches packed little-endian IEEE-754 `f32` `[W, 1000]` `pitch-voxtune`
+ * predictions into the in-process vocal polish cache, invalidating any cached VoxGlue staging so
+ * the subsequent vocal polish or VoxGlue render applies the neural pitch curve through HNM-PS v3.
+ */
+public func commitProjectVoxtuneCurveBytes(bundlePath: String, config: VocalPolishConfig, keySegments: [KeySegmentInput], useCleanVocal: Bool, curves: VoxTuneCurveInputBytes)throws   {try rustCallWithError(FfiConverterTypeBridgeError_lift) {
+        uniffiCallStatus in
+    uniffi_singee_bridge_fn_func_commit_project_voxtune_curve_bytes(
+        FfiConverterString.lower(bundlePath),
+        FfiConverterTypeVocalPolishConfig_lower(config),
+        FfiConverterSequenceTypeKeySegmentInput.lower(keySegments),
+        FfiConverterBool.lower(useCleanVocal),
+        FfiConverterTypeVoxTuneCurveInputBytes_lower(curves),uniffiCallStatus
+    )
+}
+}
+/**
  * Computes the clamped initial vocal-to-BGM alignment offset in milliseconds (`[-10000, 10000]`).
  */
 public func computeAlignmentOffsetMs(inputs: AlignmentInputs) -> Double  {
@@ -3180,6 +3344,23 @@ public func prepareProjectVoxglueJobBytes(bundlePath: String, config: VocalPolis
         FfiConverterTypeVocalPolishConfig_lower(config),
         FfiConverterSequenceTypeKeySegmentInput.lower(keySegments),
         FfiConverterOptionDouble.lower(bgmLufsDb),
+        FfiConverterBool.lower(useCleanVocal),uniffiCallStatus
+    )
+})
+}
+/**
+ * Prepares overlapping `[W, 1000, 36]` 100 Hz feature windows and `[1, 4]` expressive control
+ * vector packed as little-endian IEEE-754 `f32` bytes for optional `pitch-voxtune` (`VoxTune v1.1`)
+ * inference. Returns `window_count == 0` when vocal polish is disabled or an identical neural curve
+ * is already committed in-process.
+ */
+public func prepareProjectVoxtuneJobBytes(bundlePath: String, config: VocalPolishConfig, keySegments: [KeySegmentInput], useCleanVocal: Bool)throws  -> VoxTunePreparedJobBytes  {
+    return try  FfiConverterTypeVoxTunePreparedJobBytes_lift(try rustCallWithError(FfiConverterTypeBridgeError_lift) {
+        uniffiCallStatus in
+    uniffi_singee_bridge_fn_func_prepare_project_voxtune_job_bytes(
+        FfiConverterString.lower(bundlePath),
+        FfiConverterTypeVocalPolishConfig_lower(config),
+        FfiConverterSequenceTypeKeySegmentInput.lower(keySegments),
         FfiConverterBool.lower(useCleanVocal),uniffiCallStatus
     )
 })
@@ -3336,6 +3517,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_singee_bridge_checksum_func_commit_project_fcpe_f0_bytes() != 34861) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_singee_bridge_checksum_func_commit_project_voxtune_curve_bytes() != 53150) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_singee_bridge_checksum_func_compute_alignment_offset_ms() != 61754) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -3361,6 +3545,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_singee_bridge_checksum_func_prepare_project_voxglue_job_bytes() != 29006) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_singee_bridge_checksum_func_prepare_project_voxtune_job_bytes() != 47434) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_singee_bridge_checksum_func_preset_default_vocal_polish_config() != 32287) {

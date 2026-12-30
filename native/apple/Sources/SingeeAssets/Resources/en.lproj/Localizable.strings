@@ -875,6 +875,8 @@
 "models.pack.mix_voxglue_v4.summary" = "~17.4 MB (FP16). Adapts to the backing track spectrum and space to generate 12-band dynamic EQ, vocal level riding, de-essing, Abbey Road reverb, and backing mid-scoop.";
 "models.pack.pitch_fcpe.name" = "FCPE Neural Pitch Tracker (16 kHz / 100 Hz)";
 "models.pack.pitch_fcpe.summary" = "~20.7 MB (MIT license). Reverb- and bleed-resistant neural F0 tracker improving pitch detection for both lead vocals and reference melodies.";
+"models.pack.pitch_voxtune.name" = "VoxTune v1.1 Neural Pitch Curve (100 Hz)";
+"models.pack.pitch_voxtune.summary" = "~5.1 MB (CC BY-NC-SA 4.0, non-commercial). Accompaniment-aware neural pitch curve engine that corrects off-key notes while preserving natural vibrato, scoops, and in-tune takes.";
 "models.pack.stem_mdx_inst_hq_3.name" = "UVR MDX-Net Backing Separation (Inst HQ 3)";
 "models.pack.stem_mdx_inst_hq_3.summary" = "~32 MB (FP16). Offline high-quality backing track separation from full songs, accelerated by Apple CoreAI Neural Engine.";
 "root.badge.phase0_stub" = "Phase 0 Stub";

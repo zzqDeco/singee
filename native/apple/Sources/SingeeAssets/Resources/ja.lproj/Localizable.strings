@@ -875,6 +875,8 @@
 "models.pack.mix_voxglue_v4.summary" = "約 17.4 MB（FP16）。伴奏の周波数特性と空間に合わせて 12 バンド動的 EQ、ボーカルレベルライディング、ディエッシング、Abbey Road リバーブ、伴奏の中域ダッキングを自動生成します。";
 "models.pack.pitch_fcpe.name" = "FCPE ニューラルピッチトラッカー（16 kHz / 100 Hz）";
 "models.pack.pitch_fcpe.summary" = "約 20.7 MB（MIT ライセンス）。残響や回り込みに強いニューラル F0 推定により、リードボーカルと原曲メロディの両方の精度を高めます。";
+"models.pack.pitch_voxtune.name" = "VoxTune v1.1 ニューラルピッチ補正（100 Hz）";
+"models.pack.pitch_voxtune.summary" = "約 5.1 MB（CC BY-NC-SA 4.0 非商用）。伴奏和声と原曲メロディを参照し、自然なビブラートやしゃくりを保ちつつ音程のズレだけを補正するニューラル修音エンジンです。";
 "models.pack.stem_mdx_inst_hq_3.name" = "UVR MDX-Net 伴奏分離（Inst HQ 3）";
 "models.pack.stem_mdx_inst_hq_3.summary" = "約 32 MB（FP16）。Apple CoreAI ニューラルエンジンで加速し、原曲から高品質な純伴奏をオフライン分離します。";
 "root.badge.phase0_stub" = "Phase 0 スタブ";

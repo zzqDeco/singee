@@ -47,6 +47,7 @@ struct VoxGlueStageKey {
     note_edits: Vec<(u32, i32, u8)>,
     key_segments: Vec<(u64, u64, u8, u8)>,
     bgm_lufs_db_bits: Option<u64>,
+    voxtune_gen: u64,
 }
 
 struct CachedVoxGlueStage {
@@ -128,6 +129,7 @@ fn build_voxglue_stage_key(
             })
             .collect(),
         bgm_lufs_db_bits: bgm_lufs_db.map(f64::to_bits),
+        voxtune_gen: super::voxtune::voxtune_generation(),
     }
 }
 
@@ -431,7 +433,11 @@ fn render_voxglue_polish_core(
     drop(anchored_vocal);
 
     let polished_path = bundle_dir.join(VOCAL_POLISHED_CACHE_FILE);
-    write_stereo_wav_atomic(&polished_path, sample_rate_hz, &console_out.vocal_wet_stereo)?;
+    write_stereo_wav_atomic(
+        &polished_path,
+        sample_rate_hz,
+        &console_out.vocal_wet_stereo,
+    )?;
 
     let active_vocal_rms = mix_adapter::measure_active_rms(&stage.vocal_mono, sample_rate_hz)?;
     let polished_mid: Vec<f32> = console_out

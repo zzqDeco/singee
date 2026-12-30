@@ -4,6 +4,7 @@ mod chroma;
 pub mod fcpe;
 mod fft;
 mod shifter;
+pub mod voxtune;
 pub(crate) mod yin;
 
 use crate::domain::{KeyEstimate, MusicAnalyzerPort, PitchError, PitchEstimatorPort, PitchFrame};
@@ -16,6 +17,13 @@ pub use fcpe::{
 };
 pub use fft::Radix2Fft;
 pub use shifter::FormantPreservingPitchShifter;
+pub use voxtune::{
+    VOXTUNE_CONTROLS_DIM, VOXTUNE_FEATURE_DIM, VOXTUNE_HOP_SIZE, VOXTUNE_OVERLAP_FRAMES,
+    VOXTUNE_REF_CONF_THRESHOLD, VOXTUNE_SAMPLE_RATE_HZ, VOXTUNE_STRIDE_FRAMES,
+    VOXTUNE_VOICING_CONF_THRESHOLD, VOXTUNE_WINDOW_FRAMES, VoxTuneFeatureWindows,
+    VoxTuneStitchedCurves, build_voxtune_pitch_curve_v2, compute_voxtune_window_starts,
+    extract_voxtune_feature_windows, stitch_voxtune_windows, voxtune_controls_from_polish,
+};
 pub use yin::{YinViterbiPitchEstimator, compute_sibilant_mask};
 
 /// Phase 0 stub pitch estimator reporting the engine as unavailable.

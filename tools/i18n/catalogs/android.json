@@ -800,6 +800,24 @@
     "fr": "Env. 41,3 Mo (ONNX, licence MIT). Détecteur F0 neuronal résistant à la réverbération et à la repisse.",
     "de": "Ca. 41,3 MB (ONNX, MIT-Lizenz). Hall- und Übersprechresistente neuronale F0-Erkennung."
   },
+  "model_pack_voxtune_name": {
+    "zh-Hans": "VoxTune v1.1 神经自然修音（100 Hz）",
+    "zh-Hant": "VoxTune v1.1 神經自然修音（100 Hz）",
+    "en": "VoxTune v1.1 Neural Pitch Curve (100 Hz)",
+    "ja": "VoxTune v1.1 ニューラルピッチ補正（100 Hz）",
+    "ko": "VoxTune v1.1 신경망 피치 보정 (100 Hz)",
+    "fr": "VoxTune v1.1 Correction de hauteur neuronale (100 Hz)",
+    "de": "VoxTune v1.1 Neuronale Tonhöhenkorrektur (100 Hz)"
+  },
+  "model_pack_voxtune_summary": {
+    "zh-Hans": "约 10.8 MB（ONNX，CC BY-NC-SA 4.0 非商用），结合伴奏和声与原唱参考的神经修音曲线引擎，精准拉准跑调并保留自然颤音与滑音。",
+    "zh-Hant": "約 10.8 MB（ONNX，CC BY-NC-SA 4.0 非商用），結合伴奏和聲與原唱參考的神經修音曲線引擎，精準拉準走音並保留自然顫音與滑音。",
+    "en": "~10.8 MB (ONNX, CC BY-NC-SA 4.0, non-commercial). Accompaniment-aware neural pitch curve engine preserving natural vibrato, scoops, and in-tune takes.",
+    "ja": "約 10.8 MB（ONNX、CC BY-NC-SA 4.0 非商用）。伴奏和声と原曲メロディを参照し、自然なビブラートを保ちながら音程を補正します。",
+    "ko": "약 10.8 MB (ONNX, CC BY-NC-SA 4.0 비상업적). 반주 화성과 원곡 멜로디를 참고해 자연스러운 비브라토를 유지하며 음정을 보정합니다.",
+    "fr": "Env. 10,8 Mo (ONNX, CC BY-NC-SA 4.0, non commercial). Moteur neuronal de correction de hauteur sensible à l'accompagnement.",
+    "de": "Ca. 10,8 MB (ONNX, CC BY-NC-SA 4.0, nicht-kommerziell). Begleitungsbewusste neuronale Tonhöhenkorrektur mit natürlichem Vibrato."
+  },
   "model_pack_stem_name": {
     "zh-Hans": "UVR MDX-Net 伴奏分离（Inst HQ 3）",
     "zh-Hant": "UVR MDX-Net 伴奏分離（Inst HQ 3）",

@@ -10,11 +10,13 @@ final class VoxGlueEngineTests: XCTestCase {
         let general = ModelPackCatalog.entry(for: ModelPackCatalog.voxglueGeneralID)
         let dfnet3 = ModelPackCatalog.entry(for: ModelPackCatalog.voxglueDfnet3ID)
         let fcpe = ModelPackCatalog.entry(for: ModelPackCatalog.pitchFcpeID)
+        let voxtune = ModelPackCatalog.entry(for: ModelPackCatalog.pitchVoxtuneID)
 
-        XCTAssertEqual(ModelPackCatalog.all.count, 5)
+        XCTAssertEqual(ModelPackCatalog.all.count, 6)
         XCTAssertNotNil(general)
         XCTAssertNotNil(dfnet3)
         XCTAssertNotNil(fcpe)
+        XCTAssertNotNil(voxtune)
         XCTAssertEqual(general?.descriptor.version, "0.4.3")
         XCTAssertEqual(dfnet3?.descriptor.version, "0.4.3")
         XCTAssertEqual(general?.descriptor.weightsLicense, "CC BY-NC-SA 4.0")
@@ -24,6 +26,80 @@ final class VoxGlueEngineTests: XCTestCase {
         XCTAssertEqual(fcpe?.descriptor.version, "1.0.0")
         XCTAssertEqual(fcpe?.descriptor.weightsLicense, "MIT")
         XCTAssertEqual(fcpe?.descriptor.nonCommercialOnly, false)
+        XCTAssertEqual(voxtune?.descriptor.version, "1.1.0")
+        XCTAssertEqual(voxtune?.descriptor.weightsLicense, "CC BY-NC-SA 4.0")
+        XCTAssertEqual(voxtune?.descriptor.nonCommercialOnly, true)
+    }
+
+    func testVoxTuneConfigDecodingAndInvalidInputGuard() async throws {
+        let nested = Data("""
+        {
+          "audio": { "windowFrames": 1000 },
+          "features": { "dim": 36, "controlsDim": 4 }
+        }
+        """.utf8)
+        let decodedNested = try JSONDecoder().decode(VoxTuneModelConfig.self, from: nested)
+        XCTAssertEqual(decodedNested.windowFrames, 1000)
+        XCTAssertEqual(decodedNested.featureDim, 36)
+        XCTAssertEqual(decodedNested.controlsDim, 4)
+        XCTAssertEqual(decodedNested.featuresInputName, "features")
+        XCTAssertEqual(decodedNested.controlsInputName, "controls")
+        XCTAssertEqual(decodedNested.deltaOutputName, "delta_cents")
+        XCTAssertEqual(decodedNested.boundaryOutputName, "note_boundary_probs")
+        XCTAssertEqual(decodedNested.centerDeltaOutputName, "note_center_delta_cents")
+        XCTAssertEqual(decodedNested.functionName, "main")
+
+        let flat = Data("{\"windowFrames\": 512, \"featureDim\": 36, \"controlsDim\": 4}".utf8)
+        let decodedFlat = try JSONDecoder().decode(VoxTuneModelConfig.self, from: flat)
+        XCTAssertEqual(decodedFlat.windowFrames, 512)
+
+        #if canImport(CoreAI)
+        let runner = CoreAIVoxTuneEngine()
+        do {
+            _ = try await runner.predictPitchBytes(
+                featuresF32Le: Data([1, 2, 3, 4]),
+                controlsF32Le: Data(repeating: 0, count: 16),
+                windowCount: 1,
+                modelURL: URL(fileURLWithPath: "/nonexistent/model.aimodel"),
+                config: decodedNested
+            )
+            XCTFail("Expected invalidInput error for mismatched feature buffer size")
+        } catch let err as VoxTuneError {
+            if case .invalidInput = err {
+                // Expected.
+            } else {
+                XCTFail("Unexpected VoxTuneError: \(err)")
+            }
+        }
+        #endif
+    }
+
+    func testModelPackManagerResolvesVoxTuneConfigFilename() async throws {
+        let fm = FileManager.default
+        let tempRoot = fm.temporaryDirectory.appendingPathComponent(
+            "singee-voxtune-pack-test-\(UUID().uuidString)",
+            isDirectory: true
+        )
+        defer { try? fm.removeItem(at: tempRoot) }
+
+        let srcPack = tempRoot.appendingPathComponent("src_pack", isDirectory: true)
+        let srcModel = srcPack.appendingPathComponent("model.aimodel", isDirectory: true)
+        try fm.createDirectory(at: srcModel, withIntermediateDirectories: true)
+        try Data("stub-voxtune-aimodel".utf8).write(to: srcModel.appendingPathComponent("weights.bin"))
+        let cfgData = Data("{\"audio\": {\"windowFrames\": 1000}, \"features\": {\"dim\": 36, \"controlsDim\": 4}}\n".utf8)
+        try cfgData.write(to: srcPack.appendingPathComponent("voxtune_config.json"))
+
+        let manager = ModelPackManager(baseDirectory: tempRoot.appendingPathComponent("store", isDirectory: true))
+        let entry = try XCTUnwrap(ModelPackCatalog.entry(for: ModelPackCatalog.pitchVoxtuneID))
+        let pending = try await manager.importLocalModel(from: srcPack, for: entry, acceptLicense: false)
+        XCTAssertEqual(pending, .installedPendingLicense)
+
+        let ready = try manager.acceptLicense(for: entry.id)
+        guard case let .ready(modelURL, configURL) = ready else {
+            return XCTFail("Expected ready state, got \(ready)")
+        }
+        XCTAssertTrue(fm.fileExists(atPath: modelURL.path))
+        XCTAssertEqual(configURL?.lastPathComponent, "voxtune_config.json")
     }
 
     func testFcpeConfigDecodingAndInvalidInputGuard() async throws {
@@ -181,6 +257,118 @@ final class VoxGlueEngineTests: XCTestCase {
         if !testedAny {
             throw XCTSkip("Converted .runtime/models/mix-voxglue-v4/model.aimodel not present on disk.")
         }
+        #else
+        throw XCTSkip("CoreAI not available in this build target.")
+        #endif
+    }
+
+    func testCoreAIVoxTuneEngineRealAimodelInferenceWhenPresent() async throws {
+        #if canImport(CoreAI)
+        let repoRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent() // SingeeAppleTests
+            .deletingLastPathComponent() // Tests
+            .deletingLastPathComponent() // apple
+            .deletingLastPathComponent() // native
+            .deletingLastPathComponent() // singee
+
+        let packDir = repoRoot
+            .appendingPathComponent(".runtime/models", isDirectory: true)
+            .appendingPathComponent(ModelPackCatalog.pitchVoxtuneID, isDirectory: true)
+        let modelURL = packDir.appendingPathComponent("model.aimodel")
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: modelURL.path) else {
+            throw XCTSkip("Staged .runtime/models/pitch-voxtune/model.aimodel not present on disk.")
+        }
+
+        let configURL = packDir.appendingPathComponent("voxtune_config.json")
+        let config = fm.fileExists(atPath: configURL.path)
+            ? try VoxTuneModelConfig.load(from: configURL)
+            : .defaultV1
+
+        func encodeFloatsLE(_ values: [Float]) -> Data {
+            values.withUnsafeBytes { Data($0) }
+        }
+        func decodeFloatsLE(_ data: Data) -> [Float] {
+            var out = [Float](repeating: 0.0, count: data.count / MemoryLayout<Float>.size)
+            out.withUnsafeMutableBytes { dst in
+                _ = data.copyBytes(to: dst)
+            }
+            return out
+        }
+
+        func makeFeatures(midi: Float, activeFrames: Int) -> Data {
+            let T = config.windowFrames
+            let D = config.featureDim
+            var feat = [Float](repeating: 0.0, count: T * D)
+            let tau = 2.0 * Double.pi
+            for t in 0..<activeFrames {
+                let b = t * D
+                feat[b + 0] = (midi - 60.0) / 12.0
+                feat[b + 1] = 0.0
+                feat[b + 2] = 1.0
+                feat[b + 3] = 0.95
+                feat[b + 6] = Float(sin(tau * Double(midi)))
+                feat[b + 7] = Float(cos(tau * Double(midi)))
+                feat[b + 8] = 0.5
+                // A-major triad chroma peaking at A (pc 9), C# (pc 1), E (pc 4)
+                feat[b + 10 + 9] = 0.85
+                feat[b + 10 + 1] = 0.35
+                feat[b + 10 + 4] = 0.39
+                // Singer-relative chroma sampled linearly across offsets [-5..+6]
+                let offsets = [-5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6]
+                for (k, off) in offsets.enumerated() {
+                    let q = (Double(midi) + Double(off)).truncatingRemainder(dividingBy: 12.0)
+                    let qPos = q < 0 ? q + 12.0 : q
+                    let i0 = Int(floor(qPos)) % 12
+                    let i1 = (i0 + 1) % 12
+                    let frac = Float(qPos - floor(qPos))
+                    feat[b + 22 + k] = (1.0 - frac) * feat[b + 10 + i0] + frac * feat[b + 10 + i1]
+                }
+            }
+            return encodeFloatsLE(feat)
+        }
+
+        let controls = encodeFloatsLE([1.0, 0.35, 0.5, 1.0])
+        let engine = CoreAIVoxTuneEngine()
+
+        // 1) In-tune A4 (69.00) must incur near-zero harm (< 2.5c interior mean abs delta).
+        let intuneOut = try await engine.predictPitchBytes(
+            featuresF32Le: makeFeatures(midi: 69.0, activeFrames: 200),
+            controlsF32Le: controls,
+            windowCount: 1,
+            modelURL: modelURL,
+            config: config
+        )
+        let intuneDelta = decodeFloatsLE(intuneOut.deltaCentsF32Le)
+        let intuneBnd = decodeFloatsLE(intuneOut.noteBoundaryProbsF32Le)
+        let intuneCenter = decodeFloatsLE(intuneOut.noteCenterDeltaCentsF32Le)
+        XCTAssertEqual(intuneDelta.count, config.windowFrames)
+        XCTAssertEqual(intuneBnd.count, config.windowFrames)
+        XCTAssertEqual(intuneCenter.count, config.windowFrames)
+        XCTAssertTrue(intuneDelta.allSatisfy { $0.isFinite && abs($0) <= 305.0 })
+        XCTAssertTrue(intuneBnd.allSatisfy { $0.isFinite && $0 >= -0.05 && $0 <= 1.05 })
+        let intuneInterior = intuneDelta[30..<170].map { abs($0) }.reduce(0, +) / 140.0
+        XCTAssertLessThan(
+            intuneInterior,
+            2.5,
+            "Expected minimal in-tune harm on CoreAI VoxTune v1.1, got \(intuneInterior)c"
+        )
+
+        // 2) -35c flat A4 (68.65) must produce strong positive upward pull-in toward A4.
+        let flatOut = try await engine.predictPitchBytes(
+            featuresF32Le: makeFeatures(midi: 68.65, activeFrames: 200),
+            controlsF32Le: controls,
+            windowCount: 1,
+            modelURL: modelURL,
+            config: config
+        )
+        let flatDelta = decodeFloatsLE(flatOut.deltaCentsF32Le)
+        let flatInteriorMean = flatDelta[30..<170].reduce(0, +) / 140.0
+        XCTAssertGreaterThan(
+            flatInteriorMean,
+            15.0,
+            "Expected strong positive pull-in for -35c flat A4 on CoreAI VoxTune v1.1, got \(flatInteriorMean)c"
+        )
         #else
         throw XCTSkip("CoreAI not available in this build target.")
         #endif

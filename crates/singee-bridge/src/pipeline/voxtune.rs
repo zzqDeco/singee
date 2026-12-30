@@ -1,0 +1,543 @@
+//! Optional `pitch-voxtune` (`VoxTune v1.1`) 100 Hz feature staging and committed pitch-curve cache.
+
+use std::path::Path;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use singee_core_shared::timebase::ms_to_frames;
+use singee_pitch::adapter as pitch_adapter;
+use singee_pitch::infra::{
+    VOXTUNE_CONTROLS_DIM, VOXTUNE_FEATURE_DIM, VOXTUNE_WINDOW_FRAMES, VoxTuneStitchedCurves,
+    YinViterbiPitchEstimator, extract_voxtune_feature_windows, stitch_voxtune_windows,
+    voxtune_controls_from_polish,
+};
+use singee_project::adapter as project_adapter;
+use singee_project::infra::fs::{
+    BGM_INSTRUMENTAL_CACHE_FILE, FsProjectRepository, PITCH_F0_CACHE_FILE, PITCH_REF_F0_CACHE_FILE,
+    VOCAL_CLEAN_CACHE_FILE,
+};
+use singee_project::infra::wav::WavFloatReader;
+
+use super::f0_cache::{
+    analysis_hop_for_rate, load_or_extract_reference_vocal_f0, save_f0_cache, try_load_f0_cache,
+};
+use super::wav_io::{file_stamp, read_wav_mono};
+use crate::le_bytes::{decode_f32_vec_le, encode_f32_slice_le};
+use crate::{
+    BridgeError, KeySegmentInput, VocalPolishConfig, VoxTuneCurveInputBytes,
+    VoxTunePreparedJobBytes, settings_from_config,
+};
+
+#[derive(Clone, PartialEq, Eq)]
+struct VoxTuneBaseKey {
+    bundle_path: String,
+    used_clean_vocal_source: bool,
+    vocal_stamp: (u64, u64, u32),
+    bgm_raw_stamp: (u64, u64, u32),
+    bgm_inst_stamp: (u64, u64, u32),
+    f0_cache_stamp: (u64, u64, u32),
+    ref_f0_cache_stamp: (u64, u64, u32),
+    alignment_offset_bits: u64,
+    key_manual: bool,
+    key_root: Option<u8>,
+    scale: u8,
+    key_segments: Vec<(u64, u64, u8, u8)>,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+struct VoxTuneCommitKey {
+    base: VoxTuneBaseKey,
+    controls_bits: [u32; VOXTUNE_CONTROLS_DIM],
+}
+
+struct CachedVoxTuneFeatures {
+    key: VoxTuneBaseKey,
+    window_count: u32,
+    total_frames: usize,
+    features_f32_le: Vec<u8>,
+}
+
+struct CommittedVoxTuneCurve {
+    key: VoxTuneCommitKey,
+    stitched: VoxTuneStitchedCurves,
+}
+
+static LAST_VOXTUNE_FEATURES: Mutex<Option<CachedVoxTuneFeatures>> = Mutex::new(None);
+static COMMITTED_VOXTUNE_CURVE: Mutex<Option<CommittedVoxTuneCurve>> = Mutex::new(None);
+static VOXTUNE_GENERATION: AtomicU64 = AtomicU64::new(0);
+
+pub(crate) fn voxtune_generation() -> u64 {
+    VOXTUNE_GENERATION.load(Ordering::Relaxed)
+}
+
+pub(crate) fn clear_voxtune_cache() {
+    {
+        let mut guard = LAST_VOXTUNE_FEATURES
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        *guard = None;
+    }
+    {
+        let mut guard = COMMITTED_VOXTUNE_CURVE
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        *guard = None;
+    }
+    VOXTUNE_GENERATION.fetch_add(1, Ordering::Relaxed);
+}
+
+#[cfg(test)]
+pub(crate) fn has_committed_voxtune_curve() -> bool {
+    COMMITTED_VOXTUNE_CURVE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .is_some()
+}
+
+fn sanitize_key_segments(key_segments: &[KeySegmentInput]) -> Vec<pitch_adapter::KeySegment> {
+    key_segments
+        .iter()
+        .filter(|seg| {
+            seg.start_ms.is_finite()
+                && seg.end_ms.is_finite()
+                && seg.end_ms > seg.start_ms
+                && seg.root_pitch_class < 12
+        })
+        .map(|seg| pitch_adapter::KeySegment {
+            start_ms: seg.start_ms.max(0.0),
+            end_ms: seg.end_ms,
+            root_pc: seg.root_pitch_class,
+            scale: seg.scale.into(),
+        })
+        .collect()
+}
+
+fn build_base_key(
+    bundle_path: &str,
+    record: &project_adapter::ProjectRecord,
+    used_clean_vocal_source: bool,
+    config: &VocalPolishConfig,
+    key_segments: &[KeySegmentInput],
+) -> VoxTuneBaseKey {
+    let bundle_dir = Path::new(bundle_path);
+    let vocal_path = if used_clean_vocal_source {
+        bundle_dir.join(VOCAL_CLEAN_CACHE_FILE)
+    } else {
+        bundle_dir.join("vocal_raw.wav")
+    };
+    let offset_ms = if record.alignment_offset_ms.is_finite() {
+        record.alignment_offset_ms
+    } else {
+        0.0
+    };
+    VoxTuneBaseKey {
+        bundle_path: bundle_path.to_owned(),
+        used_clean_vocal_source,
+        vocal_stamp: file_stamp(&vocal_path),
+        bgm_raw_stamp: file_stamp(&bundle_dir.join("bgm_raw.wav")),
+        bgm_inst_stamp: file_stamp(&bundle_dir.join(BGM_INSTRUMENTAL_CACHE_FILE)),
+        f0_cache_stamp: file_stamp(&bundle_dir.join(PITCH_F0_CACHE_FILE)),
+        ref_f0_cache_stamp: file_stamp(&bundle_dir.join(PITCH_REF_F0_CACHE_FILE)),
+        alignment_offset_bits: offset_ms.to_bits(),
+        key_manual: config.key_manual,
+        key_root: if config.key_manual {
+            Some(config.key_root.unwrap_or(0) % 12)
+        } else {
+            None
+        },
+        scale: if config.key_manual {
+            config.scale as u8
+        } else {
+            0
+        },
+        key_segments: key_segments
+            .iter()
+            .filter(|s| {
+                s.start_ms.is_finite()
+                    && s.end_ms.is_finite()
+                    && s.end_ms > s.start_ms
+                    && s.root_pitch_class < 12
+            })
+            .map(|s| {
+                (
+                    s.start_ms.max(0.0).to_bits(),
+                    s.end_ms.to_bits(),
+                    s.root_pitch_class,
+                    s.scale as u8,
+                )
+            })
+            .collect(),
+    }
+}
+
+fn build_commit_key(
+    bundle_path: &str,
+    record: &project_adapter::ProjectRecord,
+    used_clean_vocal_source: bool,
+    config: &VocalPolishConfig,
+    key_segments: &[KeySegmentInput],
+) -> (VoxTuneCommitKey, [f32; VOXTUNE_CONTROLS_DIM]) {
+    let controls = voxtune_controls_from_polish(
+        config.pitch_amount,
+        config.pitch_speed,
+        config.high_note_support,
+    );
+    let key = VoxTuneCommitKey {
+        base: build_base_key(
+            bundle_path,
+            record,
+            used_clean_vocal_source,
+            config,
+            key_segments,
+        ),
+        controls_bits: controls.map(f32::to_bits),
+    };
+    (key, controls)
+}
+
+pub(crate) fn try_get_committed_voxtune_curve(
+    bundle_path: &str,
+    record: &project_adapter::ProjectRecord,
+    used_clean_vocal_source: bool,
+    config: &VocalPolishConfig,
+    key_segments: &[KeySegmentInput],
+    expected_frames: usize,
+) -> Option<VoxTuneStitchedCurves> {
+    if !config.enabled || expected_frames == 0 {
+        return None;
+    }
+    let (commit_key, _) = build_commit_key(
+        bundle_path,
+        record,
+        used_clean_vocal_source,
+        config,
+        key_segments,
+    );
+    let guard = COMMITTED_VOXTUNE_CURVE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    guard
+        .as_ref()
+        .filter(|c| c.key == commit_key && c.stitched.delta_cents.len() == expected_frames)
+        .map(|c| c.stitched.clone())
+}
+
+pub(crate) fn prepare_project_voxtune_job_bytes_impl(
+    bundle_path: String,
+    config: VocalPolishConfig,
+    key_segments: Vec<KeySegmentInput>,
+    use_clean_vocal: bool,
+) -> Result<VoxTunePreparedJobBytes, BridgeError> {
+    let base_settings = settings_from_config(&config);
+    project_adapter::validate_polish_settings(&base_settings)?;
+
+    let (_, record) = project_adapter::load_manifest(&FsProjectRepository, &bundle_path)?;
+    let used_clean = use_clean_vocal && record.has_clean_vocal;
+    let controls = voxtune_controls_from_polish(
+        config.pitch_amount,
+        config.pitch_speed,
+        config.high_note_support,
+    );
+    let controls_f32_le = encode_f32_slice_le(&controls);
+
+    if !config.enabled {
+        return Ok(VoxTunePreparedJobBytes {
+            window_count: 0,
+            total_frames: 0,
+            window_frames: VOXTUNE_WINDOW_FRAMES as u32,
+            feature_dim: VOXTUNE_FEATURE_DIM as u32,
+            controls_dim: VOXTUNE_CONTROLS_DIM as u32,
+            features_f32_le: Vec::new(),
+            controls_f32_le,
+            used_clean_vocal_source: used_clean,
+        });
+    }
+
+    // Fast path 1: an identical VoxTune curve is already committed in memory (for example,
+    // user adjusted reverb/clarity/mix_glue or edited manual notes only).
+    {
+        let (commit_key, _) =
+            build_commit_key(&bundle_path, &record, used_clean, &config, &key_segments);
+        let guard = COMMITTED_VOXTUNE_CURVE
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(committed) = guard.as_ref()
+            && committed.key == commit_key
+        {
+            return Ok(VoxTunePreparedJobBytes {
+                window_count: 0,
+                total_frames: committed.stitched.delta_cents.len() as u32,
+                window_frames: VOXTUNE_WINDOW_FRAMES as u32,
+                feature_dim: VOXTUNE_FEATURE_DIM as u32,
+                controls_dim: VOXTUNE_CONTROLS_DIM as u32,
+                features_f32_le: Vec::new(),
+                controls_f32_le,
+                used_clean_vocal_source: used_clean,
+            });
+        }
+    }
+
+    // Fast path 2: audio, F0 caches, alignment, and key inputs are unchanged; reuse cached
+    // `[W, 1000, 36]` feature bytes and send only the updated 4-knob `controls_f32_le`.
+    {
+        let base_key = build_base_key(&bundle_path, &record, used_clean, &config, &key_segments);
+        let guard = LAST_VOXTUNE_FEATURES
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(cached) = guard.as_ref()
+            && cached.key == base_key
+        {
+            return Ok(VoxTunePreparedJobBytes {
+                window_count: cached.window_count,
+                total_frames: cached.total_frames as u32,
+                window_frames: VOXTUNE_WINDOW_FRAMES as u32,
+                feature_dim: VOXTUNE_FEATURE_DIM as u32,
+                controls_dim: VOXTUNE_CONTROLS_DIM as u32,
+                features_f32_le: cached.features_f32_le.clone(),
+                controls_f32_le,
+                used_clean_vocal_source: used_clean,
+            });
+        }
+    }
+
+    let bundle_dir = Path::new(&bundle_path);
+    let (vocal_path, source_kind) = if used_clean {
+        (bundle_dir.join(VOCAL_CLEAN_CACHE_FILE), "clean")
+    } else {
+        (bundle_dir.join("vocal_raw.wav"), "raw")
+    };
+
+    let (vocal_mono, sample_rate_hz, total_samples) = read_wav_mono(&vocal_path)?;
+    let hop = analysis_hop_for_rate(sample_rate_hz);
+    let hop_ms = hop as f64 * 1000.0 / f64::from(sample_rate_hz);
+    let duration_ms = total_samples as f64 * 1000.0 / f64::from(sample_rate_hz);
+    let vocal_stamp = file_stamp(&vocal_path);
+    let f0_cache_path = bundle_dir.join(PITCH_F0_CACHE_FILE);
+
+    let frames = if let Some(cached) = try_load_f0_cache(
+        &f0_cache_path,
+        source_kind,
+        sample_rate_hz,
+        total_samples,
+        vocal_stamp,
+        hop_ms,
+    ) {
+        cached
+    } else {
+        let estimator = YinViterbiPitchEstimator::new();
+        let estimated = pitch_adapter::estimate_f0(&estimator, &vocal_mono, sample_rate_hz)?;
+        save_f0_cache(
+            &f0_cache_path,
+            source_kind,
+            sample_rate_hz,
+            total_samples,
+            vocal_stamp,
+            &estimated,
+        );
+        estimated
+    };
+
+    let offset_ms = if record.alignment_offset_ms.is_finite() {
+        record.alignment_offset_ms
+    } else {
+        0.0
+    };
+    let offset_frames = ms_to_frames(offset_ms, sample_rate_hz);
+
+    let aligned_ref_frames: Vec<Option<(f32, f32)>> =
+        if record.has_bgm && record.has_bgm_instrumental {
+            if let Some((ref_frames, ref_hop_ms)) = load_or_extract_reference_vocal_f0(
+                bundle_dir,
+                &bundle_dir.join("bgm_raw.wav"),
+                &bundle_dir.join(BGM_INSTRUMENTAL_CACHE_FILE),
+            ) && ref_hop_ms.is_finite()
+                && ref_hop_ms > 0.0
+            {
+                frames
+                    .iter()
+                    .map(|frame| {
+                        let idx_f = ((frame.time_ms + offset_ms) / ref_hop_ms).round();
+                        if idx_f < 0.0 || idx_f >= ref_frames.len() as f64 {
+                            return None;
+                        }
+                        let rf = ref_frames[idx_f as usize];
+                        if rf.frequency_hz.is_finite()
+                            && rf.frequency_hz > 0.0
+                            && rf.confidence.is_finite()
+                        {
+                            Some((rf.frequency_hz, rf.confidence))
+                        } else {
+                            None
+                        }
+                    })
+                    .collect()
+            } else {
+                vec![None; frames.len()]
+            }
+        } else {
+            vec![None; frames.len()]
+        };
+
+    let aligned_bgm_mono: Option<Vec<f32>> = if record.has_bgm && !config.key_manual {
+        let bgm_path = if record.has_bgm_instrumental {
+            bundle_dir.join(BGM_INSTRUMENTAL_CACHE_FILE)
+        } else {
+            bundle_dir.join("bgm_raw.wav")
+        };
+        read_wav_mono(&bgm_path)
+            .ok()
+            .filter(|(_, bgm_sr, _)| *bgm_sr == sample_rate_hz)
+            .map(|(bgm, _, _)| {
+                let mut aligned = vec![0.0_f32; vocal_mono.len()];
+                let bgm_len = bgm.len() as i64;
+                for (v_idx, slot) in aligned.iter_mut().enumerate() {
+                    let b_idx = v_idx as i64 + offset_frames;
+                    if b_idx >= 0 && b_idx < bgm_len {
+                        *slot = bgm[b_idx as usize];
+                    }
+                }
+                aligned
+            })
+    } else {
+        None
+    };
+
+    let fallback_key_segments: Vec<pitch_adapter::KeySegment> = if config.key_manual {
+        vec![pitch_adapter::KeySegment {
+            start_ms: 0.0,
+            end_ms: duration_ms.max(1.0),
+            root_pc: config.key_root.unwrap_or(0) % 12,
+            scale: config.scale.into(),
+        }]
+    } else if aligned_bgm_mono.is_some() {
+        Vec::new()
+    } else {
+        let hints = sanitize_key_segments(&key_segments);
+        if !hints.is_empty() {
+            hints
+        } else {
+            let est = pitch_adapter::estimate_key_from_frames(&frames);
+            vec![pitch_adapter::KeySegment {
+                start_ms: 0.0,
+                end_ms: duration_ms.max(1.0),
+                root_pc: est.root_pc(),
+                scale: if est.is_minor {
+                    pitch_adapter::ScaleKind::Minor
+                } else {
+                    pitch_adapter::ScaleKind::Major
+                },
+            }]
+        }
+    };
+
+    let wins = extract_voxtune_feature_windows(
+        &frames,
+        &vocal_mono,
+        sample_rate_hz,
+        hop,
+        aligned_bgm_mono.as_deref(),
+        &fallback_key_segments,
+        config.key_manual,
+        &aligned_ref_frames,
+    );
+    let features_f32_le = encode_f32_slice_le(&wins.data);
+    let window_count = wins.window_count as u32;
+    let total_frames = wins.total_frames;
+
+    // Build cache key AFTER F0/ref-F0 caches may have been freshly saved to disk so
+    // `commit_project_voxtune_curve_bytes` and `prepare_vocal_polish_stage` see exact stamps.
+    let base_key = build_base_key(&bundle_path, &record, used_clean, &config, &key_segments);
+    {
+        let mut guard = LAST_VOXTUNE_FEATURES
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        *guard = Some(CachedVoxTuneFeatures {
+            key: base_key,
+            window_count,
+            total_frames,
+            features_f32_le: features_f32_le.clone(),
+        });
+    }
+
+    Ok(VoxTunePreparedJobBytes {
+        window_count,
+        total_frames: total_frames as u32,
+        window_frames: VOXTUNE_WINDOW_FRAMES as u32,
+        feature_dim: VOXTUNE_FEATURE_DIM as u32,
+        controls_dim: VOXTUNE_CONTROLS_DIM as u32,
+        features_f32_le,
+        controls_f32_le,
+        used_clean_vocal_source: used_clean,
+    })
+}
+
+pub(crate) fn commit_project_voxtune_curve_bytes_impl(
+    bundle_path: String,
+    config: VocalPolishConfig,
+    key_segments: Vec<KeySegmentInput>,
+    use_clean_vocal: bool,
+    curves: VoxTuneCurveInputBytes,
+) -> Result<(), BridgeError> {
+    let base_settings = settings_from_config(&config);
+    project_adapter::validate_polish_settings(&base_settings)?;
+
+    if curves.window_count == 0 {
+        return Ok(());
+    }
+
+    let (_, record) = project_adapter::load_manifest(&FsProjectRepository, &bundle_path)?;
+    let used_clean = use_clean_vocal && record.has_clean_vocal;
+    let (commit_key, _) =
+        build_commit_key(&bundle_path, &record, used_clean, &config, &key_segments);
+
+    let total_frames = {
+        let cached_total = LAST_VOXTUNE_FEATURES
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .as_ref()
+            .filter(|c| c.key == commit_key.base)
+            .map(|c| c.total_frames);
+        if let Some(frames) = cached_total {
+            frames
+        } else {
+            let bundle_dir = Path::new(&bundle_path);
+            let vocal_path = if used_clean {
+                bundle_dir.join(VOCAL_CLEAN_CACHE_FILE)
+            } else {
+                bundle_dir.join("vocal_raw.wav")
+            };
+            let reader = WavFloatReader::open(&vocal_path).map_err(|_| BridgeError::IoFailure)?;
+            let meta = reader.metadata();
+            if meta.total_frames == 0 || meta.sample_rate_hz == 0 {
+                return Err(BridgeError::InvalidArgument);
+            }
+            (meta.total_frames as usize).div_ceil(analysis_hop_for_rate(meta.sample_rate_hz))
+        }
+    };
+
+    let delta_flat = decode_f32_vec_le(&curves.delta_cents_f32_le)?;
+    let boundary_flat = decode_f32_vec_le(&curves.note_boundary_probs_f32_le)?;
+    let center_flat = decode_f32_vec_le(&curves.note_center_delta_cents_f32_le)?;
+
+    let stitched = stitch_voxtune_windows(
+        curves.window_count as usize,
+        total_frames,
+        &delta_flat,
+        &boundary_flat,
+        &center_flat,
+    )
+    .ok_or(BridgeError::InvalidArgument)?;
+
+    {
+        let mut guard = COMMITTED_VOXTUNE_CURVE
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        *guard = Some(CommittedVoxTuneCurve {
+            key: commit_key,
+            stitched,
+        });
+    }
+    VOXTUNE_GENERATION.fetch_add(1, Ordering::Relaxed);
+    super::voxglue::clear_stage_cache();
+    Ok(())
+}
