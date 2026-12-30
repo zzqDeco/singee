@@ -457,6 +457,7 @@ struct MultiTrackWaveformTimeline: View {
                             Text(Self.formatOffsetMs(safeOffsetMs))
                                 .singeeTextStyle(.stageValue)
                                 .monospacedDigit()
+                                .lineLimit(1)
                                 .foregroundStyle(.secondary)
                                 .padding(.horizontal, SingeeSpacing.s)
                                 .padding(.vertical, SingeeSpacing.xxs)
@@ -487,6 +488,7 @@ struct MultiTrackWaveformTimeline: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     }
                 }
+                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                 .allowsHitTesting(false)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -705,6 +707,7 @@ struct MultiTrackWaveformTimeline: View {
             Capsule()
                 .strokeBorder(SingeeColor.stageBorder, lineWidth: 0.75)
         )
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .accessibilityElement(children: .combine)
     }
 
