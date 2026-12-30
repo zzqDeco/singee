@@ -693,6 +693,9 @@
 "mac.projects.search_empty.title" = "一致するプロジェクトがありません";
 "mac.projects.select_empty.description" = "左のリストから録音済みプロジェクトを選ぶと、試聴・ピッチ補正・ミックス・書き出しができます。";
 "mac.projects.select_empty.title" = "プロジェクトを選択";
+/* ui/editor-mac */
+"editor.accompaniment.advanced_parameters" = "伴奏の詳細オプション";
+"editor.vocal.advanced_parameters" = "ボーカルとアライメントの詳細";
 "mac.record.clipping_badge" = "入力過大";
 "mac.record.file.ai_remove_vocals" = "AI ボーカル除去";
 "mac.record.file.ai_remove_vocals_help" = "元ファイルを変更せずオフラインでインストを生成します";
