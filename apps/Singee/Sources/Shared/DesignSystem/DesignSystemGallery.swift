@@ -109,6 +109,17 @@ struct DesignSystemGallery: View {
                 Text("-12.4 dB · +14 ct").singeeTextStyle(.stageValue)
                 Text("01:23.4").singeeTextStyle(.heroTimer)
             }
+
+            VStack(alignment: .leading, spacing: SingeeSpacing.xs) {
+                Text("Stage roles capped at .xxLarge (rendered under .accessibility3)")
+                    .singeeTextStyle(.caption)
+                    .foregroundStyle(.secondary)
+                Text("STAGE LABEL").singeeTextStyle(.stageLabel)
+                Text("-12.4 dB · +14 ct").singeeTextStyle(.stageValue)
+                Text("01:23.4").singeeTextStyle(.heroTimer)
+            }
+            .dynamicTypeSize(.accessibility3)
+            .singeeStageSurface(.inset)
         }
     }
 

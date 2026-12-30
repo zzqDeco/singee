@@ -124,9 +124,23 @@ struct SingeeSheetScaffold<Content: View>: View {
                 button
             }
         } else {
+            #if os(iOS)
+            let button = Button(action: sheetAction.action) {
+                Text(sheetAction.title)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(
+                        sheetAction.isEnabled
+                            ? SingeeColor.brand
+                            : SingeeColor.brand.opacity(SingeeOpacity.disabled)
+                    )
+            }
+            .buttonStyle(.plain)
+            .disabled(!sheetAction.isEnabled)
+            #else
             let button = Button(sheetAction.title, action: sheetAction.action)
                 .buttonStyle(.singeePrimary)
                 .disabled(!sheetAction.isEnabled)
+            #endif
             if let id = sheetAction.accessibilityIdentifier {
                 button.accessibilityIdentifier(id)
             } else {
