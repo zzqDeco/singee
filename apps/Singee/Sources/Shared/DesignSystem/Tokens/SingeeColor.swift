@@ -5,6 +5,8 @@ import SwiftUI
 /// Semantic color tokens backed by Asset Catalog colorsets and system semantic colors.
 enum SingeeColor {
     static let brand: Color = .accentColor
+    static let onBrand = Color("OnBrand")
+    static let onWarning = Color("OnWarning")
 
     static let vocal = Color("Vocal")
     static let vocalText = Color("VocalText")
