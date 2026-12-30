@@ -170,7 +170,7 @@ struct IOSProjectsView: View {
             Button(L10n.tr("editor.projects.empty_action")) {
                 store.selectTab(.record)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.singeePrimary)
             .frame(minHeight: 44)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

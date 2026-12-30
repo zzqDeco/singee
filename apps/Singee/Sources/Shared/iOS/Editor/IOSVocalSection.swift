@@ -130,7 +130,7 @@ struct IOSVocalSection: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.85)
                         .frame(maxWidth: .infinity, minHeight: 44)
-                        .foregroundStyle(isSelected ? Color.white : Color.primary)
+                        .foregroundStyle(isSelected ? SingeeColor.onBrand : Color.primary)
                         .background(
                             isSelected ? SingeeColor.brand : SingeeColor.stageInset,
                             in: RoundedRectangle(cornerRadius: SingeeRadius.medium, style: .continuous)
@@ -177,7 +177,7 @@ struct IOSVocalSection: View {
                 } label: {
                     Text(verbatim: "S")
                         .singeeTextStyle(.captionEmphasized)
-                        .foregroundStyle(isSolo ? Color.black : Color.primary)
+                        .foregroundStyle(isSolo ? SingeeColor.onWarning : Color.primary)
                         .frame(width: 28, height: 28)
                         .background(
                             isSolo ? SingeeColor.warning : SingeeColor.stageSurface,

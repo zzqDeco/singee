@@ -369,7 +369,7 @@ struct IOSNoteTuningSheet: View {
                             .minimumScaleFactor(0.8)
                             .frame(maxWidth: .infinity, minHeight: 44)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.singeePrimary)
 
                     Button {
                         adjustNotePitch(note: note, delta: 1)

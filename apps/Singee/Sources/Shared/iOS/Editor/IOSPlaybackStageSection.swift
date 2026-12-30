@@ -77,7 +77,7 @@ struct IOSPlaybackStageSection: View {
             } label: {
                 Image(systemName: store.isPlaying ? "pause.fill" : "play.fill")
                     .font(.headline.weight(.bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(SingeeColor.onBrand)
                     .frame(width: 44, height: 44)
                     .background(SingeeColor.brand, in: Circle())
                     .contentShape(Circle())
@@ -124,7 +124,7 @@ struct IOSPlaybackStageSection: View {
             }
             .foregroundStyle(
                 active
-                    ? Color.black
+                    ? SingeeColor.onWarning
                     : (hasTrim ? Color.primary : Color.secondary)
             )
             .padding(.horizontal, SingeeSpacing.s)
@@ -164,7 +164,7 @@ struct IOSPlaybackStageSection: View {
                     .singeeTextStyle(.captionEmphasized)
                     .lineLimit(1)
             }
-            .foregroundStyle(comparing ? Color.black : Color.primary)
+            .foregroundStyle(comparing ? SingeeColor.onWarning : Color.primary)
             .padding(.horizontal, SingeeSpacing.s)
             .padding(.vertical, SingeeSpacing.s)
             .background(
