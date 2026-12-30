@@ -698,7 +698,7 @@ public final class IOSAudioEngine: @unchecked Sendable {
         let outputPort = route.outputs.first
 
         let inputName = inputPort?.portName ?? L10n.tr("audio.ios.device.built_in_mic")
-        let outputName = outputPort?.portName ?? L10n.tr("audio.ios.device.speaker")
+        let outputName = outputPort?.portName ?? L10n.tr("ios.route.speaker")
         let routeKind = Self.classifyRoute(outputPortType: outputPort?.portType)
 
         let sampleRateHz = session.sampleRate > 0 ? session.sampleRate : IOSAudioSessionDefaults.sampleRateHz

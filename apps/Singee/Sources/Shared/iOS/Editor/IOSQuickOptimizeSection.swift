@@ -35,7 +35,7 @@ struct IOSQuickOptimizeSection: View {
                         .accessibilityHidden(true)
 
                     VStack(alignment: .leading, spacing: SingeeSpacing.xxs) {
-                        Text(L10n.tr("ios.editor.smart_optimize.title"))
+                        Text(L10n.tr("editor.optimize.title"))
                             .singeeTextStyle(.bodyEmphasized)
                         Text(L10n.tr("ios.editor.smart_optimize.subtitle"))
                             .singeeTextStyle(.caption)
@@ -45,14 +45,14 @@ struct IOSQuickOptimizeSection: View {
                     Spacer(minLength: SingeeSpacing.s)
 
                     if alreadyProcessed {
-                        Button(L10n.tr("ios.editor.smart_optimize.rerun")) {
+                        Button(L10n.tr("editor.optimize.rerun")) {
                             store.processAllAIForSelectedProject()
                         }
                         .buttonStyle(.bordered)
                         .frame(minHeight: 44)
                         .disabled(store.isExporting)
                     } else {
-                        Button(L10n.tr("ios.editor.smart_optimize.run")) {
+                        Button(L10n.tr("editor.optimize.action")) {
                             store.processAllAIForSelectedProject()
                         }
                         .buttonStyle(.borderedProminent)

@@ -40,7 +40,7 @@ struct IOSExportShareSheet: View {
                     VStack(alignment: .leading, spacing: SingeeSpacing.l) {
                         Picker(L10n.tr("ios.export.title"), selection: $selectedTab) {
                             Text(L10n.tr("shared.vinyl.export_tab_audio")).tag(ExportTab.audio)
-                            Text(L10n.tr("shared.vinyl.export_tab_video")).tag(ExportTab.vinylVideo)
+                            Text(L10n.tr("editor.vinyl.title")).tag(ExportTab.vinylVideo)
                         }
                         .pickerStyle(.segmented)
                         .disabled(store.isExporting || store.isExportingVinylVideo)
@@ -54,7 +54,7 @@ struct IOSExportShareSheet: View {
                     .padding(SingeeSpacing.l)
                 }
             },
-            primary: SingeeSheetAction(L10n.tr("ios.common.done")) {
+            primary: SingeeSheetAction(L10n.tr("action.done")) {
                 if store.isExportingVinylVideo {
                     store.cancelVinylVideoExport()
                 }
@@ -171,7 +171,7 @@ struct IOSExportShareSheet: View {
 
                         Spacer()
 
-                        Button(L10n.tr("ios.common.cancel"), role: .destructive) {
+                        Button(L10n.tr("action.cancel"), role: .destructive) {
                             store.cancelVinylVideoExport()
                         }
                         .frame(minHeight: 44)

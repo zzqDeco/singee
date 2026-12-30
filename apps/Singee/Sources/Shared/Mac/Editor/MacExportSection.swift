@@ -41,7 +41,7 @@ struct MacExportSection: View {
                 Button {
                     showVinylExportSheet = true
                 } label: {
-                    Label(L10n.tr("shared.vinyl.button"), systemImage: "opticaldisc.fill")
+                    Label(L10n.tr("editor.vinyl.title"), systemImage: "opticaldisc.fill")
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.regular)
@@ -61,7 +61,7 @@ struct MacExportSection: View {
                         Text(
                             isExportingThis
                                 ? L10n.tr("mac.projects.export.exporting")
-                                : L10n.tr("mac.projects.export.action")
+                                : L10n.tr("action.export")
                         )
                     }
                 }

@@ -36,7 +36,7 @@ struct IOSAccompanimentSection: View {
 
     private var bgmTrackControlRow: some View {
         let isSolo = store.soloTrack == .bgm
-        let bgmName = L10n.tr("ios.track.bgm")
+        let bgmName = L10n.tr("track.bgm")
 
         return VStack(spacing: SingeeSpacing.xs) {
             HStack(spacing: SingeeSpacing.xs) {
@@ -100,7 +100,7 @@ struct IOSAccompanimentSection: View {
                 tint: SingeeColor.bgm,
                 isEnabled: !store.mixBgmMuted,
                 accessibilityId: "ios-slider-bgm-gain",
-                accessibilityTitle: L10n.tr("ios.mix.bgm_gain_a11y")
+                accessibilityTitle: L10n.tr("editor.mix.bgm_volume_a11y")
             )
         }
         .singeeStageSurface(.inset)
@@ -183,7 +183,7 @@ struct IOSAccompanimentSection: View {
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .buttonStyle(.bordered)
 
-                        Button(L10n.tr("ios.mix.alignment_reset")) {
+                        Button(L10n.tr("action.reset")) {
                             store.updateMixAlignmentOffsetMs(0, immediate: true)
                         }
                         .frame(maxWidth: .infinity, minHeight: 44)

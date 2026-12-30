@@ -36,7 +36,7 @@ struct IOSSettingsView: View {
                         IOSGeneralSettingsView()
                     } label: {
                         categoryRow(
-                            title: L10n.tr("shared.settings.section.general"),
+                            title: L10n.tr("settings.section.general"),
                             subtitle: L10n.tr("shared.settings.row.general.subtitle"),
                             trailing: currentAppearance.title,
                             systemImage: "gearshape.fill",
@@ -49,7 +49,7 @@ struct IOSSettingsView: View {
                         IOSStudioAudioSettingsView(store: store)
                     } label: {
                         categoryRow(
-                            title: L10n.tr("shared.settings.section.studio_audio"),
+                            title: L10n.tr("settings.section.studio_audio"),
                             subtitle: L10n.tr("shared.settings.row.studio_audio.subtitle"),
                             trailing: currentDefaultPreset.title,
                             systemImage: "waveform.badge.mic",
@@ -69,7 +69,7 @@ struct IOSSettingsView: View {
                                 )
 
                                 VStack(alignment: .leading, spacing: SingeeSpacing.xxs) {
-                                    Text(L10n.tr("shared.settings.section.offline_ai"))
+                                    Text(L10n.tr("settings.section.offline_ai"))
                                         .singeeTextStyle(.body)
                                         .foregroundStyle(.primary)
                                     Text(L10n.tr("ios.settings.offline_ai_manage_subtitle"))
@@ -98,7 +98,7 @@ struct IOSSettingsView: View {
                         IOSAboutSettingsView(store: store)
                     } label: {
                         categoryRow(
-                            title: L10n.tr("shared.settings.section.about"),
+                            title: L10n.tr("settings.section.about"),
                             subtitle: L10n.tr("shared.settings.row.about.subtitle"),
                             trailing: "v\(store.coreVersionText)",
                             systemImage: "info.circle.fill",
@@ -110,7 +110,7 @@ struct IOSSettingsView: View {
                 }
             }
             .listStyle(.insetGrouped)
-            .navigationTitle(L10n.tr("ios.tab.settings"))
+            .navigationTitle(L10n.tr("settings.title"))
             .navigationBarTitleDisplayMode(.inline)
             .onAppear {
                 store.refreshStorageUsage()
@@ -165,7 +165,7 @@ struct IOSSettingsView: View {
             )
         } else {
             SingeeStatusBadge(
-                L10n.fmt("shared.models.summary.ready_count", store.readyCapabilityCount, 5),
+                L10n.fmt("models.summary.ready_count", store.readyCapabilityCount, 5),
                 kind: store.readyCapabilityCount == 5 ? .success : .neutral,
                 systemImage: store.readyCapabilityCount == 5 ? "checkmark.circle.fill" : "circle.dashed"
             )
@@ -212,7 +212,7 @@ struct IOSGeneralSettingsView: View {
                     }
                 } label: {
                     IOSSettingsRowLabel(
-                        title: L10n.tr("ios.settings.appearance_mode"),
+                        title: L10n.tr("settings.appearance.title"),
                         systemImage: "paintbrush.fill",
                         tint: SingeeColor.brand
                     )
@@ -225,7 +225,7 @@ struct IOSGeneralSettingsView: View {
                     }
                 } label: {
                     IOSSettingsRowLabel(
-                        title: L10n.tr("ios.settings.language"),
+                        title: L10n.tr("settings.language.title"),
                         systemImage: "globe",
                         tint: SingeeColor.brand
                     )
@@ -234,7 +234,7 @@ struct IOSGeneralSettingsView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle(L10n.tr("shared.settings.section.general"))
+        .navigationTitle(L10n.tr("settings.section.general"))
         .navigationBarTitleDisplayMode(.inline)
     }
 }
@@ -264,7 +264,7 @@ struct IOSStudioAudioSettingsView: View {
                     }
                 } label: {
                     IOSSettingsRowLabel(
-                        title: L10n.tr("ios.settings.default_polish_preset"),
+                        title: L10n.tr("settings.default_polish_preset"),
                         systemImage: "wand.and.stars",
                         tint: SingeeColor.brand
                     )
@@ -277,7 +277,7 @@ struct IOSStudioAudioSettingsView: View {
                     }
                 } label: {
                     IOSSettingsRowLabel(
-                        title: L10n.tr("ios.settings.default_export_format"),
+                        title: L10n.tr("settings.default_export_format"),
                         systemImage: "square.and.arrow.up.fill",
                         tint: SingeeColor.brand
                     )
@@ -325,7 +325,7 @@ struct IOSStudioAudioSettingsView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle(L10n.tr("shared.settings.section.studio_audio"))
+        .navigationTitle(L10n.tr("settings.section.studio_audio"))
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: defaultExportFormatRaw) { _, newValue in
             if let fmt = IOSExportFormat(rawValue: newValue) {
@@ -435,7 +435,7 @@ struct IOSAboutSettingsView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle(L10n.tr("shared.settings.section.about"))
+        .navigationTitle(L10n.tr("settings.section.about"))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             store.refreshStorageUsage()

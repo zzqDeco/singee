@@ -62,7 +62,7 @@ struct IOSRecordView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(SingeeColor.stageCanvas)
-            .navigationTitle(L10n.tr("ios.tab.record"))
+            .navigationTitle(L10n.tr("record.title"))
             .navigationBarTitleDisplayMode(.inline)
             .fileImporter(
                 isPresented: $showAccompanimentImporter,
@@ -261,7 +261,7 @@ struct IOSRecordView: View {
                             }
                             if store.loadedFileUsingInstrumental {
                                 SingeeStatusBadge(
-                                    L10n.tr("ios.record.instrumental_badge"),
+                                    L10n.tr("record.badge.instrumental"),
                                     kind: .success,
                                     systemImage: "checkmark.circle.fill"
                                 )
@@ -273,7 +273,7 @@ struct IOSRecordView: View {
 
                     if store.supportsCoreAI && !store.isSeparatingLoadedFile {
                         if store.loadedFileUsingInstrumental {
-                            Button(L10n.tr("ios.record.original_track_button")) {
+                            Button(L10n.tr("record.track.original")) {
                                 Task { await store.restoreOriginalLoadedFile() }
                             }
                             .buttonStyle(.bordered)
@@ -282,7 +282,7 @@ struct IOSRecordView: View {
                             .contentShape(Rectangle())
                             .disabled(store.isRecording)
                         } else {
-                            Button(L10n.tr("ios.record.remove_vocals_button")) {
+                            Button(L10n.tr("editor.accompaniment.remove_vocals")) {
                                 store.requestSeparateLoadedFile()
                             }
                             .buttonStyle(.borderedProminent)
@@ -293,7 +293,7 @@ struct IOSRecordView: View {
                         }
                     }
 
-                    Button(L10n.tr("ios.record.change_file_button")) {
+                    Button(L10n.tr("action.change")) {
                         showAccompanimentImporter = true
                     }
                     .buttonStyle(.bordered)
@@ -307,7 +307,7 @@ struct IOSRecordView: View {
                 if store.isSeparatingLoadedFile {
                     HStack(spacing: SingeeSpacing.s) {
                         ProgressView(value: min(max(store.stemProgress, 0), 1), total: 1.0)
-                        Button(L10n.tr("ios.common.cancel")) {
+                        Button(L10n.tr("action.cancel")) {
                             store.cancelStemSeparation()
                         }
                         .buttonStyle(.bordered)
@@ -423,7 +423,7 @@ struct IOSRecordView: View {
                 .accessibilityLabel(
                     store.isMonitoring
                         ? L10n.tr("ios.record.mic_check_active")
-                        : L10n.tr("ios.record.mic_check")
+                        : L10n.tr("record.mic_check")
                 )
                 .frame(width: Self.sideColumnWidth, height: Self.transportCircleSize)
 
@@ -461,7 +461,7 @@ struct IOSRecordView: View {
             }
 
             HStack(alignment: .top, spacing: 0) {
-                Text(store.isMonitoring ? L10n.tr("ios.record.mic_check_active") : L10n.tr("ios.record.mic_check"))
+                Text(store.isMonitoring ? L10n.tr("ios.record.mic_check_active") : L10n.tr("record.mic_check"))
                     .singeeTextStyle(.captionEmphasized)
                     .foregroundStyle(store.isMonitoring ? SingeeColor.success : Color.secondary)
                     .multilineTextAlignment(.center)
@@ -702,7 +702,7 @@ private struct IOSBgmVolumeSheet: View {
                     }
                 }
             },
-            primary: SingeeSheetAction(L10n.tr("ios.common.done")) {
+            primary: SingeeSheetAction(L10n.tr("action.done")) {
                 dismiss()
             }
         )

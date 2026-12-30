@@ -64,12 +64,12 @@ struct IOSProjectsView: View {
                     )
                 }
             }
-            .navigationTitle(L10n.tr("ios.tab.projects"))
+            .navigationTitle(L10n.tr("nav.projects"))
             .navigationBarTitleDisplayMode(.inline)
             .searchable(
                 text: $librarySearchQuery,
                 placement: .navigationBarDrawer(displayMode: .automatic),
-                prompt: L10n.tr("ios.projects.search_prompt")
+                prompt: L10n.tr("editor.projects.search_prompt")
             )
             .navigationDestination(for: String.self) { projectID in
                 if let project = store.projects.first(where: { $0.projectId == projectID }) {
@@ -92,7 +92,7 @@ struct IOSProjectsView: View {
                     )
                 } else {
                     emptyStateView
-                        .navigationTitle(L10n.tr("ios.tab.projects"))
+                        .navigationTitle(L10n.tr("nav.projects"))
                         .navigationBarTitleDisplayMode(.inline)
                 }
             }
@@ -115,7 +115,7 @@ struct IOSProjectsView: View {
                 IOSExportShareSheet(store: store)
             }
             .alert(
-                L10n.tr("ios.projects.rename.title"),
+                L10n.tr("editor.project.rename_title"),
                 isPresented: Binding(
                     get: { pendingRenameProject != nil },
                     set: { if !$0 { pendingRenameProject = nil } }
@@ -123,12 +123,12 @@ struct IOSProjectsView: View {
                 presenting: pendingRenameProject
             ) { project in
                 TextField(L10n.tr("ios.projects.rename.placeholder"), text: $renameDraft)
-                Button(L10n.tr("ios.common.save")) {
+                Button(L10n.tr("action.save")) {
                     if store.renameProject(id: project.projectId, newName: renameDraft) {
                         pendingRenameProject = nil
                     }
                 }
-                Button(L10n.tr("ios.common.cancel"), role: .cancel) {
+                Button(L10n.tr("action.cancel"), role: .cancel) {
                     pendingRenameProject = nil
                 }
             } message: { _ in
@@ -147,7 +147,7 @@ struct IOSProjectsView: View {
                     store.deleteProject(id: project.projectId)
                     pendingDeleteProject = nil
                 }
-                Button(L10n.tr("ios.common.cancel"), role: .cancel) {
+                Button(L10n.tr("action.cancel"), role: .cancel) {
                     pendingDeleteProject = nil
                 }
             } message: { project in
@@ -163,11 +163,11 @@ struct IOSProjectsView: View {
 
     private var emptyStateView: some View {
         SingeeEmptyState(
-            L10n.tr("ios.projects.empty.title"),
+            L10n.tr("editor.projects.empty_title"),
             systemImage: "waveform",
             description: L10n.tr("ios.projects.empty.description")
         ) {
-            Button(L10n.tr("ios.projects.empty.action")) {
+            Button(L10n.tr("editor.projects.empty_action")) {
                 store.selectTab(.record)
             }
             .buttonStyle(.borderedProminent)

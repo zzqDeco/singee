@@ -654,7 +654,7 @@ struct AIStageStepperBar: View {
 
     private static var steps: [(number: Int, title: String)] {
         [
-            (1, L10n.tr("shared.ai_stage.remove_vocals")),
+            (1, L10n.tr("editor.accompaniment.remove_vocals")),
             (2, L10n.tr("shared.ai_stage.denoise_vocal")),
             (3, L10n.tr("shared.ai_stage.tune_and_balance")),
         ]
@@ -749,7 +749,7 @@ struct AIStageStepperBar: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-                Button(L10n.tr("common.cancel")) {
+                Button(L10n.tr("action.cancel")) {
                     onCancel()
                 }
                 .buttonStyle(.bordered)

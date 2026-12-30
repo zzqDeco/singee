@@ -106,10 +106,10 @@ struct SingeeSheetScaffold<Content: View>: View {
     @ViewBuilder
     private func cancelButton(_ action: @escaping () -> Void) -> some View {
         if let cancelAccessibilityIdentifier {
-            Button(L10n.tr("common.cancel"), action: action)
+            Button(L10n.tr("action.cancel"), action: action)
                 .accessibilityIdentifier(cancelAccessibilityIdentifier)
         } else {
-            Button(L10n.tr("common.cancel"), action: action)
+            Button(L10n.tr("action.cancel"), action: action)
         }
     }
 

@@ -21,9 +21,9 @@ struct IOSProjectRow: View {
 
     private var statusBadge: (title: String, kind: SingeeStatusBadge.Kind, symbol: String)? {
         if project.hasPolishedVocal && project.usePolishedVocal {
-            (L10n.tr("ios.projects.badge.polished"), .vocal, "wand.and.stars")
+            (L10n.tr("editor.badge.tuned"), .vocal, "wand.and.stars")
         } else if project.hasCleanVocal || project.hasBgmInstrumental {
-            (L10n.tr("ios.projects.badge.cleaned"), .success, "checkmark.circle.fill")
+            (L10n.tr("editor.badge.cleaned"), .success, "checkmark.circle.fill")
         } else {
             nil
         }

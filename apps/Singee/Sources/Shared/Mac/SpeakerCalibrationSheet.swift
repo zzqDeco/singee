@@ -94,7 +94,7 @@ struct SpeakerCalibrationSheet: View {
                     Spacer(minLength: SingeeSpacing.s)
 
                     if store.isCalibratingSpeaker {
-                        Button(L10n.tr("mac.common.cancel")) {
+                        Button(L10n.tr("action.cancel")) {
                             store.cancelSpeakerAcousticCalibration()
                         }
                         .buttonStyle(.bordered)
@@ -113,7 +113,7 @@ struct SpeakerCalibrationSheet: View {
                         .disabled(store.isRecording || store.isBusyProcessingAudio)
                         .accessibilityIdentifier("btn-start-speaker-calibration")
 
-                        Button(L10n.tr("mac.common.done")) {
+                        Button(L10n.tr("action.done")) {
                             store.showSpeakerCalibrationSheet = false
                             dismiss()
                         }

@@ -40,27 +40,27 @@ struct MacSettingsView: View {
         TabView(selection: $selectedTab) {
             generalTab
                 .tabItem {
-                    Label(L10n.tr("mac.settings.tab.general"), systemImage: "gearshape")
+                    Label(L10n.tr("settings.section.general"), systemImage: "gearshape")
                 }
                 .tag(MacSettingsTabID.general)
 
             studioTab
                 .tabItem {
-                    Label(L10n.tr("mac.settings.tab.studio"), systemImage: "waveform.badge.mic")
+                    Label(L10n.tr("settings.section.studio_audio"), systemImage: "waveform.badge.mic")
                 }
                 .tag(MacSettingsTabID.studio)
 
             if store.supportsCoreAI {
                 offlineAITab
                     .tabItem {
-                        Label(L10n.tr("mac.settings.tab.offline_ai"), systemImage: "sparkles.rectangle.stack")
+                        Label(L10n.tr("settings.section.offline_ai"), systemImage: "sparkles.rectangle.stack")
                     }
                     .tag(MacSettingsTabID.offlineAI)
             }
 
             storageAboutTab
                 .tabItem {
-                    Label(L10n.tr("mac.settings.tab.about"), systemImage: "info.circle")
+                    Label(L10n.tr("settings.section.about"), systemImage: "info.circle")
                 }
                 .tag(MacSettingsTabID.storageAbout)
         }
@@ -108,7 +108,7 @@ struct MacSettingsView: View {
                             .monospaced()
                             .foregroundStyle(.secondary)
                         Spacer(minLength: SingeeSpacing.s)
-                        Button(L10n.tr("mac.common.done")) {
+                        Button(L10n.tr("action.done")) {
                             showStatusSheet = false
                         }
                         .buttonStyle(.borderedProminent)
@@ -129,9 +129,9 @@ struct MacSettingsView: View {
 
     private var generalTab: some View {
         Form {
-            Section(L10n.tr("shared.settings.section.general")) {
-                LabeledContent(L10n.tr("mac.settings.preferences.appearance")) {
-                    Picker(L10n.tr("mac.settings.preferences.appearance"), selection: $appearanceRaw) {
+            Section(L10n.tr("settings.section.general")) {
+                LabeledContent(L10n.tr("settings.appearance.title")) {
+                    Picker(L10n.tr("settings.appearance.title"), selection: $appearanceRaw) {
                         ForEach(SingeeAppearanceMode.allCases) { mode in
                             Text(mode.title).tag(mode.rawValue)
                         }
@@ -142,7 +142,7 @@ struct MacSettingsView: View {
                     .accessibilityIdentifier("menu-appearance-mode")
                 }
 
-                Picker(L10n.tr("mac.settings.preferences.language"), selection: appLanguageBinding) {
+                Picker(L10n.tr("settings.language.title"), selection: appLanguageBinding) {
                     ForEach(SingeeAppLanguage.allCases) { lang in
                         Text(lang.autonym).tag(lang)
                     }
@@ -158,14 +158,14 @@ struct MacSettingsView: View {
     private var studioTab: some View {
         Form {
             Section(L10n.tr("mac.settings.studio.defaults_section")) {
-                Picker(L10n.tr("mac.settings.preferences.default_polish_preset"), selection: $defaultPolishPresetRaw) {
+                Picker(L10n.tr("settings.default_polish_preset"), selection: $defaultPolishPresetRaw) {
                     ForEach(SingeeDefaultPolishPreset.allCases) { preset in
                         Text(preset.title).tag(preset.rawValue)
                     }
                 }
                 .accessibilityIdentifier("picker-default-polish-preset")
 
-                Picker(L10n.tr("mac.settings.preferences.default_export_format"), selection: $defaultExportFormatRaw) {
+                Picker(L10n.tr("settings.default_export_format"), selection: $defaultExportFormatRaw) {
                     ForEach(MacExportFormat.allCases, id: \.self) { format in
                         Text(format.title).tag(format.rawValue)
                     }
@@ -243,7 +243,7 @@ struct MacSettingsView: View {
                         .disabled(store.isRecording || store.isCalibratingSpeaker)
                     }
 
-                    Button(L10n.tr("mac.settings.calibration.action")) {
+                    Button(L10n.tr("settings.calibration.action")) {
                         showCalibrationSheet = true
                     }
                     .buttonStyle(.borderedProminent)
@@ -293,7 +293,7 @@ struct MacSettingsView: View {
                 }
 
                 if store.supportsCoreAI {
-                    LabeledContent(L10n.tr("shared.settings.storage.models_label")) {
+                    LabeledContent(L10n.tr("models.title")) {
                         Text(SingeeDiskUsage.formatBytes(store.modelsStorageBytes))
                             .singeeTextStyle(.caption)
                             .monospacedDigit()

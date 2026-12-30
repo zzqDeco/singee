@@ -82,8 +82,8 @@ struct MacPlaybackStageSection: View {
                 .buttonStyle(.borderedProminent)
                 .buttonBorderShape(.circle)
                 .accessibilityIdentifier("btn-play-toggle")
-                .accessibilityLabel(store.isPlaying ? L10n.tr("mac.common.pause") : L10n.tr("mac.common.play"))
-                .help(store.isPlaying ? L10n.tr("mac.common.pause") : L10n.tr("mac.common.play"))
+                .accessibilityLabel(store.isPlaying ? L10n.tr("action.pause") : L10n.tr("mac.common.play"))
+                .help(store.isPlaying ? L10n.tr("action.pause") : L10n.tr("mac.common.play"))
 
                 Button {
                     isScrubbing = false
@@ -133,7 +133,7 @@ struct MacPlaybackStageSection: View {
             }
         }
         let label = Label(
-            isTrimMode ? L10n.tr("shared.trim.done") : L10n.tr("shared.trim.button"),
+            isTrimMode ? L10n.tr("action.done") : L10n.tr("shared.trim.button"),
             systemImage: "scissors"
         )
         .singeeTextStyle(.captionEmphasized)
@@ -160,8 +160,8 @@ struct MacPlaybackStageSection: View {
             store.setComparingDryVocal(!store.isComparingDryVocal)
         }
         let title = store.isComparingDryVocal
-            ? L10n.tr("mac.projects.ab.comparing")
-            : L10n.tr("mac.projects.ab.compare")
+            ? L10n.tr("editor.ab.comparing")
+            : L10n.tr("editor.ab.compare")
 
         if store.isComparingDryVocal {
             Button(action: toggleAction) {
@@ -228,7 +228,7 @@ struct MacPlaybackStageSection: View {
             .buttonStyle(.bordered)
             .controlSize(.mini)
 
-            Button(L10n.tr("shared.trim.reset")) {
+            Button(L10n.tr("action.reset")) {
                 store.resetTrimRange()
             }
             .buttonStyle(.bordered)

@@ -12,8 +12,8 @@ enum SingeeTrack: String, CaseIterable, Identifiable, Sendable {
 
     var localizedName: String {
         switch self {
-        case .vocal: L10n.tr("shared.waveform.vocal")
-        case .bgm: L10n.tr("shared.waveform.bgm")
+        case .vocal: L10n.tr("track.vocal")
+        case .bgm: L10n.tr("track.bgm")
         }
     }
 

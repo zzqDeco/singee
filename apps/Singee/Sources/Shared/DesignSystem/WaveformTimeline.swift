@@ -447,7 +447,7 @@ struct MultiTrackWaveformTimeline: View {
                         laneBadge(
                             title: isComparingDry
                                 ? L10n.tr("shared.waveform.dry_compare")
-                                : (vocalMuted ? L10n.tr("shared.waveform.vocal_muted") : L10n.tr("shared.waveform.vocal")),
+                                : (vocalMuted ? L10n.tr("shared.waveform.vocal_muted") : L10n.tr("track.vocal")),
                             systemImage: isComparingDry ? "waveform.path" : (vocalMuted ? "mic.slash.fill" : "mic.fill"),
                             tint: vocalTint,
                             muted: vocalMuted
@@ -476,7 +476,7 @@ struct MultiTrackWaveformTimeline: View {
                     if hasBgm {
                         HStack(alignment: .top) {
                             laneBadge(
-                                title: bgmMuted ? L10n.tr("shared.waveform.bgm_muted") : L10n.tr("shared.waveform.bgm"),
+                                title: bgmMuted ? L10n.tr("shared.waveform.bgm_muted") : L10n.tr("track.bgm"),
                                 systemImage: bgmMuted ? "speaker.slash.fill" : "music.note",
                                 tint: SingeeColor.bgm,
                                 muted: bgmMuted

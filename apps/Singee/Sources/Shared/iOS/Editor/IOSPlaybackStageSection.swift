@@ -83,7 +83,7 @@ struct IOSPlaybackStageSection: View {
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(store.isPlaying ? L10n.tr("ios.player.pause") : L10n.tr("ios.player.play_preview"))
+            .accessibilityLabel(store.isPlaying ? L10n.tr("action.pause") : L10n.tr("ios.player.play_preview"))
 
             Text(
                 "\(IOSSessionStore.formatDuration(seconds: displayedTime)) / \(IOSSessionStore.formatDuration(seconds: store.playbackDuration))"
@@ -118,7 +118,7 @@ struct IOSPlaybackStageSection: View {
                 Image(systemName: active ? "checkmark" : "scissors")
                     .font(.caption2.weight(.semibold))
                     .accessibilityHidden(true)
-                Text(active ? L10n.tr("shared.trim.done") : L10n.tr("shared.trim.button"))
+                Text(active ? L10n.tr("action.done") : L10n.tr("shared.trim.button"))
                     .singeeTextStyle(.captionEmphasized)
                     .lineLimit(1)
             }
@@ -160,7 +160,7 @@ struct IOSPlaybackStageSection: View {
                 Image(systemName: comparing ? "ear.fill" : "ear")
                     .font(.caption2.weight(.semibold))
                     .accessibilityHidden(true)
-                Text(comparing ? L10n.tr("ios.player.comparing_dry") : L10n.tr("ios.player.compare_dry"))
+                Text(comparing ? L10n.tr("editor.ab.comparing") : L10n.tr("editor.ab.compare"))
                     .singeeTextStyle(.captionEmphasized)
                     .lineLimit(1)
             }
@@ -236,7 +236,7 @@ struct IOSPlaybackStageSection: View {
                 .controlSize(.small)
                 .frame(minHeight: 44)
 
-                Button(L10n.tr("shared.trim.reset")) {
+                Button(L10n.tr("action.reset")) {
                     store.resetTrimRange()
                 }
                 .buttonStyle(.bordered)

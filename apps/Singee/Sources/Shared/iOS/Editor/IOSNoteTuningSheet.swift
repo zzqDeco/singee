@@ -34,7 +34,7 @@ struct IOSNoteTuningSheet: View {
 
     var body: some View {
         SingeeSheetScaffold(
-            title: L10n.tr("ios.notes.sheet_title"),
+            title: L10n.tr("stage.notes.title"),
             content: {
                 VStack(spacing: 0) {
                     summaryHeader
@@ -52,7 +52,7 @@ struct IOSNoteTuningSheet: View {
                                 Image(systemName: "arrow.uturn.backward")
                             }
                             .disabled(!store.canUndoNoteEdit)
-                            .accessibilityLabel(L10n.tr("ios.notes.undo"))
+                            .accessibilityLabel(L10n.tr("action.undo"))
 
                             Button {
                                 store.redoNoteEdit()
@@ -60,12 +60,12 @@ struct IOSNoteTuningSheet: View {
                                 Image(systemName: "arrow.uturn.forward")
                             }
                             .disabled(!store.canRedoNoteEdit)
-                            .accessibilityLabel(L10n.tr("ios.notes.redo"))
+                            .accessibilityLabel(L10n.tr("action.redo"))
                         }
                     }
                 }
             },
-            primary: SingeeSheetAction(L10n.tr("ios.common.done")) {
+            primary: SingeeSheetAction(L10n.tr("action.done")) {
                 store.showNoteTuningSheet = false
                 dismiss()
             }
@@ -95,7 +95,7 @@ struct IOSNoteTuningSheet: View {
                 )
                 let beforeCents = String(format: "%.0f", res.medianAbsCentsBefore)
                 let afterCents = String(format: "%.0f", res.medianAbsCentsAfter)
-                Text(L10n.fmt("ios.notes.summary_stats", keyText, beforeCents, afterCents, notes.count))
+                Text(L10n.fmt("stage.notes.summary_stats", keyText, beforeCents, afterCents, notes.count))
                     .singeeTextStyle(.captionEmphasized)
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
@@ -119,7 +119,7 @@ struct IOSNoteTuningSheet: View {
         if notes.isEmpty && store.isPolishingSelectedProject {
             VStack(spacing: SingeeSpacing.m) {
                 ProgressView()
-                Text(L10n.tr("ios.notes.analyzing"))
+                Text(L10n.tr("stage.notes.analyzing"))
                     .singeeTextStyle(.body)
                     .foregroundStyle(.secondary)
             }
@@ -389,7 +389,7 @@ struct IOSNoteTuningSheet: View {
                         store.seekAndAudition(at: max(0, (note.startMs - 150) / 1_000.0))
                     } label: {
                         Label(
-                            store.isPlaying ? L10n.tr("ios.player.pause") : L10n.tr("ios.notes.audition_from_here"),
+                            store.isPlaying ? L10n.tr("action.pause") : L10n.tr("ios.notes.audition_from_here"),
                             systemImage: store.isPlaying ? "pause.fill" : "play.fill"
                         )
                         .singeeTextStyle(.footnote)
@@ -397,7 +397,7 @@ struct IOSNoteTuningSheet: View {
                     }
                     .buttonStyle(.bordered)
 
-                    Button(L10n.tr("ios.notes.reset_all"), role: .destructive) {
+                    Button(L10n.tr("action.reset_all"), role: .destructive) {
                         store.resetAllNoteEdits()
                     }
                     .singeeTextStyle(.footnote)
@@ -496,8 +496,8 @@ struct IOSNoteTuningSheet: View {
 
     private func modeShortLabel(_ mode: SingeeCore.NoteEditMode) -> String {
         switch mode {
-        case .auto: L10n.tr("ios.notes.mode.auto_short")
-        case .flatten: L10n.tr("ios.notes.mode.flatten_short")
+        case .auto: L10n.tr("stage.notes.mode_auto")
+        case .flatten: L10n.tr("stage.notes.mode_flatten")
         case .bypass: L10n.tr("ios.notes.mode.bypass_short")
         }
     }
