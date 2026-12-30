@@ -469,6 +469,10 @@
 "mac.err.stem_file_load_failed_reason" = "AI 去原唱完成，但載入純伴奏失敗：{0}";
 "mac.err.stop_recording_before_monitor_off" = "請先停止錄制，再關閉監聽。";
 "mac.err.tap_target_locked_while_recording" = "錄音中無法更換伴奏來源，請先停止錄制。";
+/* ui/feedback-nav */
+"feedback.fatal.recording_interrupted_detail" = "錄音意外中斷，已擷取的音訊已儲存。";
+"feedback.fatal.recording_save_failed_detail" = "請檢查可用儲存空間後重試儲存。";
+"feedback.fatal.recording_write_error_detail" = "部分音訊未能寫入磁碟，請先檢查已儲存的錄音。";
 "mac.export.format.m4a" = "M4A (AAC · 推薦分享)";
 "mac.export.format.wav" = "WAV (48 kHz 無損)";
 "mac.export.notice_summary" = "匯出完成 · {0} · {1} · {2} kHz · 峰值 {3}";
