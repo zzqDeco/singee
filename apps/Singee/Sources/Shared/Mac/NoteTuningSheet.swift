@@ -79,19 +79,29 @@ struct NoteTuningSheet: View {
     }
 
     var body: some View {
-        SingeeSheetScaffold(title: L10n.tr("stage.notes.title")) {
-            VStack(spacing: 0) {
-                headerBar
-                Divider()
-                toolbarBar
-                Divider()
-                editorBody
-                Divider()
-                footerBar
+        SingeeSheetScaffold(
+            title: L10n.tr("stage.notes.title"),
+            content: {
+                VStack(spacing: 0) {
+                    headerBar
+                    Divider()
+                    toolbarBar
+                    Divider()
+                    editorBody
+                    Divider()
+                    footerBar
+                }
+                .frame(minWidth: 840, idealWidth: 980, minHeight: 520, idealHeight: 600)
+                .background(SingeeColor.stageCanvas)
+            },
+            primary: SingeeSheetAction(
+                L10n.tr("action.done"),
+                accessibilityIdentifier: "btn-close-note-sheet"
+            ) {
+                store.showNoteTuningSheet = false
+                dismiss()
             }
-            .frame(minWidth: 840, idealWidth: 980, minHeight: 520, idealHeight: 600)
-            .background(SingeeColor.stageCanvas)
-        }
+        )
         .onDisappear {
             draggingNoteID = nil
             dragSemitoneDelta = 0
@@ -859,16 +869,7 @@ struct NoteTuningSheet: View {
                 }
             }
 
-            Spacer(minLength: SingeeSpacing.s)
-
-            Button(L10n.tr("action.done")) {
-                store.showNoteTuningSheet = false
-                dismiss()
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.small)
-            .keyboardShortcut(.defaultAction)
-            .accessibilityIdentifier("btn-close-note-sheet")
+            Spacer(minLength: 0)
         }
         .padding(.horizontal, SingeeSpacing.l)
         .padding(.vertical, SingeeSpacing.s)
