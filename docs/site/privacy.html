@@ -1,63 +1,123 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-lang="en" data-theme="editorial">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Singee Privacy Policy</title>
-  <style>
-    :root { color-scheme: light dark; --bg: #0f1115; --card: #181c24; --fg: #f3f5f8; --muted: #a2aab8; --accent: #ff5c7c; --border: #2a3140; }
-    @media (prefers-color-scheme: light) {
-      :root { --bg: #f8f9fc; --card: #ffffff; --fg: #12161f; --muted: #5a6475; --accent: #e03d62; --border: #e3e7ef; }
-    }
-    body { margin: 0; font: 16px/1.68 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; background: var(--bg); color: var(--fg); }
-    main { max-width: 780px; margin: 0 auto; padding: 44px 20px 72px; }
-    h1 { margin: 0 0 6px; font-size: 1.9rem; }
-    .meta { color: var(--muted); font-size: 0.92rem; margin-bottom: 24px; }
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 20px 24px; margin-bottom: 16px; }
-    h2 { margin-top: 0; font-size: 1.15rem; }
-    a { color: var(--accent); }
-  </style>
+  <meta name="description" content="Singee Privacy Policy (Bundle Identifier: dev.singee.app). Zero data collected, 100% on-device audio and AI processing, zero tracking SDKs." />
+  <link rel="canonical" href="https://zzqdeco.github.io/singee/privacy.html" />
+  <link rel="icon" type="image/png" href="./assets/img/favicon-64.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/img/apple-touch-icon.png" />
+  <script>
+    (function(){
+      var sl=null, st=null;
+      try { sl=localStorage.getItem('singee-lang'); st=localStorage.getItem('singee-theme'); } catch(e){}
+      var lang = sl==='zh'||sl==='en' ? sl : ((navigator.language||'').toLowerCase().indexOf('zh')===0 ? 'zh' : 'en');
+      var theme = st==='dark'||st==='editorial' ? st : 'editorial';
+      document.documentElement.dataset.lang = lang;
+      document.documentElement.dataset.theme = theme;
+      document.documentElement.lang = lang==='zh' ? 'zh-Hans' : 'en';
+    })();
+  </script>
+  <link rel="stylesheet" href="./assets/css/site.css" />
 </head>
-<body>
-  <main>
-    <h1>Singee Privacy Policy</h1>
-    <p class="meta">Effective Date: December 27, 2026 · Bundle Identifier: <code>dev.singee.app</code></p>
-
-    <div class="card">
-      <h2>1. Data Not Collected</h2>
-      <p>Singee does <strong>not</strong> collect, store, sell, or transmit personal data, voice recordings, songs, lyrics, contacts, location, or usage telemetry to the developer or any third party. No user account or login is required.</p>
+<body class="surface-daylight" data-title-en="Singee Privacy Policy" data-title-zh="Singee 隐私政策">
+  <header class="apple-nav is-light-bar" id="apple-nav">
+    <div class="wrap-wide nav-row">
+      <a class="nav-brand" href="./index.html">
+        <img src="./assets/img/app-icon-256.webp" alt="Singee" width="24" height="24" />
+        <span>Singee</span>
+      </a>
+      <nav class="nav-menu" aria-label="Primary">
+        <a href="./index.html"><span data-lang-zh>概览</span><span data-lang-en>Overview</span></a>
+        <a href="./support.html"><span data-lang-zh>支持与 FAQ</span><span data-lang-en>Support</span></a>
+        <a href="./privacy.html" aria-current="page" class="is-active"><span data-lang-zh>隐私政策</span><span data-lang-en>Privacy</span></a>
+      </nav>
+      <div class="nav-tools">
+        <button class="nav-ghost" type="button" data-action="toggle-lang" aria-label="Switch language">
+          <span data-lang-zh>EN</span>
+          <span data-lang-en>中文</span>
+        </button>
+        <button class="nav-ghost" type="button" data-action="toggle-theme" aria-label="Toggle studio dark mode">◐</button>
+        <a class="nav-cta" href="https://github.com/zzqDeco/singee" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </div>
     </div>
+  </header>
 
-    <div class="card">
-      <h2>2. 100% On-Device Audio &amp; AI Processing</h2>
-      <p>All microphone capture, accompaniment capture/playback, ear monitoring, pitch analysis, vocal mixing, and optional CoreAI model inference happen strictly locally on your Mac, iPhone, or iPad. Your <code>.singee</code> project files and exported audio remain solely in locations you choose on your device.</p>
+  <main class="prose-page surface-daylight">
+    <div class="prose-wrap">
+      <a href="./index.html" style="font-size:0.84rem;color:var(--vocal);font-weight:600">
+        <span data-lang-zh>← 返回 Singee 产品页</span>
+        <span data-lang-en>← Back to Singee</span>
+      </a>
+      <h1 class="display-lg" style="margin-top:12px">
+        <span data-lang-zh>Singee 隐私政策</span>
+        <span data-lang-en>Singee Privacy Policy</span>
+      </h1>
+      <p class="lead" style="margin-bottom:28px">
+        <span data-lang-zh>生效日期：2026 年 12 月 30 日 · Bundle ID：<code>dev.singee.app</code></span>
+        <span data-lang-en>Effective Date: December 30, 2026 · Bundle Identifier: <code>dev.singee.app</code></span>
+      </p>
+
+      <section class="prose-card">
+        <h2><span data-lang-zh>1. 不收集任何个人数据</span><span data-lang-en>1. Data Not Collected</span></h2>
+        <p>
+          <span data-lang-zh>Singee <strong>不会</strong>收集、存储、出售或向开发者及任何第三方传输你的个人身份信息、人声录音、歌曲、歌词、通讯录、地理位置或使用遥测数据。应用无需注册账号或登录即可完整使用。</span>
+          <span data-lang-en>Singee does <strong>not</strong> collect, store, sell, or transmit personal data, voice recordings, songs, lyrics, contacts, location, or usage telemetry to the developer or any third party. No user account or login is required.</span>
+        </p>
+      </section>
+
+      <section class="prose-card">
+        <h2><span data-lang-zh>2. 100% 本地端侧音频与 AI 处理</span><span data-lang-en>2. 100% On-Device Audio &amp; AI Processing</span></h2>
+        <p>
+          <span data-lang-zh>所有麦克风录制、伴奏采集与播放、实时耳返、音高分析、人声修音混音、视频封面合成以及可选的 CoreAI / ONNX Runtime 神经网络推理均完全在你的 Mac、iPhone、iPad 或 Android 设备本地运行。你的 <code>.singee</code> 工程文件与导出音视频仅保存在你指定的本地位置。</span>
+          <span data-lang-en>All microphone capture, accompaniment capture/playback, ear monitoring, pitch analysis, vocal mixing, vinyl video rendering, and optional CoreAI / ONNX Runtime inference happen strictly locally on your Mac, iPhone, iPad, or Android device. Your <code>.singee</code> project files and exported media remain solely in locations you choose on your device.</span>
+        </p>
+      </section>
+
+      <section class="prose-card">
+        <h2><span data-lang-zh>3. 系统权限用途说明</span><span data-lang-en>3. Permissions Explained</span></h2>
+        <ul>
+          <li><span data-lang-zh><strong>麦克风权限：</strong>仅用于实时人声耳返监听与在本地录制你的干声轨道。</span><span data-lang-en><strong>Microphone Access:</strong> used solely for real-time vocal monitoring and recording your dry vocal track locally.</span></li>
+          <li><span data-lang-zh><strong>系统音频录制（macOS）/ ScreenCaptureKit 音频（iOS）/ 音频回放采集（Android）：</strong>仅在你明确开启伴奏内录时，用于将伴奏音频保存为本地独立伴奏轨。</span><span data-lang-en><strong>System / App Audio Capture (macOS), ScreenCaptureKit Audio (iOS) &amp; AudioPlaybackCapture (Android):</strong> used solely when you explicitly capture accompaniment playback as a separate local backing track.</span></li>
+          <li><span data-lang-zh><strong>用户选定的文件与照片：</strong>仅在你主动导入伴奏文件、导入离线模型包、挑选专辑封面照片或导出成品音视频时访问你明确选中的项目。</span><span data-lang-en><strong>User-Selected Files &amp; Photos:</strong> accessed solely when you choose backing tracks, sideload local model packs, select an album cover photo for vinyl video export, or save exported media.</span></li>
+        </ul>
+      </section>
+
+      <section class="prose-card">
+        <h2><span data-lang-zh>4. 可选模型包下载</span><span data-lang-en>4. Optional Model Pack Downloads</span></h2>
+        <p>
+          <span data-lang-zh>当你主动选择下载可选端侧 AI 模型包（如 UVR MDX-Net、DeepFilterNet3、FCPE、VoxTune 或 VoxGlue）时，Singee 仅通过 HTTPS 从 GitHub Releases（<code>github.com/zzqDeco/singee</code>）拉取带 SHA-256 校验的静态归档包。下载过程不会发送任何麦克风音频、作品元数据或个人标识符；标准 CDN/服务器访问日志受 GitHub 隐私政策约束。</span>
+          <span data-lang-en>If you choose to download optional on-device AI model packs (such as UVR MDX-Net, DeepFilterNet3, FCPE, VoxTune, or VoxGlue), Singee fetches checksummed static archives over HTTPS directly from GitHub Releases (<code>github.com/zzqDeco/singee</code>). No microphone audio, project metadata, or personal identifiers are transmitted; standard CDN access logs are governed by GitHub's privacy policy.</span>
+        </p>
+      </section>
+
+      <section class="prose-card">
+        <h2><span data-lang-zh>5. 零追踪与零第三方 SDK</span><span data-lang-en>5. Tracking &amp; Third-Party SDKs</span></h2>
+        <p>
+          <span data-lang-zh>Singee 集成 0 个广告 SDK、0 个统计分析 SDK 与 0 个跨应用追踪框架（<code>NSPrivacyTracking = false</code>）。本地结构化诊断日志严禁写入原始音频、用户文件路径、曲目标题、歌词或其他运行中应用名称。</span>
+          <span data-lang-en>Singee integrates zero advertising SDKs, zero analytics SDKs, and zero cross-app tracking frameworks (<code>NSPrivacyTracking = false</code>). Local diagnostic logs never record raw audio, user filesystem paths, song titles, lyrics, or other running app names.</span>
+        </p>
+      </section>
+
+      <section class="prose-card">
+        <h2><span data-lang-zh>6. 联系方式与源码审计</span><span data-lang-en>6. Contact &amp; Open-Source Audit</span></h2>
+        <p>
+          <span data-lang-zh>如对本隐私政策有任何疑问，请在 <a href="https://github.com/zzqDeco/singee/issues" target="_blank" rel="noopener noreferrer">github.com/zzqDeco/singee/issues</a> 提交反馈，或随时审计我们在 <a href="https://github.com/zzqDeco/singee" target="_blank" rel="noopener noreferrer">github.com/zzqDeco/singee</a> 公开的全部源代码。</span>
+          <span data-lang-en>Questions about privacy? Open an issue at <a href="https://github.com/zzqDeco/singee/issues" target="_blank" rel="noopener noreferrer">github.com/zzqDeco/singee/issues</a> or inspect our open-source codebase at <a href="https://github.com/zzqDeco/singee" target="_blank" rel="noopener noreferrer">github.com/zzqDeco/singee</a>.</span>
+        </p>
+      </section>
+
+      <footer class="finale-footer" style="border-top-color:var(--s-line);color:var(--s-ink-3)">
+        <div><strong>Singee</strong> · <a href="./index.html"><span data-lang-zh>产品首页</span><span data-lang-en>Overview</span></a> · <a href="./support.html"><span data-lang-zh>支持与 FAQ</span><span data-lang-en>Support &amp; FAQ</span></a></div>
+        <div class="footer-links">
+          <a href="https://github.com/zzqDeco/singee" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <a href="https://github.com/zzqDeco/singee/releases" target="_blank" rel="noopener noreferrer">Releases</a>
+        </div>
+      </footer>
     </div>
-
-    <div class="card">
-      <h2>3. Permissions Explained</h2>
-      <ul>
-        <li><strong>Microphone Access</strong>: Used solely for real-time vocal monitoring and recording your dry vocal track locally.</li>
-        <li><strong>System / App Audio Capture (macOS) &amp; ScreenCaptureKit Audio (iOS)</strong>: Used solely when you explicitly choose to capture accompaniment playback as a separate local backing track.</li>
-        <li><strong>User-Selected Files</strong>: Used solely when you import backing tracks, import local model packs, or export finished audio.</li>
-      </ul>
-    </div>
-
-    <div class="card">
-      <h2>4. Optional Model Pack Downloads</h2>
-      <p>If you choose to download optional on-device AI model packs (such as DeepFilterNet3 or VoxGlue), Singee fetches the signed/checksummed archive directly over HTTPS from GitHub Releases (<code>github.com/zzqDeco/singee</code>). No microphone audio, project metadata, or personal identifiers are sent during downloads. Standard GitHub/CDN server access logs are governed by GitHub's privacy policy.</p>
-    </div>
-
-    <div class="card">
-      <h2>5. Tracking &amp; Third-Party SDKs</h2>
-      <p>Singee integrates zero advertising SDKs, zero analytics SDKs, and zero cross-app tracking frameworks (<code>NSPrivacyTracking = false</code>).</p>
-    </div>
-
-    <div class="card">
-      <h2>6. Contact</h2>
-      <p>Questions about privacy? Open an issue at <a href="https://github.com/zzqDeco/singee/issues">github.com/zzqDeco/singee/issues</a> or review our open-source code at <a href="https://github.com/zzqDeco/singee">github.com/zzqDeco/singee</a>.</p>
-    </div>
-
-    <p><a href="./index.html">← Back to Singee</a> · <a href="./support.html">Support</a></p>
   </main>
+
+  <script src="./assets/js/site.js" defer></script>
 </body>
 </html>
