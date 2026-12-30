@@ -184,16 +184,6 @@ final class IOSSessionStore {
     var projectEditorPath: [String] = []
     var isAutoAligning = false
     let feedback = SingeeFeedbackCenter()
-
-    @available(*, deprecated, message: "Use feedback.toast / feedback.issues / feedback.fatal")
-    var bannerMessage: String? {
-        feedback.issues.last?.title ?? feedback.toast?.message
-    }
-
-    @available(*, deprecated, message: "Use feedback.toast / feedback.issues / feedback.fatal")
-    var bannerIsError: Bool {
-        !feedback.issues.isEmpty
-    }
     var isFinishingRecording = false
     var isLoadingAccompaniment = false
     var lastExportNotice: String?
@@ -664,13 +654,6 @@ final class IOSSessionStore {
         selectProject(id: id, reloadPlayer: true)
         if projectEditorPath != [id] {
             projectEditorPath = [id]
-        }
-    }
-
-    @available(*, deprecated, message: "Use feedback.resolve(issueID:) or feedback.show(_:)")
-    func dismissBanner() {
-        for issue in feedback.issues {
-            feedback.resolve(issueID: issue.id)
         }
     }
 
