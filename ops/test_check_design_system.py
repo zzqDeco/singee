@@ -11,7 +11,7 @@ from pathlib import Path
 
 OPS_DIR = Path(__file__).resolve().parent
 SCRIPT = OPS_DIR / "check-design-system.sh"
-LINE_FORMAT_RE = re.compile(r"^.+:\d+: (?:DS00[0-8]|L10N001) .+$")
+LINE_FORMAT_RE = re.compile(r"^.+:\d+: (?:DS00[0-9]|L10N001) .+$")
 
 
 def run_gate(*args: str, cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
@@ -181,6 +181,24 @@ class CheckDesignSystemRulesTests(unittest.TestCase):
             "v.tint(SingeeColor.vocalText)\n"
             "v.tint(SingeeColor.bgmText)\n"
             "v.foregroundStyle(SingeeColor.vocal)\n"
+        )
+        self.assertEqual(good["total"], 0)
+
+    def test_ds009_bordered_prominent_positive_and_negative(self) -> None:
+        bad = self._scan_swift(
+            "Button(\"Save\") {}\n"
+            "    .buttonStyle(.borderedProminent)\n"
+            "Button(\"Go\") {}.buttonStyle( .borderedProminent )\n"
+        )
+        self.assertEqual(bad["counts"]["DS009"], 2)
+        self.assertEqual([v["line"] for v in bad["violations"]], [2, 3])
+
+        good = self._scan_swift(
+            "Button(\"Save\") {}\n"
+            "    .buttonStyle(.singeePrimary)\n"
+            "Button(\"Cancel\") {}\n"
+            "    .buttonStyle(.bordered)\n"
+            "let note = \"do not use .borderedProminent\"\n"
         )
         self.assertEqual(good["total"], 0)
 

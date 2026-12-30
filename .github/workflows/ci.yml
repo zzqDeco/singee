@@ -157,6 +157,8 @@ jobs:
         env:
           CI: "true"
         run: bash ops/check-architecture.sh
+      - name: Enforce strict design system and localization gate
+        run: bash ops/check-design-system.sh --strict
       - name: Run ops manifest unit tests
         run: python3 -m unittest discover -s ops -p 'test_*.py' -v
       - name: Run offline synthetic acceptance

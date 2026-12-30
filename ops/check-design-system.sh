@@ -28,6 +28,7 @@ RULES_ORDER = [
     "DS006",
     "DS007",
     "DS008",
+    "DS009",
     "L10N001",
 ]
 
@@ -73,6 +74,11 @@ SWIFT_RULE_SPECS: list[tuple[str, re.Pattern[str], str]] = [
         "DS008",
         re.compile(r"\.tint\(\s*(?:SingeePalette\.(?:vocalAccent|bgmAccent)|SingeeColor\.(?:vocal|bgm))\b"),
         "track color (.vocal/.bgm) must not be used in .tint(...); use semantic accent or .borderedProminent",
+    ),
+    (
+        "DS009",
+        re.compile(r"\.borderedProminent\b"),
+        "'.borderedProminent' is forbidden outside DesignSystem/; use '.buttonStyle(.singeePrimary)' for AA contrast",
     ),
 ]
 
