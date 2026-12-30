@@ -19,7 +19,7 @@ data class VoxGlueOnnxConfig(
     val windowFrames: Int = 500,
     val inputFeatureDim: Int = 171,
     val vocalEqFrames: Int = 25,
-    val numGlobalParams: Int = 10,
+    val numGlobalParams: Int = 13,
     val inputTensorName: String = "features",
     val riderOutputName: String = "rider_db",
     val vocalEqOutputName: String = "vocal_eq_db",
@@ -37,7 +37,7 @@ data class VoxGlueOnnxConfig(
                     windowFrames = j.optInt("windowFrames", 500),
                     inputFeatureDim = j.optInt("inputFeatureDim", 171),
                     vocalEqFrames = j.optInt("vocalEqFrames", 25),
-                    numGlobalParams = j.optInt("numGlobalParams", 10),
+                    numGlobalParams = j.optInt("numGlobalParams", 13),
                     inputTensorName = j.optString("inputTensorName", "features"),
                     riderOutputName = j.optString("riderOutputName", "rider_db"),
                     vocalEqOutputName = j.optString("vocalEqOutputName", "vocal_eq_db"),
@@ -66,7 +66,7 @@ object OnnxVoxGlueEngine {
         val eqFrames = cfg.vocalEqFrames
         val eqBands = 12
         val cutBands = 8
-        val globalCount = cfg.numGlobalParams
+        var globalCount = cfg.numGlobalParams
 
         require(globalCount == 10 || globalCount == 13) {
             "VoxGlue numGlobalParams must be 10 (v4) or 13 (v5), got $globalCount"
@@ -80,13 +80,13 @@ object OnnxVoxGlueEngine {
         val riderAll = FloatArray(windowCount * winFrames)
         val eqAll = FloatArray(windowCount * eqFrames * eqBands)
         val cutAll = FloatArray(windowCount * winFrames * cutBands)
-        val globalAll = FloatArray(windowCount * globalCount)
+        var globalAll = FloatArray(0)
 
         val winBuf = FloatArray(perWinInput)
         val riderBuf = FloatArray(winFrames)
         val eqBuf = FloatArray(eqFrames * eqBands)
         val cutBuf = FloatArray(winFrames * cutBands)
-        val globalBuf = FloatArray(globalCount)
+        var globalBuf = FloatArray(0)
 
         val inShape = longArrayOf(1L, winFrames.toLong(), featDim.toLong())
         val env = OrtEnvironment.getEnvironment()
@@ -97,6 +97,13 @@ object OnnxVoxGlueEngine {
             runCatching { opts.addXnnpack(emptyMap()) }
 
             env.createSession(modelFile.absolutePath, opts).use { session ->
+                val detectedGlobals = (session.outputInfo[cfg.globalParamsOutputName]?.info as? ai.onnxruntime.TensorInfo)
+                    ?.shape?.lastOrNull()?.toInt()
+                    ?.takeIf { it == 10 || it == 13 }
+                if (detectedGlobals != null) globalCount = detectedGlobals
+                globalAll = FloatArray(windowCount * globalCount)
+                globalBuf = FloatArray(globalCount)
+
                 val outNames = setOf(
                     cfg.riderOutputName,
                     cfg.vocalEqOutputName,
@@ -171,7 +178,7 @@ object OnnxVoxGlueEngine {
         val eqFrames = cfg.vocalEqFrames
         val eqBands = 12
         val cutBands = 8
-        val globalCount = cfg.numGlobalParams
+        var globalCount = cfg.numGlobalParams
 
         require(globalCount == 10 || globalCount == 13) {
             "VoxGlue numGlobalParams must be 10 (v4) or 13 (v5), got $globalCount"
@@ -190,18 +197,18 @@ object OnnxVoxGlueEngine {
         val riderBytes = ByteArray(windowCount * winFrames * 4)
         val eqBytes = ByteArray(windowCount * eqFrames * eqBands * 4)
         val cutBytes = ByteArray(windowCount * winFrames * cutBands * 4)
-        val globalBytes = ByteArray(windowCount * globalCount * 4)
+        var globalBytes = ByteArray(0)
 
         val riderOut = ByteBuffer.wrap(riderBytes).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
         val eqOut = ByteBuffer.wrap(eqBytes).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
         val cutOut = ByteBuffer.wrap(cutBytes).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
-        val globalOut = ByteBuffer.wrap(globalBytes).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
+        var globalOut = FloatBuffer.allocate(0)
 
         val winBuf = FloatArray(perWinInput)
         val riderBuf = FloatArray(winFrames)
         val eqBuf = FloatArray(eqFrames * eqBands)
         val cutBuf = FloatArray(winFrames * cutBands)
-        val globalBuf = FloatArray(globalCount)
+        var globalBuf = FloatArray(0)
 
         val inShape = longArrayOf(1L, winFrames.toLong(), featDim.toLong())
         val env = OrtEnvironment.getEnvironment()
@@ -212,6 +219,14 @@ object OnnxVoxGlueEngine {
             runCatching { opts.addXnnpack(emptyMap()) }
 
             env.createSession(modelFile.absolutePath, opts).use { session ->
+                val detectedGlobals = (session.outputInfo[cfg.globalParamsOutputName]?.info as? ai.onnxruntime.TensorInfo)
+                    ?.shape?.lastOrNull()?.toInt()
+                    ?.takeIf { it == 10 || it == 13 }
+                if (detectedGlobals != null) globalCount = detectedGlobals
+                globalBytes = ByteArray(windowCount * globalCount * 4)
+                globalOut = ByteBuffer.wrap(globalBytes).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
+                globalBuf = FloatArray(globalCount)
+
                 val outNames = setOf(
                     cfg.riderOutputName,
                     cfg.vocalEqOutputName,

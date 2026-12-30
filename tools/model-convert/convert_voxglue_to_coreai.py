@@ -58,24 +58,24 @@ FUNCTION_NAME = "main"
 
 WEIGHTS_LICENSE = "CC BY-NC-SA 4.0"
 WEIGHTS_ATTRIBUTION = (
-    "VoxGlue v4.3 (Apache-2.0 code); weights trained on MUSDB18-HQ / MedleyDB / MoisesDB "
+    "VoxGlue v5.0 (Apache-2.0 code); weights trained on MUSDB18-HQ / MedleyDB / MoisesDB "
     "(CC BY-NC-SA 4.0, non-commercial only)"
 )
 WEIGHTS_ATTRIBUTION_DFNET3 = (
-    "VoxGlue v4.3 (Apache-2.0 code); weights trained on MUSDB18-HQ / MedleyDB / MoisesDB "
+    "VoxGlue v5.0 (Apache-2.0 code); weights trained on MUSDB18-HQ / MedleyDB / MoisesDB "
     "with DFNet3 vocal profile (CC BY-NC-SA 4.0, non-commercial only)"
 )
 
 PRESETS: dict[str, dict[str, Any]] = {
     "mix-voxglue-v4": {
-        "version": "0.4.3",
+        "version": "0.5.0",
         "vocal_profile": "general",
         "weights_license": WEIGHTS_LICENSE,
         "attribution": WEIGHTS_ATTRIBUTION,
         "non_commercial_only": True,
     },
     "mix-voxglue-dfnet3-v4": {
-        "version": "0.4.3",
+        "version": "0.5.0",
         "vocal_profile": "dfnet3",
         "weights_license": WEIGHTS_LICENSE,
         "attribution": WEIGHTS_ATTRIBUTION_DFNET3,

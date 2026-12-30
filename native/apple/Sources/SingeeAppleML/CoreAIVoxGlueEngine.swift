@@ -44,6 +44,7 @@ public struct VoxGlueModelConfig: Codable, Sendable, Equatable {
     }
 
     public static let defaultV4 = VoxGlueModelConfig()
+    public static let defaultV5 = VoxGlueModelConfig(numGlobalParams: 13)
 
     private enum CodingKeys: String, CodingKey {
         case windowFrames
@@ -197,7 +198,7 @@ public actor CoreAIVoxGlueEngine {
         let eqFrames = config.vocalEqFrames
         let eqBands = 12
         let cutBands = 8
-        let globalCount = config.numGlobalParams
+        var globalCount = config.numGlobalParams
 
         guard winFrames > 0, featDim > 0, eqFrames > 0 else {
             throw VoxGlueError.invalidConfig("VoxGlue config dimensions must be positive.")
@@ -222,7 +223,7 @@ public actor CoreAIVoxGlueEngine {
         var riderAll = [Float](repeating: 0.0, count: windowCount * winFrames)
         var eqAll = [Float](repeating: 0.0, count: windowCount * eqFrames * eqBands)
         var cutAll = [Float](repeating: 0.0, count: windowCount * winFrames * cutBands)
-        var globalAll = [Float](repeating: 0.0, count: windowCount * globalCount)
+        var globalAll: [Float] = []
 
         var inputND = NDArray(shape: [1, winFrames, featDim], scalarType: .float32)
         var windowSlice = [Float](repeating: 0.0, count: perWindowInput)
@@ -262,6 +263,14 @@ public actor CoreAIVoxGlueEngine {
             }
             guard let globVal = outputs.remove(config.globalParamsOutputName), let globND = globVal.ndArray else {
                 throw VoxGlueError.inferenceFailed("Missing output tensor '\(config.globalParamsOutputName)'.")
+            }
+
+            if w == 0 {
+                if let inferred = globND.shape.last, inferred == 10 || inferred == 13 {
+                    globalCount = inferred
+                }
+                globalAll = [Float](repeating: 0.0, count: windowCount * globalCount)
+                globalBuf = [Float](repeating: 0.0, count: globalCount)
             }
 
             try Self.copyFromNDArray(riderND, expectedShape: [1, winFrames, 1], into: &riderBuf)
@@ -307,7 +316,7 @@ public actor CoreAIVoxGlueEngine {
         let eqFrames = config.vocalEqFrames
         let eqBands = 12
         let cutBands = 8
-        let globalCount = config.numGlobalParams
+        var globalCount = config.numGlobalParams
 
         guard winFrames > 0, featDim > 0, eqFrames > 0 else {
             throw VoxGlueError.invalidConfig("VoxGlue config dimensions must be positive.")
@@ -333,7 +342,7 @@ public actor CoreAIVoxGlueEngine {
         var riderAll = Data(capacity: windowCount * winFrames * MemoryLayout<Float>.size)
         var eqAll = Data(capacity: windowCount * eqFrames * eqBands * MemoryLayout<Float>.size)
         var cutAll = Data(capacity: windowCount * winFrames * cutBands * MemoryLayout<Float>.size)
-        var globalAll = Data(capacity: windowCount * globalCount * MemoryLayout<Float>.size)
+        var globalAll = Data()
 
         var inputND = NDArray(shape: [1, winFrames, featDim], scalarType: .float32)
         var windowSlice = [Float](repeating: 0.0, count: perWindowInput)
@@ -376,6 +385,14 @@ public actor CoreAIVoxGlueEngine {
             }
             guard let globVal = outputs.remove(config.globalParamsOutputName), let globND = globVal.ndArray else {
                 throw VoxGlueError.inferenceFailed("Missing output tensor '\(config.globalParamsOutputName)'.")
+            }
+
+            if w == 0 {
+                if let inferred = globND.shape.last, inferred == 10 || inferred == 13 {
+                    globalCount = inferred
+                }
+                globalAll.reserveCapacity(windowCount * globalCount * MemoryLayout<Float>.size)
+                globalBuf = [Float](repeating: 0.0, count: globalCount)
             }
 
             try Self.copyFromNDArray(riderND, expectedShape: [1, winFrames, 1], into: &riderBuf)
@@ -461,7 +478,7 @@ public actor CoreAIVoxGlueEngine {
             }
         }
         let detail = lastError.map { " (\($0.localizedDescription))" } ?? ""
-        throw VoxGlueError.modelLoadFailed("Failed to specialize CoreAI VoxGlue v4 model\(detail).")
+        throw VoxGlueError.modelLoadFailed("Failed to specialize CoreAI VoxGlue model\(detail).")
     }
 
     private static func copyToNDArray(

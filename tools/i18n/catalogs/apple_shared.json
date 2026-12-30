@@ -425,13 +425,13 @@
     "de": "Ca. 5,1 MB (CC BY-NC-SA 4.0, nicht-kommerziell). Begleitungsbewusste neuronale Tonhöhenkorrektur, die schiefe Töne präzise korrigiert und natürliches Vibrato sowie Übergänge erhält."
   },
   "models.pack.mix_voxglue_dfnet3_v4.name": {
-    "zh-Hans": "VoxGlue v4 智能混音融合（DFNet3 净声专版）",
-    "zh-Hant": "VoxGlue v4 智能混音融合（DFNet3 淨聲專版）",
-    "en": "VoxGlue v4 Smart Mix Glue (DFNet3 Denoised Edition)",
-    "ja": "VoxGlue v4 スマートミックス融合（DFNet3 ノイズ除去専用）",
-    "ko": "VoxGlue v4 스마트 믹스 글루 (DFNet3 정제 전용)",
-    "fr": "VoxGlue v4 Mixage intelligent (édition débruitée DFNet3)",
-    "de": "VoxGlue v4 Smart-Mix-Glue (DFNet3-Entrauscht-Edition)"
+    "zh-Hans": "VoxGlue v5 智能混音融合（DFNet3 净声专版）",
+    "zh-Hant": "VoxGlue v5 智能混音融合（DFNet3 淨聲專版）",
+    "en": "VoxGlue v5 Smart Mix Glue (DFNet3 Denoised Edition)",
+    "ja": "VoxGlue v5 スマートミックス融合（DFNet3 ノイズ除去専用）",
+    "ko": "VoxGlue v5 스마트 믹스 글루 (DFNet3 정제 전용)",
+    "fr": "VoxGlue v5 Mixage intelligent (édition débruitée DFNet3)",
+    "de": "VoxGlue v5 Smart-Mix-Glue (DFNet3-Entrauscht-Edition)"
   },
   "models.pack.mix_voxglue_dfnet3_v4.summary": {
     "zh-Hans": "约 17.4 MB（FP16），专为 DeepFilterNet3 净声后的干声微调频响补偿与齿音护栏，开启人声净声时自动优先启用。",
@@ -443,13 +443,13 @@
     "de": "Ca. 17,4 MB (FP16). Speziell für mit DeepFilterNet3 entrauschte trockene Stimmen mit Klangkompensation und Zischlaut-Schutz abgestimmt; bei aktiver Stimmenentrauschung automatisch bevorzugt."
   },
   "models.pack.mix_voxglue_v4.name": {
-    "zh-Hans": "VoxGlue v4 智能混音融合（通用干声）",
-    "zh-Hant": "VoxGlue v4 智能混音融合（通用乾聲）",
-    "en": "VoxGlue v4 Smart Mix Glue (General Dry Vocal)",
-    "ja": "VoxGlue v4 スマートミックス融合（汎用ドライボーカル）",
-    "ko": "VoxGlue v4 스마트 믹스 글루 (범용 드라이 보컬)",
-    "fr": "VoxGlue v4 Mixage intelligent (voix sèche générale)",
-    "de": "VoxGlue v4 Smart-Mix-Glue (Allgemeine trockene Stimme)"
+    "zh-Hans": "VoxGlue v5 智能混音融合（通用干声）",
+    "zh-Hant": "VoxGlue v5 智能混音融合（通用乾聲）",
+    "en": "VoxGlue v5 Smart Mix Glue (General Dry Vocal)",
+    "ja": "VoxGlue v5 スマートミックス融合（汎用ドライボーカル）",
+    "ko": "VoxGlue v5 스마트 믹스 글루 (범용 드라이 보컬)",
+    "fr": "VoxGlue v5 Mixage intelligent (voix sèche générale)",
+    "de": "VoxGlue v5 Smart-Mix-Glue (Allgemeine trockene Stimme)"
   },
   "models.pack.mix_voxglue_v4.summary": {
     "zh-Hans": "约 17.4 MB（FP16），结合伴奏频谱与空间实时生成 12 段动态 EQ、人声电平骑乘、齿音控制、Abbey Road 混响与伴奏中频避让。",
@@ -1055,13 +1055,13 @@
     "de": "General (Rohe Stimmspur)"
   },
   "shared.models.voxglue_bundle.name": {
-    "zh-Hans": "VoxGlue v4 智能混音",
-    "zh-Hant": "VoxGlue v4 智慧混音",
-    "en": "VoxGlue v4 Smart Mix",
-    "ja": "VoxGlue v4 スマートミックス",
-    "ko": "VoxGlue v4 스마트 믹스",
-    "fr": "Mixage intelligent VoxGlue v4",
-    "de": "VoxGlue v4 Smart-Mix"
+    "zh-Hans": "VoxGlue v5 智能混音",
+    "zh-Hant": "VoxGlue v5 智慧混音",
+    "en": "VoxGlue v5 Smart Mix",
+    "ja": "VoxGlue v5 スマートミックス",
+    "ko": "VoxGlue v5 스마트 믹스",
+    "fr": "Mixage intelligent VoxGlue v5",
+    "de": "VoxGlue v5 Smart-Mix"
   },
   "shared.models.voxglue_bundle.partial_status": {
     "zh-Hans": "已就绪 {0}/2",

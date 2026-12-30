@@ -92,10 +92,10 @@
     <string name="model_pack_fcpe_summary">约 41.3 MB（ONNX，MIT 许可），抗混响与串音的神经基频检测，提升干声与原唱参考旋律的修音准确度。</string>
     <string name="model_pack_stem_name">UVR MDX-Net 伴奏分离（Inst HQ 3）</string>
     <string name="model_pack_stem_summary">约 64 MB（ONNX），离线从原曲中分离纯伴奏并辅助外放去背景。</string>
-    <string name="model_pack_voxglue_dfnet3_name">VoxGlue v4 智能混音融合（DFNet3 净声专版）</string>
-    <string name="model_pack_voxglue_dfnet3_summary">约 34.4 MB（ONNX），专为 DeepFilterNet3 净声干声微调频响补偿与齿音护栏，启用人声净声时自动优先调用。</string>
-    <string name="model_pack_voxglue_general_name">VoxGlue v4 智能混音融合（通用干声）</string>
-    <string name="model_pack_voxglue_general_summary">约 34.4 MB（ONNX），结合伴奏频谱生成 12 段动态 EQ、电平骑乘、齿音控制、Abbey Road 混响与伴奏中频避让。</string>
+    <string name="model_pack_voxglue_dfnet3_name">VoxGlue v5 智能混音融合（DFNet3 净声专版）</string>
+    <string name="model_pack_voxglue_dfnet3_summary">约 39.8 MB（ONNX），专为 DeepFilterNet3 净声干声微调频响补偿与齿音护栏，启用人声净声时自动优先调用。</string>
+    <string name="model_pack_voxglue_general_name">VoxGlue v5 智能混音融合（通用干声）</string>
+    <string name="model_pack_voxglue_general_summary">约 39.8 MB（ONNX），结合伴奏频谱生成 12 段动态 EQ、电平骑乘、齿音控制、Abbey Road 混响与伴奏中频避让。</string>
     <string name="model_pack_voxtune_name">VoxTune v1.1 神经自然修音（100 Hz）</string>
     <string name="model_pack_voxtune_summary">约 10.8 MB（ONNX，CC BY-NC-SA 4.0 非商用），结合伴奏和声与原唱参考的神经修音曲线引擎，精准拉准跑调并保留自然颤音与滑音。</string>
     <string name="model_status_downloading_fmt">下载中 %1$s%%</string>
@@ -315,7 +315,7 @@
     <string name="settings_storage_title">存储空间</string>
     <string name="settings_studio_audio_subtitle">默认修音风格与 AI 净声选项</string>
     <string name="settings_support_faq">技术支持与常见问题</string>
-    <string name="settings_voxglue_bundle_name">VoxGlue v4 智能混音</string>
+    <string name="settings_voxglue_bundle_name">VoxGlue v5 智能混音</string>
     <string name="settings_voxglue_bundle_summary">离线神经响度平衡与频段贴合，同时覆盖原生干声与降噪后人声。</string>
     <string name="settings_voxglue_dfnet3_short">降噪人声（DFNet3 .onnx）</string>
     <string name="settings_voxglue_general_short">通用干声（General .onnx）</string>

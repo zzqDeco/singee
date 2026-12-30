@@ -145,7 +145,7 @@ enum AppleVocalPolishCoordinator {
                     )
                     try Task.checkCancellation()
                     if prepared.windowCount > 0 {
-                        let vgConfig = try voxgluePack.configURL.map { try VoxGlueModelConfig.load(from: $0) } ?? .defaultV4
+                        let vgConfig = try voxgluePack.configURL.map { try VoxGlueModelConfig.load(from: $0) } ?? .defaultV5
                         let predicted = try await inferenceGate.withLock {
                             try await voxglueRunner.predictCurvesBytes(
                                 featuresF32Le: prepared.featuresF32Le,

@@ -253,33 +253,33 @@ public enum ModelPackCatalog: Sendable {
         ModelPackCatalogEntry(
             descriptor: ModelAssetDescriptor(
                 id: voxglueGeneralID,
-                version: "0.4.3",
+                version: "0.5.0",
                 format: .aimodel,
-                sha256: "32d0b90025eb2e8e99b335f92c7dc21e1e7d9d8508c48d153854f03c0da08806",
-                sizeBytes: 18_427_163,
+                sha256: "5e1a7203aa084fbb248c9af0387f3732dc5bf99e7ec40358ef43b57c92f89734",
+                sizeBytes: 21_005_173,
                 weightsLicense: "CC BY-NC-SA 4.0",
-                attribution: "VoxGlue v4.3 (Apache-2.0 code); weights trained on MUSDB18-HQ / MedleyDB / MoisesDB (CC BY-NC-SA 4.0, non-commercial only)",
+                attribution: "VoxGlue v5.0 (Apache-2.0 code); weights trained on MUSDB18-HQ / MedleyDB / MoisesDB (CC BY-NC-SA 4.0, non-commercial only)",
                 minOsVersion: "27.0",
                 nonCommercialOnly: true,
                 deliveryChannel: .httpsMirror
             ),
-            downloadURL: releaseArchiveURL(id: voxglueGeneralID, version: "0.4.3"),
+            downloadURL: releaseArchiveURL(id: voxglueGeneralID, version: "0.5.0"),
             convertHintCommand: ".runtime/ml-venv/bin/python tools/model-convert/convert_voxglue_to_coreai.py --preset mix-voxglue-v4 --checkpoint <best.pt> --install"
         ),
         ModelPackCatalogEntry(
             descriptor: ModelAssetDescriptor(
                 id: voxglueDfnet3ID,
-                version: "0.4.3",
+                version: "0.5.0",
                 format: .aimodel,
-                sha256: "1e5d04634141ce2ad4c3085be6879b6d1f2b782557f2d725834e4fad200de242",
-                sizeBytes: 18_427_117,
+                sha256: "a26c498c46e1aea096973927044f49cefb37935c639cb6c4bcf4091f460db1bf",
+                sizeBytes: 21_005_087,
                 weightsLicense: "CC BY-NC-SA 4.0",
-                attribution: "VoxGlue v4.3 (Apache-2.0 code); weights trained on MUSDB18-HQ / MedleyDB / MoisesDB with DFNet3 vocal profile (CC BY-NC-SA 4.0, non-commercial only)",
+                attribution: "VoxGlue v5.0 (Apache-2.0 code); weights trained on MUSDB18-HQ / MedleyDB / MoisesDB with DFNet3 vocal profile (CC BY-NC-SA 4.0, non-commercial only)",
                 minOsVersion: "27.0",
                 nonCommercialOnly: true,
                 deliveryChannel: .httpsMirror
             ),
-            downloadURL: releaseArchiveURL(id: voxglueDfnet3ID, version: "0.4.3"),
+            downloadURL: releaseArchiveURL(id: voxglueDfnet3ID, version: "0.5.0"),
             convertHintCommand: ".runtime/ml-venv/bin/python tools/model-convert/convert_voxglue_to_coreai.py --preset mix-voxglue-dfnet3-v4 --checkpoint <best.pt> --install"
         ),
     ]

@@ -35,7 +35,7 @@
 "ios.ai.echo.stage_mdx" = "Restliche Begleitinstrumente werden entfernt ({0} %)…";
 "ios.ai.echo.starting_dfnet3" = "DeepFilterNet3-Stimm-Entrauschung wird gestartet…";
 "ios.ai.polish.completed" = "Tonhöhenkorrektur & Veredelung fertig ({0}, Intonation {1}¢ → {2}¢).";
-"ios.ai.polish.completed_voxglue" = "Tonhöhenkorrektur & Veredelung fertig (VoxGlue v4 · {0}, Intonation {1}¢ → {2}¢).";
+"ios.ai.polish.completed_voxglue" = "Tonhöhenkorrektur & Veredelung fertig (VoxGlue v5 · {0}, Intonation {1}¢ → {2}¢).";
 "ios.ai.status.extracting_clean_vocal" = "Sauberer Gesang wird extrahiert…";
 "ios.ai.status.polishing_vocal" = "Tonhöhenanalyse und Stimmveredelung…";
 "ios.ai.status.separating_bgm" = "Begleitung wird getrennt…";
@@ -333,7 +333,7 @@
 "ios.settings.manage_model_packs" = "Offline-KI-Modellpakete verwalten";
 "ios.settings.model_status.import_failed" = "Import fehlgeschlagen";
 "ios.settings.model_status.importing" = "Wird importiert";
-"ios.settings.offline_ai_manage_subtitle" = "Stimm-Trennung · Entrauschen · VoxGlue v4 Smart-Mix";
+"ios.settings.offline_ai_manage_subtitle" = "Stimm-Trennung · Entrauschen · VoxGlue v5 Smart-Mix";
 "ios.settings.offline_models_footer" = "Aufnahme, Mixing, Tonhöhenkorrektur und Export funktionieren vollständig ohne Modellpakete; das Entfernen wirkt sich nicht auf gespeicherte Projekte aus.";
 "ios.settings.pending_license_count" = "{0} ausstehend";
 "ios.settings.platform_capabilities" = "Plattform & Apple 27 ML-Fähigkeiten";
@@ -498,7 +498,7 @@
 "mac.info.model_removed" = "„{0}“ entfernt. Gespeicherte Projekte und Originalaufnahmen bleiben unberührt.";
 "mac.info.monitor_locked_speaker" = "Interne Lautsprecher aktiv: Live-Monitoring ist gegen Rückkopplung gesperrt. Schließen Sie Kopfhörer an.";
 "mac.info.polish_done" = "Tonhöhenkorrektur & Veredelung fertig ({0}, Intonation {1}¢ → {2}¢, {3} s).";
-"mac.info.polish_done_voxglue" = "Tonhöhenkorrektur & Veredelung fertig (VoxGlue v4 · {0}, Intonation {1}¢ → {2}¢, {3} s).";
+"mac.info.polish_done_voxglue" = "Tonhöhenkorrektur & Veredelung fertig (VoxGlue v5 · {0}, Intonation {1}¢ → {2}¢, {3} s).";
 "mac.info.project_renamed" = "Projekt umbenannt.";
 "mac.info.project_trashed" = "Projekt in den Papierkorb gelegt.";
 "mac.info.recording_saved_aligned" = "Aufnahme gesichert (geschätzter Stimmversatz {0}).";
@@ -869,9 +869,9 @@
 "models.error.stage_files_failed" = "Modellpaketdateien konnten nicht bereitgestellt werden.";
 "models.pack.denoise_dfnet3.name" = "DeepFilterNet3 Vollband-Stimmenentrauschung (48 kHz)";
 "models.pack.denoise_dfnet3.summary" = "Ca. 9,4 MB. Neuronale 48-kHz-Vollband-Filterung (2,1 Mio. Parameter) entfernt Mikrofonrauschen, Raumhall und Störgeräusche.";
-"models.pack.mix_voxglue_dfnet3_v4.name" = "VoxGlue v4 Smart-Mix-Glue (DFNet3-Entrauscht-Edition)";
+"models.pack.mix_voxglue_dfnet3_v4.name" = "VoxGlue v5 Smart-Mix-Glue (DFNet3-Entrauscht-Edition)";
 "models.pack.mix_voxglue_dfnet3_v4.summary" = "Ca. 17,4 MB (FP16). Speziell für mit DeepFilterNet3 entrauschte trockene Stimmen mit Klangkompensation und Zischlaut-Schutz abgestimmt; bei aktiver Stimmenentrauschung automatisch bevorzugt.";
-"models.pack.mix_voxglue_v4.name" = "VoxGlue v4 Smart-Mix-Glue (Allgemeine trockene Stimme)";
+"models.pack.mix_voxglue_v4.name" = "VoxGlue v5 Smart-Mix-Glue (Allgemeine trockene Stimme)";
 "models.pack.mix_voxglue_v4.summary" = "Ca. 17,4 MB (FP16). Erzeugt passend zum Spektrum der Begleitung einen dynamischen 12-Band-EQ, Vocal-Rider, De-Esser, Abbey-Road-Hall und Mittenabsenkung der Begleitung.";
 "models.pack.pitch_fcpe.name" = "FCPE Neuronale Tonhöhenerkennung (16 kHz / 100 Hz)";
 "models.pack.pitch_fcpe.summary" = "Ca. 20,7 MB (MIT-Lizenz). Hall- und Übersprechresistente neuronale F0-Erkennung für präzisere Tonhöhenanalyse von Gesang und Referenzmelodie.";
@@ -943,7 +943,7 @@
 "shared.models.summary.ready_with_size" = "{0}/{1} bereit · {2}";
 "shared.models.voxglue_bundle.dfnet3_label" = "DFNet3 (Entrauschte Stimme)";
 "shared.models.voxglue_bundle.general_label" = "General (Rohe Stimmspur)";
-"shared.models.voxglue_bundle.name" = "VoxGlue v4 Smart-Mix";
+"shared.models.voxglue_bundle.name" = "VoxGlue v5 Smart-Mix";
 "shared.models.voxglue_bundle.partial_status" = "{0}/2 bereit";
 "shared.models.voxglue_bundle.subweights" = "Teilgewichte (General + DFNet3)";
 "shared.models.voxglue_bundle.summary" = "Lokales neuronales Lautheits- und Spektral-Glue für rohe und entrauschte Gesangsspuren.";

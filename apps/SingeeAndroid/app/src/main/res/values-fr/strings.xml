@@ -92,10 +92,10 @@
     <string name="model_pack_fcpe_summary">Env. 41,3 Mo (ONNX, licence MIT). Détecteur F0 neuronal résistant à la réverbération et à la repisse.</string>
     <string name="model_pack_stem_name">Séparation UVR MDX-Net (Inst HQ 3)</string>
     <string name="model_pack_stem_summary">Env. 64 Mo (ONNX). Sépare l\'instrumental hors ligne et aide à éliminer les fuites sonores.</string>
-    <string name="model_pack_voxglue_dfnet3_name">VoxGlue v4 Fusion de mixage IA (Édition DFNet3)</string>
-    <string name="model_pack_voxglue_dfnet3_summary">Env. 34,4 Mo (ONNX). Calibré pour les voix nettoyées par DeepFilterNet3 avec compensation spectrale et contrôle des sibilantes ; priorisé automatiquement.</string>
-    <string name="model_pack_voxglue_general_name">VoxGlue v4 Fusion de mixage IA (Voix sèche générale)</string>
-    <string name="model_pack_voxglue_general_summary">Env. 34,4 Mo (ONNX). Analyse le spectre de l\'accompagnement pour EQ dynamique 12 bandes, gain vocal, dé-esseur, réverbération Abbey Road et creusement médium.</string>
+    <string name="model_pack_voxglue_dfnet3_name">VoxGlue v5 Fusion de mixage IA (Édition DFNet3)</string>
+    <string name="model_pack_voxglue_dfnet3_summary">Env. 39,8 Mo (ONNX). Calibré pour les voix nettoyées par DeepFilterNet3 avec compensation spectrale et contrôle des sibilantes ; priorisé automatiquement.</string>
+    <string name="model_pack_voxglue_general_name">VoxGlue v5 Fusion de mixage IA (Voix sèche générale)</string>
+    <string name="model_pack_voxglue_general_summary">Env. 39,8 Mo (ONNX). Analyse le spectre de l\'accompagnement pour EQ dynamique 12 bandes, gain vocal, dé-esseur, réverbération Abbey Road et creusement médium.</string>
     <string name="model_pack_voxtune_name">VoxTune v1.1 Correction de hauteur neuronale (100 Hz)</string>
     <string name="model_pack_voxtune_summary">Env. 10,8 Mo (ONNX, CC BY-NC-SA 4.0, non commercial). Moteur neuronal de correction de hauteur sensible à l\'accompagnement.</string>
     <string name="model_status_downloading_fmt">Téléchargement %1$s%%</string>
@@ -315,7 +315,7 @@
     <string name="settings_storage_title">Stockage</string>
     <string name="settings_studio_audio_subtitle">Style par défaut et nettoyage IA</string>
     <string name="settings_support_faq">Assistance et FAQ</string>
-    <string name="settings_voxglue_bundle_name">Mixage intelligent VoxGlue v4</string>
+    <string name="settings_voxglue_bundle_name">Mixage intelligent VoxGlue v5</string>
     <string name="settings_voxglue_bundle_summary">Équilibrage de volume et cohésion spectrale neuronale hors ligne pour voix brutes et débruitées.</string>
     <string name="settings_voxglue_dfnet3_short">DFNet3 (.onnx)</string>
     <string name="settings_voxglue_general_short">General (.onnx)</string>

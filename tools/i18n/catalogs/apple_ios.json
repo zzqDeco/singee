@@ -2223,13 +2223,13 @@
     "de": "Extraktion des sauberen Gesangs fehlgeschlagen: {0}"
   },
   "ios.ai.polish.completed_voxglue": {
-    "zh-Hans": "修音与润色完成（VoxGlue v4 · {0}，音准 {1}¢ → {2}¢）。",
-    "zh-Hant": "修音與潤色完成（VoxGlue v4 · {0}，音准 {1}¢ → {2}¢）。",
-    "en": "Pitch correction & polish complete (VoxGlue v4 · {0}, pitch {1}¢ → {2}¢).",
-    "ja": "ピッチ補正と仕上げが完了しました（VoxGlue v4 · {0}、音程 {1}¢ → {2}¢）。",
-    "ko": "음정 보정 및 톤 보정 완료 (VoxGlue v4 · {0}, 음정 {1}¢ → {2}¢).",
-    "fr": "Correction de hauteur et polissage terminés (VoxGlue v4 · {0}, justesse {1}¢ → {2}¢).",
-    "de": "Tonhöhenkorrektur & Veredelung fertig (VoxGlue v4 · {0}, Intonation {1}¢ → {2}¢)."
+    "zh-Hans": "修音与润色完成（VoxGlue v5 · {0}，音准 {1}¢ → {2}¢）。",
+    "zh-Hant": "修音與潤色完成（VoxGlue v5 · {0}，音准 {1}¢ → {2}¢）。",
+    "en": "Pitch correction & polish complete (VoxGlue v5 · {0}, pitch {1}¢ → {2}¢).",
+    "ja": "ピッチ補正と仕上げが完了しました（VoxGlue v5 · {0}、音程 {1}¢ → {2}¢）。",
+    "ko": "음정 보정 및 톤 보정 완료 (VoxGlue v5 · {0}, 음정 {1}¢ → {2}¢).",
+    "fr": "Correction de hauteur et polissage terminés (VoxGlue v5 · {0}, justesse {1}¢ → {2}¢).",
+    "de": "Tonhöhenkorrektur & Veredelung fertig (VoxGlue v5 · {0}, Intonation {1}¢ → {2}¢)."
   },
   "ios.ai.polish.completed": {
     "zh-Hans": "修音与润色完成（{0}，音准 {1}¢ → {2}¢）。",
@@ -2943,13 +2943,13 @@
     "de": "Nutzt nach der Echokompensation installierte Offline-KI-Modelle zum Entfernen restlicher Begleitgeräusche."
   },
   "ios.settings.offline_ai_manage_subtitle": {
-    "zh-Hans": "伴奏人声分离 · 人声降噪 · VoxGlue v4 智能混音",
-    "zh-Hant": "伴奏人聲分離 · 人聲降噪 · VoxGlue v4 智慧混音",
-    "en": "Vocal removal · Denoise · VoxGlue v4 Smart Mix",
-    "ja": "ボーカル分離・ノイズ除去・VoxGlue v4 スマートミックス",
-    "ko": "보컬 분리 · 노이즈 제거 · VoxGlue v4 스마트 믹스",
-    "fr": "Séparation vocale · Débruitage · Mixage VoxGlue v4",
-    "de": "Stimm-Trennung · Entrauschen · VoxGlue v4 Smart-Mix"
+    "zh-Hans": "伴奏人声分离 · 人声降噪 · VoxGlue v5 智能混音",
+    "zh-Hant": "伴奏人聲分離 · 人聲降噪 · VoxGlue v5 智慧混音",
+    "en": "Vocal removal · Denoise · VoxGlue v5 Smart Mix",
+    "ja": "ボーカル分離・ノイズ除去・VoxGlue v5 スマートミックス",
+    "ko": "보컬 분리 · 노이즈 제거 · VoxGlue v5 스마트 믹스",
+    "fr": "Séparation vocale · Débruitage · Mixage VoxGlue v5",
+    "de": "Stimm-Trennung · Entrauschen · VoxGlue v5 Smart-Mix"
   },
   "ios.model_pack.advanced_menu": {
     "zh-Hans": "高级选项",

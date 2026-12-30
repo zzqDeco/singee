@@ -35,7 +35,7 @@
 "ios.ai.echo.stage_mdx" = "Séparation des instruments résiduels ({0} %)…";
 "ios.ai.echo.starting_dfnet3" = "Démarrage du débruitage vocal DeepFilterNet3…";
 "ios.ai.polish.completed" = "Correction de hauteur et polissage terminés ({0}, justesse {1}¢ → {2}¢).";
-"ios.ai.polish.completed_voxglue" = "Correction de hauteur et polissage terminés (VoxGlue v4 · {0}, justesse {1}¢ → {2}¢).";
+"ios.ai.polish.completed_voxglue" = "Correction de hauteur et polissage terminés (VoxGlue v5 · {0}, justesse {1}¢ → {2}¢).";
 "ios.ai.status.extracting_clean_vocal" = "Extraction de la voix nettoyée…";
 "ios.ai.status.polishing_vocal" = "Analyse de hauteur et polissage vocal…";
 "ios.ai.status.separating_bgm" = "Séparation de l'accompagnement…";
@@ -333,7 +333,7 @@
 "ios.settings.manage_model_packs" = "Gérer les packs IA hors ligne";
 "ios.settings.model_status.import_failed" = "Échec de l'import";
 "ios.settings.model_status.importing" = "Importation";
-"ios.settings.offline_ai_manage_subtitle" = "Séparation vocale · Débruitage · Mixage VoxGlue v4";
+"ios.settings.offline_ai_manage_subtitle" = "Séparation vocale · Débruitage · Mixage VoxGlue v5";
 "ios.settings.offline_models_footer" = "Enregistrement, mixage, correction de hauteur et export fonctionnent intégralement sans pack de modèles ; supprimer un modèle n'affecte pas vos projets.";
 "ios.settings.pending_license_count" = "{0} en attente";
 "ios.settings.platform_capabilities" = "Plateforme et capacités Apple 27 ML";
@@ -498,7 +498,7 @@
 "mac.info.model_removed" = "« {0} » supprimé. Vos projets et enregistrements originaux ne sont pas affectés.";
 "mac.info.monitor_locked_speaker" = "Haut-parleurs intégrés actifs : le retour casque est verrouillé pour éviter le Larsen. Branchez un casque pour l'activer.";
 "mac.info.polish_done" = "Correction et polissage terminés ({0}, justesse {1}¢ → {2}¢, {3} s).";
-"mac.info.polish_done_voxglue" = "Correction et polissage terminés (VoxGlue v4 · {0}, justesse {1}¢ → {2}¢, {3} s).";
+"mac.info.polish_done_voxglue" = "Correction et polissage terminés (VoxGlue v5 · {0}, justesse {1}¢ → {2}¢, {3} s).";
 "mac.info.project_renamed" = "Projet renommé.";
 "mac.info.project_trashed" = "Projet déplacé dans la corbeille.";
 "mac.info.recording_saved_aligned" = "Enregistrement sauvegardé avec un décalage vocal estimé de {0}.";
@@ -869,9 +869,9 @@
 "models.error.stage_files_failed" = "Impossible de préparer les fichiers du pack de modèles.";
 "models.pack.denoise_dfnet3.name" = "DeepFilterNet3 Débruitage vocal large bande (48 kHz)";
 "models.pack.denoise_dfnet3.summary" = "Environ 9,4 Mo. Filtrage neuronal large bande à 48 kHz (2,1 M de paramètres) qui élimine le souffle micro, la réverbération de pièce et les bruits non vocaux.";
-"models.pack.mix_voxglue_dfnet3_v4.name" = "VoxGlue v4 Mixage intelligent (édition débruitée DFNet3)";
+"models.pack.mix_voxglue_dfnet3_v4.name" = "VoxGlue v5 Mixage intelligent (édition débruitée DFNet3)";
 "models.pack.mix_voxglue_dfnet3_v4.summary" = "Environ 17,4 Mo (FP16). Calibré pour les voix sèches débruitées par DeepFilterNet3 avec compensation spectrale et garde-fou anti-sibilance ; utilisé en priorité lorsque le débruitage vocal est actif.";
-"models.pack.mix_voxglue_v4.name" = "VoxGlue v4 Mixage intelligent (voix sèche générale)";
+"models.pack.mix_voxglue_v4.name" = "VoxGlue v5 Mixage intelligent (voix sèche générale)";
 "models.pack.mix_voxglue_v4.summary" = "Environ 17,4 Mo (FP16). S'adapte au spectre et à l'espace de l'accompagnement pour générer un EQ dynamique 12 bandes, un lissage de niveau vocal, un dé-esseur, une réverbération Abbey Road et un creusement des médiums.";
 "models.pack.pitch_fcpe.name" = "Suivi de hauteur neuronal FCPE (16 kHz / 100 Hz)";
 "models.pack.pitch_fcpe.summary" = "Environ 20,7 Mo (licence MIT). Détecteur F0 neuronal résistant à la réverbération et à la repisse, améliorant la justesse de la voix et de la mélodie de référence.";
@@ -943,7 +943,7 @@
 "shared.models.summary.ready_with_size" = "{0}/{1} prêts · {2}";
 "shared.models.voxglue_bundle.dfnet3_label" = "DFNet3 (Voix débruitée)";
 "shared.models.voxglue_bundle.general_label" = "General (Voix sèche brute)";
-"shared.models.voxglue_bundle.name" = "Mixage intelligent VoxGlue v4";
+"shared.models.voxglue_bundle.name" = "Mixage intelligent VoxGlue v5";
 "shared.models.voxglue_bundle.partial_status" = "{0}/2 prêts";
 "shared.models.voxglue_bundle.subweights" = "Sous-poids (General + DFNet3)";
 "shared.models.voxglue_bundle.summary" = "Équilibrage de volume et cohésion spectrale neuronale hors ligne pour voix brutes et débruitées.";

@@ -92,10 +92,10 @@
     <string name="model_pack_fcpe_summary">約 41.3 MB（ONNX、MIT ライセンス）。残響や回り込みに強いニューラル F0 推定により、リードと原曲メロディの精度を高めます。</string>
     <string name="model_pack_stem_name">UVR MDX-Net 伴奏分離（Inst HQ 3）</string>
     <string name="model_pack_stem_summary">約 64 MB（ONNX）。オフラインで原曲から純伴奏を分離し、スピーカー回り込み除去を支援します。</string>
-    <string name="model_pack_voxglue_dfnet3_name">VoxGlue v4 スマートミックス融合（DFNet3 浄音専用）</string>
-    <string name="model_pack_voxglue_dfnet3_summary">約 34.4 MB（ONNX）。DeepFilterNet3 処理済みボーカル向けに周波数補正と歯擦音ガードを最適化し、浄音有効時に自動優先されます。</string>
-    <string name="model_pack_voxglue_general_name">VoxGlue v4 スマートミックス融合（汎用ドライボーカル）</string>
-    <string name="model_pack_voxglue_general_summary">約 34.4 MB（ONNX）。伴奏スペクトルを解析し、12バンド動的EQ・レベル自動追従・ディエッサー・Abbey Road リバーブ・中域ダッキングを生成します。</string>
+    <string name="model_pack_voxglue_dfnet3_name">VoxGlue v5 スマートミックス融合（DFNet3 浄音専用）</string>
+    <string name="model_pack_voxglue_dfnet3_summary">約 39.8 MB（ONNX）。DeepFilterNet3 処理済みボーカル向けに周波数補正と歯擦音ガードを最適化し、浄音有効時に自動優先されます。</string>
+    <string name="model_pack_voxglue_general_name">VoxGlue v5 スマートミックス融合（汎用ドライボーカル）</string>
+    <string name="model_pack_voxglue_general_summary">約 39.8 MB（ONNX）。伴奏スペクトルを解析し、12バンド動的EQ・レベル自動追従・ディエッサー・Abbey Road リバーブ・中域ダッキングを生成します。</string>
     <string name="model_pack_voxtune_name">VoxTune v1.1 ニューラルピッチ補正（100 Hz）</string>
     <string name="model_pack_voxtune_summary">約 10.8 MB（ONNX、CC BY-NC-SA 4.0 非商用）。伴奏和声と原曲メロディを参照し、自然なビブラートを保ちながら音程を補正します。</string>
     <string name="model_status_downloading_fmt">ダウンロード中 %1$s%%</string>
@@ -315,7 +315,7 @@
     <string name="settings_storage_title">ストレージ</string>
     <string name="settings_studio_audio_subtitle">既定スタイルとAIクリーン設定</string>
     <string name="settings_support_faq">サポートと FAQ</string>
-    <string name="settings_voxglue_bundle_name">VoxGlue v4 スマートミックス</string>
+    <string name="settings_voxglue_bundle_name">VoxGlue v5 スマートミックス</string>
     <string name="settings_voxglue_bundle_summary">生ドライボーカルとノイズ除去後ボーカルの両方に対応するオフライン神経ラウドネス＆帯域馴染ませ。</string>
     <string name="settings_voxglue_dfnet3_short">DFNet3（.onnx）</string>
     <string name="settings_voxglue_general_short">General（.onnx）</string>
