@@ -600,6 +600,9 @@
 "mac.notes.title" = "수동 음표 보정";
 "mac.notes.tooltip.base" = "{0} · {1} · 편차 {2}¢";
 "mac.notes.tooltip.with_ref" = "{0} · {1} · 편차 {2}¢ · 원곡 참조 {3}";
+/* ui/stage */
+"mac.notes.a11y.cycle_mode" = "음표 모드 전환";
+"mac.notes.a11y.note_label" = "음표 {0}, {1}";
 "mac.panel.choose_accompaniment" = "로컬 반주 파일 선택";
 "mac.panel.import_model_pack" = "로컬 .aimodel 모델 팩 가져오기";
 "mac.playback.scrubber_label" = "재생 위치";
