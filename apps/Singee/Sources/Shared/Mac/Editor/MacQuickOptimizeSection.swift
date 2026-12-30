@@ -79,7 +79,7 @@ struct MacQuickOptimizeSection: View {
                     ) {
                         store.requestProcessAllAIForSelectedProject()
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.singeePrimary)
                     .controlSize(.small)
                     .disabled(store.exportingProjectID == project.projectId || otherAIBusy)
                     .accessibilityIdentifier("btn-ai-process-all")
