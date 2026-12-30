@@ -47,7 +47,7 @@ struct RootView: View {
             LabeledContent(L10n.tr("root.label.core_version"), value: coreVersion)
             if capabilities.bridgeBacking == .uniffi {
                 LabeledContent(L10n.tr("root.label.core_bridge")) {
-                    statusBadge(L10n.tr("root.badge.uniffi_linked"), tint: .green)
+                    SingeeStatusBadge(L10n.tr("root.badge.uniffi_linked"), kind: .success)
                 }
             }
             LabeledContent(L10n.tr("root.label.adapter_package"), value: SingeeAppleAdapterInfo.version)
@@ -59,11 +59,11 @@ struct RootView: View {
             LabeledContent(L10n.tr("ios.settings.internal_capture_label"), value: "iOS 27 ScreenCaptureKit")
             #endif
             LabeledContent(L10n.tr("root.label.core_recording")) {
-                statusBadge(
+                SingeeStatusBadge(
                     capabilities.supportsCoreRecordingWithoutModelPacks
                         ? L10n.tr("root.badge.zero_model_packs_required")
                         : L10n.tr("root.badge.requires_model_packs"),
-                    tint: .blue
+                    kind: capabilities.supportsCoreRecordingWithoutModelPacks ? .brand : .warning
                 )
             }
             #if os(iOS)
@@ -81,10 +81,10 @@ struct RootView: View {
     private var accompanimentModesSection: some View {
         Section {
             ForEach(capabilities.supportedAccompanimentModes) { mode in
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: SingeeSpacing.xs) {
                     HStack(alignment: .firstTextBaseline) {
                         Text(mode.title)
-                            .font(.headline)
+                            .singeeTextStyle(.sectionTitle)
                         Spacer()
                         if let tag = mode.technicalTag {
                             Text(tag)
@@ -93,10 +93,10 @@ struct RootView: View {
                         }
                     }
                     Text(mode.subtitle)
-                        .font(.subheadline)
+                        .singeeTextStyle(.caption)
                         .foregroundStyle(.secondary)
                 }
-                .padding(.vertical, 2)
+                .padding(.vertical, SingeeSpacing.xxs)
             }
         } header: {
             Text(L10n.tr("root.section.accompaniment_modes"))
@@ -108,26 +108,26 @@ struct RootView: View {
     private var appleMLSection: some View {
         Section {
             ForEach(activeAdapters) { adapter in
-                HStack(alignment: .top, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 6) {
+                HStack(alignment: .top, spacing: SingeeSpacing.m) {
+                    VStack(alignment: .leading, spacing: SingeeSpacing.xs) {
+                        HStack(spacing: SingeeSpacing.s) {
                             Text(adapter.framework.rawValue)
-                                .font(.headline)
+                                .singeeTextStyle(.sectionTitle)
                             if adapter.isRealTimeSafe {
-                                statusBadge(L10n.tr("root.badge.rt_safe"), tint: .teal)
+                                SingeeStatusBadge(L10n.tr("root.badge.rt_safe"), kind: .brand, systemImage: "bolt.shield.fill")
                             }
                         }
                         Text(localizedAdapterRole(adapter))
-                            .font(.subheadline)
+                            .singeeTextStyle(.caption)
                             .foregroundStyle(.secondary)
                         Text(adapterFootnote(adapter))
-                            .font(.caption)
+                            .singeeTextStyle(.footnote)
                             .foregroundStyle(.tertiary)
                     }
-                    Spacer(minLength: 8)
-                    statusBadge(L10n.tr("root.ml.readiness.sdk_linked"), tint: .green)
+                    Spacer(minLength: SingeeSpacing.s)
+                    SingeeStatusBadge(L10n.tr("root.ml.readiness.sdk_linked"), kind: .success)
                 }
-                .padding(.vertical, 2)
+                .padding(.vertical, SingeeSpacing.xxs)
             }
         } header: {
             Text(L10n.tr("root.section.apple_ml"))
@@ -151,14 +151,5 @@ struct RootView: View {
         adapter.requiresModelPack
             ? L10n.tr("root.ml.pack_optional")
             : L10n.tr("root.ml.built_into_os")
-    }
-
-    private func statusBadge(_ text: String, tint: Color) -> some View {
-        Text(text)
-            .font(.caption.weight(.medium))
-            .foregroundStyle(tint)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background(tint.opacity(0.14), in: Capsule())
     }
 }
