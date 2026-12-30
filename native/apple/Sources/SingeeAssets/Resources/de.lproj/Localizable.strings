@@ -796,8 +796,8 @@
 "action.undo" = "Widerrufen";
 "editor.section.accompaniment" = "Begleitung";
 "editor.section.export" = "Export";
-"editor.section.playbackStage" = "Wiedergabebühne";
-"editor.section.quickOptimize" = "Schnelloptimierung";
+"editor.section.playbackStage" = "Wiedergabe";
+"editor.section.quickOptimize" = "Smart-Optimierung";
 "editor.section.vocal" = "Gesang";
 "editor.ab.compare" = "Original vergleichen";
 "editor.ab.comparing" = "Original aktiv";
@@ -817,7 +817,6 @@
 "editor.note_editing.action" = "Noten bearbeiten";
 "editor.optimize.action" = "1-Klick-Optimierung";
 "editor.optimize.rerun" = "Neu optimieren";
-"editor.optimize.title" = "Smart-Optimierung";
 "editor.pitch_correction.title" = "Tonhöhenkorrektur";
 "editor.polish.fine_tune" = "Feinabstimmung";
 "editor.polish.high_note_support" = "Höhenunterstützung";

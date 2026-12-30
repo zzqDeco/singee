@@ -796,8 +796,8 @@
 "action.undo" = "取り消す";
 "editor.section.accompaniment" = "伴奏";
 "editor.section.export" = "書き出し";
-"editor.section.playbackStage" = "再生ステージ";
-"editor.section.quickOptimize" = "ワンタップ最適化";
+"editor.section.playbackStage" = "再生";
+"editor.section.quickOptimize" = "スマート最適化";
 "editor.section.vocal" = "ボーカル";
 "editor.ab.compare" = "原音と比較";
 "editor.ab.comparing" = "原音比較中";
@@ -817,7 +817,6 @@
 "editor.note_editing.action" = "ノート編集";
 "editor.optimize.action" = "ワンタップ最適化";
 "editor.optimize.rerun" = "再最適化";
-"editor.optimize.title" = "スマート最適化";
 "editor.pitch_correction.title" = "ピッチ補正";
 "editor.polish.fine_tune" = "詳細パラメータ";
 "editor.polish.high_note_support" = "高音サポート";

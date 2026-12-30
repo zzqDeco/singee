@@ -796,8 +796,8 @@
 "action.undo" = "Annuler";
 "editor.section.accompaniment" = "Accompagnement";
 "editor.section.export" = "Exportation";
-"editor.section.playbackStage" = "Scène de lecture";
-"editor.section.quickOptimize" = "Optimisation rapide";
+"editor.section.playbackStage" = "Lecture";
+"editor.section.quickOptimize" = "Optimisation intelligente";
 "editor.section.vocal" = "Voix";
 "editor.ab.compare" = "Comparer brut";
 "editor.ab.comparing" = "Brut actif";
@@ -817,7 +817,6 @@
 "editor.note_editing.action" = "Éditer les notes";
 "editor.optimize.action" = "Optimiser en un clic";
 "editor.optimize.rerun" = "Réoptimiser";
-"editor.optimize.title" = "Optimisation intelligente";
 "editor.pitch_correction.title" = "Correction de hauteur";
 "editor.polish.fine_tune" = "Réglages fins";
 "editor.polish.high_note_support" = "Soutien des aigus";

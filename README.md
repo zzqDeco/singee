@@ -18,7 +18,7 @@ Free, open-source singing recorder and automatic pitch-correction app built for 
 - `crates/` — Shared Rust workspace following 4-layer Hexagonal Clean DDD (`singee-audio`, `singee-project`, `singee-pitch`, `singee-mix`, `singee-models`, `singee-core-shared`, `singee-bridge`)
 - `native/apple/` — Thin Swift 6.4 / C / C++ Apple 27 adapter package (`SingeeRT`, `SingeeAudioMac`, `SingeeAudioIOS`, `SingeeAppleML`, `SingeeAssets`)
 - `contracts/` — JSON Schemas and tool-generated `UniFFI` / `cbindgen` bindings (`contracts/gen/`, never edited by hand)
-- `docs/` — Architecture, contracts, phased product specs, integration guides, and PR verification reports
+- `docs/` — Architecture, contracts, design system (`docs/design/`), phased product specs, integration guides, and PR verification reports
 - `ops/` — Codegen, architecture gates, manifest generator/tests, offline acceptance, and real-hardware acceptance harnesses
 - `tools/` — Model conversion pipeline and synthetic fixture generators
 

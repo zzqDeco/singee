@@ -79,8 +79,9 @@ Report every check explicitly; do not conflate build success with hardware verif
 # cargo install --locked cbindgen@0.29.0 cargo-deny
 # brew install xcodegen shellcheck actionlint
 
-# 2. Contract sync, architecture gates, ops tests, and static checks
+# 2. Contract sync, architecture gates, strict design-system gate, ops tests, and static checks
 make check
+make check-design-strict
 
 # 3. Rust workspace tests, clippy, and license audit
 cargo test --workspace
@@ -92,8 +93,9 @@ bash ops/build-xcframework.sh --macos-only
 SDKROOT="$(xcrun --sdk macosx --show-sdk-path)" swift test --package-path native/apple
 make xcodeproj
 
-# 5. Offline synthetic acceptance (no audio hardware required)
+# 5. Offline synthetic acceptance & optional visual screenshot matrix (no audio hardware required)
 bash ops/ci-acceptance.sh
+bash ops/screenshot-matrix.sh   # generates human-review PNGs under .runtime/screenshots/ (no pixel assertions)
 
 # 6. Explicit real-hardware / real-Apple-ML acceptance (operator action)
 SINGEE_HARDWARE_ACCEPTANCE=1 python3 ops/acceptance-hardware.py

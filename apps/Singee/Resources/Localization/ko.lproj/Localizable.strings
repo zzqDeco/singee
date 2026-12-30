@@ -796,8 +796,8 @@
 "action.undo" = "실행 취소";
 "editor.section.accompaniment" = "반주";
 "editor.section.export" = "내보내기";
-"editor.section.playbackStage" = "재생 스테이지";
-"editor.section.quickOptimize" = "원탭 최적화";
+"editor.section.playbackStage" = "재생";
+"editor.section.quickOptimize" = "스마트 최적화";
 "editor.section.vocal" = "보컬";
 "editor.ab.compare" = "원음 비교";
 "editor.ab.comparing" = "원음 비교 중";
@@ -817,7 +817,6 @@
 "editor.note_editing.action" = "음표 편집";
 "editor.optimize.action" = "원탭 최적화";
 "editor.optimize.rerun" = "다시 최적화";
-"editor.optimize.title" = "스마트 최적화";
 "editor.pitch_correction.title" = "음정 보정";
 "editor.polish.fine_tune" = "세부 조정";
 "editor.polish.high_note_support" = "고음 보강";

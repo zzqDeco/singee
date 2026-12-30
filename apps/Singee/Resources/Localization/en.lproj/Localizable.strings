@@ -796,8 +796,8 @@
 "action.undo" = "Undo";
 "editor.section.accompaniment" = "Accompaniment";
 "editor.section.export" = "Export Options";
-"editor.section.playbackStage" = "Playback Stage";
-"editor.section.quickOptimize" = "Quick Optimize";
+"editor.section.playbackStage" = "Playback";
+"editor.section.quickOptimize" = "Smart Optimize";
 "editor.section.vocal" = "Vocal Controls";
 "editor.ab.compare" = "Compare Dry";
 "editor.ab.comparing" = "Dry Active";
@@ -817,7 +817,6 @@
 "editor.note_editing.action" = "Edit Notes";
 "editor.optimize.action" = "One-Tap Optimize";
 "editor.optimize.rerun" = "Re-Optimize";
-"editor.optimize.title" = "Smart Optimize";
 "editor.pitch_correction.title" = "Pitch Correction";
 "editor.polish.fine_tune" = "Fine-Tune";
 "editor.polish.high_note_support" = "High-Note Support";

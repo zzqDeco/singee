@@ -796,8 +796,8 @@
 "action.undo" = "撤销";
 "editor.section.accompaniment" = "伴奏";
 "editor.section.export" = "导出";
-"editor.section.playbackStage" = "回放舞台";
-"editor.section.quickOptimize" = "一键优化";
+"editor.section.playbackStage" = "播放";
+"editor.section.quickOptimize" = "智能优化";
 "editor.section.vocal" = "人声";
 "editor.ab.compare" = "对比原声";
 "editor.ab.comparing" = "原声对比中";
@@ -817,7 +817,6 @@
 "editor.note_editing.action" = "微调音符";
 "editor.optimize.action" = "一键优化";
 "editor.optimize.rerun" = "重新优化";
-"editor.optimize.title" = "智能优化";
 "editor.pitch_correction.title" = "修音风格";
 "editor.polish.fine_tune" = "精调参数";
 "editor.polish.high_note_support" = "高音支撑";
