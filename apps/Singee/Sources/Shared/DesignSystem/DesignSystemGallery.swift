@@ -38,13 +38,14 @@ struct DesignSystemGallery: View {
                         }
                     }
                 },
-                primary: SingeeSheetAction("Apply") {
+                primary: SingeeSheetAction("Apply", accessibilityIdentifier: "gallery-sheet-apply") {
                     showSheetPreview = false
                     feedbackCenter.show(SingeeToast(message: "Applied changes", kind: .success))
                 },
                 onCancel: {
                     showSheetPreview = false
-                }
+                },
+                cancelAccessibilityIdentifier: "gallery-sheet-cancel"
             )
             #if os(macOS)
             .frame(minWidth: 360, minHeight: 240)
@@ -58,6 +59,7 @@ struct DesignSystemGallery: View {
 
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), spacing: SingeeSpacing.s)], spacing: SingeeSpacing.s) {
                 swatch("brand", SingeeColor.brand)
+                swatch("onBrand", SingeeColor.onBrand)
                 swatch("vocal", SingeeColor.vocal)
                 swatch("vocalText", SingeeColor.vocalText)
                 swatch("bgm", SingeeColor.bgm)
@@ -66,6 +68,7 @@ struct DesignSystemGallery: View {
                 swatch("danger", SingeeColor.danger)
                 swatch("success", SingeeColor.success)
                 swatch("warning", SingeeColor.warning)
+                swatch("onWarning", SingeeColor.onWarning)
                 swatch("stageCanvas", SingeeColor.stageCanvas)
                 swatch("stageSurface", SingeeColor.stageSurface)
                 swatch("stageInset", SingeeColor.stageInset)
@@ -213,10 +216,14 @@ struct DesignSystemGallery: View {
                 .buttonStyle(.singeeRecord(isRecording: isRecording))
                 .accessibilityLabel(isRecording ? "Stop Recording" : "Start Recording")
 
-                Button("Primary") {
+                Button("Primary (AA)") {
                     showSheetPreview = true
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.singeePrimary)
+
+                Button("Disabled") {}
+                    .buttonStyle(.singeePrimary)
+                    .disabled(true)
 
                 Button("Secondary") {}
                     .buttonStyle(.bordered)
@@ -224,11 +231,24 @@ struct DesignSystemGallery: View {
                 Button("Delete", role: .destructive) {}
             }
 
+            HStack(spacing: SingeeSpacing.s) {
+                Label("Active Warning", systemImage: "exclamationmark.triangle.fill")
+                    .singeeTextStyle(.captionEmphasized)
+                    .foregroundStyle(SingeeColor.onWarning)
+                    .padding(.horizontal, SingeeSpacing.m)
+                    .padding(.vertical, SingeeSpacing.xs)
+                    .background(SingeeColor.warning, in: Capsule())
+            }
+
             SingeeParameterRow("Vocal Gain", value: String(format: "%+.1f dB", (sliderValue - 0.5) * 24)) {
                 Slider(value: $sliderValue, in: 0...1)
             }
 
-            SingeeDisclosureDrawer("Advanced Parameters", isExpanded: $isDrawerExpanded) {
+            SingeeDisclosureDrawer(
+                "Advanced Parameters",
+                isExpanded: $isDrawerExpanded,
+                accessibilityIdentifier: "gallery-advanced-drawer"
+            ) {
                 SingeeParameterRow("Pitch Correction", value: "65%") {
                     Slider(value: .constant(0.65), in: 0...1)
                 }
