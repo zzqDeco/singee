@@ -769,6 +769,9 @@
 "mac.record.transport.stop_mic_test" = "Test stoppen";
 "mac.record.transport.stop_recording" = "Aufnahme stoppen";
 "mac.record.waveform_accessibility" = "Zweispur-Live-Wellenform";
+/* ui/record */
+"record.timer.a11y_label" = "Verstrichene Aufnahmezeit";
+"record.waveform.a11y_label" = "Live-Audio-Wellenform";
 "mac.settings.about.capabilities" = "Plattform & Funktionen…";
 "mac.settings.about.section" = "Über & Diagnose";
 "mac.settings.audio.input_mic" = "Eingangsmikrofon";

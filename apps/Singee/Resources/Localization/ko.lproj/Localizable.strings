@@ -769,6 +769,9 @@
 "mac.record.transport.stop_mic_test" = "테스트 중지";
 "mac.record.transport.stop_recording" = "녹음 중지";
 "mac.record.waveform_accessibility" = "듀얼 트랙 실시간 파형";
+/* ui/record */
+"record.timer.a11y_label" = "녹음 경과 시간";
+"record.waveform.a11y_label" = "실시간 오디오 파형";
 "mac.settings.about.capabilities" = "플랫폼 및 기능…";
 "mac.settings.about.section" = "정보 및 진단";
 "mac.settings.audio.input_mic" = "입력 마이크";

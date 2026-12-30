@@ -769,6 +769,9 @@
 "mac.record.transport.stop_mic_test" = "テスト停止";
 "mac.record.transport.stop_recording" = "録音停止";
 "mac.record.waveform_accessibility" = "2トラックリアルタイム波形";
+/* ui/record */
+"record.timer.a11y_label" = "録音経過時間";
+"record.waveform.a11y_label" = "リアルタイムオーディオ波形";
 "mac.settings.about.capabilities" = "プラットフォームと機能…";
 "mac.settings.about.section" = "情報と診断";
 "mac.settings.audio.input_mic" = "入力マイク";

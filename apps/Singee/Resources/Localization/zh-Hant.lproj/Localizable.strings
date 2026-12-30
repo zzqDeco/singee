@@ -769,6 +769,9 @@
 "mac.record.transport.stop_mic_test" = "停止試麥";
 "mac.record.transport.stop_recording" = "停止錄制";
 "mac.record.waveform_accessibility" = "雙軌實時波形";
+/* ui/record */
+"record.timer.a11y_label" = "已錄製時長";
+"record.waveform.a11y_label" = "實時音訊波形";
 "mac.settings.about.capabilities" = "平台與能力…";
 "mac.settings.about.section" = "關於與診斷";
 "mac.settings.audio.input_mic" = "輸入麥克風";
