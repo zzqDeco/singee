@@ -384,7 +384,7 @@ struct RecordView: View {
                             } label: {
                                 Label(L10n.tr("mac.record.file.ai_remove_vocals"), systemImage: "sparkles")
                             }
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(.singeePrimary)
                             .controlSize(.small)
                             .disabled(store.isRecording || store.isSeparatingStem)
                             .help(L10n.tr("mac.record.file.ai_remove_vocals_help"))
@@ -423,7 +423,7 @@ struct RecordView: View {
                     } label: {
                         Label(L10n.tr("mac.record.file.choose"), systemImage: "plus.circle.fill")
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.singeePrimary)
                     .controlSize(.regular)
                     .disabled(store.isRecording)
 
@@ -454,7 +454,7 @@ struct RecordView: View {
                 Button(L10n.tr("mac.record.notice.unmute_emergency")) {
                     store.clearEmergencyMute()
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.singeePrimary)
                 .controlSize(.small)
             }
         } else if store.health.inputDevice == nil || store.health.outputDevice == nil {
