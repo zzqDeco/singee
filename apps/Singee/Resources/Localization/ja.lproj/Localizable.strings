@@ -281,6 +281,14 @@
 "ios.projects.rename.title" = "プロジェクト名を変更";
 "ios.projects.renamed" = "プロジェクト名を変更しました。";
 "ios.projects.search_prompt" = "プロジェクトを検索…";
+/* ui/editor-ios */
+"editor.ios.accompaniment_advanced" = "詳細なアライメントとミックス";
+"editor.ios.export_summary" = "{0} またはレコード動画で書き出し可能";
+"editor.ios.solo_track_a11y" = "{0}をソロ再生";
+"editor.ios.unsolo_track_a11y" = "{0}のソロを解除";
+"editor.ios.vocal_advanced" = "詳細なボーカルパラメータ";
+"editor.ios.vocal_source_cleaned" = "AI クリーニング済み";
+"editor.ios.vocal_source_raw" = "元の録音";
 "ios.record.bgm_loaded" = "伴奏「{0}」（{1}）を読み込みました。";
 "ios.record.bgm_playback_volume_subtitle" = "歌唱時の試聴音量のみを調整します。録音される伴奏のレベルは変わりません";
 "ios.record.bgm_playback_volume_title" = "伴奏再生音量";
