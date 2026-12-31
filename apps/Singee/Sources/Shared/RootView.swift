@@ -7,15 +7,18 @@ struct RootView: View {
     private let coreVersion: String
     private let capabilities: PlatformCapabilities
     private let mlCapabilities: AppleMLCapabilities
+    private let embedsInNavigationStack: Bool
 
     init(
         bridge: any UniffiBridge = UniffiCoreBridge(),
         platform: TargetPlatform = .current,
-        mlCapabilities: AppleMLCapabilities = .current
+        mlCapabilities: AppleMLCapabilities = .current,
+        embedsInNavigationStack: Bool = true
     ) {
         self.coreVersion = bridge.coreVersion()
         self.capabilities = bridge.platformCapabilities(for: platform)
         self.mlCapabilities = mlCapabilities
+        self.embedsInNavigationStack = embedsInNavigationStack
     }
 
     private var activeAdapters: [AppleMLAdapterDescriptor] {
@@ -23,22 +26,30 @@ struct RootView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            List {
-                overviewSection
-                accompanimentModesSection
-                if !activeAdapters.isEmpty {
-                    appleMLSection
-                }
+        if embedsInNavigationStack {
+            NavigationStack {
+                diagnosticsList
             }
-            .navigationTitle(L10n.tr("shared.settings.diagnostics.title"))
-            #if os(iOS)
-            .listStyle(.insetGrouped)
-            .navigationBarTitleDisplayMode(.inline)
-            #else
-            .listStyle(.inset)
-            #endif
+        } else {
+            diagnosticsList
         }
+    }
+
+    private var diagnosticsList: some View {
+        List {
+            overviewSection
+            accompanimentModesSection
+            if !activeAdapters.isEmpty {
+                appleMLSection
+            }
+        }
+        .navigationTitle(L10n.tr("shared.settings.diagnostics.title"))
+        #if os(iOS)
+        .listStyle(.insetGrouped)
+        .navigationBarTitleDisplayMode(.inline)
+        #else
+        .listStyle(.inset)
+        #endif
     }
 
     private var overviewSection: some View {
@@ -56,7 +67,7 @@ struct RootView: View {
                 value: L10n.fmt("root.value.internal_format", capabilities.internalSampleRateHz / 1_000)
             )
             #if os(iOS)
-            LabeledContent(L10n.tr("ios.settings.internal_capture_label"), value: "iOS 27 ScreenCaptureKit")
+            LabeledContent(L10n.tr("root.label.ios_internal_capture"), value: "iOS 27 ScreenCaptureKit")
             #endif
             LabeledContent(L10n.tr("root.label.core_recording")) {
                 SingeeStatusBadge(

@@ -246,6 +246,10 @@ struct MultiTrackWaveformTimeline: View {
 
         let vocalTaskKey = "\(Self.fileStamp(for: vocalURL))|\(buckets)"
         let bgmTaskKey = "\(Self.fileStamp(for: bgmURL))|\(buckets)"
+        let minTrimSpan = min(0.25, max(safeDuration, 0.01))
+        let effectiveTrimStart = active ? min(max(trimStartSec.isFinite ? trimStartSec : 0, 0), max(0, safeDuration - minTrimSpan)) : 0
+        let rawTrimEnd = trimEndSec ?? safeDuration
+        let effectiveTrimEnd = active ? min(max(rawTrimEnd.isFinite ? rawTrimEnd : safeDuration, min(safeDuration, effectiveTrimStart + minTrimSpan)), safeDuration) : safeDuration
 
         GeometryReader { proxy in
             let width = max(proxy.size.width, 1)
@@ -265,10 +269,6 @@ struct MultiTrackWaveformTimeline: View {
                 height: lanesHeight / 2
             )
             let playheadX = progressFraction * width
-            let minTrimSpan = min(0.25, max(safeDuration, 0.01))
-            let effectiveTrimStart = active ? min(max(trimStartSec.isFinite ? trimStartSec : 0, 0), max(0, safeDuration - minTrimSpan)) : 0
-            let rawTrimEnd = trimEndSec ?? safeDuration
-            let effectiveTrimEnd = active ? min(max(rawTrimEnd.isFinite ? rawTrimEnd : safeDuration, min(safeDuration, effectiveTrimStart + minTrimSpan)), safeDuration) : safeDuration
             let hasVisualTrim = active && (isTrimEditing || effectiveTrimStart > 0.05 || effectiveTrimEnd < safeDuration - 0.05)
             let trimStartX = active ? CGFloat(effectiveTrimStart / safeDuration) * width : 0
             let trimEndX = active ? CGFloat(effectiveTrimEnd / safeDuration) * width : width
@@ -294,7 +294,7 @@ struct MultiTrackWaveformTimeline: View {
                         let tickColor = Color.primary.opacity(scheme == .dark ? 0.22 : 0.18)
                         let gridColor = Color.primary.opacity(scheme == .dark ? 0.045 : 0.04)
                         let labelColor = Color.secondary.opacity(0.85)
-                        let labelFont = Font.system(size: 9, weight: .medium, design: .monospaced)
+                        let labelFont = Font.system(size: 9, weight: .medium, design: .monospaced) // ds-allow: canvas timeline ruler tick label
 
                         var t = 0.0
                         while t <= safeDuration + 0.0001 {
@@ -631,22 +631,52 @@ struct MultiTrackWaveformTimeline: View {
         )
         .opacity(isEnabled ? 1.0 : SingeeOpacity.strong)
         .accessibilityRepresentation {
-            Slider(
-                value: Binding(
-                    get: { displayedTime },
-                    set: { newValue in
-                        guard active else { return }
-                        let clamped = min(max(newValue.isFinite ? newValue : 0, 0), safeDuration)
-                        dragTime = clamped
-                        onCommit(clamped)
-                    }
-                ),
-                in: 0...sliderMax
-            )
-            .disabled(!active)
-            .optionalTimelineAccessibilityIdentifier(seekAccessibilityId)
-            .accessibilityLabel(L10n.tr("shared.waveform.playback_progress"))
-            .accessibilityValue("\(Self.formatClock(displayedTime)) / \(Self.formatClock(safeDuration))")
+            VStack {
+                Slider(
+                    value: Binding(
+                        get: { displayedTime },
+                        set: { newValue in
+                            guard active else { return }
+                            let clamped = min(max(newValue.isFinite ? newValue : 0, 0), safeDuration)
+                            dragTime = clamped
+                            onCommit(clamped)
+                        }
+                    ),
+                    in: 0...sliderMax
+                )
+                .disabled(!active)
+                .optionalTimelineAccessibilityIdentifier(seekAccessibilityId)
+                .accessibilityLabel(L10n.tr("shared.waveform.playback_progress"))
+                .accessibilityValue("\(Self.formatClock(displayedTime)) / \(Self.formatClock(safeDuration))")
+
+                if active && isTrimEditing && (onChangeTrim != nil || onCommitTrim != nil) {
+                    Slider(
+                        value: Binding(
+                            get: { effectiveTrimStart },
+                            set: { newStart in
+                                let clamped = min(max(newStart.isFinite ? newStart : 0, 0), max(0, effectiveTrimEnd - minTrimSpan))
+                                onCommitTrim?(clamped, effectiveTrimEnd)
+                            }
+                        ),
+                        in: 0...sliderMax
+                    )
+                    .accessibilityLabel(L10n.tr("shared.trim.start_label"))
+                    .accessibilityValue(Self.formatClock(effectiveTrimStart))
+
+                    Slider(
+                        value: Binding(
+                            get: { effectiveTrimEnd },
+                            set: { newEnd in
+                                let clamped = min(max(newEnd.isFinite ? newEnd : safeDuration, min(safeDuration, effectiveTrimStart + minTrimSpan)), safeDuration)
+                                onCommitTrim?(effectiveTrimStart, clamped)
+                            }
+                        ),
+                        in: 0...sliderMax
+                    )
+                    .accessibilityLabel(L10n.tr("shared.trim.end_label"))
+                    .accessibilityValue(Self.formatClock(effectiveTrimEnd))
+                }
+            }
         }
         .task(id: vocalTaskKey) {
             guard let url = vocalURL else {

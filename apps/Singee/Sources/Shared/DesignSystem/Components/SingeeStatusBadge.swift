@@ -29,9 +29,9 @@ struct SingeeStatusBadge: View {
             switch self {
             case .neutral: .secondary
             case .brand: SingeeColor.brand
-            case .success: SingeeColor.success
-            case .warning: SingeeColor.warning
-            case .danger: SingeeColor.danger
+            case .success: SingeeColor.successText
+            case .warning: SingeeColor.warningText
+            case .danger: SingeeColor.dangerText
             case .vocal: SingeeColor.vocal
             case .bgm: SingeeColor.bgm
             }
@@ -41,9 +41,9 @@ struct SingeeStatusBadge: View {
             switch self {
             case .neutral: .secondary
             case .brand: SingeeColor.brand
-            case .success: SingeeColor.success
-            case .warning: SingeeColor.warning
-            case .danger: SingeeColor.danger
+            case .success: SingeeColor.successText
+            case .warning: SingeeColor.warningText
+            case .danger: SingeeColor.dangerText
             case .vocal: SingeeColor.vocalText
             case .bgm: SingeeColor.bgmText
             }
@@ -83,6 +83,7 @@ struct SingeeStatusBadge: View {
                 .singeeTextStyle(.captionEmphasized)
                 .monospacedDigit()
                 .foregroundStyle(kind.textColor)
+                .lineLimit(1)
         }
         .padding(.horizontal, SingeeSpacing.s)
         .padding(.vertical, SingeeSpacing.xs)

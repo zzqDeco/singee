@@ -22,7 +22,9 @@ All shared keys are named by **functional domain**, not by screen file or platfo
 | `feedback.*` | Tiered feedback copy: toasts, `SingeeIssue` titles/messages, recovery button titles, fatal alerts | `feedback.toast.project_renamed`, `feedback.issue.export_failed_detail`, `feedback.fatal.save_recording_detail` |
 | `track.*` | Canonical audio track identities | `track.vocal`, `track.bgm`, `track.dry_vocal` |
 | `preset.*` | Vocal polish presets | `preset.original`, `preset.natural`, `preset.pop_ktv`, `preset.studio`, `preset.warm_folk`, `preset.light_electro` |
-| `models.*` | Model pack metadata, install/license states, license terms, pack errors | `models.title`, `models.sheet_title`, `models.status.ready`, `models.action.accept_license` |
+| `models.*` | Model pack metadata, install/license states, license terms, pack errors | `models.title`, `models.action.download`, `models.status.ready`, `models.license.permissive` |
+| `root.*` | Shared platform diagnostics & capabilities sheet (`RootView`) | `root.section.platform_core`, `root.label.ios_internal_capture`, `root.badge.uniffi_linked` |
+| `shared.*` | Legacy cross-platform shared components (vinyl export, trim, waveform, model bundles, support links) | `shared.vinyl.export_done`, `shared.trim.start_label`, `shared.models.voxglue_bundle.name` |
 
 ### Formatting & Locale Parity Rules
 

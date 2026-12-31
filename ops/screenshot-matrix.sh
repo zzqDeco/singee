@@ -26,15 +26,36 @@ cd "${REPO_ROOT}"
 DERIVED_DATA="${REPO_ROOT}/.runtime/DerivedData-matrix"
 LOCK_DIR="/tmp/singee-xcodegen.lock"
 
-# Serialize xcodegen across concurrent agents sharing the main checkout.
+# Serialize xcodegen across concurrent agents sharing the main checkout,
+# with stale-PID recovery and a bounded wait timeout.
 echo "[screenshot-matrix] Generating Xcode project..."
-until mkdir "${LOCK_DIR}" 2>/dev/null; do sleep 2; done
+LOCK_PID_FILE="${LOCK_DIR}/pid"
+LOCK_WAIT_SECS=0
+LOCK_TIMEOUT_SECS=120
+until mkdir "${LOCK_DIR}" 2>/dev/null; do
+  if [[ -f "${LOCK_PID_FILE}" ]]; then
+    HOLDER_PID="$(cat "${LOCK_PID_FILE}" 2>/dev/null || true)"
+    if [[ -n "${HOLDER_PID}" ]] && ! kill -0 "${HOLDER_PID}" 2>/dev/null; then
+      echo "[screenshot-matrix] Reclaiming stale xcodegen lock from dead PID ${HOLDER_PID}..."
+      rm -rf "${LOCK_DIR}"
+      continue
+    fi
+  fi
+  if (( LOCK_WAIT_SECS >= LOCK_TIMEOUT_SECS )); then
+    echo "[screenshot-matrix] Timed out after ${LOCK_TIMEOUT_SECS}s waiting for ${LOCK_DIR}; reclaiming lock..." >&2
+    rm -rf "${LOCK_DIR}"
+    continue
+  fi
+  sleep 2
+  LOCK_WAIT_SECS=$((LOCK_WAIT_SECS + 2))
+done
+echo "$$" > "${LOCK_PID_FILE}"
 cleanup_lock() {
-  rmdir "${LOCK_DIR}" 2>/dev/null || true
+  rm -rf "${LOCK_DIR}" 2>/dev/null || true
 }
 trap cleanup_lock EXIT
 make xcodeproj
-rmdir "${LOCK_DIR}"
+cleanup_lock
 trap - EXIT
 
 # Pick an available iPhone simulator (prefer booted).

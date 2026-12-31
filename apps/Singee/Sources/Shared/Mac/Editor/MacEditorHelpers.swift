@@ -34,11 +34,11 @@ enum MacEditorFormatting {
         mixOriginalVocalMix: Double
     ) -> URL? {
         guard project.hasBgm else { return nil }
-        let bundleURL = URL(fileURLWithPath: project.bundlePath, isDirectory: true)
+        let bundleURL = AppleStudioBundlePaths.bundleURL(for: project)
         if project.hasBgmInstrumental && mixOriginalVocalMix < 0.5 {
-            return bundleURL.appendingPathComponent("render_cache/bgm_inst.wav")
+            return AppleStudioBundlePaths.bgmInstrumentalURL(bundleURL)
         }
-        return bundleURL.appendingPathComponent("bgm_raw.wav")
+        return AppleStudioBundlePaths.bgmRawURL(bundleURL)
     }
 }
 

@@ -14,7 +14,7 @@ import XCTest
 @Observable
 private final class MacMatrixState {
     var scheme: ColorScheme = .light
-    var dynamicType: DynamicTypeSize = .large
+    var canvasSize: NSSize = NSSize(width: 1280, height: 820)
     var token: Int = 0
 }
 
@@ -25,9 +25,10 @@ private struct MacMatrixWrapper<Content: View>: View {
 
     var body: some View {
         content()
+            .frame(width: state.canvasSize.width, height: state.canvasSize.height)
+            .background(state.scheme == .dark ? Color(nsColor: .windowBackgroundColor) : Color.white)
             .environment(\.colorScheme, state.scheme)
             .environment(\.locale, localeController.activeLocale)
-            .environment(\.dynamicTypeSize, state.dynamicType)
             .preferredColorScheme(state.scheme)
             .id("\(state.token)-\(localeController.revision)")
     }
@@ -35,15 +36,14 @@ private struct MacMatrixWrapper<Content: View>: View {
 
 /// Human-review screenshot matrix for macOS (decision D15).
 ///
-/// Renders core screens across `{light, dark} × {zh-Hans, en} × {default, .accessibility3}`
-/// at 1280×820 pt @2x (2560×1640 px) with NO pixel assertions.
+/// Renders core screens across `{light, dark} × {zh-Hans, en} × {default (1280×820), compact (960×720)}`
+/// at @2x with NO pixel assertions.
 /// Uses `NSWindow` + `NSHostingView` (`cacheDisplay`) instead of `ImageRenderer` because
 /// SwiftUI `ImageRenderer` emits prohibition placeholders for AppKit-backed controls
 /// (`Menu`, `Picker`, `Toggle`, `TextField`, `ScrollView`) and traps on `AppKitTabView`.
 /// Gated behind `SINGEE_SCREENSHOTS=1`.
 @MainActor
 final class SingeeMacScreenshotMatrixTests: XCTestCase {
-    private static let canvasSize = NSSize(width: 1280, height: 820)
     private static let renderScale: Int = 2
 
     private static let schemes: [(name: String, value: ColorScheme, appearance: SingeeAppearanceMode, nsAppearance: NSAppearance.Name)] = [
@@ -54,9 +54,9 @@ final class SingeeMacScreenshotMatrixTests: XCTestCase {
         ("zh-Hans", .zhHans),
         ("en", .en),
     ]
-    private static let dynamicTypes: [(name: String, value: DynamicTypeSize)] = [
-        ("default", .large),
-        ("ax3", .accessibility3),
+    private static let windowSizes: [(name: String, size: NSSize)] = [
+        ("default", NSSize(width: 1280, height: 820)),
+        ("compact", NSSize(width: 960, height: 720)),
     ]
 
     private func requireScreenshotMode() throws {
@@ -100,9 +100,15 @@ final class SingeeMacScreenshotMatrixTests: XCTestCase {
 
         let defaults = UserDefaults.standard
         let priorAppearance = defaults.object(forKey: SingeeAppearanceMode.storageKey)
+        let priorLanguage = defaults.string(forKey: SingeeAppLanguage.storageKey)
 
         defer {
-            SingeeLocaleController.shared.setLanguage(.system)
+            if let priorLanguage {
+                SingeeLocaleController.shared.setLanguage(SingeeAppLanguage(rawValue: priorLanguage) ?? .system)
+            } else {
+                SingeeLocaleController.shared.setLanguage(.system)
+                defaults.removeObject(forKey: SingeeAppLanguage.storageKey)
+            }
             if let priorAppearance {
                 defaults.set(priorAppearance, forKey: SingeeAppearanceMode.storageKey)
             } else {
@@ -174,17 +180,17 @@ final class SingeeMacScreenshotMatrixTests: XCTestCase {
         ]
 
         var generatedByScreen: [String: [String]] = [:]
-        let bounds = NSRect(origin: .zero, size: Self.canvasSize)
+        let initialBounds = NSRect(origin: .zero, size: Self.windowSizes[0].size)
 
         let window = NSWindow(
-            contentRect: bounds,
+            contentRect: initialBounds,
             styleMask: [.borderless],
             backing: .buffered,
             defer: false
         )
         window.isReleasedWhenClosed = false
         window.hasShadow = false
-        window.setFrame(bounds, display: false)
+        window.setFrame(initialBounds, display: false)
         defer { window.close() }
 
         for screen in screens {
@@ -195,11 +201,9 @@ final class SingeeMacScreenshotMatrixTests: XCTestCase {
             let hosting = NSHostingView(
                 rootView: MacMatrixWrapper(state: state) {
                     built.view
-                        .frame(width: Self.canvasSize.width, height: Self.canvasSize.height)
-                        .background(state.scheme == .dark ? Color(nsColor: .windowBackgroundColor) : Color.white)
                 }
             )
-            hosting.frame = bounds
+            hosting.frame = initialBounds
             window.contentView = hosting
             window.orderBack(nil)
 
@@ -214,9 +218,12 @@ final class SingeeMacScreenshotMatrixTests: XCTestCase {
                     SingeeLocaleController.shared.setLanguage(locale.language)
                     built.store.refreshLocalizedIdleStrings()
 
-                    for dt in Self.dynamicTypes {
+                    for winSize in Self.windowSizes {
+                        let bounds = NSRect(origin: .zero, size: winSize.size)
+                        window.setFrame(bounds, display: false)
+                        hosting.frame = bounds
                         state.scheme = scheme.value
-                        state.dynamicType = dt.value
+                        state.canvasSize = winSize.size
                         state.token &+= 1
 
                         hosting.needsLayout = true
@@ -226,8 +233,8 @@ final class SingeeMacScreenshotMatrixTests: XCTestCase {
 
                         guard let rep = NSBitmapImageRep(
                             bitmapDataPlanes: nil,
-                            pixelsWide: Int(Self.canvasSize.width) * Self.renderScale,
-                            pixelsHigh: Int(Self.canvasSize.height) * Self.renderScale,
+                            pixelsWide: Int(winSize.size.width) * Self.renderScale,
+                            pixelsHigh: Int(winSize.size.height) * Self.renderScale,
                             bitsPerSample: 8,
                             samplesPerPixel: 4,
                             hasAlpha: true,
@@ -236,19 +243,19 @@ final class SingeeMacScreenshotMatrixTests: XCTestCase {
                             bytesPerRow: 0,
                             bitsPerPixel: 0
                         ) else {
-                            XCTFail("Failed to allocate bitmap rep for macos/\(screen.name)__\(scheme.name)__\(locale.name)__\(dt.name)")
+                            XCTFail("Failed to allocate bitmap rep for macos/\(screen.name)__\(scheme.name)__\(locale.name)__\(winSize.name)")
                             continue
                         }
-                        rep.size = Self.canvasSize
+                        rep.size = winSize.size
 
                         hosting.cacheDisplay(in: bounds, to: rep)
 
                         guard let pngData = rep.representation(using: .png, properties: [:]), !pngData.isEmpty else {
-                            XCTFail("Failed to encode PNG for macos/\(screen.name)__\(scheme.name)__\(locale.name)__\(dt.name)")
+                            XCTFail("Failed to encode PNG for macos/\(screen.name)__\(scheme.name)__\(locale.name)__\(winSize.name)")
                             continue
                         }
 
-                        let filename = "\(screen.name)__\(scheme.name)__\(locale.name)__\(dt.name).png"
+                        let filename = "\(screen.name)__\(scheme.name)__\(locale.name)__\(winSize.name).png"
                         let outURL = outDir.appendingPathComponent(filename)
                         try pngData.write(to: outURL)
                         screenFiles.append(filename)
@@ -369,7 +376,7 @@ final class SingeeMacScreenshotMatrixTests: XCTestCase {
         </head>
         <body>
           <h1>Singee \(platform) Screenshot Matrix</h1>
-          <p>Human-review visual matrix (no pixel assertions): light/dark × zh-Hans/en × default/.accessibility3.</p>
+          <p>Human-review visual matrix (no pixel assertions): light/dark × zh-Hans/en × default (1280×820) / compact (960×720).</p>
           <h2>Rendered Screens</h2>
           <ul>
         \(items)  </ul>

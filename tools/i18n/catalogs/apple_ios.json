@@ -710,15 +710,6 @@
     "fr": "Impossible de sauvegarder l'enregistrement. Vérifiez l'espace de stockage.",
     "de": "Aufnahme konnte nicht gesichert werden. Bitte freien Speicherplatz prüfen."
   },
-  "ios.error.start_broadcast_before_record": {
-    "zh-Hans": "请先点击右下角「开启内录」，在系统弹窗中确认共享音频后再开始录制。",
-    "zh-Hant": "請先點選右下角「開啓內錄」，在系統彈窗中確認共享音訊後再開始錄製。",
-    "en": "Tap Start Capture in the bottom-right corner and confirm audio sharing in the system prompt before recording.",
-    "ja": "右下の「内録開始」をタップし、システムダイアログで音声共有を確認してから録音を開始してください。",
-    "ko": "오른쪽 아래 「내녹음 시작」을 눌러 시스템 팝업에서 오디오 공유를 확인한 뒤 녹음을 시작하세요.",
-    "fr": "Touchez Capture en bas à droite et confirmez le partage audio dans la fenêtre système avant d'enregistrer.",
-    "de": "Tippe unten rechts auf „Aufnehmen“ und bestätige die Audiofreigabe im Systemdialog, bevor du aufnimmst."
-  },
   "ios.error.stem.generic": {
     "zh-Hans": "离线伴奏分离未能完成，请稍后重试。",
     "zh-Hant": "離線伴奏分離未能完成，請稍後重試。",
@@ -899,15 +890,6 @@
     "fr": "Niveaux équilibrés automatiquement : Voix {0}, Accompagnement {1}.",
     "de": "Pegel automatisch abgeglichen: Gesang {0}, Begleitung {1}."
   },
-  "ios.mix.fine_tune": {
-    "zh-Hans": "微调",
-    "zh-Hant": "微調",
-    "en": "Adjust",
-    "ja": "微調整",
-    "ko": "미세 조정",
-    "fr": "Ajuster",
-    "de": "Fein"
-  },
   "ios.mix.keep_original_vocal": {
     "zh-Hans": "保留原唱",
     "zh-Hant": "保留原唱",
@@ -1070,15 +1052,6 @@
     "fr": "Options avancées",
     "de": "Erweiterte Optionen"
   },
-  "ios.model_pack.core_independence_body": {
-    "zh-Hans": "低延迟耳返、分轨录音、混音、自动修音与导出完全内置，移除任何模型包均不会隐藏或损坏已保存作品。",
-    "zh-Hant": "低延遲耳返、分軌錄音、混音、自動修音與匯出完全內置，移除任何模型包均不會隱藏或損壞已儲存作品。",
-    "en": "Low-latency monitoring, split-track recording, mixing, auto pitch correction, and export are built in. Removing any pack never hides or damages saved projects.",
-    "ja": "低遅延モニター（耳返し）、分トラック録音、ミックス、自動ピッチ補正、書き出しは完全内蔵です。モデルを削除しても保存済みプロジェクトには影響しません。",
-    "ko": "저지연 실시간 모니터, 분리 트랙 녹음, 믹싱, 자동 음정 보정 및 내보내기는 기본 내장되어 있으며, 모델 팩을 제거해도 저장된 프로젝트에 영향을 주지 않습니다.",
-    "fr": "Le retour casque faible latence, l'enregistrement multipiste, le mixage, la correction de hauteur et l'export sont intégrés. Supprimer un pack n'affecte jamais vos projets.",
-    "de": "Latenzarmes Live-Monitoring, Mehrspuraufnahme, Mixing, Tonhöhenkorrektur und Export sind fest integriert. Das Entfernen von Paketen beeinträchtigt niemals gespeicherte Projekte."
-  },
   "ios.model_pack.core_independence_title": {
     "zh-Hans": "零模型包也可完整使用核心功能",
     "zh-Hant": "零模型包也可完整使用核心功能",
@@ -1087,15 +1060,6 @@
     "ko": "모델 팩 없이도 모든 핵심 기능 사용 가능",
     "fr": "Fonctions essentielles complètes sans pack de modèles",
     "de": "Volle Kernfunktionen auch ohne Modellpakete"
-  },
-  "ios.model_pack.download_button": {
-    "zh-Hans": "下载",
-    "zh-Hant": "下載",
-    "en": "Download",
-    "ja": "ダウンロード",
-    "ko": "다운로드",
-    "fr": "Télécharger",
-    "de": "Laden"
   },
   "ios.model_pack.import_button": {
     "zh-Hans": "导入 .aimodel / 文件夹",
@@ -1123,15 +1087,6 @@
     "ko": "모델을 가져왔습니다. 모델 관리에서 약관을 확인하고 「동의하고 활성화」를 눌러 주세요.",
     "fr": "Modèle importé. Lisez la licence dans la gestion des modèles puis touchez Accepter la licence et activer.",
     "de": "Modell importiert. Prüfe die Lizenz in der Modellverwaltung und tippe auf „Lizenz akzeptieren & aktivieren“."
-  },
-  "ios.model_pack.pending_license_notice": {
-    "zh-Hans": "模型已导入，启用前请确认已阅读并同意上方权重许可与署名条款。",
-    "zh-Hant": "模型已匯入，啓用前請確認已閱讀並同意上方權重許可與署名條款。",
-    "en": "Model imported. Please review and accept the weights license and attribution terms above before enabling.",
-    "ja": "モデルを読み込みました。有効にする前に、上記のライセンスとクレジット表記をご確認のうえ同意してください。",
-    "ko": "모델을 가져왔습니다. 활성화하기 전에 위의 가중치 라이선스 및 저작자 표시 약관을 확인하고 동의해 주세요.",
-    "fr": "Modèle importé. Veuillez lire et accepter la licence des poids et l'attribution ci-dessus avant de l'activer.",
-    "de": "Modell importiert. Bitte lies und akzeptiere oben die Gewichtslizenz und Namensnennung, bevor du es aktivierst."
   },
   "ios.model_pack.prestaged_detected": {
     "zh-Hans": "已在「文件 → Singee → Models」检测到预置模型包，请在模型管理中确认许可后启用。",
@@ -1195,15 +1150,6 @@
     "ko": "변환된 모델을 「파일 → 나의 iPhone → Singee → Models/<모델 ID>/」에 넣은 뒤 아래를 눌러 감지하고 라이선스를 확인하세요.",
     "fr": "Placez les modèles convertis dans Fichiers → Sur mon iPhone → Singee → Models/<ID du modèle>/, puis touchez ci-dessous pour les détecter avant validation de la licence.",
     "de": "Lege konvertierte Modelle unter Dateien → Auf meinem iPhone → Singee → Models/<Modell-ID>/ ab und tippe unten zum Erkennen vor der Lizenzbestätigung."
-  },
-  "ios.model_pack.scan_title": {
-    "zh-Hans": "从「文件」预置目录扫描",
-    "zh-Hant": "從「檔案」預置目錄掃描",
-    "en": "Scan Pre-Staged Folder in Files",
-    "ja": "「ファイル」の配置フォルダをスキャン",
-    "ko": "「파일」 사전 배치 폴더 스캔",
-    "fr": "Scanner le dossier préchargé dans Fichiers",
-    "de": "Vorbereiteten Ordner in „Dateien“ scannen"
   },
   "ios.model_pack.scanning": {
     "zh-Hans": "正在扫描…",
@@ -1529,24 +1475,6 @@
     "fr": "Régler le volume de lecture de l'accompagnement local",
     "de": "Wiedergabelautstärke der lokalen Begleitung anpassen"
   },
-  "ios.record.broadcast_idle_hint": {
-    "zh-Hans": "点右下角开启内录，切到音乐 App 播放伴奏即可跟唱",
-    "zh-Hant": "點右下角開啓內錄，切到音樂 App 播放伴奏即可跟唱",
-    "en": "Tap Start Capture below, then play a backing track in your music app",
-    "ja": "右下の「内録開始」をタップし、音楽アプリで伴奏を再生して歌えます",
-    "ko": "오른쪽 아래 내녹음 시작을 누른 뒤 음악 앱에서 반주를 재생하세요",
-    "fr": "Touchez Démarrer la capture en bas à droite, puis lancez votre app musique",
-    "de": "Unten rechts Aufnahme starten, dann Begleitung in einer Musik-App abspielen"
-  },
-  "ios.record.broadcast_ready_hint": {
-    "zh-Hans": "系统内录已就绪，切到音乐或视频 App 播放伴奏",
-    "zh-Hant": "系統內錄已就緒，切到音樂或視頻 App 播放伴奏",
-    "en": "System capture ready — switch to a music or video app to play backing track",
-    "ja": "システム内録の準備完了。音楽や動画アプリで伴奏を再生してください",
-    "ko": "시스템 내녹음 준비 완료 — 음악 또는 동영상 앱에서 반주를 재생하세요",
-    "fr": "Capture système prête — lancez l'accompagnement dans une app musique ou vidéo",
-    "de": "Systemaufnahme bereit — Begleitung in einer Musik- oder Video-App abspielen"
-  },
   "ios.record.external_vocal_only_hint": {
     "zh-Hans": "后台播放任意音乐 App，仅录制纯净人声干轨",
     "zh-Hant": "後台播放任意音樂 App，僅錄製純淨人聲乾軌",
@@ -1646,24 +1574,6 @@
     "fr": "Enregistrement sauvegardé, mais une erreur partielle d'écriture s'est produite. Veuillez vérifier l'écoute.",
     "de": "Aufnahme gesichert, aber ein teilweiser Schreibfehler ist aufgetreten. Bitte Wiedergabe prüfen."
   },
-  "ios.record.start_internal_capture": {
-    "zh-Hans": "开启内录",
-    "zh-Hant": "開啓內錄",
-    "en": "Start Capture",
-    "ja": "内録開始",
-    "ko": "내녹음 시작",
-    "fr": "Capture",
-    "de": "Aufnehmen"
-  },
-  "ios.record.start_internal_capture_a11y": {
-    "zh-Hans": "开启系统内录",
-    "zh-Hant": "開啓系統內錄",
-    "en": "Start system audio capture",
-    "ja": "システム内録を開始",
-    "ko": "시스템 내부 녹음 시작",
-    "fr": "Démarrer la capture audio système",
-    "de": "System-Audioaufnahme starten"
-  },
   "ios.record.start_recording_a11y": {
     "zh-Hans": "开始录音",
     "zh-Hant": "開始錄音",
@@ -1690,24 +1600,6 @@
     "ko": "녹음 중",
     "fr": "Enregistrement",
     "de": "Aufnahme läuft"
-  },
-  "ios.record.stop_internal_capture": {
-    "zh-Hans": "停止内录",
-    "zh-Hant": "停止內錄",
-    "en": "Stop Capture",
-    "ja": "内録停止",
-    "ko": "내녹음 중지",
-    "fr": "Arrêter",
-    "de": "Stoppen"
-  },
-  "ios.record.stop_internal_capture_a11y": {
-    "zh-Hans": "停止系统内录",
-    "zh-Hant": "停止系統內錄",
-    "en": "Stop system audio capture",
-    "ja": "システム内録を停止",
-    "ko": "시스템 내부 녹음 중지",
-    "fr": "Arrêter la capture audio système",
-    "de": "System-Audioaufnahme stoppen"
   },
   "ios.record.stop_recording_a11y": {
     "zh-Hans": "停止录音",
@@ -1781,24 +1673,6 @@
     "fr": "Le retour casque est désactivé sur mobile pour éviter l'effet Larsen et la latence Bluetooth ; les pistes brutes restent sans perte.",
     "de": "Live-Monitoring ist mobil deaktiviert, um Rückkopplungen und Bluetooth-Latenz zu vermeiden; Rohspuren bleiben stets verlustfrei."
   },
-  "ios.settings.capture_spec_label": {
-    "zh-Hans": "音频采集规格",
-    "zh-Hant": "音訊採集規格",
-    "en": "Capture Format",
-    "ja": "収録フォーマット",
-    "ko": "오디오 녹음 규격",
-    "fr": "Format de capture",
-    "de": "Aufnahmeformat"
-  },
-  "ios.settings.capture_spec_value": {
-    "zh-Hans": "48 kHz / 32-bit Float 双轨无损",
-    "zh-Hant": "48 kHz / 32-bit Float 雙軌無損",
-    "en": "48 kHz / 32-bit Float Lossless Dual-Track",
-    "ja": "48 kHz / 32-bit Float デュアルトラック無圧縮",
-    "ko": "48 kHz / 32-bit Float 듀얼 트랙 무손실",
-    "fr": "48 kHz / 32 bits flottants double piste sans perte",
-    "de": "48 kHz / 32-Bit Float verlustfrei, zweispurig"
-  },
   "ios.settings.current_audio_route": {
     "zh-Hans": "当前音频路由",
     "zh-Hant": "當前音訊路由",
@@ -1826,33 +1700,6 @@
     "fr": "Nettoyage IA des fuites haut-parleur",
     "de": "KI-Restbereinigung bei Übersprechen"
   },
-  "ios.settings.internal_capture_label": {
-    "zh-Hans": "伴奏内录方案",
-    "zh-Hant": "伴奏內錄方案",
-    "en": "Backing Capture Engine",
-    "ja": "伴奏内部録音方式",
-    "ko": "반주 내부 녹음 방식",
-    "fr": "Capture de l'accompagnement",
-    "de": "Begleitaufnahme-Engine"
-  },
-  "ios.settings.manage_model_packs": {
-    "zh-Hans": "管理离线 AI 模型包",
-    "zh-Hant": "管理離線 AI 模型包",
-    "en": "Manage Offline AI Model Packs",
-    "ja": "オフライン AI モデルパックを管理",
-    "ko": "오프라인 AI 모델 팩 관리",
-    "fr": "Gérer les packs IA hors ligne",
-    "de": "Offline-KI-Modellpakete verwalten"
-  },
-  "ios.settings.model_status.import_failed": {
-    "zh-Hans": "导入失败",
-    "zh-Hant": "匯入失敗",
-    "en": "Import Failed",
-    "ja": "読み込み失敗",
-    "ko": "가져오기 실패",
-    "fr": "Échec de l'import",
-    "de": "Import fehlgeschlagen"
-  },
   "ios.settings.offline_ai_manage_subtitle": {
     "zh-Hans": "伴奏人声分离 · 人声降噪 · VoxGlue v5 智能混音",
     "zh-Hant": "伴奏人聲分離 · 人聲降噪 · VoxGlue v5 智慧混音",
@@ -1862,15 +1709,6 @@
     "fr": "Séparation vocale · Débruitage · Mixage VoxGlue v5",
     "de": "Stimm-Trennung · Entrauschen · VoxGlue v5 Smart-Mix"
   },
-  "ios.settings.offline_models_footer": {
-    "zh-Hans": "零模型包也可完整使用录音、混音、自动修音与导出；移除模型不会影响已保存作品。",
-    "zh-Hant": "零模型包也可完整使用錄音、混音、自動修音與匯出；移除模型不會影響已儲存作品。",
-    "en": "Recording, mixing, auto pitch correction, and export work completely without model packs; removing models never affects saved projects.",
-    "ja": "モデルパックなしでも録音・ミックス・自動ピッチ補正・書き出しをすべて利用できます。モデルを削除しても保存済みプロジェクトには影響しません。",
-    "ko": "모델 팩 없이도 녹음, 믹싱, 자동 음정 보정 및 내보내기를 모두 사용할 수 있으며, 모델을 제거해도 저장된 프로젝트에 영향을 주지 않습니다.",
-    "fr": "Enregistrement, mixage, correction de hauteur et export fonctionnent intégralement sans pack de modèles ; supprimer un modèle n'affecte pas vos projets.",
-    "de": "Aufnahme, Mixing, Tonhöhenkorrektur und Export funktionieren vollständig ohne Modellpakete; das Entfernen wirkt sich nicht auf gespeicherte Projekte aus."
-  },
   "ios.settings.pending_license_count": {
     "zh-Hans": "{0} 待确认",
     "zh-Hant": "{0} 待確認",
@@ -1879,59 +1717,5 @@
     "ko": "{0}개 확인 대기",
     "fr": "{0} en attente",
     "de": "{0} ausstehend"
-  },
-  "ios.settings.platform_capabilities": {
-    "zh-Hans": "平台与 Apple 27 ML 能力",
-    "zh-Hant": "平台與 Apple 27 ML 能力",
-    "en": "Platform & Apple 27 ML Capabilities",
-    "ja": "プラットフォームと Apple 27 ML 機能",
-    "ko": "플랫폼 및 Apple 27 ML 기능",
-    "fr": "Plateforme et capacités Apple 27 ML",
-    "de": "Plattform & Apple 27 ML-Fähigkeiten"
-  },
-  "ios.settings.saved_projects": {
-    "zh-Hans": "已保存作品",
-    "zh-Hant": "已儲存作品",
-    "en": "Saved Projects",
-    "ja": "保存済みプロジェクト",
-    "ko": "저장된 프로젝트",
-    "fr": "Projets enregistrés",
-    "de": "Gespeicherte Projekte"
-  },
-  "ios.settings.saved_projects_count": {
-    "zh-Hans": "{0} 首",
-    "zh-Hant": "{0} 首",
-    "en": "{0}",
-    "ja": "{0} 件",
-    "ko": "{0}개",
-    "fr": "{0}",
-    "de": "{0}"
-  },
-  "ios.settings.scan_prestaged_models": {
-    "zh-Hans": "扫描「文件」预置模型目录",
-    "zh-Hant": "掃描「檔案」預置模型目錄",
-    "en": "Scan Pre-Staged Models in Files",
-    "ja": "「ファイル」の配置済みモデルをスキャン",
-    "ko": "「파일」 사전 배치 모델 폴더 스캔",
-    "fr": "Scanner les modèles préchargés dans Fichiers",
-    "de": "Vorbereitete Modelle in „Dateien“ scannen"
-  },
-  "ios.settings.section.about": {
-    "zh-Hans": "关于与能力",
-    "zh-Hant": "關於與能力",
-    "en": "About & Capabilities",
-    "ja": "情報と機能",
-    "ko": "정보 및 기능",
-    "fr": "À propos et capacités",
-    "de": "Über & Fähigkeiten"
-  },
-  "ios.settings.section.audio_route": {
-    "zh-Hans": "音频与路由状态",
-    "zh-Hant": "音訊與路由狀態",
-    "en": "Audio & Route Status",
-    "ja": "オーディオとルート状態",
-    "ko": "오디오 및 라우팅 상태",
-    "fr": "Audio et routage",
-    "de": "Audio- & Routing-Status"
   }
 }

@@ -70,6 +70,19 @@ struct SingeeSheetScaffold<Content: View>: View {
                 }
             #else
             VStack(spacing: 0) {
+                if !title.isEmpty {
+                    HStack {
+                        Text(title)
+                            .singeeTextStyle(.sectionTitle)
+                            .foregroundStyle(.primary)
+                        Spacer(minLength: SingeeSpacing.s)
+                    }
+                    .padding(.horizontal, SingeeSpacing.l)
+                    .padding(.vertical, SingeeSpacing.m)
+
+                    Divider()
+                }
+
                 content
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
 
@@ -116,8 +129,15 @@ struct SingeeSheetScaffold<Content: View>: View {
     @ViewBuilder
     private func primaryButton(_ sheetAction: SingeeSheetAction) -> some View {
         if sheetAction.role == .destructive {
+            #if os(macOS)
+            let button = Button(sheetAction.title, role: .destructive, action: sheetAction.action)
+                .buttonStyle(.borderedProminent)
+                .tint(SingeeColor.danger)
+                .disabled(!sheetAction.isEnabled)
+            #else
             let button = Button(sheetAction.title, role: .destructive, action: sheetAction.action)
                 .disabled(!sheetAction.isEnabled)
+            #endif
             if let id = sheetAction.accessibilityIdentifier {
                 button.accessibilityIdentifier(id)
             } else {
@@ -125,17 +145,10 @@ struct SingeeSheetScaffold<Content: View>: View {
             }
         } else {
             #if os(iOS)
-            let button = Button(action: sheetAction.action) {
-                Text(sheetAction.title)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(
-                        sheetAction.isEnabled
-                            ? SingeeColor.brand
-                            : SingeeColor.brand.opacity(SingeeOpacity.disabled)
-                    )
-            }
-            .buttonStyle(.plain)
-            .disabled(!sheetAction.isEnabled)
+            let button = Button(sheetAction.title, action: sheetAction.action)
+                .fontWeight(.semibold)
+                .tint(SingeeColor.brand)
+                .disabled(!sheetAction.isEnabled)
             #else
             let button = Button(sheetAction.title, action: sheetAction.action)
                 .buttonStyle(.singeePrimary)

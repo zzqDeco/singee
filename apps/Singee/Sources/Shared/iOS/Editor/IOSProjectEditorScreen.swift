@@ -126,21 +126,23 @@ struct IOSProjectEditorScreen: View {
 
             Divider()
 
-            if project.hasBgm {
+            if project.hasBgm && store.supportsCoreAI {
                 Button {
                     store.separateSelectedProjectBgm()
                 } label: {
                     Label(L10n.tr("ios.editor.menu.separate_bgm"), systemImage: "waveform.badge.minus")
                 }
-                .disabled(store.isSeparatingStem || store.isExporting)
+                .disabled(store.isSeparatingStem || store.isExporting || store.isExportingVinylVideo || store.isRecording)
             }
 
-            Button {
-                store.extractCleanVocalForSelectedProject()
-            } label: {
-                Label(L10n.tr("ios.editor.menu.extract_clean_vocal"), systemImage: "sparkles")
+            if project.hasBgm || store.supportsCoreAI {
+                Button {
+                    store.extractCleanVocalForSelectedProject()
+                } label: {
+                    Label(L10n.tr("ios.editor.menu.extract_clean_vocal"), systemImage: "sparkles")
+                }
+                .disabled(store.isCancellingEcho || store.isExporting || store.isExportingVinylVideo || store.isRecording)
             }
-            .disabled(store.isCancellingEcho || store.isExporting)
 
             Divider()
 

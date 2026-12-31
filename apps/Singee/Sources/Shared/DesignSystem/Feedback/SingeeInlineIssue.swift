@@ -24,8 +24,8 @@ struct SingeeInlineIssue: View {
 
     private var accentColor: Color {
         switch issue.severity {
-        case .warning: SingeeColor.warning
-        case .error: SingeeColor.danger
+        case .warning: SingeeColor.warningText
+        case .error: SingeeColor.dangerText
         }
     }
 
@@ -81,11 +81,21 @@ struct SingeeInlineIssue: View {
             }
 
             if let recovery = issue.recovery {
+                #if os(iOS)
+                let recoveryButton = Button {
+                    onAction(recovery)
+                } label: {
+                    Text(recovery.title)
+                        .frame(minHeight: SingeeSpacing.xxl + SingeeSpacing.m)
+                }
+                .buttonStyle(.bordered)
+                #else
                 let recoveryButton = Button(recovery.title) {
                     onAction(recovery)
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
+                #endif
 
                 if let actionAccessibilityIdentifier {
                     recoveryButton.accessibilityIdentifier(actionAccessibilityIdentifier)

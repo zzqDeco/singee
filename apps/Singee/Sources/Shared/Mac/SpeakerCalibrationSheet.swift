@@ -14,7 +14,7 @@ struct SpeakerCalibrationSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        SingeeSheetScaffold(title: L10n.tr("mac.calibration.title")) {
+        SingeeSheetScaffold(title: "") {
             VStack(spacing: 0) {
                 VStack(alignment: .leading, spacing: SingeeSpacing.m) {
                     HStack(alignment: .top, spacing: SingeeSpacing.m) {
@@ -157,7 +157,7 @@ struct SpeakerCalibrationSheet: View {
                     metricItem(
                         title: L10n.tr("mac.calibration.metric.erle"),
                         value: String(format: "%.1f dB", summary.erleTotalDb),
-                        tint: SingeeColor.success
+                        tint: SingeeColor.successText
                     )
                     metricItem(
                         title: L10n.tr("mac.calibration.metric.delay"),

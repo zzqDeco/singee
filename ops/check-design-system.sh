@@ -29,6 +29,7 @@ RULES_ORDER = [
     "DS007",
     "DS008",
     "DS009",
+    "DS010",
     "L10N001",
 ]
 
@@ -37,13 +38,13 @@ ALLOWED_SPACING_VALUES = {0.0, 2.0, 4.0, 8.0, 12.0, 16.0, 24.0, 32.0}
 SWIFT_RULE_SPECS: list[tuple[str, re.Pattern[str], str]] = [
     (
         "DS001",
-        re.compile(r"\bcornerRadius:\s*[0-9]+(?:\.[0-9]+)?"),
+        re.compile(r"\bcornerRadius:\s*[0-9]+(?:\.[0-9]+)?|\.cornerRadius\(\s*[0-9]+(?:\.[0-9]+)?"),
         "literal cornerRadius is forbidden; use SingeeRadius tokens",
     ),
     (
         "DS002",
-        re.compile(r"\.font\(\s*\.system\(\s*size:"),
-        "literal .font(.system(size:)) is forbidden; use singeeTextStyle(_:) or semantic text styles",
+        re.compile(r"(?:\.font\(\s*|Font)\.system\(\s*size:"),
+        "literal .font(.system(size:)) / Font.system(size:) is forbidden; use singeeTextStyle(_:) or semantic text styles",
     ),
     (
         "DS003",
@@ -57,13 +58,13 @@ SWIFT_RULE_SPECS: list[tuple[str, re.Pattern[str], str]] = [
     ),
     (
         "DS005",
-        re.compile(r"\bColor\.(?:white|black)\.opacity\("),
-        "hardcoded Color.white/black.opacity(...) is forbidden; use SingeeColor or SingeeOpacity tokens",
+        re.compile(r"(?:\bColor|(?<![\w.]))\.(?:white|black)\.opacity\("),
+        "hardcoded white/black .opacity(...) is forbidden; use SingeeColor or SingeeOpacity tokens",
     ),
     (
         "DS006",
-        re.compile(r"\bColor\(\s*red:"),
-        "hardcoded Color(red:...) is forbidden; use SingeeColor tokens",
+        re.compile(r"\bColor\(\s*(?:red:|white:|hue:|\.sRGB\b|\.displayP3\b)|(?<![\w])\.purple\b"),
+        "hardcoded Color(red:/white:/hue:/.sRGB/.displayP3) or raw .purple is forbidden; use SingeeColor tokens",
     ),
     (
         "DS007",
@@ -84,6 +85,8 @@ SWIFT_RULE_SPECS: list[tuple[str, re.Pattern[str], str]] = [
 
 DS_ALLOW_RE = re.compile(r"\bds-allow\b(?!-)(.*)$")
 DS_ALLOW_REASON_RE = re.compile(r"^\s*:\s*(.*)$")
+SHELL_FILE_RE = re.compile(r"(?:SettingsView|ProjectList.*|ProjectRow|ModelPackSheet)\.swift$")
+STAGE_TOKEN_RE = re.compile(r"\bSingeeColor\.stage\w*\b|\.singeeStageSurface\s*\(")
 
 
 @dataclass(frozen=True)
@@ -413,6 +416,21 @@ def scan_swift_file(path: pathlib.Path, display_path: str) -> list[Violation]:
                 )
             )
 
+    if SHELL_FILE_RE.search(path.name):
+        for match in STAGE_TOKEN_RE.finditer(cleaned):
+            start_line = cleaned.count("\n", 0, match.start()) + 1
+            end_line = cleaned.count("\n", 0, match.end()) + 1
+            if start_line in waived_lines or end_line in waived_lines:
+                continue
+            violations.append(
+                Violation(
+                    file=display_path,
+                    line=start_line,
+                    rule="DS010",
+                    message="stage surface/color token is forbidden in shell view; use native system surfaces",
+                )
+            )
+
     return violations
 
 
@@ -454,7 +472,19 @@ def scan_localizable_strings(path: pathlib.Path, display_path: str) -> list[Viol
                 break
         return pos
 
-    def read_quoted(pos: int) -> tuple[str, int]:
+    syntax_errors: list[tuple[int, str]] = []
+
+    def skip_to_recovery(pos: int) -> int:
+        nonlocal line_no
+        while pos < n and source[pos] not in (";", "\n"):
+            pos += 1
+        if pos < n:
+            if source[pos] == "\n":
+                line_no += 1
+            pos += 1
+        return pos
+
+    def read_quoted(pos: int) -> tuple[str, int, bool]:
         nonlocal line_no
         chars: list[str] = []
         pos += 1  # skip opening '"'
@@ -478,12 +508,12 @@ def scan_localizable_strings(path: pathlib.Path, display_path: str) -> list[Viol
                     pos += 2
                     continue
             if ch == '"':
-                return "".join(chars), pos + 1
+                return "".join(chars), pos + 1, True
             if ch == "\n":
                 line_no += 1
             chars.append(ch)
             pos += 1
-        return "".join(chars), pos
+        return "".join(chars), pos, False
 
     while i < n:
         i = skip_ws_and_comments(i)
@@ -491,13 +521,19 @@ def scan_localizable_strings(path: pathlib.Path, display_path: str) -> list[Viol
             break
         if source[i] == '"':
             key_line = line_no
-            key, i = read_quoted(i)
+            key, i, key_closed = read_quoted(i)
+            if not key_closed:
+                syntax_errors.append((key_line, "malformed .strings entry: unterminated key string"))
+                break
             i = skip_ws_and_comments(i)
             if i < n and source[i] == "=":
                 i += 1
                 i = skip_ws_and_comments(i)
                 if i < n and source[i] == '"':
-                    value, i = read_quoted(i)
+                    value, i, val_closed = read_quoted(i)
+                    if not val_closed:
+                        syntax_errors.append((key_line, f'malformed .strings entry for "{key}": unterminated value string'))
+                        break
                     i = skip_ws_and_comments(i)
                     if i < n and source[i] == ";":
                         i += 1
@@ -513,12 +549,29 @@ def scan_localizable_strings(path: pathlib.Path, display_path: str) -> list[Viol
                             i = end
                         entries.append((key_line, key, value, line_no))
                         continue
-        # Unexpected token: advance safely to avoid infinite loops
-        if source[i] == "\n":
-            line_no += 1
-        i += 1
+                    syntax_errors.append((key_line, f'malformed .strings entry for "{key}": missing trailing semicolon'))
+                    if line_no == key_line:
+                        i = skip_to_recovery(i)
+                    continue
+                syntax_errors.append((key_line, f'malformed .strings entry for "{key}": expected quoted value after "="'))
+                i = skip_to_recovery(i)
+                continue
+            syntax_errors.append((key_line, f'malformed .strings entry for "{key}": expected "=" after key'))
+            i = skip_to_recovery(i)
+            continue
+        syntax_errors.append((line_no, f"malformed .strings syntax: unexpected token '{source[i]}'"))
+        i = skip_to_recovery(i)
 
     violations: list[Violation] = []
+    for ln, err_msg in syntax_errors:
+        violations.append(
+            Violation(
+                file=display_path,
+                line=ln,
+                rule="DS000",
+                message=err_msg,
+            )
+        )
     for ln in invalid_waivers:
         violations.append(
             Violation(

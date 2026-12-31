@@ -74,7 +74,7 @@ struct MacExportSection: View {
             if let notice = store.lastExportNotice {
                 HStack(spacing: SingeeSpacing.s) {
                     Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(SingeeColor.success)
+                        .foregroundStyle(SingeeColor.successText)
                         .font(.caption)
                         .accessibilityHidden(true)
 
@@ -95,7 +95,7 @@ struct MacExportSection: View {
                 }
             }
         }
-        .padding(.vertical, SingeeSpacing.s)
+        .singeeStageSurface(.card, padding: SingeeSpacing.m)
     }
 }
 #endif

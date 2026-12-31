@@ -11,7 +11,7 @@ from pathlib import Path
 
 OPS_DIR = Path(__file__).resolve().parent
 SCRIPT = OPS_DIR / "check-design-system.sh"
-LINE_FORMAT_RE = re.compile(r"^.+:\d+: (?:DS00[0-9]|L10N001) .+$")
+LINE_FORMAT_RE = re.compile(r"^.+:\d+: (?:DS0(?:0[0-9]|10)|L10N001) .+$")
 
 
 def run_gate(*args: str, cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
@@ -49,9 +49,10 @@ class CheckDesignSystemRulesTests(unittest.TestCase):
             "let a = RoundedRectangle(cornerRadius: 12)\n"
             "let b = RoundedRectangle(cornerRadius: 4.5)\n"
             "let c = RoundedRectangle(cornerRadius:0)\n"
+            "let d = view.cornerRadius(8)\n"
         )
-        self.assertEqual(bad["counts"]["DS001"], 3)
-        self.assertEqual([v["line"] for v in bad["violations"]], [1, 2, 3])
+        self.assertEqual(bad["counts"]["DS001"], 4)
+        self.assertEqual([v["line"] for v in bad["violations"]], [1, 2, 3, 4])
 
         good = self._scan_swift(
             "let a = RoundedRectangle(cornerRadius: SingeeRadius.medium)\n"
@@ -64,8 +65,9 @@ class CheckDesignSystemRulesTests(unittest.TestCase):
         bad = self._scan_swift(
             "Text(\"hi\").font(.system(size: 14))\n"
             "Text(\"hi\").font( .system( size: 11, weight: .bold))\n"
+            "let f = Font.system(size: 10, weight: .medium)\n"
         )
-        self.assertEqual(bad["counts"]["DS002"], 2)
+        self.assertEqual(bad["counts"]["DS002"], 3)
 
         good = self._scan_swift(
             "Text(\"hi\").singeeTextStyle(.body)\n"
@@ -126,8 +128,10 @@ class CheckDesignSystemRulesTests(unittest.TestCase):
         bad = self._scan_swift(
             "let a = Color.white.opacity(0.1)\n"
             "let b = Color.black.opacity(0.2)\n"
+            "let c = Text(\"x\").foregroundStyle(.white.opacity(0.9))\n"
+            "let d = view.shadow(color: .black.opacity(0.4), radius: 2)\n"
         )
-        self.assertEqual(bad["counts"]["DS005"], 2)
+        self.assertEqual(bad["counts"]["DS005"], 4)
 
         good = self._scan_swift(
             "let a = SingeeColor.stageBorder\n"
@@ -139,12 +143,19 @@ class CheckDesignSystemRulesTests(unittest.TestCase):
         bad = self._scan_swift(
             "let a = Color(red: 0.1, green: 0.2, blue: 0.3)\n"
             "let b = Color( red: 1, green: 0, blue: 0)\n"
+            "let c = Color(white: 0.2)\n"
+            "let d = Color(hue: 0.5, saturation: 0.4, brightness: 0.8)\n"
+            "let e = Color(.sRGB, white: 0.5)\n"
+            "let f = Color(.displayP3, red: 1, green: 0, blue: 0)\n"
+            "let g = Text(\"x\").foregroundStyle(.purple)\n"
         )
-        self.assertEqual(bad["counts"]["DS006"], 2)
+        self.assertEqual(bad["counts"]["DS006"], 7)
 
         good = self._scan_swift(
             "let a = SingeeColor.brand\n"
             "let b = Color.red\n"
+            "let c = Color(nsColor: .windowBackgroundColor)\n"
+            "let d = Color(uiColor: .systemBackground)\n"
         )
         self.assertEqual(good["total"], 0)
 
@@ -201,6 +212,21 @@ class CheckDesignSystemRulesTests(unittest.TestCase):
             "let note = \"do not use .borderedProminent\"\n"
         )
         self.assertEqual(good["total"], 0)
+
+    def test_ds010_shell_stage_boundary(self) -> None:
+        bad = self._scan_swift(
+            "let bg = SingeeColor.stageCanvas\n"
+            "let card = Text(\"x\").singeeStageSurface(.card)\n",
+            rel_path="apps/Singee/Sources/Shared/Mac/MacSettingsView.swift",
+        )
+        self.assertEqual(bad["counts"]["DS010"], 2)
+
+        stage_ok = self._scan_swift(
+            "let bg = SingeeColor.stageCanvas\n"
+            "let card = Text(\"x\").singeeStageSurface(.card)\n",
+            rel_path="apps/Singee/Sources/Shared/Mac/RecordView.swift",
+        )
+        self.assertEqual(stage_ok["total"], 0)
 
 
 class WaiversAndExclusionsTests(unittest.TestCase):
@@ -352,6 +378,18 @@ class LocalizationRuleTests(unittest.TestCase):
             self.assertEqual(res.returncode, 1)
             self.assertEqual(data["counts"]["L10N001"], 1)
             self.assertEqual(data["violations"][0]["line"], 3)
+
+    def test_malformed_localizable_strings_reports_ds000(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = write_text(
+                Path(tmp) / "Localizable.strings",
+                '"ok" = "Valid";\n'
+                '"missing_semicolon" = "Oops"\n'
+                'stray_token\n',
+            )
+            res, data = run_json("--strict", str(fixture))
+            self.assertEqual(res.returncode, 1)
+            self.assertGreaterEqual(data["counts"]["DS000"], 2)
 
 
 class CliBehaviorTests(unittest.TestCase):

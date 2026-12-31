@@ -91,7 +91,7 @@ struct MacVocalSection: View {
                 echoProgressBar
             }
 
-            if project.hasBgm {
+            if project.hasBgm || project.hasCleanVocal || store.supportsCoreAI {
                 SingeeDisclosureDrawer(
                     L10n.tr("editor.vocal.advanced_parameters"),
                     isExpanded: $showVocalDetails,
@@ -125,6 +125,30 @@ struct MacVocalSection: View {
         }
 
         HStack(spacing: SingeeSpacing.s) {
+            if project.hasBgm && abs(store.mixAlignmentOffsetMs) >= 0.5 {
+                SingeeStatusBadge(
+                    SingeeSessionStore.formatSignedMs(store.mixAlignmentOffsetMs),
+                    kind: .neutral,
+                    systemImage: "arrow.left.and.right"
+                )
+            }
+
+            if store.soloTrack == .vocal {
+                HStack(spacing: SingeeSpacing.xs) {
+                    SingeeStatusBadge(L10n.tr("mac.tracks.solo_active_badge"), kind: .warning)
+                    Button {
+                        store.toggleSolo(.none)
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(SingeeColor.warningText)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L10n.tr("mac.tracks.cancel_solo"))
+                    .help(L10n.tr("mac.tracks.cancel_solo"))
+                }
+            }
+
             if cfg.enabled && cfg.preset == .custom {
                 SingeeStatusBadge(L10n.tr("mac.polish.custom_badge"), kind: .brand)
             }
@@ -456,7 +480,7 @@ struct MacVocalSection: View {
         return VStack(alignment: .leading, spacing: SingeeSpacing.m) {
             if project.hasCleanVocal {
                 HStack(spacing: SingeeSpacing.s) {
-                    Text(L10n.tr("mac.tracks.vocal_source"))
+                    Text(L10n.tr("editor.vocal.source"))
                         .singeeTextStyle(.stageLabel)
                         .foregroundStyle(.secondary)
                     Spacer(minLength: SingeeSpacing.xs)
@@ -477,72 +501,74 @@ struct MacVocalSection: View {
                     .overlay(SingeeColor.stageDivider)
             }
 
-            HStack(spacing: SingeeSpacing.xs) {
-                Text(L10n.tr("mac.tracks.alignment"))
-                    .singeeTextStyle(.stageLabel)
-                    .foregroundStyle(.secondary)
+            if project.hasBgm {
+                HStack(spacing: SingeeSpacing.xs) {
+                    Text(L10n.tr("mac.tracks.alignment"))
+                        .singeeTextStyle(.stageLabel)
+                        .foregroundStyle(.secondary)
 
-                Spacer(minLength: SingeeSpacing.xs)
+                    Spacer(minLength: SingeeSpacing.xs)
 
-                Button("-100") { nudgeAlignment(by: -100) }
-                    .buttonStyle(.bordered)
-                    .controlSize(.mini)
-                Button("-10") { nudgeAlignment(by: -10) }
-                    .buttonStyle(.bordered)
-                    .controlSize(.mini)
-                    .accessibilityIdentifier("btn-align-minus-10")
-                Button("-1") { nudgeAlignment(by: -1) }
-                    .buttonStyle(.bordered)
-                    .controlSize(.mini)
+                    Button("-100") { nudgeAlignment(by: -100) }
+                        .buttonStyle(.bordered)
+                        .controlSize(.mini)
+                    Button("-10") { nudgeAlignment(by: -10) }
+                        .buttonStyle(.bordered)
+                        .controlSize(.mini)
+                        .accessibilityIdentifier("btn-align-minus-10")
+                    Button("-1") { nudgeAlignment(by: -1) }
+                        .buttonStyle(.bordered)
+                        .controlSize(.mini)
 
-                Text(SingeeSessionStore.formatSignedMs(store.mixAlignmentOffsetMs))
-                    .singeeTextStyle(.stageValue)
-                    .frame(minWidth: 60, alignment: .center)
-                    .accessibilityIdentifier("label-alignment-ms")
+                    Text(SingeeSessionStore.formatSignedMs(store.mixAlignmentOffsetMs))
+                        .singeeTextStyle(.stageValue)
+                        .frame(minWidth: 60, alignment: .center)
+                        .accessibilityIdentifier("label-alignment-ms")
 
-                Button("+1") { nudgeAlignment(by: 1) }
-                    .buttonStyle(.bordered)
-                    .controlSize(.mini)
-                Button("+10") { nudgeAlignment(by: 10) }
-                    .buttonStyle(.bordered)
-                    .controlSize(.mini)
-                    .accessibilityIdentifier("btn-align-plus-10")
-                Button("+100") { nudgeAlignment(by: 100) }
-                    .buttonStyle(.bordered)
-                    .controlSize(.mini)
+                    Button("+1") { nudgeAlignment(by: 1) }
+                        .buttonStyle(.bordered)
+                        .controlSize(.mini)
+                    Button("+10") { nudgeAlignment(by: 10) }
+                        .buttonStyle(.bordered)
+                        .controlSize(.mini)
+                        .accessibilityIdentifier("btn-align-plus-10")
+                    Button("+100") { nudgeAlignment(by: 100) }
+                        .buttonStyle(.bordered)
+                        .controlSize(.mini)
 
-                Button(L10n.tr("action.reset")) {
-                    setAlignmentImmediate(project.alignmentOffsetMs)
-                }
-                .buttonStyle(.borderless)
-                .singeeTextStyle(.caption)
-                .padding(.leading, SingeeSpacing.xs)
-                .disabled(abs(store.mixAlignmentOffsetMs - project.alignmentOffsetMs) < 0.05)
-            }
-
-            HStack(spacing: SingeeSpacing.s) {
-                StudioFaderSlider(
-                    value: clampedAlignmentBinding,
-                    range: alignmentRange,
-                    defaultMark: 0.0,
-                    snapEpsilon: wideAlignmentRange ? 15.0 : 4.0,
-                    tint: SingeeColor.brand,
-                    isEnabled: true,
-                    accessibilityId: "slider-alignment",
-                    accessibilityTitle: L10n.tr("mac.tracks.alignment_offset"),
-                    onEditingEnded: { finalValue in
-                        store.updateMixAlignmentOffsetMs(finalValue, immediate: true)
+                    Button(L10n.tr("action.reset")) {
+                        setAlignmentImmediate(project.alignmentOffsetMs)
                     }
-                )
-                .frame(minWidth: 120)
+                    .buttonStyle(.borderless)
+                    .singeeTextStyle(.caption)
+                    .padding(.leading, SingeeSpacing.xs)
+                    .disabled(abs(store.mixAlignmentOffsetMs - project.alignmentOffsetMs) < 0.05)
+                }
 
-                Toggle(L10n.tr("mac.tracks.wide_alignment_range"), isOn: $wideAlignmentRange)
-                    .toggleStyle(.button)
-                    .controlSize(.mini)
+                HStack(spacing: SingeeSpacing.s) {
+                    StudioFaderSlider(
+                        value: clampedAlignmentBinding,
+                        range: alignmentRange,
+                        defaultMark: 0.0,
+                        snapEpsilon: wideAlignmentRange ? 15.0 : 4.0,
+                        tint: SingeeColor.brand,
+                        isEnabled: true,
+                        accessibilityId: "slider-alignment",
+                        accessibilityTitle: L10n.tr("mac.tracks.alignment_offset"),
+                        onEditingEnded: { finalValue in
+                            store.updateMixAlignmentOffsetMs(finalValue, immediate: true)
+                        }
+                    )
+                    .frame(minWidth: 120)
+
+                    Toggle(L10n.tr("mac.tracks.wide_alignment_range"), isOn: $wideAlignmentRange)
+                        .toggleStyle(.button)
+                        .controlSize(.mini)
+                }
+
+                Divider()
+                    .overlay(SingeeColor.stageDivider)
             }
-
-            Divider()
-                .overlay(SingeeColor.stageDivider)
 
             VStack(alignment: .leading, spacing: SingeeSpacing.xs) {
                 HStack(spacing: SingeeSpacing.s) {

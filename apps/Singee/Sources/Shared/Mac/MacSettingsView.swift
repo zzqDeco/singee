@@ -30,41 +30,81 @@ struct MacSettingsView: View {
     @AppStorage(SingeeDefaultPolishPreset.storageKey)
     private var defaultPolishPresetRaw: String = SingeeDefaultPolishPreset.popKtv.rawValue
     @AppStorage(SingeePreferenceKeys.macDefaultExportFormat)
-    private var defaultExportFormatRaw: String = MacExportFormat.wav.rawValue
+    private var defaultExportFormatRaw: String = MacExportFormat.defaultFormat.rawValue
 
     private var appearanceMode: SingeeAppearanceMode {
         SingeeAppearanceMode(rawValue: appearanceRaw) ?? .system
     }
 
-    var body: some View {
-        TabView(selection: $selectedTab) {
-            generalTab
-                .tabItem {
-                    Label(L10n.tr("settings.section.general"), systemImage: "gearshape")
-                }
-                .tag(MacSettingsTabID.general)
-
-            studioTab
-                .tabItem {
-                    Label(L10n.tr("settings.section.studio_audio"), systemImage: "waveform.badge.mic")
-                }
-                .tag(MacSettingsTabID.studio)
-
-            if store.supportsCoreAI {
-                offlineAITab
-                    .tabItem {
-                        Label(L10n.tr("settings.section.offline_ai"), systemImage: "sparkles.rectangle.stack")
-                    }
-                    .tag(MacSettingsTabID.offlineAI)
-            }
-
-            storageAboutTab
-                .tabItem {
-                    Label(L10n.tr("settings.section.about"), systemImage: "info.circle")
-                }
-                .tag(MacSettingsTabID.storageAbout)
+    private var visibleTabs: [(id: MacSettingsTabID, title: String, systemImage: String)] {
+        var tabs: [(id: MacSettingsTabID, title: String, systemImage: String)] = [
+            (.general, L10n.tr("settings.section.general"), "gearshape"),
+            (.studio, L10n.tr("settings.section.studio_audio"), "waveform.badge.mic"),
+        ]
+        if store.supportsCoreAI {
+            tabs.append((.offlineAI, L10n.tr("settings.section.offline_ai"), "sparkles.rectangle.stack"))
         }
-        .frame(width: 600, height: 490)
+        tabs.append((.storageAbout, L10n.tr("settings.section.about"), "info.circle"))
+        return tabs
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: SingeeSpacing.xs) {
+                ForEach(visibleTabs, id: \.id) { tab in
+                    let isSelected = selectedTab == tab.id
+                    Button {
+                        selectedTab = tab.id
+                    } label: {
+                        VStack(spacing: SingeeSpacing.xxs) {
+                            Image(systemName: tab.systemImage)
+                                .font(.title3)
+                                .symbolVariant(isSelected ? .fill : .none)
+                            Text(tab.title)
+                                .singeeTextStyle(.captionEmphasized)
+                                .lineLimit(1)
+                        }
+                        .foregroundStyle(isSelected ? SingeeColor.brand : Color.secondary)
+                        .padding(.horizontal, SingeeSpacing.m)
+                        .padding(.vertical, SingeeSpacing.xs)
+                        .background(
+                            isSelected ? SingeeColor.brand.opacity(SingeeOpacity.muted) : Color.clear,
+                            in: RoundedRectangle(cornerRadius: SingeeRadius.medium, style: .continuous)
+                        )
+                        .contentShape(RoundedRectangle(cornerRadius: SingeeRadius.medium, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("settings-tab-\(tab.id.rawValue)")
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, SingeeSpacing.l)
+            .padding(.vertical, SingeeSpacing.s)
+            .background(Color(nsColor: .windowBackgroundColor))
+
+            Divider()
+
+            Group {
+                switch selectedTab {
+                case .general:
+                    generalTab
+                case .studio:
+                    studioTab
+                case .offlineAI:
+                    if store.supportsCoreAI {
+                        offlineAITab
+                    } else {
+                        generalTab
+                    }
+                case .storageAbout:
+                    storageAboutTab
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .frame(width: 640, height: 560)
+        .singeeToastHost(store.feedback)
         .preferredColorScheme(appearanceMode.preferredColorScheme)
         .environment(\.locale, localeController.activeLocale)
         .onAppear {
@@ -100,7 +140,7 @@ struct MacSettingsView: View {
         .sheet(isPresented: $showStatusSheet) {
             SingeeSheetScaffold(title: L10n.tr("shared.settings.diagnostics.title")) {
                 VStack(spacing: 0) {
-                    RootView()
+                    RootView(embedsInNavigationStack: false)
                     Divider()
                     HStack(spacing: SingeeSpacing.s) {
                         Text(L10n.fmt("mac.main.core_version", store.coreVersionText))
@@ -122,6 +162,9 @@ struct MacSettingsView: View {
             .frame(minWidth: 520, idealWidth: 560, minHeight: 460, idealHeight: 520)
             .preferredColorScheme(appearanceMode.preferredColorScheme)
             .environment(\.locale, localeController.activeLocale)
+            .onExitCommand {
+                showStatusSheet = false
+            }
         }
     }
 

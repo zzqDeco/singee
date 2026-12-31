@@ -30,9 +30,10 @@ Code in `apps/Singee/Sources/Shared/DesignSystem/` is the single source of truth
 | `SingeeColor.bgm` | Backing track graphics (waveforms, meters, fader fills, track icons) | Reserved strictly for backing/accompaniment track identity. Never apply as `.tint(...)` on generic buttons or shell controls. |
 | `SingeeColor.bgmText` | Backing track text labels on light/dark backgrounds | Paired with `bgm` when rendering small text labels. |
 | `SingeeColor.record` | Record transport (`SingeeRecordButtonStyle`), active recording indicator | System red (`Color.red`). Only `SingeeRecordButtonStyle` and active recording indicators may use `record`. |
-| `SingeeColor.danger` | Destructive actions (`Button(role: .destructive)`) and critical errors | System red (`Color.red`). |
-| `SingeeColor.success` / `SingeeColor.warning` | Status badges, latency indicators, inline issue severity | System green (`Color.green`) and system orange (`Color.orange`). |
-| `SingeeColor.stage*` | Studio stage canvas, card surface, inset well, border, and divider | Stage-only (`DesignSystem/` and stage views). Forbidden in shell `Form`/`List` screens. |
+| `SingeeColor.danger` / `SingeeColor.dangerText` | Destructive actions (`Button(role: .destructive)`), critical error fills (`danger`), and AA text labels (`dangerText`) | `danger` is system red (`Color.red`); use `dangerText` for small text and status badges to clear WCAG 4.5:1 on light surfaces. |
+| `SingeeColor.success` / `SingeeColor.successText` | Positive status indicators (`success`) and AA text labels (`successText`) | Use `successText` for text and badges on translucent/light surfaces so green copy clears 4.5:1 contrast. |
+| `SingeeColor.warning` / `SingeeColor.warningText` | Warning indicators/fills (`warning`) and AA text labels (`warningText`) | Use `warningText` for text and badges on light/dark backgrounds instead of raw system orange. |
+| `SingeeColor.stage*` | Studio stage canvas, card surface, inset well, border, and divider | Stage-only (`DesignSystem/` and stage views). Forbidden in shell `Form`/`List` screens (`DS010`). |
 
 Primary actions use `.buttonStyle(.singeePrimary)` (`brand` fill + `onBrand` foreground, `SingeeOpacity.disabled` when disabled, platform minimum hit target). Secondary actions use neutral `.bordered` button styling rather than borrowing track colors. Destructive actions use `Button(role: .destructive)`.
 
@@ -88,16 +89,17 @@ Singee treats **WCAG 2.2 AA** as a hard engineering floor:
 
 | Rule | Disallowed Pattern |
 |---|---|
-| `DS000` | Inline `// ds-allow` waiver missing a non-empty reason (`// ds-allow: <reason>`) |
-| `DS001` | Literal `cornerRadius: <number>` outside `DesignSystem` tokens/components |
-| `DS002` | Hardcoded `.font(.system(size: ...))` |
+| `DS000` | Inline `// ds-allow` waiver missing a non-empty reason (`// ds-allow: <reason>`), or malformed `.strings` syntax |
+| `DS001` | Literal `cornerRadius: <number>` or `.cornerRadius(<number>)` outside `DesignSystem` tokens/components |
+| `DS002` | Hardcoded `.font(.system(size: ...))` or `Font.system(size: ...)` |
 | `DS003` | Non-token `spacing: <number>` outside the `SingeeSpacing` scale |
 | `DS004` | Non-token `.padding(<number>)` outside the `SingeeSpacing` scale |
-| `DS005` | Raw `Color.white.opacity(...)` or `Color.black.opacity(...)` |
-| `DS006` | Raw `Color(red: ...)` |
+| `DS005` | Raw `Color.white.opacity(...)`, `Color.black.opacity(...)`, or implicit `.white.opacity(...)` / `.black.opacity(...)` |
+| `DS006` | Raw `Color(red:/white:/hue:/.sRGB/.displayP3)` or `.purple` |
 | `DS007` | Deprecated `SingeePalette.*`, `studioCard(`, or `studioInset(` |
 | `DS008` | Track colors (`vocal` / `bgm`) passed to `.tint(...)` |
 | `DS009` | `.buttonStyle(.borderedProminent)` outside `DesignSystem` (use `.buttonStyle(.singeePrimary)`) |
+| `DS010` | Stage tokens (`SingeeColor.stage*` or `.singeeStageSurface(...)`) used inside shell screens (`*SettingsView.swift`, `*ProjectList*.swift`, `*ProjectRow.swift`, `ModelPackSheet.swift`) |
 | `L10N001` | Duplicate English string values across multiple keys in `en.lproj/Localizable.strings` |
 
 - **Inline waivers**: Append `// ds-allow: <reason>` to a single line only for genuinely custom-drawn studio graphics geometry. A waiver without a concrete reason fails `DS000`.
@@ -105,11 +107,11 @@ Singee treats **WCAG 2.2 AA** as a hard engineering floor:
 
 ## 9. Visual Screenshot Matrix vs. Hardware Acceptance
 
-`ops/screenshot-matrix.sh` runs an `XCTest` + `ImageRenderer` harness over `PreviewFixtures` to generate visual review artifacts across:
+`ops/screenshot-matrix.sh` runs an `XCTest` native hosting harness (`NSWindow` + `NSHostingView` on macOS, `UIWindow` + `UIHostingController` with `traitOverrides` on iOS) over `PreviewFixtures` to generate visual review artifacts across:
 
-- **Platforms**: macOS and iOS
+- **Platforms**: macOS (`1280×820` `default` and `960×720` `compact`) and iOS (`402×874 @3x`, `default` and `.accessibility3`)
 - **Appearances**: Light and Dark
 - **Locales**: `en` and `zh-Hans`
-- **Dynamic Type**: default and maximum accessibility size
+- **Second layout axis**: macOS window width (`default` vs. `compact`) and iOS Dynamic Type (`default` vs. `ax3` with UIKit `preferredContentSizeCategory`)
 
 The screenshot matrix produces human-reviewable comparison images only—never brittle pixel-equality assertions. Visual regression artifacts are completely separate from real-hardware / real-Apple-ML acceptance (`SINGEE_HARDWARE_ACCEPTANCE=1` in [live-hardware-acceptance.md](../architecture/live-hardware-acceptance.md)), and both must be reported independently.

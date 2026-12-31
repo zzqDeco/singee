@@ -81,7 +81,7 @@
     "de": "An anonymen Geräte-Fingerabdruck {0} gebunden; beim Wechsel von Lautsprecher oder Mikrofon wird das passende Profil automatisch geladen."
   },
   "mac.calibration.profile_missing": {
-    "zh-Hans": "当前设备组合尚未采样标定。提取人声时会自动利用作品前奏/间奏自学习；完成一次 18 秒本机标定可进一步提升非线性与原唱消除精度。",
+    "zh-Hans": "当前设备组合尚未声学标定。提取人声时会自动利用作品前奏/间奏自学习；完成一次 18 秒本机标定可进一步提升非线性与原唱消除精度。",
     "zh-Hant": "當前設備組合尚未取樣標定。提取人聲時會自動利用作品前奏/間奏自學習；完成一次 18 秒本機標定可進一步提升非線性與原唱消除精度。",
     "en": "This device pair has not been calibrated yet. Vocal extraction will auto-learn from intros/interludes; running an 18-second calibration improves nonlinear and bleed suppression further.",
     "ja": "このデバイス構成はまだ未測定です。ボーカル抽出時はイントロ・間奏から自動学習しますが、18 秒測定を行うと非線形成分や漏れ除去の精度がさらに向上します。",
@@ -160,33 +160,6 @@
     "ko": "지우기",
     "fr": "Effacer",
     "de": "Löschen"
-  },
-  "mac.common.close": {
-    "zh-Hans": "关闭",
-    "zh-Hant": "關閉",
-    "en": "Close",
-    "ja": "閉じる",
-    "ko": "닫기",
-    "fr": "Fermer",
-    "de": "Schließen"
-  },
-  "mac.common.copied": {
-    "zh-Hans": "已复制",
-    "zh-Hant": "已複製",
-    "en": "Copied",
-    "ja": "コピー済み",
-    "ko": "복사됨",
-    "fr": "Copié",
-    "de": "Kopiert"
-  },
-  "mac.common.mute": {
-    "zh-Hans": "静音",
-    "zh-Hant": "靜音",
-    "en": "Mute",
-    "ja": "ミュート",
-    "ko": "음소거",
-    "fr": "Muet",
-    "de": "Stumm"
   },
   "mac.common.play": {
     "zh-Hans": "播放",
@@ -300,8 +273,8 @@
     "zh-Hans": "开启接管调音前必须排除本软件自身音频流。",
     "zh-Hant": "開啓接管調音前必須排除本軟體自身音訊流。",
     "en": "Singee's own audio stream must be excluded before enabling Managed Mix.",
-    "ja": "管理ミックスを有効にする前に、Singee 自身の音声ストリームを除外する必要があります。",
-    "ko": "제어 믹스를 활성화하기 전에 Singee 자체 오디오 스트림을 제외해야 합니다.",
+    "ja": "マネージドミックスを有効にする前に、Singee 自身の音声ストリームを除外する必要があります。",
+    "ko": "관리형 믹스를 활성화하기 전에 Singee 자체 오디오 스트림을 제외해야 합니다.",
     "fr": "Le flux audio de Singee doit être exclu avant d'activer le mixage géré.",
     "de": "Singees eigener Audiostream muss ausgeschlossen sein, bevor der gesteuerte Mix aktiviert wird."
   },
@@ -453,10 +426,10 @@
     "zh-Hans": "未能安全排除本软件自身音频流，为防止啸叫已拒绝开启接管调音，请保持系统直通模式。",
     "zh-Hant": "未能安全排除本軟體自身音訊流，為防止嘯叫已拒絕開啓接管調音，請保持系統直通模式。",
     "en": "Could not safely exclude Singee's own audio stream. Managed Mix was blocked to prevent feedback; stay in System Passthrough.",
-    "ja": "Singee 自身の音声ストリームを安全に除外できなかったため、ハウリング防止のため管理ミックスを拒否しました。システムスルーのままご利用ください。",
-    "ko": "Singee 자체 오디오 스트림을 안전하게 제외하지 못해 하울링 방지를 위해 제어 믹스가 차단되었습니다. 시스템 패스스루 모드를 유지해 주세요.",
+    "ja": "Singee 自身の音声ストリームを安全に除外できなかったため、ハウリング防止のためマネージドミックスを拒否しました。システムパススルーのままご利用ください。",
+    "ko": "Singee 자체 오디오 스트림을 안전하게 제외하지 못해 하울링 방지를 위해 관리형 믹스가 차단되었습니다. 시스템 패스스루 모드를 유지해 주세요.",
     "fr": "Impossible d'exclure en toute sécurité le flux audio de Singee. Le mixage géré a été refusé pour éviter le Larsen ; restez en relais système.",
-    "de": "Der eigene Audiostream von Singee konnte nicht sicher ausgeschlossen werden. Gesteuerter Mix wurde zum Schutz vor Rückkopplung blockiert; bitte im System-Passthrough bleiben."
+    "de": "Der eigene Audiostream von Singee konnte nicht sicher ausgeschlossen werden. Verwalteter Mix wurde zum Schutz vor Rückkopplung blockiert; bitte im System-Passthrough bleiben."
   },
   "mac.err.export_failed": {
     "zh-Hans": "导出失败，请检查目标目录权限与磁盘空间。",
@@ -975,10 +948,10 @@
     "zh-Hans": "已选择接管调音；开启监听或录制时将自动启动输出流并校验本进程排除。",
     "zh-Hant": "已選擇接管調音；開啓監聽或錄製時將自動啓動輸出流並校驗本進程排除。",
     "en": "Managed Mix selected; self-process exclusion will be verified automatically when monitoring or recording starts.",
-    "ja": "管理ミックスを選択しました。モニターまたは録音開始時に出力ストリームを起動し、自身のプロセス除外を自動検証します。",
-    "ko": "제어 믹스를 선택했습니다. 모니터링 또는 녹음 시작 시 출력 스트림을 시작하고 자체 프로세스 제외를 자동 검증합니다.",
+    "ja": "マネージドミックスを選択しました。モニターまたは録音開始時に出力ストリームを起動し、自身のプロセス除外を自動検証します。",
+    "ko": "관리형 믹스를 선택했습니다. 모니터링 또는 녹음 시작 시 출력 스트림을 시작하고 자체 프로세스 제외를 자동 검증합니다.",
     "fr": "Mixage géré sélectionné ; l'exclusion du processus Singee sera vérifiée automatiquement au démarrage de l'écoute ou de l'enregistrement.",
-    "de": "Gesteuerter Mix gewählt; der Ausschluss des eigenen Prozesses wird beim Start von Monitoring oder Aufnahme automatisch geprüft."
+    "de": "Verwalteter Mix gewählt; der Ausschluss des eigenen Prozesses wird beim Start von Monitoring oder Aufnahme automatisch geprüft."
   },
   "mac.info.mix_saved": {
     "zh-Hans": "混音参数已保存（原始干声与伴奏保持不变）。",
@@ -1115,24 +1088,6 @@
     "fr": "Noyau v{0}",
     "de": "Kernversion {0}"
   },
-  "mac.meter.clipping": {
-    "zh-Hans": "信号削波（爆音）",
-    "zh-Hant": "信號削波（爆音）",
-    "en": "Signal clipping",
-    "ja": "信号クリッピング（音割れ）",
-    "ko": "신호 클리핑(음 깨짐)",
-    "fr": "Écrêtage du signal",
-    "de": "Signalübersteuerung (Clipping)"
-  },
-  "mac.meter.normal": {
-    "zh-Hans": "电平正常",
-    "zh-Hant": "電平正常",
-    "en": "Normal level",
-    "ja": "適正レベル",
-    "ko": "정상 레벨",
-    "fr": "Niveau normal",
-    "de": "Normaler Pegel"
-  },
   "mac.mode.file_playback": {
     "zh-Hans": "本地伴奏",
     "zh-Hant": "本地伴奏",
@@ -1156,9 +1111,9 @@
     "zh-Hant": "由 Singee 直接播放本地音訊檔案，支援獨立監聽音量與精准對齊。",
     "en": "Singee plays a local audio file directly with independent monitor volume and sample-accurate alignment.",
     "ja": "ローカル音声ファイルを Singee で直接再生し、独立したモニター音量調整と高精度な同期に対応します。",
-    "ko": "Singee가 로컬 오디오 파일을 직접 재생하며 독립 모니터 볼륨과 정밀한 싱크 정렬을 지원합니다.",
+    "ko": "Singee가 로컬 오디오 파일을 직접 재생하며 독립 모니터 볼륨과 정밀한 정렬을 지원합니다.",
     "fr": "Singee lit directement un fichier audio local avec volume de retour indépendant et alignement précis.",
-    "de": "Singee spielt lokale Audiodateien direkt ab – mit separater Monitoring-Lautstärke und präziser Synchronisierung."
+    "de": "Singee spielt lokale Audiodateien direkt ab – mit separater Monitoring-Lautstärke und präziser Ausrichtung."
   },
   "mac.mode.managed_mix_short": {
     "zh-Hans": "调音",
@@ -1214,15 +1169,6 @@
     "fr": "Voix seule",
     "de": "Nur Stimme"
   },
-  "mac.model.action.download": {
-    "zh-Hans": "在线下载模型包",
-    "zh-Hant": "線上下載模型包",
-    "en": "Download Model Pack",
-    "ja": "モデルパックをダウンロード",
-    "ko": "모델 팩 다운로드",
-    "fr": "Télécharger le pack",
-    "de": "Modellpaket laden"
-  },
   "mac.model.action.import_local": {
     "zh-Hans": "导入本地 .aimodel",
     "zh-Hant": "匯入本地 .aimodel",
@@ -1232,87 +1178,6 @@
     "fr": "Importer un .aimodel local",
     "de": "Lokale .aimodel importieren"
   },
-  "mac.model.copy_command": {
-    "zh-Hans": "复制命令",
-    "zh-Hant": "複製命令",
-    "en": "Copy Command",
-    "ja": "コマンドをコピー",
-    "ko": "명령어 복사",
-    "fr": "Copier la commande",
-    "de": "Befehl kopieren"
-  },
-  "mac.model.downloading_progress": {
-    "zh-Hans": "正在下载模型包（{0}%）…",
-    "zh-Hant": "正在下載模型包（{0}%）…",
-    "en": "Downloading model pack ({0}%)…",
-    "ja": "モデルパックをダウンロード中（{0}%）…",
-    "ko": "모델 팩 다운로드 중 ({0}%)…",
-    "fr": "Téléchargement du pack modèle ({0} %)…",
-    "de": "Modellpaket wird geladen ({0} %)…"
-  },
-  "mac.model.failed.fallback": {
-    "zh-Hans": "模型包状态异常，请尝试重新导入本地 .aimodel 或移除后重试。",
-    "zh-Hant": "模型包狀態異常，請嘗試重新匯入本地 .aimodel 或移除後重試。",
-    "en": "Model pack is in an invalid state. Try re-importing the local .aimodel or removing and trying again.",
-    "ja": "モデルパックの状態が異常です。ローカルの .aimodel を再読み込みするか、一度削除してやり直してください。",
-    "ko": "모델 팩 상태에 오류가 있습니다. 로컬 .aimodel을 다시 가져오거나 삭제 후 재시도하세요.",
-    "fr": "Le pack modèle est dans un état invalide. Réimportez le fichier .aimodel local ou supprimez-le puis réessayez.",
-    "de": "Das Modellpaket befindet sich in einem ungültigen Zustand. Importieren Sie die lokale .aimodel-Datei erneut oder entfernen Sie das Paket zuerst."
-  },
-  "mac.model.license.permissive": {
-    "zh-Hans": "开源宽松许可（可商用）",
-    "zh-Hant": "開源寬松許可（可商用）",
-    "en": "Permissive Open Source",
-    "ja": "許容的オープンソース（商用可）",
-    "ko": "허용적 오픈소스 (상업 이용 가능)",
-    "fr": "Licence open source permissive",
-    "de": "Freizügige Open-Source-Lizenz"
-  },
-  "mac.model.license.section_title": {
-    "zh-Hans": "许可与署名",
-    "zh-Hant": "許可與署名",
-    "en": "License & Attribution",
-    "ja": "ライセンスと帰属表示",
-    "ko": "라이선스 및 저작자 표시",
-    "fr": "Licence et attribution",
-    "de": "Lizenz & Namensnennung"
-  },
-  "mac.model.meta.sha256": {
-    "zh-Hans": "规范 SHA-256",
-    "zh-Hant": "規範 SHA-256",
-    "en": "Canonical SHA-256",
-    "ja": "正規 SHA-256",
-    "ko": "표준 SHA-256",
-    "fr": "SHA-256 canonique",
-    "de": "Kanonische SHA-256"
-  },
-  "mac.model.not_installed.consumer_hint": {
-    "zh-Hans": "此可选离线 AI 模型包尚未安装。可直接在线下载（校验 SHA-256 后本地运行），或导入已获取的 .aimodel / .tar.gz 模型包。不安装任何模型包时，Singee 核心耳返、录音、混音与导出仍可完整使用。",
-    "zh-Hant": "此可選離線 AI 模型包尚未安裝。可直接線上下載（驗證 SHA-256 後於本機執行），或匯入已取得的 .aimodel / .tar.gz 模型包。未安裝任何模型包時，Singee 核心耳返、錄音、混音與匯出仍可完整使用。",
-    "en": "This optional on-device AI model pack is not installed yet. Download it directly (SHA-256 verified, runs 100% locally) or import a local .aimodel / .tar.gz pack. Singee's core monitoring, recording, mixing, and export work completely without model packs.",
-    "ja": "このオプションのオンデバイス AI モデルパックは未インストールです。直接ダウンロード（SHA-256 検証済み・完全ローカル実行）するか、手元の .aimodel / .tar.gz パックをインポートできます。モデルパックなしでもモニター・録音・ミックス・書き出しはすべて利用できます。",
-    "ko": "이 선택형 온디바이스 AI 모델 팩은 아직 설치되지 않았습니다. 직접 다운로드(SHA-256 검증 후 100% 로컬 실행)하거나 로컬 .aimodel / .tar.gz 팩을 가져올 수 있습니다. 모델 팩 없이도 핵심 모니터링, 녹음, 믹싱, 내보내기 기능을 모두 사용할 수 있습니다.",
-    "fr": "Ce pack de modèle IA local optionnel n’est pas encore installé. Téléchargez-le directement (vérifié par SHA-256, exécution 100 % locale) ou importez un pack .aimodel / .tar.gz local. Le monitoring, l’enregistrement, le mixage et l’export fonctionnent intégralement sans pack.",
-    "de": "Dieses optionale lokale KI-Modellpaket ist noch nicht installiert. Lade es direkt herunter (SHA-256-geprüft, 100 % lokal) oder importiere ein lokales .aimodel- / .tar.gz-Paket. Monitoring, Aufnahme, Mix und Export funktionieren vollständig ohne Modellpakete."
-  },
-  "mac.model.not_installed.hint": {
-    "zh-Hans": "可先在终端运行以下命令将模型转换为 CoreAI 格式并自动安装，或直接点击下方导入已准备好的本地 .aimodel：",
-    "zh-Hant": "可先在終端運行以下命令將模型轉換為 CoreAI 格式並自動安裝，或直接點選下方匯入已準備好的本地 .aimodel：",
-    "en": "Run the command below in Terminal to convert and install the model for CoreAI, or import a prepared local .aimodel below:",
-    "ja": "ターミナルで以下のコマンドを実行して CoreAI 形式に変換・インストールするか、準備済みのローカル .aimodel を下から読み込んでください：",
-    "ko": "터미널에서 아래 명령어를 실행해 CoreAI 형식으로 변환 및 설치하거나, 준비된 로컬 .aimodel 파일을 아래에서 가져오세요:",
-    "fr": "Exécutez la commande ci-dessous dans le Terminal pour convertir et installer le modèle pour CoreAI, ou importez un fichier .aimodel local :",
-    "de": "Führen Sie den folgenden Befehl im Terminal aus, um das Modell für CoreAI zu konvertieren und zu installieren, oder importieren Sie eine lokale .aimodel-Datei:"
-  },
-  "mac.model.pending_license.notice": {
-    "zh-Hans": "模型文件已导入本地。启用该离线 AI 模型前，请阅读并确认同意上方许可与署名条款。",
-    "zh-Hant": "模型檔案已匯入本地。啓用該離線 AI 模型前，請閱讀並確認同意上方許可與署名條款。",
-    "en": "Model files are imported locally. Review and accept the license and attribution terms above before enabling this offline AI pack.",
-    "ja": "モデルファイルはローカルに読み込まれました。このオフライン AI モデルを有効にする前に、上記のライセンスと帰属条件を確認して同意してください。",
-    "ko": "모델 파일을 로컬로 가져왔습니다. 이 오프라인 AI 모델을 활성화하기 전에 위의 라이선스 및 저작자 표시 조항에 동의해 주세요.",
-    "fr": "Les fichiers du modèle sont importés. Veuillez lire et accepter la licence et l'attribution ci-dessus avant d'activer ce pack IA hors ligne.",
-    "de": "Die Modelldateien wurden lokal importiert. Bitte prüfen und akzeptieren Sie oben die Lizenz- und Namensnennungsbedingungen, bevor Sie das Paket aktivieren."
-  },
   "mac.model.remove_safe_note": {
     "zh-Hans": "移除不会影响任何已保存的作品",
     "zh-Hant": "移除不會影響任何已儲存的作品",
@@ -1321,51 +1186,6 @@
     "ko": "제거해도 저장된 프로젝트에는 영향을 주지 않습니다",
     "fr": "La suppression n'affecte aucun projet enregistré",
     "de": "Das Entfernen beeinträchtigt keine gespeicherten Projekte"
-  },
-  "mac.model.status.failed": {
-    "zh-Hans": "状态异常",
-    "zh-Hant": "狀態異常",
-    "en": "Invalid State",
-    "ja": "状態エラー",
-    "ko": "상태 오류",
-    "fr": "État invalide",
-    "de": "Fehlerhafter Zustand"
-  },
-  "mac.model.tab.denoise": {
-    "zh-Hans": "人声净噪",
-    "zh-Hant": "人聲淨噪",
-    "en": "Denoise",
-    "ja": "ノイズ除去",
-    "ko": "보컬 노이즈 제거",
-    "fr": "Débruitage",
-    "de": "Entrauschen"
-  },
-  "mac.model.tab.stem": {
-    "zh-Hans": "伴奏分离",
-    "zh-Hant": "伴奏分離",
-    "en": "Stem Split",
-    "ja": "伴奏分離",
-    "ko": "반주 분리",
-    "fr": "Séparation",
-    "de": "Stem-Split"
-  },
-  "mac.model.tab.voxglue_dfnet3": {
-    "zh-Hans": "混音净噪",
-    "zh-Hant": "混音淨噪",
-    "en": "Mix Clean",
-    "ja": "ミックス浄化",
-    "ko": "믹스 클린",
-    "fr": "Mix propre",
-    "de": "Mix-Clean"
-  },
-  "mac.model.tab.voxglue_general": {
-    "zh-Hans": "混音通用",
-    "zh-Hant": "混音通用",
-    "en": "Mix General",
-    "ja": "ミックス汎用",
-    "ko": "믹스 일반",
-    "fr": "Mix général",
-    "de": "Mix-Standard"
   },
   "mac.notes.a11y.cycle_mode": {
     "zh-Hans": "切换音符模式",
@@ -1627,15 +1447,6 @@
     "ko": "로컬 .aimodel 모델 팩 가져오기",
     "fr": "Importer un pack .aimodel local",
     "de": "Lokales .aimodel-Paket importieren"
-  },
-  "mac.playback.scrubber_label": {
-    "zh-Hans": "播放进度",
-    "zh-Hant": "播放進度",
-    "en": "Playback position",
-    "ja": "再生位置",
-    "ko": "재생 위치",
-    "fr": "Position de lecture",
-    "de": "Wiedergabeposition"
   },
   "mac.playback.stop_help": {
     "zh-Hans": "停止并回到开头",
@@ -2663,15 +2474,6 @@
     "fr": "Réglez le volume et la réverbération légère du retour (la voix sèche enregistrée reste intacte)",
     "de": "Monitoring-Lautstärke und leichten Hall regeln (trockene Stimmaufnahme bleibt unverändert)"
   },
-  "mac.record.transport.passthrough_note": {
-    "zh-Hans": "原播放器控音 · 原声落盘",
-    "zh-Hant": "原播放器控音 · 原聲落盤",
-    "en": "Player volume · Pre-fader capture",
-    "ja": "元プレーヤー音量 · 原音保存",
-    "ko": "원래 플레이어 볼륨 · 원음 저장",
-    "fr": "Volume lecteur · Capture pré-fader",
-    "de": "Player-Pegel · Pre-Fader-Aufnahme"
-  },
   "mac.record.transport.saving": {
     "zh-Hans": "正在保存…",
     "zh-Hant": "正在儲存…",
@@ -2707,15 +2509,6 @@
     "ko": "녹음 중지",
     "fr": "Arrêter",
     "de": "Aufnahme stoppen"
-  },
-  "mac.record.waveform_accessibility": {
-    "zh-Hans": "双轨实时波形",
-    "zh-Hant": "雙軌實時波形",
-    "en": "Dual-track live waveform",
-    "ja": "2トラックリアルタイム波形",
-    "ko": "듀얼 트랙 실시간 파형",
-    "fr": "Forme d'onde double piste en direct",
-    "de": "Zweispur-Live-Wellenform"
   },
   "mac.settings.about.capabilities": {
     "zh-Hans": "平台与能力…",
@@ -2780,15 +2573,6 @@
     "fr": "Actualiser",
     "de": "Aktualisieren"
   },
-  "mac.settings.audio.title": {
-    "zh-Hans": "音频设备与声学标定",
-    "zh-Hant": "音訊設備與聲學標定",
-    "en": "Audio Devices & Acoustic Calibration",
-    "ja": "オーディオデバイスと音響キャリブレーション",
-    "ko": "오디오 장치 및 음향 보정",
-    "fr": "Périphériques audio et calibration acoustique",
-    "de": "Audiogeräte & Akustik-Kalibrierung"
-  },
   "mac.settings.calibration.badge_active": {
     "zh-Hans": "已启用本机模型",
     "zh-Hant": "已啓用本機模型",
@@ -2843,24 +2627,6 @@
     "fr": "Nettoyage IA en 3 étapes pour la voix sur haut-parleur",
     "de": "3-stufige KI-Bereinigung bei Lautsprecher-Übersprechen"
   },
-  "mac.settings.models.manage": {
-    "zh-Hans": "管理模型包…",
-    "zh-Hant": "管理模型包…",
-    "en": "Manage Packs…",
-    "ja": "モデルパック管理…",
-    "ko": "모델 팩 관리…",
-    "fr": "Gérer les packs…",
-    "de": "Pakete verwalten…"
-  },
-  "mac.settings.models.ready_count": {
-    "zh-Hans": "已就绪 {0}/{1}",
-    "zh-Hant": "已就緒 {0}/{1}",
-    "en": "{0}/{1} Ready",
-    "ja": "準備完了 {0}/{1}",
-    "ko": "준비됨 {0}/{1}",
-    "fr": "Prêts {0}/{1}",
-    "de": "Bereit {0}/{1}"
-  },
   "mac.settings.storage.open_in_finder": {
     "zh-Hans": "在访达中打开",
     "zh-Hant": "在訪達中打開",
@@ -2878,15 +2644,6 @@
     "ko": "로컬 프로젝트 폴더",
     "fr": "Dossier des projets locaux",
     "de": "Lokaler Projektordner"
-  },
-  "mac.settings.storage.projects_summary": {
-    "zh-Hans": "{0} 首 · 48 kHz 无损",
-    "zh-Hant": "{0} 首 · 48 kHz 無損",
-    "en": "{0} projects · 48 kHz lossless",
-    "ja": "{0} 件 · 48 kHz ロスレス",
-    "ko": "{0}개 프로젝트 · 48 kHz 무손실",
-    "fr": "{0} projets · 48 kHz sans perte",
-    "de": "{0} Projekte · 48 kHz Lossless"
   },
   "mac.settings.studio.defaults_section": {
     "zh-Hans": "录音室默认偏好",
@@ -2974,7 +2731,7 @@
     "zh-Hant": "雙軌對齊",
     "en": "Track Alignment",
     "ja": "トラック同期",
-    "ko": "트랙 싱크 정렬",
+    "ko": "트랙 정렬",
     "fr": "Alignement des pistes",
     "de": "Spurausrichtung"
   },
@@ -2985,7 +2742,7 @@
     "ja": "ボーカル同期オフセット",
     "ko": "보컬 정렬 오프셋",
     "fr": "Décalage d'alignement vocal",
-    "de": "Stimm-Synchronisierungsversatz"
+    "de": "Stimm-Ausrichtungsversatz"
   },
   "mac.tracks.apply_alignment": {
     "zh-Hans": "应用对齐",
@@ -3023,24 +2780,6 @@
     "fr": "Propre",
     "de": "Clean"
   },
-  "mac.tracks.collapse_bgm_details": {
-    "zh-Hans": "收起伴奏与原唱设置",
-    "zh-Hant": "收起伴奏與原唱設定",
-    "en": "Hide backing & lead options",
-    "ja": "伴奏・原曲設定を閉じる",
-    "ko": "반주 및 원곡 설정 접기",
-    "fr": "Masquer les options d'accompagnement",
-    "de": "Begleitungsoptionen ausblenden"
-  },
-  "mac.tracks.collapse_vocal_details": {
-    "zh-Hans": "收起人声与对齐设置",
-    "zh-Hant": "收起人聲與對齊設定",
-    "en": "Hide vocal & alignment options",
-    "ja": "ボーカル・同期設定を閉じる",
-    "ko": "보컬 및 정렬 설정 접기",
-    "fr": "Masquer les options voix et alignement",
-    "de": "Stimm- & Synchronisierungsoptionen ausblenden"
-  },
   "mac.tracks.coreai_unsupported": {
     "zh-Hans": "当前设备不支持离线 AI 去原唱。",
     "zh-Hant": "當前設備不支援離線 AI 去原唱。",
@@ -3051,8 +2790,8 @@
     "de": "Offline-KI-Gesangsentfernung wird auf diesem Gerät nicht unterstützt."
   },
   "mac.tracks.double_click_reset_db": {
-    "zh-Hans": "双击归零",
-    "zh-Hant": "雙擊歸零",
+    "zh-Hans": "双击重置",
+    "zh-Hant": "雙擊重置",
     "en": "Double-click to reset to 0 dB",
     "ja": "ダブルクリックで 0 dB にリセット",
     "ko": "더블 클릭하여 0 dB로 초기화",
@@ -3139,24 +2878,6 @@
     "ko": "자동 정렬 추정",
     "fr": "Estimer l'alignement",
     "de": "Ausrichtung schätzen"
-  },
-  "mac.tracks.expand_bgm_details": {
-    "zh-Hans": "展开伴奏与原唱设置",
-    "zh-Hant": "展開伴奏與原唱設定",
-    "en": "Show backing & lead options",
-    "ja": "伴奏・原曲設定を開く",
-    "ko": "반주 및 원곡 설정 펼치기",
-    "fr": "Afficher les options d'accompagnement",
-    "de": "Begleitungsoptionen einblenden"
-  },
-  "mac.tracks.expand_vocal_details": {
-    "zh-Hans": "展开人声与对齐设置",
-    "zh-Hant": "展開人聲與對齊設定",
-    "en": "Show vocal & alignment options",
-    "ja": "ボーカル・同期設定を開く",
-    "ko": "보컬 및 정렬 설정 펼치기",
-    "fr": "Afficher les options voix et alignement",
-    "de": "Stimm- & Synchronisierungsoptionen einblenden"
   },
   "mac.tracks.extract_busy_help": {
     "zh-Hans": "其他作品正在提取人声，请稍候",
@@ -3391,15 +3112,6 @@
     "ko": "보컬 솔로 해제",
     "fr": "Quitter le solo voix",
     "de": "Solo für Stimme aufheben"
-  },
-  "mac.tracks.vocal_source": {
-    "zh-Hans": "人声音源",
-    "zh-Hant": "人聲音源",
-    "en": "Vocal Source",
-    "ja": "ボーカルソース",
-    "ko": "보컬 소스",
-    "fr": "Source vocale",
-    "de": "Stimmquelle"
   },
   "mac.tracks.vocal_volume": {
     "zh-Hans": "人声音量",

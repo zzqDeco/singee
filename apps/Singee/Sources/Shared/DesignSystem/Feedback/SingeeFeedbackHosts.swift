@@ -11,15 +11,16 @@ private struct SingeeToastHostModifier: ViewModifier {
         content
             .overlay(alignment: .bottom) {
                 if let toast = center.toast {
-                    SingeeToastPill(toast: toast)
-                        .padding(.horizontal, SingeeSpacing.l)
-                        .padding(.bottom, SingeeSpacing.l)
-                        .allowsHitTesting(false)
-                        .transition(
-                            reduceMotion
-                                ? .opacity
-                                : .move(edge: .bottom).combined(with: .opacity)
-                        )
+                    SingeeToastPill(toast: toast) {
+                        center.dismissToast()
+                    }
+                    .padding(.horizontal, SingeeSpacing.l)
+                    .padding(.bottom, SingeeSpacing.l)
+                    .transition(
+                        reduceMotion
+                            ? .opacity
+                            : .move(edge: .bottom).combined(with: .opacity)
+                    )
                 }
             }
             .animation(
@@ -31,6 +32,7 @@ private struct SingeeToastHostModifier: ViewModifier {
 
 private struct SingeeToastPill: View {
     let toast: SingeeToast
+    let onDismiss: () -> Void
 
     private var iconName: String {
         switch toast.kind {
@@ -66,20 +68,37 @@ private struct SingeeToastPill: View {
                 .strokeBorder(Color.primary.opacity(SingeeOpacity.subtle), lineWidth: 1)
         )
         .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHint(L10n.tr("feedback.toast.dismiss"))
+        .contentShape(Capsule())
+        .onTapGesture {
+            onDismiss()
+        }
     }
 }
 
 private struct SingeeFatalAlertHostModifier: ViewModifier {
-    @Bindable var center: SingeeFeedbackCenter
+    let center: SingeeFeedbackCenter
 
     func body(content: Content) -> some View {
         content
-            .alert(item: $center.fatal) { alert in
-                Alert(
-                    title: Text(alert.title),
-                    message: Text(alert.message),
-                    dismissButton: .default(Text(L10n.tr("feedback.alert.ok")))
-                )
+            .alert(
+                center.fatal?.title ?? "",
+                isPresented: Binding(
+                    get: { center.fatal != nil },
+                    set: { isPresented in
+                        if !isPresented {
+                            center.dismissFatal()
+                        }
+                    }
+                ),
+                presenting: center.fatal
+            ) { _ in
+                Button(L10n.tr("feedback.alert.ok")) {
+                    center.dismissFatal()
+                }
+            } message: { alert in
+                Text(alert.message)
             }
     }
 }

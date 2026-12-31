@@ -15,8 +15,11 @@ enum SingeeColor {
 
     static let record: Color = .red
     static let danger: Color = .red
+    static let dangerText = Color("DangerText")
     static let success: Color = .green
+    static let successText = Color("SuccessText")
     static let warning: Color = .orange
+    static let warningText = Color("WarningText")
 
     // Stage-only surfaces (never use in outer app shell).
     static let stageCanvas = Color("StageCanvas")

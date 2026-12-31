@@ -9,6 +9,7 @@ struct MacProjectRow: View {
     let store: SingeeSessionStore
     let project: SingeeCore.ProjectSummary
     let isHovered: Bool
+    let onSelect: () -> Void
     let onRename: () -> Void
     let onDelete: () -> Void
 
@@ -42,6 +43,12 @@ struct MacProjectRow: View {
         let processing = store.isProcessing(projectID: project.projectId)
 
         HStack(alignment: .center, spacing: SingeeSpacing.xs) {
+            Capsule()
+                .fill(isSelected ? SingeeColor.brand : Color.clear)
+                .frame(width: SingeeSpacing.xxs + 1)
+                .padding(.vertical, SingeeSpacing.xxs)
+                .accessibilityHidden(true)
+
             VStack(alignment: .leading, spacing: SingeeSpacing.xs) {
                 HStack(alignment: .firstTextBaseline, spacing: SingeeSpacing.xs) {
                     Text(displayTitle)
@@ -99,12 +106,29 @@ struct MacProjectRow: View {
             .allowsHitTesting(isHovered || isSelected)
             .accessibilityLabel(L10n.tr("mac.projects.row.more_actions"))
         }
-        .padding(.vertical, SingeeSpacing.xs)
-        .contentShape(Rectangle())
+        .padding(.horizontal, SingeeSpacing.s)
+        .padding(.vertical, SingeeSpacing.s)
+        .background(
+            isSelected
+                ? SingeeColor.brand.opacity(SingeeOpacity.muted)
+                : (isHovered ? Color.primary.opacity(SingeeOpacity.subtle) : Color.clear),
+            in: RoundedRectangle(cornerRadius: SingeeRadius.medium, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: SingeeRadius.medium, style: .continuous)
+                .strokeBorder(
+                    isSelected ? SingeeColor.brand.opacity(SingeeOpacity.medium) : Color.clear,
+                    lineWidth: 1
+                )
+        )
+        .contentShape(RoundedRectangle(cornerRadius: SingeeRadius.medium, style: .continuous))
+        .onTapGesture {
+            onSelect()
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("project-row-\(project.projectId)")
         .accessibilityLabel(displayTitle)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 }
 

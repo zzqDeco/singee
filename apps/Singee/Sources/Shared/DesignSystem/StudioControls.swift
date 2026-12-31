@@ -788,7 +788,7 @@ struct AIStageStepperBar: View {
             if isCompleted {
                 Image(systemName: "checkmark.circle.fill")
                     .singeeTextStyle(.stageLabel)
-                    .foregroundStyle(SingeeColor.success)
+                    .foregroundStyle(SingeeColor.successText)
                     .accessibilityHidden(true)
             } else if isActive {
                 Circle()
@@ -814,7 +814,7 @@ struct AIStageStepperBar: View {
                 .monospacedDigit()
                 .foregroundStyle(
                     isCompleted
-                        ? SingeeColor.success
+                        ? SingeeColor.successText
                         : (isActive ? Color.primary : Color.secondary)
                 )
                 .lineLimit(1)

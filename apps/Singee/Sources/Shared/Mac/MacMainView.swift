@@ -33,6 +33,7 @@ struct MacMainView: View {
                         ForEach(store.feedback.issues) { issue in
                             SingeeInlineIssue(
                                 issue,
+                                actionAccessibilityIdentifier: "btn-inline-issue-action-\(issue.id)",
                                 onAction: { action in
                                     if case .openSettings = action {
                                         openSettings()
@@ -150,7 +151,7 @@ struct MacMainView: View {
 
                 Image(systemName: "waveform")
                     .font(.footnote.weight(.bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(SingeeColor.onBrand)
             }
             .accessibilityHidden(true)
 

@@ -20,9 +20,24 @@ struct MacVinylExportSheet: View {
         return SingeeProjectTitleFormatter.displayTitle(SingeeSessionStore.projectTitle(project))
     }
 
+    private var hasExportedVideo: Bool {
+        store.lastExportedVinylURL != nil && !store.isExportingVinylVideo
+    }
+
     private var primaryAction: SingeeSheetAction? {
         guard !store.isExportingVinylVideo else { return nil }
-        return SingeeSheetAction(L10n.tr("shared.vinyl.export_action")) {
+        if hasExportedVideo {
+            return SingeeSheetAction(
+                L10n.tr("action.done"),
+                accessibilityIdentifier: "btn-vinyl-done"
+            ) {
+                dismiss()
+            }
+        }
+        return SingeeSheetAction(
+            L10n.tr("shared.vinyl.export_action"),
+            accessibilityIdentifier: "btn-vinyl-export"
+        ) {
             Task {
                 _ = await store.exportVinylVideoForSelectedProject(
                     coverImageData: coverImageData,
@@ -37,6 +52,14 @@ struct MacVinylExportSheet: View {
             title: L10n.tr("shared.vinyl.export_title"),
             content: {
                 VStack(spacing: SingeeSpacing.l) {
+                    if let issue = store.feedback.issues.first(where: { $0.id == "export_failed" || $0.id == "general_error" }) {
+                        SingeeInlineIssue(
+                            issue,
+                            onAction: { store.handleRecoveryAction($0) },
+                            onDismiss: { store.feedback.resolve(issueID: issue.id) }
+                        )
+                    }
+
                     Text(L10n.tr("shared.vinyl.subtitle"))
                         .singeeTextStyle(.caption)
                         .foregroundStyle(.secondary)
@@ -114,25 +137,46 @@ struct MacVinylExportSheet: View {
                                     .frame(maxWidth: .infinity)
                             }
                             .buttonStyle(.singeePrimary)
+                            .accessibilityIdentifier("btn-vinyl-share")
 
                             Button(L10n.tr("mac.projects.action.reveal_in_finder")) {
                                 NSWorkspace.shared.activateFileViewerSelecting([vinylURL])
                             }
                             .buttonStyle(.bordered)
+                            .accessibilityIdentifier("btn-vinyl-reveal")
+
+                            Button(L10n.tr("shared.vinyl.export_action")) {
+                                Task {
+                                    _ = await store.exportVinylVideoForSelectedProject(
+                                        coverImageData: coverImageData,
+                                        promptForDestination: true
+                                    )
+                                }
+                            }
+                            .buttonStyle(.bordered)
+                            .accessibilityIdentifier("btn-vinyl-reexport")
                         }
                     }
                 }
                 .padding(SingeeSpacing.l)
             },
             primary: primaryAction,
-            onCancel: {
+            onCancel: hasExportedVideo ? nil : {
                 if store.isExportingVinylVideo {
                     store.cancelVinylVideoExport()
                 }
                 dismiss()
-            }
+            },
+            cancelAccessibilityIdentifier: "btn-vinyl-cancel"
         )
         .frame(width: 440)
+        .singeeToastHost(store.feedback)
+        .interactiveDismissDisabled(store.isExportingVinylVideo)
+        .onDisappear {
+            if store.isExportingVinylVideo {
+                store.cancelVinylVideoExport()
+            }
+        }
     }
 
     private func pickCoverImage() {

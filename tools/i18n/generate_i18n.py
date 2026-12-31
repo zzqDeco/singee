@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Generate and verify 6-language i18n resources for Singee (macOS, iOS, Android).
+"""Generate and verify 7-language i18n resources for Singee (macOS, iOS, Android).
 
 Source of truth:
   tools/i18n/catalogs/apple_shared.json
@@ -11,7 +11,7 @@ Source of truth:
 Outputs:
   apps/Singee/Resources/Localization/<lang>.lproj/{Localizable,InfoPlist}.strings
   native/apple/Sources/SingeeAssets/Resources/<lang>.lproj/Localizable.strings
-  apps/SingeeAndroid/app/src/main/res/{values,values-en,values-zh,values-zh-rCN,values-ja,values-ko,values-fr,values-de}/strings.xml
+  apps/SingeeAndroid/app/src/main/res/{values,values-en,values-zh,values-zh-rCN,values-zh-rTW,values-zh-rHK,values-ja,values-ko,values-fr,values-de}/strings.xml
 
 Usage:
   python3 tools/i18n/generate_i18n.py [--verify] [--check-only]
@@ -60,9 +60,8 @@ FORBIDDEN_PRINTF_RE = re.compile(
 )
 ANDROID_KEY_RE = re.compile(r"^[a-z][a-z0-9_]*$")
 
-SWIFT_KEY_RE = re.compile(
-    r"\b(?:SingeeL10n|L10n)\.(?:tr|fmt)\(\s*\"([^\"]+)\""
-)
+SWIFT_L10N_CALL_RE = re.compile(r"\b(?:SingeeL10n|L10n)\.(tr|fmt)\s*\(")
+SWIFT_STRING_LIT_RE = re.compile(r'"([^"\\]*(?:\\.[^"\\]*)*)"')
 KOTLIN_KEY_RE = re.compile(r"\bR\.string\.([a-z][a-z0-9_]*)\b")
 CJK_RE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\u3000-\u303f\uff00-\uffef]")
 
@@ -417,12 +416,202 @@ def extract_string_literals_with_lines(source: str, *, is_swift: bool) -> list[t
     return results
 
 
+def strip_swift_comments_preserve_lines(source: str) -> str:
+    """Replace Swift // and nested /* */ comments with spaces while keeping newlines and strings intact."""
+    out: list[str] = []
+    i = 0
+    n = len(source)
+    while i < n:
+        ch = source[i]
+        nxt = source[i + 1] if i + 1 < n else ""
+        if ch == "/" and nxt == "/":
+            while i < n and source[i] != "\n":
+                out.append(" ")
+                i += 1
+            continue
+        if ch == "/" and nxt == "*":
+            depth = 1
+            out.extend((" ", " "))
+            i += 2
+            while i < n and depth > 0:
+                if source[i] == "\n":
+                    out.append("\n")
+                    i += 1
+                elif source[i] == "/" and i + 1 < n and source[i + 1] == "*":
+                    depth += 1
+                    out.extend((" ", " "))
+                    i += 2
+                elif source[i] == "*" and i + 1 < n and source[i + 1] == "/":
+                    depth -= 1
+                    out.extend((" ", " "))
+                    i += 2
+                else:
+                    out.append(" ")
+                    i += 1
+            continue
+        if source.startswith('"""', i):
+            out.extend(('"', '"', '"'))
+            i += 3
+            while i < n and not source.startswith('"""', i):
+                out.append(source[i])
+                i += 1
+            if source.startswith('"""', i):
+                out.extend(('"', '"', '"'))
+                i += 3
+            continue
+        if ch == '"':
+            out.append('"')
+            i += 1
+            while i < n:
+                c = source[i]
+                if c == "\\" and i + 1 < n:
+                    out.append(c)
+                    out.append(source[i + 1])
+                    i += 2
+                    continue
+                out.append(c)
+                i += 1
+                if c == '"':
+                    break
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def split_top_level_swift_args(arg_body: str) -> list[str]:
+    """Split a Swift argument list at top-level commas, respecting quotes and nested brackets."""
+    parts: list[str] = []
+    cur: list[str] = []
+    depth = 0
+    i = 0
+    n = len(arg_body)
+    while i < n:
+        ch = arg_body[i]
+        if ch == '"':
+            cur.append(ch)
+            i += 1
+            while i < n:
+                c = arg_body[i]
+                if c == "\\" and i + 1 < n:
+                    cur.append(c)
+                    cur.append(arg_body[i + 1])
+                    if arg_body[i + 1] == "(":
+                        # Balanced interpolation inside string literal
+                        i += 2
+                        interp_depth = 1
+                        while i < n and interp_depth > 0:
+                            ic = arg_body[i]
+                            cur.append(ic)
+                            if ic == '"':
+                                i += 1
+                                while i < n:
+                                    nc = arg_body[i]
+                                    cur.append(nc)
+                                    if nc == "\\" and i + 1 < n:
+                                        cur.append(arg_body[i + 1])
+                                        i += 2
+                                        continue
+                                    i += 1
+                                    if nc == '"':
+                                        break
+                                continue
+                            if ic == "(":
+                                interp_depth += 1
+                            elif ic == ")":
+                                interp_depth -= 1
+                            i += 1
+                        continue
+                    i += 2
+                    continue
+                cur.append(c)
+                i += 1
+                if c == '"':
+                    break
+            continue
+        if ch in "([{":
+            depth += 1
+            cur.append(ch)
+        elif ch in ")]}":
+            depth = max(0, depth - 1)
+            cur.append(ch)
+        elif ch == "," and depth == 0:
+            parts.append("".join(cur).strip())
+            cur = []
+        else:
+            cur.append(ch)
+        i += 1
+    tail = "".join(cur).strip()
+    if tail:
+        parts.append(tail)
+    return parts
+
+
+def extract_swift_l10n_calls(source: str) -> list[tuple[str, int, str, list[str]]]:
+    """Extract (fn_name, line_no, key_expr, extra_args) for every SingeeL10n/L10n tr/fmt call."""
+    cleaned = strip_swift_comments_preserve_lines(source)
+    calls: list[tuple[str, int, str, list[str]]] = []
+    n = len(cleaned)
+    for match in SWIFT_L10N_CALL_RE.finditer(cleaned):
+        fn_name = match.group(1)
+        line_no = cleaned.count("\n", 0, match.start()) + 1
+        i = match.end()
+        depth = 1
+        while i < n and depth > 0:
+            ch = cleaned[i]
+            if ch == '"':
+                i += 1
+                while i < n:
+                    c = cleaned[i]
+                    if c == "\\" and i + 1 < n:
+                        if cleaned[i + 1] == "(":
+                            i += 2
+                            interp_depth = 1
+                            while i < n and interp_depth > 0:
+                                ic = cleaned[i]
+                                if ic == '"':
+                                    i += 1
+                                    while i < n:
+                                        nc = cleaned[i]
+                                        if nc == "\\" and i + 1 < n:
+                                            i += 2
+                                            continue
+                                        i += 1
+                                        if nc == '"':
+                                            break
+                                    continue
+                                if ic == "(":
+                                    interp_depth += 1
+                                elif ic == ")":
+                                    interp_depth -= 1
+                                i += 1
+                            continue
+                        i += 2
+                        continue
+                    i += 1
+                    if c == '"':
+                        break
+                continue
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+            i += 1
+        arg_body = cleaned[match.end() : max(match.end(), i - 1)]
+        args = split_top_level_swift_args(arg_body)
+        if not args:
+            continue
+        calls.append((fn_name, line_no, args[0], args[1:]))
+    return calls
+
+
 def verify_sources(
-    apple_keys: set[str],
+    apple_strings: dict[str, dict[str, str]],
     android_keys: set[str],
     errors: list[str],
     warnings: list[str],
 ) -> tuple[int, int]:
+    apple_keys = set(apple_strings.keys())
     referenced_apple: set[str] = set()
     referenced_android: set[str] = set()
 
@@ -433,15 +622,47 @@ def verify_sources(
         for swift_file in sorted(scan_dir.rglob("*.swift")):
             content = swift_file.read_text(encoding="utf-8")
             rel = swift_file.relative_to(ROOT_DIR)
+            rel_posix = "/" + rel.as_posix()
 
-            for match in SWIFT_KEY_RE.finditer(content):
-                key = match.group(1)
-                if r"\(" in key:
-                    continue
-                referenced_apple.add(key)
-                if key not in apple_keys:
-                    ln = content.count("\n", 0, match.start()) + 1
-                    errors.append(f"{rel}:{ln}: missing Apple i18n key '{key}'")
+            for fn_name, ln, key_expr, extra_args in extract_swift_l10n_calls(content):
+                for lit_match in SWIFT_STRING_LIT_RE.finditer(key_expr):
+                    key = lit_match.group(1)
+                    if r"\(" in key:
+                        prefix = key.split(r"\(", 1)[0]
+                        if prefix:
+                            for candidate in apple_keys:
+                                if candidate.startswith(prefix):
+                                    referenced_apple.add(candidate)
+                        continue
+                    referenced_apple.add(key)
+                    if key not in apple_keys:
+                        errors.append(f"{rel}:{ln}: missing Apple i18n key '{key}'")
+                        continue
+                    if "/Shared/iOS/" in rel_posix and key.startswith("mac."):
+                        errors.append(
+                            f"{rel}:{ln}: cross-platform i18n key leak ('{key}' used inside iOS code)"
+                        )
+                    elif "/Shared/Mac/" in rel_posix and key.startswith("ios."):
+                        errors.append(
+                            f"{rel}:{ln}: cross-platform i18n key leak ('{key}' used inside macOS code)"
+                        )
+
+                    en_val = apple_strings[key]["en"]
+                    placeholders = {int(m.group(1)) for m in PLACEHOLDER_RE.finditer(en_val)}
+                    expected_count = (max(placeholders) + 1) if placeholders else 0
+                    if fn_name == "tr":
+                        if expected_count > 0:
+                            errors.append(
+                                f"{rel}:{ln}: key '{key}' expects {expected_count} format arg(s); use L10n.fmt instead of L10n.tr"
+                            )
+                    elif fn_name == "fmt":
+                        positional_args = [
+                            arg for arg in extra_args if not re.match(r"^languageCode\s*:", arg)
+                        ]
+                        if expected_count != len(positional_args):
+                            errors.append(
+                                f"{rel}:{ln}: L10n.fmt('{key}') expects {expected_count} arg(s) for en={en_val!r}, got {len(positional_args)}"
+                            )
 
             if swift_file.resolve() not in CJK_ALLOW_FILES:
                 for ln, lit, raw_line in extract_string_literals_with_lines(content, is_swift=True):
@@ -494,7 +715,7 @@ def verify_sources(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Generate and verify Singee 6-language i18n assets.")
+    parser = argparse.ArgumentParser(description="Generate and verify Singee 7-language i18n assets.")
     parser.add_argument(
         "--verify",
         action="store_true",
@@ -560,7 +781,7 @@ def main() -> int:
     ref_android = 0
     if args.verify:
         ref_apple, ref_android = verify_sources(
-            set(apple_strings.keys()),
+            apple_strings,
             set(android_strings.keys()),
             errors,
             warnings,

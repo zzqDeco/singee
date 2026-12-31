@@ -67,6 +67,8 @@ enum MacWorkspaceTab: String, Hashable, CaseIterable, Identifiable, Sendable {
 
 /// Supported offline export audio formats.
 enum MacExportFormat: String, Hashable, CaseIterable, Identifiable, Sendable {
+    static let defaultFormat: MacExportFormat = .m4a
+
     case m4a
     case wav
 
@@ -306,7 +308,7 @@ final class SingeeSessionStore {
     var mixBgmMuted = false
     var mixIncludeBgm = true
     var soloTrack: SoloTrack = .none
-    var selectedExportFormat: MacExportFormat = .m4a
+    var selectedExportFormat: MacExportFormat = .defaultFormat
     var isPlaying = false
     var playbackTime: Double = 0
     var playbackDuration: Double = 0
@@ -441,6 +443,10 @@ final class SingeeSessionStore {
         self.vocalWaveHistory = Array(repeating: 0, count: Self.waveHistoryCapacity)
         self.bgmWaveHistory = Array(repeating: 0, count: Self.waveHistoryCapacity)
 
+        installEngineCallbacks()
+    }
+
+    private func installEngineCallbacks() {
         engine.setDeviceListChangeHandler { [weak self] in
             Task { @MainActor [weak self] in
                 guard let self, !self.isRecording else { return }
@@ -533,8 +539,15 @@ final class SingeeSessionStore {
         !noteEditRedoStack.isEmpty
     }
 
+    var vinylExportingProjectID: String? = nil
+
     var isBusyProcessingAudio: Bool {
-        isSeparatingStem || isCancellingEcho || polishingProjectID != nil || isCalibratingSpeaker || isExporting
+        isSeparatingStem
+            || isCancellingEcho
+            || polishingProjectID != nil
+            || isCalibratingSpeaker
+            || isExporting
+            || vinylExportingProjectID != nil
     }
 
     var selectedOutputDeviceName: String {
@@ -568,6 +581,7 @@ final class SingeeSessionStore {
             || echoProjectID == projectID
             || polishingProjectID == projectID
             || exportingProjectID == projectID
+            || vinylExportingProjectID == projectID
     }
 
     var isAnyAIBusyForSelectedProject: Bool {
@@ -745,6 +759,7 @@ final class SingeeSessionStore {
     func bootstrap() {
         guard !hasBootstrapped else { return }
         hasBootstrapped = true
+        installEngineCallbacks()
         ensureProjectsDirectoryExists()
         refreshDevices()
         refreshRunningApps()
@@ -786,6 +801,10 @@ final class SingeeSessionStore {
         trimSaveDebounceTask = nil
         vinylExportTask?.cancel()
         vinylExportTask = nil
+        vinylExportingProjectID = nil
+        isExportingVinylVideo = false
+        modelDownloadTask?.cancel()
+        modelDownloadTask = nil
         engine.setDeviceListChangeHandler(nil)
         stemTask?.cancel()
         stemTask = nil
@@ -900,7 +919,7 @@ final class SingeeSessionStore {
             feedback.resolve(issueID: FeedbackIssueID.modelPackMissing)
             openModelPackSheet(packID: id)
         case let .retry(token):
-            let handler = recoveryRetryHandlers.removeValue(forKey: token)
+            let handler = recoveryRetryHandlers[token]
             handler?()
         case .reconnectAudioDevice:
             feedback.resolve(issueID: FeedbackIssueID.audioDevice)
@@ -916,6 +935,7 @@ final class SingeeSessionStore {
     }
 
     private func clearActiveIssues() {
+        recoveryRetryHandlers.removeAll()
         for issue in feedback.issues {
             feedback.resolve(issueID: issue.id)
         }
@@ -2244,6 +2264,7 @@ final class SingeeSessionStore {
                 peakLinear: result.peakLinear
             )
             lastExportedURL = destinationURL
+            recoveryRetryHandlers.removeAll()
             feedback.resolve(issueID: FeedbackIssueID.exportFailed)
             setInfo(L10n.tr("mac.info.export_success"), kind: .success)
         } catch let error as SingeeCore.BridgeError {
@@ -2314,10 +2335,12 @@ final class SingeeSessionStore {
         }
 
         isExportingVinylVideo = true
+        vinylExportingProjectID = project.projectId
         vinylExportProgress = 0.01
         lastExportedVinylURL = nil
         defer {
             isExportingVinylVideo = false
+            vinylExportingProjectID = nil
             vinylExportTask = nil
         }
 
@@ -2340,10 +2363,11 @@ final class SingeeSessionStore {
 
         let reportProgress: @Sendable (Double) -> Void = { [weak self] p in
             Task { @MainActor [weak self] in
-                self?.vinylExportProgress = p
+                guard let self, self.isExportingVinylVideo else { return }
+                self.vinylExportProgress = p
             }
         }
-        let task = Task.detached(priority: .userInitiated) { () throws -> URL in
+        let renderTask = Task.detached(priority: .userInitiated) { () throws -> URL in
             let fm = FileManager()
             let tempWav = fm.temporaryDirectory.appendingPathComponent("singee-vinyl-src-\(UUID().uuidString).wav")
             defer { try? fm.removeItem(at: tempWav) }
@@ -2373,20 +2397,38 @@ final class SingeeSessionStore {
                 options: .init(width: 1080, height: 1080, fps: 30, title: displayTitle),
                 onProgress: reportProgress
             )
+            try Task.checkCancellation()
             return destinationURL
         }
-        vinylExportTask = Task { _ = try? await task.value }
+        vinylExportTask = Task {
+            await withTaskCancellationHandler {
+                _ = try? await renderTask.value
+            } onCancel: {
+                renderTask.cancel()
+            }
+        }
 
         do {
-            let url = try await task.value
+            let url = try await withTaskCancellationHandler {
+                try await renderTask.value
+            } onCancel: {
+                renderTask.cancel()
+            }
+            guard !Task.isCancelled, !renderTask.isCancelled else {
+                try? FileManager.default.removeItem(at: destinationURL)
+                return nil
+            }
             lastExportedVinylURL = url
             lastExportedURL = url
             vinylExportProgress = 1.0
+            feedback.resolve(issueID: FeedbackIssueID.generalError)
             setInfo(L10n.tr("shared.vinyl.export_done"))
             return url
         } catch is CancellationError {
+            try? FileManager.default.removeItem(at: destinationURL)
             return nil
         } catch AppleVinylVideoExporter.ExportError.cancelled {
+            try? FileManager.default.removeItem(at: destinationURL)
             return nil
         } catch {
             setError(L10n.tr("shared.vinyl.export_failed"))
@@ -2442,6 +2484,7 @@ final class SingeeSessionStore {
                 reloadProjects(selecting: nextPreferredID)
             } else {
                 projects.removeAll { $0.projectId == id }
+                refreshStorageUsage()
             }
             setInfo(L10n.tr("mac.info.project_trashed"))
         } catch {
@@ -2822,6 +2865,10 @@ final class SingeeSessionStore {
             }
             if denoisePackState == .installedPendingLicense {
                 openModelPackSheet(packID: denoisePackEntry.id, pendingAction: .processAllSelectedProject)
+                return
+            }
+            if fcpePackState == .installedPendingLicense {
+                openModelPackSheet(packID: fcpePackEntry.id, pendingAction: .processAllSelectedProject)
                 return
             }
             if voxtunePackState == .installedPendingLicense {
@@ -4172,9 +4219,7 @@ final class SingeeSessionStore {
         forceAutoBalance: Bool
     ) {
         guard exportingProjectID != project.projectId else { return }
-        if polishingProjectID == project.projectId {
-            polishTask?.cancel()
-        }
+        polishTask?.cancel()
         let projectID = project.projectId
         let bundlePath = project.bundlePath
         let hasBgm = project.hasBgm

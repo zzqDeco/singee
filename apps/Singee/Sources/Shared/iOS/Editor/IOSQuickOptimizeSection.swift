@@ -16,7 +16,7 @@ struct IOSQuickOptimizeSection: View {
         VStack(alignment: .leading, spacing: SingeeSpacing.s) {
             SingeeSectionHeader(SingeeEditorSection.quickOptimize.title)
 
-            if store.isAnyAIBusyForSelectedProject {
+            if store.separatingProjectID == project.projectId || store.echoProjectID == project.projectId {
                 let stageInfo = activeAIStageInfo(for: project.projectId)
                 AIStageStepperBar(
                     activeStageIndex: stageInfo.index,
@@ -25,40 +25,90 @@ struct IOSQuickOptimizeSection: View {
                     cancelAccessibilityId: "ios-ai-cancel",
                     onCancel: { store.cancelAllAIForSelectedProject() }
                 )
-            } else {
+            } else if store.polishingProjectID == project.projectId {
                 HStack(spacing: SingeeSpacing.m) {
-                    Image(systemName: "wand.and.stars")
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(SingeeColor.brand)
-                        .frame(width: 36, height: 36)
-                        .background(SingeeColor.brand.opacity(SingeeOpacity.subtle), in: Circle())
-                        .accessibilityHidden(true)
-
-                    Text(L10n.tr("ios.editor.smart_optimize.subtitle"))
-                        .singeeTextStyle(.caption)
+                    ProgressView()
+                        .controlSize(.small)
+                    Text(store.selectedProjectAIStatusText)
+                        .singeeTextStyle(.captionEmphasized)
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                    Button(role: .destructive) {
+                        store.cancelAllAIForSelectedProject()
+                    } label: {
+                        Text(L10n.tr("action.cancel"))
+                            .frame(minHeight: 44)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("ios-ai-cancel")
+                }
+                .singeeStageSurface(.card)
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: SingeeSpacing.m) {
+                        optimizeHeaderSummary
+                        optimizeActionButton(alreadyProcessed: alreadyProcessed, fullWidth: false)
+                    }
 
-                    Spacer(minLength: SingeeSpacing.s)
-
-                    if alreadyProcessed {
-                        Button(L10n.tr("editor.optimize.rerun")) {
-                            store.processAllAIForSelectedProject()
-                        }
-                        .buttonStyle(.bordered)
-                        .frame(minHeight: 44)
-                        .disabled(store.isExporting)
-                    } else {
-                        Button(L10n.tr("editor.optimize.action")) {
-                            store.processAllAIForSelectedProject()
-                        }
-                        .buttonStyle(.singeePrimary)
-                        .frame(minHeight: 44)
-                        .disabled(store.isExporting)
+                    VStack(alignment: .leading, spacing: SingeeSpacing.m) {
+                        optimizeHeaderSummary
+                        optimizeActionButton(alreadyProcessed: alreadyProcessed, fullWidth: true)
                     }
                 }
                 .singeeStageSurface(.card)
             }
+        }
+    }
+
+    private var optimizeHeaderSummary: some View {
+        HStack(spacing: SingeeSpacing.m) {
+            Image(systemName: "wand.and.stars")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(SingeeColor.brand)
+                .frame(width: 36, height: 36)
+                .background(SingeeColor.brand.opacity(SingeeOpacity.subtle), in: Circle())
+                .accessibilityHidden(true)
+
+            Text(L10n.tr("ios.editor.smart_optimize.subtitle"))
+                .singeeTextStyle(.caption)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    @ViewBuilder
+    private func optimizeActionButton(alreadyProcessed: Bool, fullWidth: Bool) -> some View {
+        let title = alreadyProcessed
+            ? L10n.tr("editor.optimize.rerun")
+            : L10n.tr("editor.optimize.action")
+        if alreadyProcessed {
+            Button {
+                store.processAllAIForSelectedProject()
+            } label: {
+                Text(title)
+                    .lineLimit(fullWidth ? 2 : 1)
+                    .multilineTextAlignment(.center)
+                    .minimumScaleFactor(0.85)
+                    .fixedSize(horizontal: !fullWidth, vertical: false)
+                    .frame(maxWidth: fullWidth ? .infinity : nil, minHeight: 44)
+            }
+            .buttonStyle(.bordered)
+            .disabled(store.isExporting || store.isExportingVinylVideo || store.isRecording)
+            .accessibilityIdentifier("ios-btn-ai-process-all")
+        } else {
+            Button {
+                store.processAllAIForSelectedProject()
+            } label: {
+                Text(title)
+                    .lineLimit(fullWidth ? 2 : 1)
+                    .multilineTextAlignment(.center)
+                    .minimumScaleFactor(0.85)
+                    .fixedSize(horizontal: !fullWidth, vertical: false)
+                    .frame(maxWidth: fullWidth ? .infinity : nil, minHeight: 44)
+            }
+            .buttonStyle(.singeePrimary)
+            .disabled(store.isExporting || store.isExportingVinylVideo || store.isRecording)
+            .accessibilityIdentifier("ios-btn-ai-process-all")
         }
     }
 

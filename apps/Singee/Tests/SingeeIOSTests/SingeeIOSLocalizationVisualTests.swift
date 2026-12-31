@@ -27,7 +27,7 @@ private struct LiveIOSLocaleWrapper<Content: View>: View {
 @MainActor
 final class SingeeIOSLocalizationVisualTests: XCTestCase {
     private let rawKeyRegex = try! NSRegularExpression(
-        pattern: #"^(mac|ios|common|shared|audio|models|root)\.[a-z0-9_.]+$"#
+        pattern: #"^(mac|ios|common|shared|audio|models|root|action|editor|record|settings|stage|feedback|track|preset)\.[A-Za-z0-9_.]+$"#
     )
 
     func testIOSBundleDeclaresAudioAndScreenCaptureBackgroundModes() throws {

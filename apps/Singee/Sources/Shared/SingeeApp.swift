@@ -68,9 +68,7 @@ struct SingeeApp: App {
         .windowResizability(.contentMinSize)
 
         Settings {
-            SingeeLocaleRoot {
-                MacSettingsView(store: macStore)
-            }
+            MacSettingsView(store: macStore)
         }
         #else
         WindowGroup {
