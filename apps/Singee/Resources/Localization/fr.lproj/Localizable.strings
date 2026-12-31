@@ -693,6 +693,9 @@
 "mac.projects.search_empty.title" = "Aucun projet correspondant";
 "mac.projects.select_empty.description" = "Choisissez un projet dans la liste à gauche pour l'écouter, corriger la hauteur, mixer et exporter.";
 "mac.projects.select_empty.title" = "Sélectionnez un projet";
+/* ui/editor-mac */
+"editor.accompaniment.advanced_parameters" = "Options d'accompagnement";
+"editor.vocal.advanced_parameters" = "Options voix et alignement";
 "mac.record.clipping_badge" = "Saturé";
 "mac.record.file.ai_remove_vocals" = "Suppression voix IA";
 "mac.record.file.ai_remove_vocals_help" = "Génère un instrumental hors ligne sans modifier le fichier original";

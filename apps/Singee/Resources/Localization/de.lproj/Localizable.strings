@@ -693,6 +693,9 @@
 "mac.projects.search_empty.title" = "Keine passenden Projekte gefunden";
 "mac.projects.select_empty.description" = "Wählen Sie links ein aufgenommenes Projekt zum Vorhören, Korrigieren, Mischen und Exportieren.";
 "mac.projects.select_empty.title" = "Projekt auswählen";
+/* ui/editor-mac */
+"editor.accompaniment.advanced_parameters" = "Begleitungs-Optionen";
+"editor.vocal.advanced_parameters" = "Gesang & Ausrichtung";
 "mac.record.clipping_badge" = "Übersteuert";
 "mac.record.file.ai_remove_vocals" = "KI-Gesang entfernen";
 "mac.record.file.ai_remove_vocals_help" = "Erstellt offline ein Instrumental, ohne die Originaldatei zu verändern";

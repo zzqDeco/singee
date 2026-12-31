@@ -693,6 +693,9 @@
 "mac.projects.search_empty.title" = "沒有找到匹配的作品";
 "mac.projects.select_empty.description" = "從左側列表選擇已錄制的作品，即可試聽、修音、調混音並匯出。";
 "mac.projects.select_empty.title" = "選擇一個作品";
+/* ui/editor-mac */
+"editor.accompaniment.advanced_parameters" = "伴奏進階選項";
+"editor.vocal.advanced_parameters" = "人聲與對齊選項";
 "mac.record.clipping_badge" = "音量偏大";
 "mac.record.file.ai_remove_vocals" = "AI 去原唱";
 "mac.record.file.ai_remove_vocals_help" = "離線生成純伴奏，不改動原檔案";

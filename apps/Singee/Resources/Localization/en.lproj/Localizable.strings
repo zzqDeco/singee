@@ -693,6 +693,9 @@
 "mac.projects.search_empty.title" = "No matching projects";
 "mac.projects.select_empty.description" = "Select a recorded project from the left to audition, tune pitch, adjust mix, and export.";
 "mac.projects.select_empty.title" = "Select a Project";
+/* ui/editor-mac */
+"editor.accompaniment.advanced_parameters" = "Backing Track Options";
+"editor.vocal.advanced_parameters" = "Vocal & Alignment Options";
 "mac.record.clipping_badge" = "Clipping";
 "mac.record.file.ai_remove_vocals" = "AI Remove Vocals";
 "mac.record.file.ai_remove_vocals_help" = "Generates an offline instrumental without modifying the original file";
