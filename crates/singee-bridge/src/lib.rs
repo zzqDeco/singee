@@ -338,6 +338,7 @@ pub struct ExportResult {
     pub output_frames: u64,
     pub duration_ms: u64,
     pub peak_linear: f32,
+    pub true_peak_linear: f32,
     pub sample_rate_hz: u32,
 }
 
@@ -691,6 +692,7 @@ impl From<project_adapter::ExportStats> for ExportResult {
             output_frames: stats.output_frames,
             duration_ms: stats.duration_ms,
             peak_linear: stats.peak_linear,
+            true_peak_linear: stats.true_peak_linear,
             sample_rate_hz: stats.sample_rate_hz,
         }
     }
@@ -946,12 +948,18 @@ pub fn save_project_vocal_polish_state(
 ) -> Result<ProjectSummary, BridgeError> {
     let settings = settings_from_config(&config);
     project_adapter::validate_polish_settings(&settings)?;
-    let record = project_adapter::save_manifest_polish(
-        &FsProjectRepository,
-        &bundle_path,
-        config.enabled,
-        &settings,
-    )?;
+    let bundle_dir = Path::new(&bundle_path);
+    let record = pipeline::polish::with_polish_commit_lock(bundle_dir, || {
+        pipeline::polish::bump_polish_bundle_epoch(bundle_dir);
+        pipeline::voxglue::clear_stage_cache();
+        project_adapter::save_manifest_polish(
+            &FsProjectRepository,
+            &bundle_path,
+            config.enabled,
+            &settings,
+        )
+        .map_err(BridgeError::from)
+    })?;
     Ok(summary_from_record(bundle_path, record))
 }
 
@@ -2192,6 +2200,71 @@ mod tests {
         assert_eq!(
             vocal_raw_before,
             std::fs::read(bundle.join("vocal_raw.wav")).unwrap()
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn sg011_stale_polish_render_never_overwrites_newer_disabled_state() {
+        let id = TEST_COUNTER.fetch_add(1, Ordering::Relaxed);
+        let root = std::env::temp_dir().join(format!(
+            "singee-sg011-test-{}-{id}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+
+        let recorder = TakeRecorder::start(
+            root.to_string_lossy().into_owned(),
+            "sg011_polish_race".to_owned(),
+            "2026-12-31T10:37:00Z".to_owned(),
+            AccompanimentMode::ExternalMixVocalOnly,
+            false,
+        )
+        .unwrap();
+        // 8 seconds of voiced synthetic vocal so F0 + DSP render takes measurable time.
+        let sr = 48_000_usize;
+        let frames = sr * 8;
+        let vocal: Vec<f32> = (0..frames)
+            .map(|i| {
+                let t = i as f32 / sr as f32;
+                0.25 * (std::f32::consts::TAU * 265.0 * t).sin()
+                    + 0.08 * (std::f32::consts::TAU * 530.0 * t).sin()
+            })
+            .collect();
+        recorder.append_vocal_pcm(vocal).unwrap();
+        let summary = recorder.finish(0.0).unwrap();
+        let bundle_path = summary.bundle_path.clone();
+        let f0_cache_path = Path::new(&bundle_path).join("render_cache/pitch_f0_cache.json");
+
+        let pop_cfg = preset_default_vocal_polish_config(VocalPolishPreset::PopKtv);
+        let mut disabled_cfg = pop_cfg.clone();
+        disabled_cfg.enabled = false;
+
+        let render_bundle = bundle_path.clone();
+        let render_cfg = pop_cfg.clone();
+        let handle = std::thread::spawn(move || {
+            render_project_vocal_polish(render_bundle, render_cfg, Vec::new(), None, false)
+        });
+
+        // Wait until F0 cache appears (mid-render), then disable polish on main thread.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while !f0_cache_path.exists() && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let disabled_summary =
+            save_project_vocal_polish_state(bundle_path.clone(), disabled_cfg).unwrap();
+        assert!(!disabled_summary.use_polished_vocal);
+
+        let render_outcome = handle.join().unwrap();
+        // Stale render must abort with InvalidState (or, if it beat the wait, disable still won last).
+        assert!(
+            render_outcome == Err(BridgeError::InvalidState)
+                || !load_project(bundle_path.clone()).unwrap().use_polished_vocal
+        );
+        let final_loaded = load_project(bundle_path).unwrap();
+        assert!(
+            !final_loaded.use_polished_vocal,
+            "stale render re-enabled usePolishedVocal on disk!"
         );
         let _ = std::fs::remove_dir_all(&root);
     }

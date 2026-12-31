@@ -329,6 +329,7 @@
 "mac.err.calibration_failed_reason" = "取樣訓練失敗：{0}（請確認外放音量未靜音並保持安靜）";
 "mac.err.calibration_mic_denied" = "未獲得麥克風權限，請在系統設定中允許 Singee 訪問麥克風。";
 "mac.err.calibration_no_devices" = "未檢測到有效的輸出揚聲器或麥克風設備。";
+"mac.err.calibration_restore_file_failed" = "校準已結束並清除了測試訊號，但無法恢復先前的本地伴奏檔案，請重新選擇伴奏。";
 "mac.err.clean_vocal_cache_clear_failed" = "清除提取人聲快取失敗，請檢查檔案權限後重試。";
 "mac.err.device_locked_while_recording" = "錄音中無法切換音訊設備，請先停止錄製。";
 "mac.err.echo.generic" = "外放人聲提取未能完成，請檢查磁盤空間或稍後重試。";

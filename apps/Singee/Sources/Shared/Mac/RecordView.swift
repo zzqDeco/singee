@@ -583,9 +583,9 @@ struct RecordView: View {
     private var heroStageSection: some View {
         VStack(spacing: SingeeSpacing.m) {
             VStack(spacing: SingeeSpacing.xs) {
-                if store.totalDroppedSamples > 0 {
+                if store.totalDroppedFrames > 0 {
                     SingeeStatusBadge(
-                        L10n.fmt("mac.record.hero.dropped_samples", String(store.totalDroppedSamples)),
+                        L10n.fmt("mac.record.hero.dropped_samples", String(store.totalDroppedFrames)),
                         kind: .warning,
                         systemImage: "exclamationmark.triangle.fill"
                     )

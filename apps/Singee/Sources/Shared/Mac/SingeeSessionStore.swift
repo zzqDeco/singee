@@ -164,8 +164,8 @@ final class SingeeSessionStore {
     static let minAlignmentOffsetMs: Double = -10_000.0
     static let maxAlignmentOffsetMs: Double = 10_000.0
 
-    private let engine: MacAudioEngine
-    private let mixPlayer: MacMixPlayer
+    internal let engine: MacAudioEngine
+    internal let mixPlayer: MacMixPlayer
     private let projectsDirectoryURL: URL
     private let separatedCacheDirectoryURL: URL
     private let acousticProfilesDirectoryURL: URL
@@ -214,6 +214,8 @@ final class SingeeSessionStore {
     @ObservationIgnored private var noteEditRedoStack: [[SingeeCore.NoteEdit]] = []
     @ObservationIgnored private var lastSeekAt: ContinuousClock.Instant?
     @ObservationIgnored private var loadedOriginalFileURL: URL?
+    @ObservationIgnored private var loadedActiveEngineFileURL: URL?
+    @ObservationIgnored private let polishGenerationTracker = ApplePolishGenerationTracker()
     @ObservationIgnored private var pendingAIAction: PendingAIAction? = nil
     @ObservationIgnored private var hasBootstrapped = false
     private var isTransitioningAudio = false
@@ -233,6 +235,7 @@ final class SingeeSessionStore {
         let durationMs: UInt64
         let sampleRateHz: UInt32
         let peakLinear: Float
+        let truePeakLinear: Float
     }
 
     private enum FeedbackIssueID {
@@ -259,7 +262,10 @@ final class SingeeSessionStore {
             record.format.shortLabel,
             Self.formatDuration(ms: record.durationMs),
             String(record.sampleRateHz / 1_000),
-            Self.formatPeakDbfs(record.peakLinear)
+            Self.formatExportPeakSummary(
+                samplePeakLinear: record.peakLinear,
+                truePeakLinear: record.truePeakLinear
+            )
         )
     }
 
@@ -313,6 +319,7 @@ final class SingeeSessionStore {
     var mixIncludeBgm = true
     var soloTrack: SoloTrack = .none
     var selectedExportFormat: MacExportFormat = .defaultFormat
+    private(set) var isPlayerReady = false
     var isPlaying = false
     var playbackTime: Double = 0
     var playbackDuration: Double = 0
@@ -480,8 +487,20 @@ final class SingeeSessionStore {
         return .idle
     }
 
+    var vocalDroppedFrames: UInt64 {
+        telemetry.vocalDroppedSamples
+    }
+
+    var bgmDroppedFrames: UInt64 {
+        telemetry.bgmDroppedSamples / 2
+    }
+
+    var totalDroppedFrames: UInt64 {
+        vocalDroppedFrames &+ bgmDroppedFrames
+    }
+
     var totalDroppedSamples: UInt64 {
-        telemetry.vocalDroppedSamples &+ telemetry.bgmDroppedSamples
+        totalDroppedFrames
     }
 
     var recordedDurationText: String {
@@ -1338,6 +1357,7 @@ final class SingeeSessionStore {
         do {
             let durationSec = try engine.loadAccompanimentFile(url: url)
             loadedOriginalFileURL = url
+            loadedActiveEngineFileURL = url
             loadedFileUsingInstrumental = false
             loadedFileName = url.lastPathComponent
             loadedFileDurationSec = durationSec
@@ -1348,6 +1368,20 @@ final class SingeeSessionStore {
         } catch {
             setError(Self.describeEngineError(error))
         }
+    }
+
+    internal func loadAccompanimentFileForTesting(
+        originalURL: URL,
+        instrumentalURL: URL? = nil
+    ) throws {
+        let activeURL = instrumentalURL ?? originalURL
+        let durationSec = try engine.loadAccompanimentFile(url: activeURL)
+        loadedOriginalFileURL = originalURL
+        loadedActiveEngineFileURL = activeURL
+        loadedFileUsingInstrumental = (instrumentalURL != nil)
+        loadedFileName = originalURL.lastPathComponent
+        loadedFileDurationSec = durationSec
+        selectedMode = .filePlayback
     }
 
     func loadDemoAccompaniment() {
@@ -1378,6 +1412,7 @@ final class SingeeSessionStore {
                 }
                 let durationSec = try self.engine.loadAccompanimentFile(url: url)
                 self.loadedOriginalFileURL = url
+                self.loadedActiveEngineFileURL = url
                 self.loadedFileUsingInstrumental = false
                 self.loadedFileName = DemoAccompanimentGenerator.displayName
                 self.loadedFileDurationSec = durationSec
@@ -1541,7 +1576,9 @@ final class SingeeSessionStore {
             setError(L10n.tr("mac.err.record_blocked_while_separating"))
             return
         }
-        if selectedMode == .filePlayback && loadedFileName == nil {
+        if selectedMode == .filePlayback
+            && (loadedFileName == nil || loadedOriginalFileURL == nil || !engine.hasLoadedAccompanimentFile)
+        {
             setError(L10n.tr("mac.err.record_needs_file"))
             return
         }
@@ -1680,7 +1717,7 @@ final class SingeeSessionStore {
                         message: L10n.tr("feedback.fatal.recording_write_error_detail")
                     )
                 )
-            } else if !timing.hasBgm {
+            } else if !summary.hasBgm {
                 setInfo(L10n.tr("mac.info.recording_saved_vocal_only"), kind: .success)
             } else {
                 setInfo(L10n.fmt("mac.info.recording_saved_aligned", Self.formatSignedMs(summary.alignmentOffsetMs)), kind: .success)
@@ -1843,6 +1880,7 @@ final class SingeeSessionStore {
 
         guard let project = selectedProject else {
             mixPlayer.unload()
+            isPlayerReady = false
             mixOriginalVocalMix = 1.0
             mixUseCleanVocal = false
             mixIncludeBgm = false
@@ -1892,6 +1930,7 @@ final class SingeeSessionStore {
                 mixGlue: bgmTracks.mixGlue
             )
             applyMixGainsToPlayer()
+            isPlayerReady = true
             let fallbackDuration = Double(max(project.vocalDurationMs, project.bgmDurationMs)) / 1_000.0
             playbackDuration = mixPlayer.duration > 0 ? mixPlayer.duration : fallbackDuration
             if preservePosition {
@@ -1915,8 +1954,13 @@ final class SingeeSessionStore {
             }
             return true
         } catch {
+            // SG-014: Clear previous project media on load failure so play/scrub can never
+            // operate on a previous project's tracks while a broken project is selected.
+            mixPlayer.unload()
+            isPlayerReady = false
             isPlaying = false
             playbackTime = 0
+            playbackDuration = 0
             setError(L10n.tr("mac.err.player_load_failed"))
             return false
         }
@@ -2226,7 +2270,7 @@ final class SingeeSessionStore {
 
         alignmentDebounceTask?.cancel()
         alignmentDebounceTask = nil
-        if mixPlayer.duration <= 0 {
+        if !isPlayerReady || mixPlayer.duration <= 0 {
             guard loadSelectedProjectIntoPlayer() else { return }
         }
         applyMixGainsToPlayer()
@@ -2247,7 +2291,7 @@ final class SingeeSessionStore {
     }
 
     func seekPlayback(to seconds: Double) {
-        guard selectedProject != nil else { return }
+        guard selectedProject != nil, isPlayerReady, mixPlayer.duration > 0 else { return }
         let maxDuration = max(mixPlayer.duration, playbackDuration)
         let clamped = seconds.isFinite ? Self.clamp(seconds, min: 0, max: maxDuration) : 0
         mixPlayer.seek(to: clamped)
@@ -2406,7 +2450,8 @@ final class SingeeSessionStore {
                 format: format,
                 durationMs: result.durationMs,
                 sampleRateHz: result.sampleRateHz,
-                peakLinear: result.peakLinear
+                peakLinear: result.peakLinear,
+                truePeakLinear: result.truePeakLinear
             )
             lastExportedURL = destinationURL
             recoveryRetryHandlers.removeAll()
@@ -3063,7 +3108,8 @@ final class SingeeSessionStore {
     }
 
     func cancelAllAIForSelectedProject() {
-        guard let projectID = selectedProjectID else { return }
+        guard let project = selectedProject else { return }
+        let projectID = project.projectId
         pendingAutoEchoProjectIDs.remove(projectID)
         pendingAutoPolishProjectIDs.remove(projectID)
         if separatingProjectID == projectID {
@@ -3072,7 +3118,8 @@ final class SingeeSessionStore {
         if echoProjectID == projectID {
             echoTask?.cancel()
         }
-        if polishingProjectID == projectID {
+        if polishingProjectID == projectID || activePolishJobID != nil {
+            polishGenerationTracker.bump(bundlePath: project.bundlePath)
             polishTask?.cancel()
         }
     }
@@ -3277,6 +3324,7 @@ final class SingeeSessionStore {
         if FileManager.default.fileExists(atPath: cachePath) {
             do {
                 let durationSec = try engine.loadAccompanimentFile(url: cacheURL)
+                loadedActiveEngineFileURL = cacheURL
                 loadedFileDurationSec = durationSec
                 loadedFileUsingInstrumental = true
                 setInfo(L10n.tr("feedback.toast.switched_cached_instrumental"))
@@ -3360,6 +3408,7 @@ final class SingeeSessionStore {
                 guard let self, !self.isRecording, self.loadedOriginalFileURL == sourceURL else { return }
 
                 let durationSec = try self.engine.loadAccompanimentFile(url: cacheURL)
+                self.loadedActiveEngineFileURL = cacheURL
                 self.loadedFileDurationSec = durationSec
                 self.loadedFileUsingInstrumental = true
                 self.setInfo(
@@ -3379,6 +3428,7 @@ final class SingeeSessionStore {
         guard !isRecording, !isSeparatingLoadedFile, let url = loadedOriginalFileURL else { return }
         do {
             let durationSec = try engine.loadAccompanimentFile(url: url)
+            loadedActiveEngineFileURL = url
             loadedFileDurationSec = durationSec
             loadedFileUsingInstrumental = false
             setInfo(L10n.tr("mac.info.loaded_file_restored"))
@@ -3895,6 +3945,100 @@ final class SingeeSessionStore {
         calibrationTask?.cancel()
     }
 
+    internal struct SpeakerCalibrationRestoreSnapshot {
+        let prevMode: MacAccompanimentMode
+        let prevMonitor: Bool
+        let prevBgmGain: Float
+        let prevTapTarget: TapTargetSelection
+        let prevOriginalURL: URL?
+        let prevActiveFileURL: URL?
+        let prevFileName: String?
+        let prevUsingInstrumental: Bool
+        let prevWasMonitoring: Bool
+    }
+
+    internal func snapshotPreCalibrationState() -> SpeakerCalibrationRestoreSnapshot {
+        let prevOriginalURL = loadedOriginalFileURL
+        let prevUsingInstrumental = loadedFileUsingInstrumental
+        let prevActiveFileURL: URL? = loadedActiveEngineFileURL
+            ?? (prevUsingInstrumental ? prevOriginalURL.map(makeSeparatedCacheURL(for:)) : prevOriginalURL)
+        return SpeakerCalibrationRestoreSnapshot(
+            prevMode: selectedMode,
+            prevMonitor: monitorEnabled,
+            prevBgmGain: bgmMonitorGain,
+            prevTapTarget: tapTarget,
+            prevOriginalURL: prevOriginalURL,
+            prevActiveFileURL: prevActiveFileURL,
+            prevFileName: loadedFileName,
+            prevUsingInstrumental: prevUsingInstrumental,
+            prevWasMonitoring: engine.telemetry().isMonitoring
+        )
+    }
+
+    internal func restoreAfterSpeakerCalibration(
+        snapshot: SpeakerCalibrationRestoreSnapshot,
+        startedRecording: Bool
+    ) {
+        if startedRecording {
+            _ = engine.stopRecording()
+        }
+        if !snapshot.prevWasMonitoring && engine.telemetry().isMonitoring {
+            engine.stopMonitoring()
+        }
+        engine.setMonitorEnabled(snapshot.prevMonitor)
+        engine.setBgmMonitorGain(snapshot.prevBgmGain)
+        try? engine.setMode(snapshot.prevMode, target: snapshot.prevTapTarget)
+
+        // SG-012: Always clear the calibration stimulus before restoring pre-calibration media so
+        // the sweep stimulus can never remain loaded on error or missing source file.
+        engine.unloadAccompanimentFile()
+
+        if let prevActiveFileURL = snapshot.prevActiveFileURL {
+            let originalExists = snapshot.prevOriginalURL.map {
+                FileManager.default.fileExists(atPath: $0.path(percentEncoded: false))
+            } ?? true
+            let activeExists = FileManager.default.fileExists(atPath: prevActiveFileURL.path(percentEncoded: false))
+            if originalExists && activeExists {
+                do {
+                    let durationSec = try engine.loadAccompanimentFile(url: prevActiveFileURL)
+                    loadedOriginalFileURL = snapshot.prevOriginalURL
+                    loadedActiveEngineFileURL = prevActiveFileURL
+                    loadedFileName = snapshot.prevFileName
+                    loadedFileDurationSec = durationSec
+                    loadedFileUsingInstrumental = snapshot.prevUsingInstrumental
+                } catch {
+                    clearLoadedAccompanimentAfterRestoreFailure()
+                }
+            } else {
+                clearLoadedAccompanimentAfterRestoreFailure()
+            }
+        } else {
+            loadedOriginalFileURL = nil
+            loadedActiveEngineFileURL = nil
+            loadedFileName = nil
+            loadedFileDurationSec = nil
+            loadedFileUsingInstrumental = false
+        }
+
+        isCalibratingSpeaker = false
+        speakerCalibrationProgress = 0
+        speakerCalibrationStatusText = ""
+        calibrationTask = nil
+        telemetry = engine.telemetry()
+    }
+
+    private func clearLoadedAccompanimentAfterRestoreFailure() {
+        engine.unloadAccompanimentFile()
+        loadedOriginalFileURL = nil
+        loadedActiveEngineFileURL = nil
+        loadedFileName = nil
+        loadedFileDurationSec = nil
+        loadedFileUsingInstrumental = false
+        let message = L10n.tr("mac.err.calibration_restore_file_failed")
+        speakerCalibrationErrorMessage = message
+        setError(message)
+    }
+
     func startSpeakerAcousticCalibration() {
         guard !isRecording, !isBusyProcessingAudio else { return }
         if inputDevices.isEmpty || outputDevices.isEmpty {
@@ -3912,12 +4056,7 @@ final class SingeeSessionStore {
         speakerCalibrationProgress = 0
         speakerCalibrationStatusText = L10n.tr("mac.progress.calibration.preparing")
 
-        let prevMode = selectedMode
-        let prevMonitor = monitorEnabled
-        let prevBgmGain = bgmMonitorGain
-        let prevTapTarget = tapTarget
-        let prevFileURL = loadedOriginalFileURL
-        let prevWasMonitoring = engine.telemetry().isMonitoring
+        let snapshot = snapshotPreCalibrationState()
         let profilesDir = acousticProfilesDirectoryURL
         let eng = engine
 
@@ -3927,25 +4066,23 @@ final class SingeeSessionStore {
                 .appendingPathComponent("singee-calib-\(UUID().uuidString).wav")
 
             defer {
-                if startedRecording {
-                    _ = eng.stopRecording()
-                }
-                if !prevWasMonitoring && eng.telemetry().isMonitoring {
-                    eng.stopMonitoring()
-                }
-                eng.setMonitorEnabled(prevMonitor)
-                eng.setBgmMonitorGain(prevBgmGain)
-                try? eng.setMode(prevMode, target: prevTapTarget)
-                if let prevFileURL {
-                    _ = try? eng.loadAccompanimentFile(url: prevFileURL)
-                }
                 try? FileManager.default.removeItem(at: tempStimulusURL)
                 if let self {
-                    self.isCalibratingSpeaker = false
-                    self.speakerCalibrationProgress = 0
-                    self.speakerCalibrationStatusText = ""
-                    self.calibrationTask = nil
-                    self.telemetry = eng.telemetry()
+                    self.restoreAfterSpeakerCalibration(
+                        snapshot: snapshot,
+                        startedRecording: startedRecording
+                    )
+                } else {
+                    if startedRecording {
+                        _ = eng.stopRecording()
+                    }
+                    if !snapshot.prevWasMonitoring && eng.telemetry().isMonitoring {
+                        eng.stopMonitoring()
+                    }
+                    eng.setMonitorEnabled(snapshot.prevMonitor)
+                    eng.setBgmMonitorGain(snapshot.prevBgmGain)
+                    try? eng.setMode(snapshot.prevMode, target: snapshot.prevTapTarget)
+                    eng.unloadAccompanimentFile()
                 }
             }
 
@@ -4091,7 +4228,8 @@ final class SingeeSessionStore {
         guard let project = selectedProject else { return }
         polishDebounceTask?.cancel()
         polishDebounceTask = nil
-        if polishingProjectID == project.projectId {
+        polishGenerationTracker.bump(bundlePath: project.bundlePath)
+        if polishingProjectID == project.projectId || activePolishJobID != nil {
             polishTask?.cancel()
         }
         var next = polishConfig
@@ -4116,7 +4254,8 @@ final class SingeeSessionStore {
     }
 
     func applyPolishPreset(_ preset: SingeeCore.VocalPolishPreset, autoBalanceIfDefault: Bool = false) {
-        guard selectedProject != nil else { return }
+        guard let project = selectedProject else { return }
+        polishGenerationTracker.bump(bundlePath: project.bundlePath)
         var next = SingeeCore.presetDefaultVocalPolishConfig(preset: preset)
         next.enabled = true
         next.keyRoot = polishConfig.keyRoot
@@ -4130,6 +4269,7 @@ final class SingeeSessionStore {
 
     func updatePolishKey(root: UInt8?, scale: SingeeCore.MusicalScale, manual: Bool) {
         guard let project = selectedProject else { return }
+        polishGenerationTracker.bump(bundlePath: project.bundlePath)
         var next = polishConfig
         next.keyRoot = root.map { $0 % 12 }
         next.scale = scale
@@ -4144,7 +4284,7 @@ final class SingeeSessionStore {
                     bundlePath: project.bundlePath,
                     config: next
                 )
-                if let index = projects.firstIndex(where: { $0.projectId == updated.projectId }) {
+                if let index = projects.firstIndex(where: { $0.instanceKey == updated.instanceKey }) {
                     projects[index] = updated
                 }
                 polishConfig = updated.polishConfig
@@ -4165,7 +4305,8 @@ final class SingeeSessionStore {
         roomClarity: Float? = nil,
         mixGlue: Float? = nil
     ) {
-        guard selectedProject != nil else { return }
+        guard let project = selectedProject else { return }
+        polishGenerationTracker.bump(bundlePath: project.bundlePath)
         var next = polishConfig
         if let v = pitchAmount { next.pitchAmount = min(max(v.isFinite ? v : next.pitchAmount, 0), 1) }
         if let v = pitchSpeed { next.pitchSpeed = min(max(v.isFinite ? v : next.pitchSpeed, 0), 1) }
@@ -4400,6 +4541,8 @@ final class SingeeSessionStore {
         let voxglueRunner = voxglueEngine
         let inferenceGate = coreAIGate
         let jobID = UUID()
+        let generationTracker = polishGenerationTracker
+        let jobGeneration = generationTracker.bump(bundlePath: bundlePath)
 
         polishingProjectID = projectID
         activePolishJobID = jobID
@@ -4427,23 +4570,29 @@ final class SingeeSessionStore {
                     voxtuneRunner: voxtuneRunner,
                     voxgluePack: voxgluePack,
                     voxglueRunner: voxglueRunner,
-                    inferenceGate: inferenceGate
+                    inferenceGate: inferenceGate,
+                    isStale: {
+                        generationTracker.current(bundlePath: bundlePath) != jobGeneration
+                    }
                 )
                 let result = output.result
                 let analysis = output.analysis
                 let usedVoxGlue = output.usedVoxGlue
                 try Task.checkCancellation()
-                guard let self, self.activePolishJobID == jobID else { return }
+                guard let self,
+                      self.activePolishJobID == jobID,
+                      self.polishGenerationTracker.current(bundlePath: bundlePath) == jobGeneration
+                else { return }
 
                 if let analysis {
                     self.musicAnalysisCache[projectID] = analysis
                     self.musicAnalysisSourceTag[projectID] = bgmSourceTag
                 }
                 self.lastPolishResults[projectID] = result
-                if let index = self.projects.firstIndex(where: { $0.projectId == projectID }) {
+                if let index = self.projects.firstIndex(where: { $0.instanceKey == result.summary.instanceKey }) {
                     self.projects[index] = result.summary
                 }
-                if self.selectedProjectID == projectID {
+                if self.isProjectSelected(result.summary) {
                     self.polishConfig = result.summary.polishConfig
                     self.hotSwapVocalTrack(for: result.summary)
                     let gainsAtDefault = abs(self.mixVocalGainDb) < 0.05 && abs(self.mixBgmGainDb) < 0.05
@@ -4485,7 +4634,7 @@ final class SingeeSessionStore {
                             originalVocalMix: Self.normalizeUnit(result.summary.originalVocalMix, defaultValue: 1.0),
                             useCleanVocal: result.summary.useCleanVocal
                         )
-                        if let index = self.projects.firstIndex(where: { $0.projectId == projectID }) {
+                        if let index = self.projects.firstIndex(where: { $0.instanceKey == saved.instanceKey }) {
                             self.projects[index] = saved
                         }
                     } catch let error as SingeeCore.BridgeError {
@@ -4497,10 +4646,16 @@ final class SingeeSessionStore {
             } catch is CancellationError {
                 return
             } catch let error as SingeeCore.BridgeError {
-                guard let self, self.activePolishJobID == jobID else { return }
+                guard let self,
+                      self.activePolishJobID == jobID,
+                      self.polishGenerationTracker.current(bundlePath: bundlePath) == jobGeneration
+                else { return }
                 self.setError(L10n.fmt("feedback.issue.polish_render_detail", Self.describeBridgeError(error)))
             } catch {
-                guard let self, self.activePolishJobID == jobID else { return }
+                guard let self,
+                      self.activePolishJobID == jobID,
+                      self.polishGenerationTracker.current(bundlePath: bundlePath) == jobGeneration
+                else { return }
                 self.setError(L10n.tr("feedback.issue.polish_render_failed"))
             }
         }
@@ -4736,6 +4891,15 @@ final class SingeeSessionStore {
     static func formatPeakDbfs(_ linear: Float) -> String {
         guard linear > 0.00001 else { return "-∞ dBFS" }
         return String(format: "%.1f dBFS", 20.0 * log10(Double(linear)))
+    }
+
+    static func formatTruePeakDbtp(_ linear: Float) -> String {
+        guard linear > 0.00001 else { return "-∞ dBTP" }
+        return String(format: "%.1f dBTP", 20.0 * log10(Double(linear)))
+    }
+
+    static func formatExportPeakSummary(samplePeakLinear: Float, truePeakLinear: Float) -> String {
+        "\(formatPeakDbfs(samplePeakLinear)) / \(formatTruePeakDbtp(truePeakLinear))"
     }
 
     @MainActor

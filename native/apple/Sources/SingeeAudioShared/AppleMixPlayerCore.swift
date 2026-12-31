@@ -151,21 +151,38 @@ public final class AppleMixPlayerCore: @unchecked Sendable {
         originalVocalMix: Float = 1.0,
         mixGlue: Float = 0.0
     ) throws {
-        let vocal = try AVAudioFile(forReading: vocalURL)
-        let bgm = try openAuxiliaryFile(bgmURL)
-        let bgmInst = try openAuxiliaryFile(bgmInstURL)
+        // SG-014: Unload any previous project's audio tracks before/on failure so a failed load
+        // never leaves the player holding a previous project's media.
+        let vocal: AVAudioFile
+        let bgm: AVAudioFile?
+        let bgmInst: AVAudioFile?
+        do {
+            vocal = try AVAudioFile(forReading: vocalURL)
+            bgm = try openAuxiliaryFile(bgmURL)
+            bgmInst = try openAuxiliaryFile(bgmInstURL)
+        } catch {
+            lock.lock()
+            unloadLocked()
+            lock.unlock()
+            throw error
+        }
 
         lock.lock()
         defer { lock.unlock() }
 
         unloadLocked()
 
-        try engine.connectNode(vocalNode, to: mixNode, format: vocal.processingFormat)
-        if let bgm {
-            try engine.connectNode(bgmNode, to: mixNode, format: bgm.processingFormat)
-        }
-        if let bgmInst {
-            try engine.connectNode(bgmInstNode, to: mixNode, format: bgmInst.processingFormat)
+        do {
+            try engine.connectNode(vocalNode, to: mixNode, format: vocal.processingFormat)
+            if let bgm {
+                try engine.connectNode(bgmNode, to: mixNode, format: bgm.processingFormat)
+            }
+            if let bgmInst {
+                try engine.connectNode(bgmInstNode, to: mixNode, format: bgmInst.processingFormat)
+            }
+        } catch {
+            unloadLocked()
+            throw error
         }
         busGlueNode?.reset()
         limiterNode?.reset()

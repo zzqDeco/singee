@@ -11,6 +11,34 @@ struct AppleVocalPolishJobOutput: Sendable {
     let usedVoxGlue: Bool
 }
 
+/// Thread-safe per-bundle generation tracker ensuring stale background vocal-polish tasks
+/// cannot commit outdated results after newer user edits, preset changes, or disable actions (SG-011).
+final class ApplePolishGenerationTracker: @unchecked Sendable {
+    private let lock = NSLock()
+    private var generations: [String: UInt64] = [:]
+
+    private static func normalize(_ bundlePath: String) -> String {
+        URL(fileURLWithPath: bundlePath).standardizedFileURL.resolvingSymlinksInPath().path
+    }
+
+    @discardableResult
+    func bump(bundlePath: String) -> UInt64 {
+        let key = Self.normalize(bundlePath)
+        lock.lock()
+        defer { lock.unlock() }
+        let next = (generations[key] ?? 0) &+ 1
+        generations[key] = next
+        return next
+    }
+
+    func current(bundlePath: String) -> UInt64 {
+        let key = Self.normalize(bundlePath)
+        lock.lock()
+        defer { lock.unlock() }
+        return generations[key] ?? 0
+    }
+}
+
 /// Shared off-main-actor coordinator executing musical key/loudness analysis, optional
 /// zero-boxing VoxGlue v4 CoreAI neural mixing, and pure-DSP fallback rendering.
 enum AppleVocalPolishCoordinator {
@@ -27,16 +55,26 @@ enum AppleVocalPolishCoordinator {
         voxtuneRunner: CoreAIVoxTuneEngine? = nil,
         voxgluePack: (modelURL: URL, configURL: URL?)?,
         voxglueRunner: CoreAIVoxGlueEngine,
-        inferenceGate: AppleCoreAIInferenceGate
+        inferenceGate: AppleCoreAIInferenceGate,
+        isStale: @escaping @Sendable () -> Bool = { false }
     ) async throws -> AppleVocalPolishJobOutput {
         let worker = Task.detached(priority: .userInitiated) { () async throws -> AppleVocalPolishJobOutput in
+            func checkActive() throws {
+                try Task.checkCancellation()
+                if isStale() {
+                    throw CancellationError()
+                }
+            }
+
+            try checkActive()
             if config.enabled, let fcpePack, let fcpeRunner {
                 do {
+                    try checkActive()
                     let job = try SingeeCore.prepareProjectFcpeJobBytes(
                         bundlePath: bundlePath,
                         useCleanVocal: useCleanVocal
                     )
-                    try Task.checkCancellation()
+                    try checkActive()
                     if job.vocalWindowCount > 0 || job.refWindowCount > 0 {
                         let fcpeCfg = try fcpePack.configURL.map { try FcpeModelConfig.load(from: $0) } ?? .defaultV1
                         var vocalProbs = Data()
@@ -52,7 +90,7 @@ enum AppleVocalPolishCoordinator {
                             }
                             vocalProbs = pred.probsF32Le
                         }
-                        try Task.checkCancellation()
+                        try checkActive()
                         if job.refWindowCount > 0 {
                             let pred = try await inferenceGate.withLock {
                                 try await fcpeRunner.predictProbsBytes(
@@ -64,7 +102,7 @@ enum AppleVocalPolishCoordinator {
                             }
                             refProbs = pred.probsF32Le
                         }
-                        try Task.checkCancellation()
+                        try checkActive()
                         try SingeeCore.commitProjectFcpeF0Bytes(
                             bundlePath: bundlePath,
                             useCleanVocal: useCleanVocal,
@@ -84,7 +122,7 @@ enum AppleVocalPolishCoordinator {
             if analysis == nil, let bgmURL {
                 analysis = await analyzer.analyze(url: bgmURL)
             }
-            try Task.checkCancellation()
+            try checkActive()
             let keyHints: [SingeeCore.KeySegmentInput] = (analysis?.keySegments ?? []).map { seg in
                 SingeeCore.KeySegmentInput(
                     startMs: seg.startMs,
@@ -95,13 +133,14 @@ enum AppleVocalPolishCoordinator {
             }
             if config.enabled, let voxtunePack, let voxtuneRunner {
                 do {
+                    try checkActive()
                     let vtJob = try SingeeCore.prepareProjectVoxtuneJobBytes(
                         bundlePath: bundlePath,
                         config: config,
                         keySegments: keyHints,
                         useCleanVocal: useCleanVocal
                     )
-                    try Task.checkCancellation()
+                    try checkActive()
                     if vtJob.windowCount > 0 {
                         let vtCfg = try voxtunePack.configURL.map { try VoxTuneModelConfig.load(from: $0) } ?? .defaultV1
                         let vtPred = try await inferenceGate.withLock {
@@ -113,7 +152,7 @@ enum AppleVocalPolishCoordinator {
                                 config: vtCfg
                             )
                         }
-                        try Task.checkCancellation()
+                        try checkActive()
                         let vtCurves = SingeeCore.VoxTuneCurveInputBytes(
                             windowCount: UInt32(vtPred.windowCount),
                             deltaCentsF32Le: vtPred.deltaCentsF32Le,
@@ -136,6 +175,7 @@ enum AppleVocalPolishCoordinator {
             }
             if let voxgluePack {
                 do {
+                    try checkActive()
                     let prepared = try SingeeCore.prepareProjectVoxglueJobBytes(
                         bundlePath: bundlePath,
                         config: config,
@@ -143,7 +183,7 @@ enum AppleVocalPolishCoordinator {
                         bgmLufsDb: analysis?.integratedLoudnessLUFS,
                         useCleanVocal: useCleanVocal
                     )
-                    try Task.checkCancellation()
+                    try checkActive()
                     if prepared.windowCount > 0 {
                         let vgConfig = try voxgluePack.configURL.map { try VoxGlueModelConfig.load(from: $0) } ?? .defaultV5
                         let predicted = try await inferenceGate.withLock {
@@ -154,7 +194,7 @@ enum AppleVocalPolishCoordinator {
                                 config: vgConfig
                             )
                         }
-                        try Task.checkCancellation()
+                        try checkActive()
                         let curves = SingeeCore.VoxGlueCurveInputBytes(
                             windowCount: UInt32(predicted.windowCount),
                             riderDbF32Le: predicted.riderDbF32Le,
@@ -170,6 +210,7 @@ enum AppleVocalPolishCoordinator {
                             useCleanVocal: useCleanVocal,
                             curves: curves
                         )
+                        try checkActive()
                         return AppleVocalPolishJobOutput(
                             result: result,
                             analysis: analysis,
@@ -182,6 +223,7 @@ enum AppleVocalPolishCoordinator {
                     // Gracefully fall back to built-in pure-DSP studio vocal chain.
                 }
             }
+            try checkActive()
             let result = try SingeeCore.renderProjectVocalPolish(
                 bundlePath: bundlePath,
                 config: config,
@@ -189,6 +231,7 @@ enum AppleVocalPolishCoordinator {
                 bgmLufsDb: analysis?.integratedLoudnessLUFS,
                 useCleanVocal: useCleanVocal
             )
+            try checkActive()
             return AppleVocalPolishJobOutput(
                 result: result,
                 analysis: analysis,

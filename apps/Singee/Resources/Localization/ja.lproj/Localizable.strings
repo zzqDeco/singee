@@ -329,6 +329,7 @@
 "mac.err.calibration_failed_reason" = "キャリブレーションに失敗しました：{0}（スピーカーがミュートされていないことと静かな環境を確認してください）";
 "mac.err.calibration_mic_denied" = "マイク権限がありません。システム設定で Singee のマイクアクセスを許可してください。";
 "mac.err.calibration_no_devices" = "有効な出力スピーカーまたはマイクが検出されませんでした。";
+"mac.err.calibration_restore_file_failed" = "キャリブレーションは終了しテスト信号を消去しましたが、以前の伴奏ファイルを復元できませんでした。伴奏ファイルを再選択してください。";
 "mac.err.clean_vocal_cache_clear_failed" = "抽出ボーカルキャッシュの消去に失敗しました。ファイル権限を確認して再試行してください。";
 "mac.err.device_locked_while_recording" = "録音中はオーディオデバイスを切り替えられません。先に録音を停止してください。";
 "mac.err.echo.generic" = "クリーンボーカル抽出を完了できませんでした。空き容量を確認するか再試行してください。";

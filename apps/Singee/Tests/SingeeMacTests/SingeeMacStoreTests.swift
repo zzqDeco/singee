@@ -468,5 +468,293 @@ final class SingeeMacStoreTests: XCTestCase {
         XCTAssertNil(reloadedFirst.displayName)
         XCTAssertEqual(reloadedSecond.displayName, "Second Copy Title")
     }
+
+    private func writeConstantFloatWav(
+        url: URL,
+        channels: Int,
+        frames: Int,
+        value: Float
+    ) throws {
+        let sampleRate: UInt32 = 48_000
+        let blockAlign = UInt16(channels * 4)
+        let byteRate = sampleRate * UInt32(blockAlign)
+        let dataBytes = UInt32(frames * channels * 4)
+        var data = Data(capacity: 44 + Int(dataBytes))
+        func appendLE<T: FixedWidthInteger>(_ v: T) {
+            var le = v.littleEndian
+            withUnsafeBytes(of: &le) { data.append(contentsOf: $0) }
+        }
+        data.append(contentsOf: Array("RIFF".utf8))
+        appendLE(UInt32(36) + dataBytes)
+        data.append(contentsOf: Array("WAVE".utf8))
+        data.append(contentsOf: Array("fmt ".utf8))
+        appendLE(UInt32(16))
+        appendLE(UInt16(3)) // IEEE float32
+        appendLE(UInt16(channels))
+        appendLE(sampleRate)
+        appendLE(byteRate)
+        appendLE(blockAlign)
+        appendLE(UInt16(32))
+        data.append(contentsOf: Array("data".utf8))
+        appendLE(dataBytes)
+        var sample = value.bitPattern.littleEndian
+        for _ in 0..<(frames * channels) {
+            withUnsafeBytes(of: &sample) { data.append(contentsOf: $0) }
+        }
+        try data.write(to: url, options: .atomic)
+    }
+
+    func testSG011LastUserPolishActionWinsAcrossDisablePresetSwitchAndProjectSwitch() async throws {
+        let fm = FileManager.default
+        let workDir = fm.temporaryDirectory.appendingPathComponent("singee-sg011-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: workDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: workDir) }
+
+        func makeProject(id: String, seconds: Int, createdAt: String) throws -> SingeeCore.ProjectSummary {
+            let rec = try SingeeCore.TakeRecorder.start(
+                parentDir: workDir.path(percentEncoded: false),
+                projectId: id,
+                createdAt: createdAt,
+                mode: .externalMixVocalOnly,
+                hasBgm: false
+            )
+            let frames = 48_000 * seconds
+            var samples = [Float](repeating: 0, count: frames)
+            for i in 0..<frames {
+                let t = Float(i) / 48_000.0
+                samples[i] = 0.25 * sinf(2.0 * Float.pi * 265.0 * t)
+            }
+            try rec.appendVocalPcm(samples: samples)
+            return try rec.finish(alignmentOffsetMs: 0.0)
+        }
+
+        let projA = try makeProject(id: "sg011_proj_a", seconds: 6, createdAt: "2026-12-31T12:10:00Z")
+        let projB = try makeProject(id: "sg011_proj_b", seconds: 2, createdAt: "2026-12-31T12:11:00Z")
+
+        let store = SingeeSessionStore()
+        store.projects = [projB, projA]
+        store.selectProject(id: projA.instanceKey, reloadPlayer: false)
+
+        // 1. Apply PopKtv, wait until F0 cache appears mid-render, then disable polish.
+        store.applyPolishPreset(.popKtv)
+        let f0Path = URL(fileURLWithPath: projA.bundlePath).appendingPathComponent("render_cache/pitch_f0_cache.json")
+        let f0Deadline = ContinuousClock.now + .seconds(10)
+        while !fm.fileExists(atPath: f0Path.path) && ContinuousClock.now < f0Deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        store.setPolishDisabled()
+        XCTAssertFalse(store.polishConfig.enabled)
+        let immediateReload = try SingeeCore.loadProject(bundlePath: projA.bundlePath)
+        XCTAssertFalse(immediateReload.usePolishedVocal)
+
+        // Wait until any background polish render settles; disk must stay disabled.
+        let settleDeadline = ContinuousClock.now + .seconds(15)
+        while store.polishingProjectID != nil && ContinuousClock.now < settleDeadline {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        try await Task.sleep(for: .milliseconds(150))
+        let finalReloadAfterDisable = try SingeeCore.loadProject(bundlePath: projA.bundlePath)
+        XCTAssertFalse(finalReloadAfterDisable.usePolishedVocal)
+        XCTAssertFalse(store.polishConfig.enabled)
+
+        // 2. Rapid preset switch: PopKtv -> WarmFolk; last preset (WarmFolk) must win on disk & memory.
+        store.applyPolishPreset(.popKtv)
+        try await Task.sleep(for: .milliseconds(15))
+        store.applyPolishPreset(.warmFolk)
+        let presetDeadline = ContinuousClock.now + .seconds(15)
+        while store.polishingProjectID != nil && ContinuousClock.now < presetDeadline {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        let reloadedPreset = try SingeeCore.loadProject(bundlePath: projA.bundlePath)
+        XCTAssertTrue(reloadedPreset.usePolishedVocal)
+        XCTAssertEqual(reloadedPreset.polishConfig.preset, .warmFolk)
+        XCTAssertEqual(store.polishConfig.preset, .warmFolk)
+
+        // 3. Switching projects while A renders must never clobber B's polish state.
+        store.applyPolishPreset(.studio)
+        store.selectProject(id: projB.instanceKey, reloadPlayer: false)
+        XCTAssertFalse(store.polishConfig.enabled)
+        let switchDeadline = ContinuousClock.now + .seconds(15)
+        while store.polishingProjectID != nil && ContinuousClock.now < switchDeadline {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        XCTAssertEqual(store.selectedProject?.instanceKey, projB.instanceKey)
+        XCTAssertFalse(store.polishConfig.enabled)
+        let reloadedB = try SingeeCore.loadProject(bundlePath: projB.bundlePath)
+        XCTAssertFalse(reloadedB.usePolishedVocal)
+    }
+
+    func testSG012SpeakerCalibrationRestoresSeparatedInstrumentalAndClearsStimulusOnMissingFile() throws {
+        let fm = FileManager.default
+        let workDir = fm.temporaryDirectory.appendingPathComponent("singee-sg012-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: workDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: workDir) }
+
+        let origURL = workDir.appendingPathComponent("original.wav")
+        let instURL = workDir.appendingPathComponent("separated_inst.wav")
+        let stimURL = workDir.appendingPathComponent("calibration_stimulus.wav")
+        try writeConstantFloatWav(url: origURL, channels: 2, frames: 2_400, value: 0.125)
+        try writeConstantFloatWav(url: instURL, channels: 2, frames: 2_400, value: 0.25)
+        try writeConstantFloatWav(url: stimURL, channels: 2, frames: 2_400, value: 0.375)
+
+        let store = SingeeSessionStore()
+
+        // Case 1: Separated instrumental (0.25) active -> load calibration stimulus (0.375) -> restore -> must restore 0.25 (NOT 0.125!).
+        try store.loadAccompanimentFileForTesting(originalURL: origURL, instrumentalURL: instURL)
+        XCTAssertTrue(store.loadedFileUsingInstrumental)
+        XCTAssertEqual(store.engine.loadedFileBgmPreviewSampleForTesting() ?? -1, 0.25, accuracy: 1e-4)
+
+        let snap1 = store.snapshotPreCalibrationState()
+        _ = try store.engine.loadAccompanimentFile(url: stimURL)
+        XCTAssertEqual(store.engine.loadedFileBgmPreviewSampleForTesting() ?? -1, 0.375, accuracy: 1e-4)
+
+        store.restoreAfterSpeakerCalibration(snapshot: snap1, startedRecording: false)
+        XCTAssertEqual(store.engine.loadedFileBgmPreviewSampleForTesting() ?? -1, 0.25, accuracy: 1e-4)
+        XCTAssertTrue(store.loadedFileUsingInstrumental)
+        XCTAssertEqual(store.loadedFileName, "original.wav")
+        XCTAssertNil(store.speakerCalibrationErrorMessage)
+
+        // Case 2: Original file removed before restore -> must unload stimulus (0.375), reset UI state, and raise actionable error.
+        let snap2 = store.snapshotPreCalibrationState()
+        _ = try store.engine.loadAccompanimentFile(url: stimURL)
+        XCTAssertEqual(store.engine.loadedFileBgmPreviewSampleForTesting() ?? -1, 0.375, accuracy: 1e-4)
+        try fm.removeItem(at: origURL)
+
+        store.restoreAfterSpeakerCalibration(snapshot: snap2, startedRecording: false)
+        XCTAssertNil(store.engine.loadedFileBgmPreviewSampleForTesting(), "Calibration stimulus must be unloaded on restore failure")
+        XCTAssertFalse(store.engine.hasLoadedAccompanimentFile)
+        XCTAssertFalse(store.loadedFileUsingInstrumental)
+        XCTAssertNil(store.loadedFileName)
+        XCTAssertNil(store.loadedFileDurationSec)
+        XCTAssertNotNil(store.speakerCalibrationErrorMessage)
+        XCTAssertFalse(store.feedback.issues.isEmpty)
+    }
+
+    func testSG014FailedProjectLoadUnloadsPreviousPlayerAudioAndRecoversOnValidSelection() throws {
+        let fm = FileManager.default
+        let workDir = fm.temporaryDirectory.appendingPathComponent("singee-sg014-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: workDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: workDir) }
+
+        let recA = try SingeeCore.TakeRecorder.start(
+            parentDir: workDir.path(percentEncoded: false),
+            projectId: "sg014_take_a",
+            createdAt: "2026-12-31T12:15:00Z",
+            mode: .filePlayback,
+            hasBgm: true
+        )
+        try recA.appendVocalPcm(samples: [Float](repeating: 0.2, count: 48_000)) // 1.0 s
+        try recA.appendBgmPcm(interleavedStereo: [Float](repeating: 0.1, count: 96_000))
+        let projA = try recA.finish(alignmentOffsetMs: 0.0)
+
+        let recB = try SingeeCore.TakeRecorder.start(
+            parentDir: workDir.path(percentEncoded: false),
+            projectId: "sg014_take_b",
+            createdAt: "2026-12-31T12:16:00Z",
+            mode: .filePlayback,
+            hasBgm: true
+        )
+        try recB.appendVocalPcm(samples: [Float](repeating: 0.2, count: 96_000)) // 2.0 s
+        try recB.appendBgmPcm(interleavedStereo: [Float](repeating: 0.1, count: 192_000))
+        let projB = try recB.finish(alignmentOffsetMs: 0.0)
+
+        let store = SingeeSessionStore()
+        store.projects = [projB, projA]
+
+        // 1. Load valid 1.0 s project A.
+        store.selectProject(id: projA.instanceKey, reloadPlayer: true)
+        XCTAssertTrue(store.isPlayerReady)
+        XCTAssertEqual(store.playbackDuration, 1.0, accuracy: 0.02)
+
+        // 2. Break listed 2.0 s project B by removing bgm_raw.wav, then select B.
+        let brokenBgmURL = URL(fileURLWithPath: projB.bundlePath).appendingPathComponent("bgm_raw.wav")
+        try fm.removeItem(at: brokenBgmURL)
+        store.selectProject(id: projB.instanceKey, reloadPlayer: true)
+        XCTAssertEqual(store.selectedProject?.instanceKey, projB.instanceKey)
+        XCTAssertFalse(store.isPlayerReady)
+        XCTAssertFalse(store.isPlaying)
+        XCTAssertEqual(store.mixPlayer.duration, 0.0, accuracy: 1e-6)
+        XCTAssertEqual(store.playbackDuration, 0.0, accuracy: 1e-6)
+        XCTAssertEqual(store.playbackTime, 0.0, accuracy: 1e-6)
+
+        // Play & scrub must remain disabled (never playing A's audio).
+        store.seekPlayback(to: 0.5)
+        XCTAssertEqual(store.playbackTime, 0.0, accuracy: 1e-6)
+        store.togglePlayback()
+        XCTAssertFalse(store.isPlaying)
+        XCTAssertFalse(store.isPlayerReady)
+
+        // 3. Re-selecting valid project A recovers cleanly.
+        store.selectProject(id: projA.instanceKey, reloadPlayer: true)
+        XCTAssertTrue(store.isPlayerReady)
+        XCTAssertEqual(store.playbackDuration, 1.0, accuracy: 0.02)
+    }
+
+    func testSG018DroppedFrameCountConvertsStereoBgmSamplesToFramesAccurately() {
+        let store = SingeeSessionStore()
+
+        // 1 dropped 128-frame stereo BGM block = 256 samples -> must report 128 frames.
+        store.telemetry = LiveTelemetrySnapshot(
+            vocalPeak: 0,
+            vocalRms: 0,
+            bgmPeak: 0,
+            bgmRms: 0,
+            vocalClipped: false,
+            tapSilentWarning: false,
+            feedbackTripped: false,
+            vocalDroppedSamples: 0,
+            bgmDroppedSamples: 256,
+            recordedVocalFrames: 131_200,
+            recordedBgmFrames: 131_072,
+            isRecording: true,
+            isMonitoring: true,
+            activeMode: .systemPassthrough
+        )
+        XCTAssertEqual(store.vocalDroppedFrames, 0)
+        XCTAssertEqual(store.bgmDroppedFrames, 128)
+        XCTAssertEqual(store.totalDroppedFrames, 128)
+
+        // 1 dropped 128-frame mono vocal block = 128 samples -> must also report 128 frames.
+        store.telemetry = LiveTelemetrySnapshot(
+            vocalPeak: 0,
+            vocalRms: 0,
+            bgmPeak: 0,
+            bgmRms: 0,
+            vocalClipped: false,
+            tapSilentWarning: false,
+            feedbackTripped: false,
+            vocalDroppedSamples: 128,
+            bgmDroppedSamples: 0,
+            recordedVocalFrames: 131_072,
+            recordedBgmFrames: 131_200,
+            isRecording: true,
+            isMonitoring: true,
+            activeMode: .systemPassthrough
+        )
+        XCTAssertEqual(store.vocalDroppedFrames, 128)
+        XCTAssertEqual(store.bgmDroppedFrames, 0)
+        XCTAssertEqual(store.totalDroppedFrames, 128)
+
+        // Combined drop across both tracks: 128 mono frames + 128 stereo frames = 256 total frames.
+        store.telemetry = LiveTelemetrySnapshot(
+            vocalPeak: 0,
+            vocalRms: 0,
+            bgmPeak: 0,
+            bgmRms: 0,
+            vocalClipped: false,
+            tapSilentWarning: false,
+            feedbackTripped: false,
+            vocalDroppedSamples: 128,
+            bgmDroppedSamples: 256,
+            recordedVocalFrames: 131_072,
+            recordedBgmFrames: 131_072,
+            isRecording: true,
+            isMonitoring: true,
+            activeMode: .systemPassthrough
+        )
+        XCTAssertEqual(store.vocalDroppedFrames, 128)
+        XCTAssertEqual(store.bgmDroppedFrames, 128)
+        XCTAssertEqual(store.totalDroppedFrames, 256)
+    }
 }
 #endif

@@ -1362,8 +1362,8 @@ static void singee_rt_process_output_chunk(
         if (monitor_enabled) {
             if (fabsf(out_l) >= SINGEE_RT_FEEDBACK_THRESHOLD ||
                 fabsf(out_r) >= SINGEE_RT_FEEDBACK_THRESHOLD) {
-                ++dsp->consecutive_clip_frames;
-                if (dsp->consecutive_clip_frames >= SINGEE_RT_FEEDBACK_CONSECUTIVE_LIMIT) {
+                dsp->consecutive_clip_frames += SINGEE_RT_FEEDBACK_CLIP_STEP;
+                if (dsp->consecutive_clip_frames >= SINGEE_RT_FEEDBACK_SCORE_LIMIT) {
                     dsp->consecutive_clip_frames = 0u;
                     emergency_muted = true;
                     atomic_fetch_add_explicit(&ctx->feedback_trip_count, 1u, memory_order_relaxed);
@@ -1371,6 +1371,8 @@ static void singee_rt_process_output_chunk(
                     out_l = 0.0f;
                     out_r = 0.0f;
                 }
+            } else if (dsp->consecutive_clip_frames > SINGEE_RT_FEEDBACK_DECAY_STEP) {
+                dsp->consecutive_clip_frames -= SINGEE_RT_FEEDBACK_DECAY_STEP;
             } else {
                 dsp->consecutive_clip_frames = 0u;
             }

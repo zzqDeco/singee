@@ -24,12 +24,23 @@ private let singeeRegisterTapExitCleanup: Void = {
     }
 }()
 
-/// Anchors a single captured audio stream to a shared recording-start `mach_absolute_time`
-/// and computes leading silent frames to pad on late starts or mid-stream pauses/stalls.
+/// Anchors a single captured audio stream to a shared recording-start `mach_absolute_time`,
+/// padding silence on initial late starts or burst dropouts and smoothly compensating
+/// continuous independent-clock rate drift (SG-016) via slew-limited ±1-frame micro-interpolation.
 internal struct HostTimeTimelineAligner: Sendable {
+    internal enum TimelineDiscontinuityKind: Equatable, Sendable {
+        case nominal
+        case initialLateStart
+        case burstDropout
+        case clockDriftInsert
+        case clockDriftDrop
+    }
+
     static let defaultSampleRateHz: Double = Double(SINGEE_RT_SAMPLE_RATE)
     static let defaultJitterToleranceFrames: Int64 = 1_200 // 25 ms @ 48 kHz
     static let maxGapFrames: Int64 = Int64(SINGEE_RT_SAMPLE_RATE) * 600 // 10 min
+    static let maxDriftSlewPerFrame: Double = 0.001 // 1,000 ppm max continuous crystal drift slew
+    static let driftCorrectionQuantumFrames: Double = 16.0 // 0.33 ms @ 48 kHz
 
     let anchorHostTime: UInt64
     let timebaseNumer: UInt32
@@ -42,6 +53,13 @@ internal struct HostTimeTimelineAligner: Sendable {
     private(set) var hasTimestampedChunk: Bool = false
     private(set) var initialPreAnchorFrames: Int64 = 0
     private(set) var firstResidualMs: Double = 0.0
+    private(set) var slewFilteredGapFrames: Double = 0.0
+    private(set) var estimatedDriftPpm: Double = 0.0
+    private(set) var totalDriftInsertedFrames: UInt64 = 0
+    private(set) var totalDriftDroppedFrames: UInt64 = 0
+    private var lastObservedHostOffsetFrames: Double = 0.0
+    private var hasPreviousChunk: Bool = false
+    private var previousChunkFrames: Int = 0
 
     init(
         anchorHostTime: UInt64,
@@ -69,6 +87,7 @@ internal struct HostTimeTimelineAligner: Sendable {
         if hostTime == 0 {
             emittedFrames += UInt64(frames)
             hasEmittedAny = true
+            hasPreviousChunk = false
             return 0
         }
 
@@ -104,6 +123,182 @@ internal struct HostTimeTimelineAligner: Sendable {
         emittedFrames += UInt64(frames)
         hasEmittedAny = true
         return Int(silenceFrames)
+    }
+
+    /// Classifies each chunk into nominal, initial late start, burst dropout, or continuous
+    /// clock-rate drift adjustment (`±1` frame micro-interpolation) so long dual-clock recordings
+    /// stay tightly aligned without mistaking OS scheduler jitter for clock drift.
+    mutating func planChunkAlignment(
+        hostTime: UInt64,
+        frames: Int
+    ) -> (leadingSilenceFrames: Int, driftAdjustmentFrames: Int, kind: TimelineDiscontinuityKind) {
+        guard frames > 0 else { return (0, 0, .nominal) }
+
+        if hostTime == 0 {
+            emittedFrames += UInt64(frames)
+            hasEmittedAny = true
+            hasPreviousChunk = false
+            return (0, 0, .nominal)
+        }
+
+        let deltaNs = signedDeltaNanoseconds(from: anchorHostTime, to: hostTime)
+        let rawDeltaFrames = (deltaNs * sampleRateHz) / 1_000_000_000.0
+        let deltaFrames = clampedFrameOffset(rawDeltaFrames.rounded())
+
+        if !hasEmittedAny {
+            hasTimestampedChunk = true
+            let deltaMs = deltaNs / 1_000_000.0
+            let silenceFrames: Int64
+            if deltaFrames > 0 {
+                silenceFrames = min(deltaFrames, Self.maxGapFrames)
+                initialPreAnchorFrames = deltaFrames - silenceFrames
+                let paddedMs = (Double(silenceFrames) / sampleRateHz) * 1_000.0
+                firstResidualMs = deltaMs - paddedMs
+            } else {
+                silenceFrames = 0
+                initialPreAnchorFrames = deltaFrames
+                firstResidualMs = deltaMs
+            }
+            slewFilteredGapFrames = 0.0
+            lastObservedHostOffsetFrames = rawDeltaFrames - Double(initialPreAnchorFrames)
+            hasPreviousChunk = true
+            previousChunkFrames = frames
+            if silenceFrames > 0 {
+                emittedFrames += UInt64(silenceFrames)
+            }
+            emittedFrames += UInt64(frames)
+            hasEmittedAny = true
+            return (Int(silenceFrames), 0, silenceFrames > 0 ? .initialLateStart : .nominal)
+        }
+
+        let rawActualOffset = rawDeltaFrames - Double(initialPreAnchorFrames)
+        let expectedOffset = Double(min(emittedFrames, UInt64(Self.frameOffsetLimit)))
+        let rawGap = rawActualOffset - expectedOffset
+        let roundedGap = clampedFrameOffset(rawGap.rounded())
+
+        if roundedGap > jitterToleranceFrames {
+            let silenceFrames = min(roundedGap, Self.maxGapFrames)
+            slewFilteredGapFrames = 0.0
+            lastObservedHostOffsetFrames = rawActualOffset
+            hasPreviousChunk = true
+            previousChunkFrames = frames
+            emittedFrames += UInt64(silenceFrames) + UInt64(frames)
+            return (Int(silenceFrames), 0, .burstDropout)
+        }
+
+        if hasPreviousChunk && previousChunkFrames > 0 {
+            let hostStep = rawActualOffset - lastObservedHostOffsetFrames
+            let stepErr = hostStep - Double(previousChunkFrames)
+            let maxCleanStepErr = Double(previousChunkFrames) * Self.maxDriftSlewPerFrame * 2.0 + 0.5
+            if abs(stepErr) <= maxCleanStepErr {
+                // Positive ppm means device clock runs faster than host nominal rate (produces more frames/sec).
+                let instantPpm = (-stepErr / Double(previousChunkFrames)) * 1_000_000.0
+                estimatedDriftPpm = 0.98 * estimatedDriftPpm + 0.02 * instantPpm
+            }
+        }
+        lastObservedHostOffsetFrames = rawActualOffset
+        hasPreviousChunk = true
+        previousChunkFrames = frames
+
+        let maxSlew = Double(frames) * Self.maxDriftSlewPerFrame
+        let delta = rawGap - slewFilteredGapFrames
+        slewFilteredGapFrames += min(max(delta, -maxSlew), maxSlew)
+
+        if slewFilteredGapFrames >= Self.driftCorrectionQuantumFrames {
+            slewFilteredGapFrames -= 1.0
+            totalDriftInsertedFrames += 1
+            emittedFrames += UInt64(frames + 1)
+            return (0, 1, .clockDriftInsert)
+        }
+        if slewFilteredGapFrames <= -Self.driftCorrectionQuantumFrames && frames >= 2 {
+            slewFilteredGapFrames += 1.0
+            totalDriftDroppedFrames += 1
+            emittedFrames += UInt64(frames - 1)
+            return (0, -1, .clockDriftDrop)
+        }
+
+        emittedFrames += UInt64(frames)
+        return (0, 0, .nominal)
+    }
+
+    mutating func alignMonoChunk(
+        _ samples: ArraySlice<Float>,
+        hostTime: UInt64
+    ) -> (leadingSilenceFrames: Int, alignedSamples: [Float], kind: TimelineDiscontinuityKind) {
+        let frames = samples.count
+        guard frames > 0 else { return (0, [], .nominal) }
+        let plan = planChunkAlignment(hostTime: hostTime, frames: frames)
+        if plan.driftAdjustmentFrames == 0 {
+            return (plan.leadingSilenceFrames, Array(samples), plan.kind)
+        }
+        let base = samples.startIndex
+        if plan.driftAdjustmentFrames > 0 {
+            let mid = frames / 2
+            let leftIdx = max(mid - 1, 0)
+            let rightIdx = min(mid, frames - 1)
+            let interp = 0.5 * (samples[base + leftIdx] + samples[base + rightIdx])
+            var out = [Float]()
+            out.reserveCapacity(frames + 1)
+            out.append(contentsOf: samples[base..<(base + mid)])
+            out.append(interp)
+            out.append(contentsOf: samples[(base + mid)..<(base + frames)])
+            return (plan.leadingSilenceFrames, out, plan.kind)
+        } else {
+            let mid = max(frames / 2, 1)
+            let merged = 0.5 * (samples[base + mid - 1] + samples[base + mid])
+            var out = [Float]()
+            out.reserveCapacity(frames - 1)
+            if mid > 1 {
+                out.append(contentsOf: samples[base..<(base + mid - 1)])
+            }
+            out.append(merged)
+            if mid + 1 < frames {
+                out.append(contentsOf: samples[(base + mid + 1)..<(base + frames)])
+            }
+            return (plan.leadingSilenceFrames, out, plan.kind)
+        }
+    }
+
+    mutating func alignStereoChunk(
+        _ interleavedSamples: ArraySlice<Float>,
+        hostTime: UInt64
+    ) -> (leadingSilenceFrames: Int, alignedSamples: [Float], kind: TimelineDiscontinuityKind) {
+        let frames = interleavedSamples.count / 2
+        guard frames > 0 else { return (0, [], .nominal) }
+        let plan = planChunkAlignment(hostTime: hostTime, frames: frames)
+        if plan.driftAdjustmentFrames == 0 {
+            return (plan.leadingSilenceFrames, Array(interleavedSamples), plan.kind)
+        }
+        let base = interleavedSamples.startIndex
+        if plan.driftAdjustmentFrames > 0 {
+            let mid = frames / 2
+            let leftFrame = max(mid - 1, 0)
+            let rightFrame = min(mid, frames - 1)
+            let interpL = 0.5 * (interleavedSamples[base + leftFrame * 2] + interleavedSamples[base + rightFrame * 2])
+            let interpR = 0.5 * (interleavedSamples[base + leftFrame * 2 + 1] + interleavedSamples[base + rightFrame * 2 + 1])
+            var out = [Float]()
+            out.reserveCapacity((frames + 1) * 2)
+            out.append(contentsOf: interleavedSamples[base..<(base + mid * 2)])
+            out.append(interpL)
+            out.append(interpR)
+            out.append(contentsOf: interleavedSamples[(base + mid * 2)..<(base + frames * 2)])
+            return (plan.leadingSilenceFrames, out, plan.kind)
+        } else {
+            let mid = max(frames / 2, 1)
+            let mergedL = 0.5 * (interleavedSamples[base + (mid - 1) * 2] + interleavedSamples[base + mid * 2])
+            let mergedR = 0.5 * (interleavedSamples[base + (mid - 1) * 2 + 1] + interleavedSamples[base + mid * 2 + 1])
+            var out = [Float]()
+            out.reserveCapacity((frames - 1) * 2)
+            if mid > 1 {
+                out.append(contentsOf: interleavedSamples[base..<(base + (mid - 1) * 2)])
+            }
+            out.append(mergedL)
+            out.append(mergedR)
+            if mid + 1 < frames {
+                out.append(contentsOf: interleavedSamples[(base + (mid + 1) * 2)..<(base + frames * 2)])
+            }
+            return (plan.leadingSilenceFrames, out, plan.kind)
+        }
     }
 
     private static let frameOffsetLimit: Int64 = 100_000_000_000_000 // ~66 years @ 48 kHz
@@ -331,24 +526,24 @@ private final class PCMDrainCoordinator: @unchecked Sendable {
             )
 
             if vocalFrames > 0 {
-                let silenceFrames = vocalAligner.leadingSilenceFrames(
-                    hostTime: vocalHostTime,
-                    frames: vocalFrames
+                let aligned = vocalAligner.alignMonoChunk(
+                    vocalScratch[0..<vocalFrames],
+                    hostTime: vocalHostTime
                 )
                 if let sink {
-                    emitVocalSilence(frames: silenceFrames, buffer: vocalSilence, sink: sink)
-                    sink.onVocalPcm(Array(vocalScratch.prefix(vocalFrames)))
+                    emitVocalSilence(frames: aligned.leadingSilenceFrames, buffer: vocalSilence, sink: sink)
+                    sink.onVocalPcm(aligned.alignedSamples)
                 }
             }
             if bgmFrames > 0 {
                 hasAnyBgmChunk = true
-                let silenceFrames = bgmAligner.leadingSilenceFrames(
-                    hostTime: bgmHostTime,
-                    frames: bgmFrames
+                let aligned = bgmAligner.alignStereoChunk(
+                    bgmScratch[0..<(bgmFrames * 2)],
+                    hostTime: bgmHostTime
                 )
                 if let sink {
-                    emitBgmSilence(frames: silenceFrames, buffer: bgmSilence, sink: sink)
-                    sink.onBgmPcm(Array(bgmScratch.prefix(bgmFrames * 2)))
+                    emitBgmSilence(frames: aligned.leadingSilenceFrames, buffer: bgmSilence, sink: sink)
+                    sink.onBgmPcm(aligned.alignedSamples)
                 }
             }
             if vocalFrames == 0 && bgmFrames == 0 {
@@ -424,6 +619,8 @@ public final class MacAudioEngine: @unchecked Sendable {
 
     private var fileBgmBuffer: UnsafeMutableBufferPointer<Float>?
     private var fileBgmFrameCount: UInt64 = 0
+    private var retiredFileBgmBuffers: [UnsafeMutableBufferPointer<Float>] = []
+    internal var outputCallbackInFlightOverrideForTesting: (() -> Bool)? = nil
 
     private var selectedInputID: AudioObjectID?
     private var selectedOutputID: AudioObjectID?
@@ -493,11 +690,18 @@ public final class MacAudioEngine: @unchecked Sendable {
 
     deinit {
         setDeviceListChangeHandler(nil)
+        stateLock.lock()
+        outputCallbackInFlightOverrideForTesting = nil
+        stateLock.unlock()
         stopMonitoring()
         if let buffer = fileBgmBuffer {
             buffer.deallocate()
             fileBgmBuffer = nil
         }
+        for retired in retiredFileBgmBuffers {
+            retired.deallocate()
+        }
+        retiredFileBgmBuffers.removeAll()
         bgmMetaStorage.deallocate()
         vocalMetaStorage.deallocate()
         micToOutStorage.deallocate()
@@ -697,15 +901,74 @@ public final class MacAudioEngine: @unchecked Sendable {
         }
 
         singee_rt_ctx_set_file_playback_active(rtCtx, false, 0)
-        waitForOutputCallbackQuiescence()
-        singee_rt_ctx_set_file_bgm(rtCtx, pinned.baseAddress, totalFrames)
+        singee_rt_ctx_set_file_bgm(rtCtx, nil, 0)
+        let quiescent = waitForOutputCallbackQuiescence()
 
         if let previous = fileBgmBuffer {
-            previous.deallocate()
+            if quiescent {
+                previous.deallocate()
+            } else {
+                // SG-020: Retain previous buffer until output callback quiescence is confirmed.
+                retiredFileBgmBuffers.append(previous)
+            }
+            fileBgmBuffer = nil
+            fileBgmFrameCount = 0
         }
+        if quiescent {
+            drainRetiredFileBgmBuffersIfQuiescentLocked()
+        }
+
+        singee_rt_ctx_set_file_bgm(rtCtx, pinned.baseAddress, totalFrames)
         fileBgmBuffer = pinned
         fileBgmFrameCount = totalFrames
         return Double(totalFrames) / Double(SINGEE_RT_SAMPLE_RATE)
+    }
+
+    public func unloadAccompanimentFile() {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        guard !isRecording else { return }
+
+        singee_rt_ctx_set_file_playback_active(rtCtx, false, 0)
+        singee_rt_ctx_set_file_bgm(rtCtx, nil, 0)
+        let quiescent = waitForOutputCallbackQuiescence()
+
+        if let previous = fileBgmBuffer {
+            if quiescent {
+                previous.deallocate()
+            } else {
+                retiredFileBgmBuffers.append(previous)
+            }
+            fileBgmBuffer = nil
+            fileBgmFrameCount = 0
+        }
+        if quiescent {
+            drainRetiredFileBgmBuffersIfQuiescentLocked()
+        }
+    }
+
+    public var hasLoadedAccompanimentFile: Bool {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return fileBgmBuffer != nil && fileBgmFrameCount > 0
+    }
+
+    public func loadedFileBgmPreviewSampleForTesting(frame: Int = 0, channel: Int = 0) -> Float? {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        guard let buffer = fileBgmBuffer,
+              frame >= 0,
+              (channel == 0 || channel == 1)
+        else { return nil }
+        let idx = frame * 2 + channel
+        guard idx < buffer.count else { return nil }
+        return buffer[idx]
+    }
+
+    internal var retiredFileBgmBufferCountForTesting: Int {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return retiredFileBgmBuffers.count
     }
 
     public func setMonitorEnabled(_ enabled: Bool) {
@@ -1067,6 +1330,7 @@ public final class MacAudioEngine: @unchecked Sendable {
         activeInputID = nil
         activeOutputID = nil
         isMonitoring = false
+        drainRetiredFileBgmBuffersIfQuiescentLocked()
         drainCoordinator.stop()
     }
 
@@ -1208,13 +1472,27 @@ public final class MacAudioEngine: @unchecked Sendable {
         singee_rt_ctx_set_monitor_enabled(rtCtx, effectiveEnabled)
     }
 
-    private func waitForOutputCallbackQuiescence() {
+    private func isOutputCallbackInFlightLocked() -> Bool {
+        singee_rt_ctx_output_cb_in_flight(rtCtx) || (outputCallbackInFlightOverrideForTesting?() ?? false)
+    }
+
+    private func drainRetiredFileBgmBuffersIfQuiescentLocked() {
+        guard !retiredFileBgmBuffers.isEmpty, !isOutputCallbackInFlightLocked() else { return }
+        for retired in retiredFileBgmBuffers {
+            retired.deallocate()
+        }
+        retiredFileBgmBuffers.removeAll()
+    }
+
+    @discardableResult
+    private func waitForOutputCallbackQuiescence() -> Bool {
         for _ in 0..<500 {
-            if !singee_rt_ctx_output_cb_in_flight(rtCtx) {
-                return
+            if !isOutputCallbackInFlightLocked() {
+                return true
             }
             usleep(100)
         }
+        return !isOutputCallbackInFlightLocked()
     }
 
     private func waitForAllCaptureCallbacksQuiescence() {

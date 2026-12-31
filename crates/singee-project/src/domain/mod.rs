@@ -304,6 +304,7 @@ pub struct ExportStats {
     pub output_frames: u64,
     pub duration_ms: u64,
     pub peak_linear: f32,
+    pub true_peak_linear: f32,
     pub sample_rate_hz: u32,
 }
 

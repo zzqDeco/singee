@@ -52,6 +52,12 @@ pub const PITCH_REF_F0_CACHE_FILE: &str = "render_cache/pitch_ref_f0_cache.json"
 const DEFAULT_ORIGINAL_VOCAL_MIX: f64 = 1.0;
 const ORIGINAL_VOCAL_MIX_DEFAULT_EPS: f64 = 1e-9;
 const EXPORT_BLOCK_FRAMES: usize = 4096;
+/// Maximum permitted frame-count mismatch between a derived WAV cache and its raw source track
+/// (64 frames = 1.33 ms at 48 kHz; tolerates tiny STFT tail rounding while rejecting truncated/oversized caches).
+const DERIVED_CACHE_MAX_FRAME_DIFF: u64 = 64;
+/// Internal true-peak ceiling (-1.11 dBTP) providing a safe margin below -1.00 dBTP (0.8912509)
+/// so external ITU-R BS.1770-4 / `ffmpeg ebur128=peak=true` meters stay strictly <= -1.0 dBTP.
+const EXPORT_TRUE_PEAK_TARGET_LINEAR: f64 = 0.880_0;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -523,36 +529,67 @@ fn parse_and_validate_manifest(bundle_path: &Path) -> Result<(ProjectManifestV1,
     Ok((manifest, mode, has_bgm))
 }
 
-fn inspect_bundle_durations(bundle_path: &Path, has_bgm: bool) -> Result<(u64, u64), ProjectError> {
+#[derive(Debug, Clone, Copy)]
+struct BundleTrackMetrics {
+    vocal_frames: u64,
+    vocal_duration_ms: u64,
+    bgm_frames: Option<u64>,
+    bgm_duration_ms: u64,
+}
+
+fn inspect_bundle_track_metrics(
+    bundle_path: &Path,
+    has_bgm: bool,
+) -> Result<BundleTrackMetrics, ProjectError> {
     let vocal_path = bundle_path.join(VOCAL_RAW_FILE);
     let vocal_reader = WavFloatReader::open(&vocal_path).map_err(map_io_err)?;
     let vocal_meta = vocal_reader.metadata();
     if vocal_meta.channels != 1 || vocal_meta.sample_rate_hz != INTERNAL_SAMPLE_RATE_HZ {
         return Err(ProjectError::UnsupportedSchema);
     }
+    let vocal_frames = vocal_meta.total_frames;
     let vocal_duration_ms = inspect_wav_duration_ms(&vocal_path).map_err(map_io_err)?;
 
-    let bgm_duration_ms = if has_bgm {
+    let (bgm_frames, bgm_duration_ms) = if has_bgm {
         let bgm_path = bundle_path.join(BGM_RAW_FILE);
         let bgm_reader = WavFloatReader::open(&bgm_path).map_err(map_io_err)?;
         let bgm_meta = bgm_reader.metadata();
         if bgm_meta.channels != 2 || bgm_meta.sample_rate_hz != INTERNAL_SAMPLE_RATE_HZ {
             return Err(ProjectError::UnsupportedSchema);
         }
-        frames_to_duration_ms(bgm_meta.total_frames, bgm_meta.sample_rate_hz)
+        (
+            Some(bgm_meta.total_frames),
+            frames_to_duration_ms(bgm_meta.total_frames, bgm_meta.sample_rate_hz),
+        )
     } else {
-        0
+        (None, 0)
     };
 
-    Ok((vocal_duration_ms, bgm_duration_ms))
+    Ok(BundleTrackMetrics {
+        vocal_frames,
+        vocal_duration_ms,
+        bgm_frames,
+        bgm_duration_ms,
+    })
 }
 
-fn open_valid_cache_wav(path: &Path, expected_channels: u16) -> Option<WavFloatReader> {
+#[inline]
+fn cache_frames_match_raw(cache_frames: u64, raw_frames: u64) -> bool {
+    raw_frames > 0
+        && cache_frames > 0
+        && cache_frames.abs_diff(raw_frames) <= DERIVED_CACHE_MAX_FRAME_DIFF
+}
+
+fn open_valid_cache_wav(
+    path: &Path,
+    expected_channels: u16,
+    expected_raw_frames: u64,
+) -> Option<WavFloatReader> {
     let reader = WavFloatReader::open(path).ok()?;
     let meta = reader.metadata();
     if meta.channels == expected_channels
         && meta.sample_rate_hz == INTERNAL_SAMPLE_RATE_HZ
-        && meta.total_frames > 0
+        && cache_frames_match_raw(meta.total_frames, expected_raw_frames)
     {
         Some(reader)
     } else {
@@ -560,12 +597,12 @@ fn open_valid_cache_wav(path: &Path, expected_channels: u16) -> Option<WavFloatR
     }
 }
 
-fn open_valid_polished_vocal_wav(path: &Path) -> Option<WavFloatReader> {
+fn open_valid_polished_vocal_wav(path: &Path, expected_raw_frames: u64) -> Option<WavFloatReader> {
     let reader = WavFloatReader::open(path).ok()?;
     let meta = reader.metadata();
     if (meta.channels == 1 || meta.channels == 2)
         && meta.sample_rate_hz == INTERNAL_SAMPLE_RATE_HZ
-        && meta.total_frames > 0
+        && cache_frames_match_raw(meta.total_frames, expected_raw_frames)
     {
         Some(reader)
     } else {
@@ -580,14 +617,24 @@ struct DerivedCaches {
     has_polished_vocal: bool,
 }
 
-fn inspect_derived_caches(bundle_path: &Path) -> DerivedCaches {
+fn inspect_derived_caches(
+    bundle_path: &Path,
+    vocal_raw_frames: u64,
+    bgm_raw_frames: Option<u64>,
+) -> DerivedCaches {
     DerivedCaches {
-        has_bgm_instrumental: open_valid_cache_wav(&bundle_path.join(BGM_INST_CACHE_FILE), 2)
-            .is_some(),
-        has_clean_vocal: open_valid_cache_wav(&bundle_path.join(VOCAL_CLEAN_CACHE_FILE), 1)
-            .is_some(),
+        has_bgm_instrumental: bgm_raw_frames.is_some_and(|raw_frames| {
+            open_valid_cache_wav(&bundle_path.join(BGM_INST_CACHE_FILE), 2, raw_frames).is_some()
+        }),
+        has_clean_vocal: open_valid_cache_wav(
+            &bundle_path.join(VOCAL_CLEAN_CACHE_FILE),
+            1,
+            vocal_raw_frames,
+        )
+        .is_some(),
         has_polished_vocal: open_valid_polished_vocal_wav(
             &bundle_path.join(VOCAL_POLISHED_CACHE_FILE),
+            vocal_raw_frames,
         )
         .is_some(),
     }
@@ -809,12 +856,23 @@ fn recover_unfinished_bundle_if_needed(bundle_path: &Path) {
         let bgm_path = bundle_path.join(BGM_RAW_FILE);
         let has_bgm = if bgm_path.is_file() {
             let _ = repair_unfinalized_f32_wav_header(&bgm_path, 2, INTERNAL_SAMPLE_RATE_HZ);
-            WavFloatReader::open(&bgm_path)
-                .ok()
-                .is_some_and(|r| {
+            match WavFloatReader::open(&bgm_path) {
+                Ok(r) => {
                     let m = r.metadata();
-                    m.channels == 2 && m.sample_rate_hz == INTERNAL_SAMPLE_RATE_HZ
-                })
+                    if m.channels == 2 && m.sample_rate_hz == INTERNAL_SAMPLE_RATE_HZ {
+                        if m.total_frames > 0 {
+                            true
+                        } else {
+                            drop(r);
+                            let _ = fs::remove_file(&bgm_path);
+                            false
+                        }
+                    } else {
+                        false
+                    }
+                }
+                Err(_) => false,
+            }
         } else {
             false
         };
@@ -1105,6 +1163,10 @@ impl FsTakeRecorder {
                 };
                 let (has_bgm, bgm_frames) = match active.bgm_writer {
                     Some(writer) => match writer.finish() {
+                        Ok(0) => {
+                            let _ = fs::remove_file(active.bundle_dir.join(BGM_RAW_FILE));
+                            (false, 0)
+                        }
                         Ok(frames) => (true, frames),
                         Err(err) => {
                             *guard = RecorderLifecycle::Canceled;
@@ -1243,14 +1305,14 @@ pub fn load_project_bundle(bundle_path: &Path) -> Result<(String, ProjectRecord)
         recover_unfinished_bundle_if_needed(bundle_path);
     }
     let (manifest, mode, has_bgm) = parse_and_validate_manifest(bundle_path)?;
-    let (vocal_duration_ms, bgm_duration_ms) = inspect_bundle_durations(bundle_path, has_bgm)?;
-    let caches = inspect_derived_caches(bundle_path);
+    let metrics = inspect_bundle_track_metrics(bundle_path, has_bgm)?;
+    let caches = inspect_derived_caches(bundle_path, metrics.vocal_frames, metrics.bgm_frames);
     let record = build_record(
         &manifest,
         mode,
         has_bgm,
-        vocal_duration_ms,
-        bgm_duration_ms,
+        metrics.vocal_duration_ms,
+        metrics.bgm_duration_ms,
         caches,
     );
     Ok((bundle_path.to_string_lossy().into_owned(), record))
@@ -1275,8 +1337,8 @@ pub fn save_project_mix(
 
     with_bundle_manifest_lock(bundle_path, || {
         let (mut manifest, mode, has_bgm) = parse_and_validate_manifest(bundle_path)?;
-        let (vocal_duration_ms, bgm_duration_ms) = inspect_bundle_durations(bundle_path, has_bgm)?;
-        let caches = inspect_derived_caches(bundle_path);
+        let metrics = inspect_bundle_track_metrics(bundle_path, has_bgm)?;
+        let caches = inspect_derived_caches(bundle_path, metrics.vocal_frames, metrics.bgm_frames);
 
         manifest.mix.vocal_gain_db = vocal_gain;
         manifest.mix.bgm_gain_db = bgm_gain;
@@ -1298,8 +1360,8 @@ pub fn save_project_mix(
             &manifest,
             mode,
             has_bgm,
-            vocal_duration_ms,
-            bgm_duration_ms,
+            metrics.vocal_duration_ms,
+            metrics.bgm_duration_ms,
             caches,
         ))
     })
@@ -1314,8 +1376,8 @@ pub fn rename_project(bundle_path: &Path, display_name: &str) -> Result<ProjectR
 
     with_bundle_manifest_lock(bundle_path, || {
         let (mut manifest, mode, has_bgm) = parse_and_validate_manifest(bundle_path)?;
-        let (vocal_duration_ms, bgm_duration_ms) = inspect_bundle_durations(bundle_path, has_bgm)?;
-        let caches = inspect_derived_caches(bundle_path);
+        let metrics = inspect_bundle_track_metrics(bundle_path, has_bgm)?;
+        let caches = inspect_derived_caches(bundle_path, metrics.vocal_frames, metrics.bgm_frames);
 
         manifest.display_name = Some(cleaned);
         write_manifest_atomic(bundle_path, &manifest)?;
@@ -1327,8 +1389,8 @@ pub fn rename_project(bundle_path: &Path, display_name: &str) -> Result<ProjectR
             &manifest,
             mode,
             has_bgm,
-            vocal_duration_ms,
-            bgm_duration_ms,
+            metrics.vocal_duration_ms,
+            metrics.bgm_duration_ms,
             caches,
         ))
     })
@@ -1348,8 +1410,8 @@ pub fn save_project_polish(
 
     with_bundle_manifest_lock(bundle_path, || {
         let (mut manifest, mode, has_bgm) = parse_and_validate_manifest(bundle_path)?;
-        let (vocal_duration_ms, bgm_duration_ms) = inspect_bundle_durations(bundle_path, has_bgm)?;
-        let caches = inspect_derived_caches(bundle_path);
+        let metrics = inspect_bundle_track_metrics(bundle_path, has_bgm)?;
+        let caches = inspect_derived_caches(bundle_path, metrics.vocal_frames, metrics.bgm_frames);
 
         manifest.mix.use_polished_vocal = use_polished_vocal;
         manifest.polish = if !use_polished_vocal && *polish == VocalPolishSettings::default() {
@@ -1367,8 +1429,8 @@ pub fn save_project_polish(
             &manifest,
             mode,
             has_bgm,
-            vocal_duration_ms,
-            bgm_duration_ms,
+            metrics.vocal_duration_ms,
+            metrics.bgm_duration_ms,
             caches,
         ))
     })
@@ -1388,8 +1450,8 @@ pub fn save_project_trim(
 
     with_bundle_manifest_lock(bundle_path, || {
         let (mut manifest, mode, has_bgm) = parse_and_validate_manifest(bundle_path)?;
-        let (vocal_duration_ms, bgm_duration_ms) = inspect_bundle_durations(bundle_path, has_bgm)?;
-        let caches = inspect_derived_caches(bundle_path);
+        let metrics = inspect_bundle_track_metrics(bundle_path, has_bgm)?;
+        let caches = inspect_derived_caches(bundle_path, metrics.vocal_frames, metrics.bgm_frames);
 
         manifest.mix.trim_start_ms = if start <= 0.5 { None } else { Some(start) };
         manifest.mix.trim_end_ms = end;
@@ -1403,8 +1465,8 @@ pub fn save_project_trim(
             &manifest,
             mode,
             has_bgm,
-            vocal_duration_ms,
-            bgm_duration_ms,
+            metrics.vocal_duration_ms,
+            metrics.bgm_duration_ms,
             caches,
         ))
     })
@@ -1487,18 +1549,26 @@ pub fn export_mix_wav(
 
     let started = Instant::now();
     let (_, record) = load_project_bundle(bundle_path)?;
+    let raw_vocal_reader = WavFloatReader::open(bundle_path.join(VOCAL_RAW_FILE)).map_err(map_io_err)?;
+    let raw_vocal_frames = raw_vocal_reader.metadata().total_frames;
 
     let mut vocal_reader = if config.use_polished_vocal
-        && let Some(reader) =
-            open_valid_polished_vocal_wav(&bundle_path.join(VOCAL_POLISHED_CACHE_FILE))
+        && let Some(reader) = open_valid_polished_vocal_wav(
+            &bundle_path.join(VOCAL_POLISHED_CACHE_FILE),
+            raw_vocal_frames,
+        )
     {
         reader
     } else if config.use_clean_vocal
-        && let Some(reader) = open_valid_cache_wav(&bundle_path.join(VOCAL_CLEAN_CACHE_FILE), 1)
+        && let Some(reader) = open_valid_cache_wav(
+            &bundle_path.join(VOCAL_CLEAN_CACHE_FILE),
+            1,
+            raw_vocal_frames,
+        )
     {
         reader
     } else {
-        WavFloatReader::open(bundle_path.join(VOCAL_RAW_FILE)).map_err(map_io_err)?
+        raw_vocal_reader
     };
     let vocal_meta = vocal_reader.metadata();
     let vocal_channels = usize::from(vocal_meta.channels);
@@ -1517,22 +1587,26 @@ pub fn export_mix_wav(
         0.0
     };
 
-    let (mut bgm_reader, raw_pocket_precarved) = if config.include_bgm && record.has_bgm {
-        let raw_reader =
-            WavFloatReader::open(bundle_path.join(BGM_RAW_FILE)).map_err(map_io_err)?;
-        let raw_frames = raw_reader.metadata().total_frames;
-        if effective_mix_glue > 1e-4
-            && let Some(glued_reader) =
-                open_valid_cache_wav(&bundle_path.join(BGM_RAW_GLUED_CACHE_FILE), 2)
-            && glued_reader.metadata().total_frames == raw_frames
-        {
-            (Some(glued_reader), true)
+    let (mut bgm_reader, raw_pocket_precarved, raw_bgm_frames) =
+        if config.include_bgm && record.has_bgm {
+            let raw_reader =
+                WavFloatReader::open(bundle_path.join(BGM_RAW_FILE)).map_err(map_io_err)?;
+            let raw_frames = raw_reader.metadata().total_frames;
+            if effective_mix_glue > 1e-4
+                && let Some(glued_reader) = open_valid_cache_wav(
+                    &bundle_path.join(BGM_RAW_GLUED_CACHE_FILE),
+                    2,
+                    raw_frames,
+                )
+                && glued_reader.metadata().total_frames == raw_frames
+            {
+                (Some(glued_reader), true, raw_frames)
+            } else {
+                (Some(raw_reader), false, raw_frames)
+            }
         } else {
-            (Some(raw_reader), false)
-        }
-    } else {
-        (None, false)
-    };
+            (None, false, 0)
+        };
     let bgm_frames = bgm_reader
         .as_ref()
         .map_or(0, |reader| reader.metadata().total_frames);
@@ -1541,11 +1615,18 @@ pub fn export_mix_wav(
         && record.has_bgm
         && original_vocal_mix < MAX_ORIGINAL_VOCAL_MIX
     {
-        if let Some(inst_reader) = open_valid_cache_wav(&bundle_path.join(BGM_INST_CACHE_FILE), 2) {
+        if let Some(inst_reader) = open_valid_cache_wav(
+            &bundle_path.join(BGM_INST_CACHE_FILE),
+            2,
+            raw_bgm_frames,
+        ) {
             let inst_frames = inst_reader.metadata().total_frames;
             if effective_mix_glue > 1e-4
-                && let Some(glued_inst_reader) =
-                    open_valid_cache_wav(&bundle_path.join(BGM_INST_GLUED_CACHE_FILE), 2)
+                && let Some(glued_inst_reader) = open_valid_cache_wav(
+                    &bundle_path.join(BGM_INST_GLUED_CACHE_FILE),
+                    2,
+                    inst_frames,
+                )
                 && glued_inst_reader.metadata().total_frames == inst_frames
             {
                 (Some(glued_inst_reader), true)
@@ -1629,7 +1710,7 @@ pub fn export_mix_wav(
         )
     });
     let mut mix_block = Vec::with_capacity(EXPORT_BLOCK_FRAMES * 2);
-    let mut peak_linear = 0.0_f32;
+    let mut tp_limiter = StreamingTruePeakLimiter::new(f64::from(INTERNAL_SAMPLE_RATE_HZ));
 
     let stream_res = (|| -> io::Result<()> {
         let mut block_start: u64 = start_frame;
@@ -1723,15 +1804,18 @@ pub fn export_mix_wav(
                 }
                 sum_l *= fade_env;
                 sum_r *= fade_env;
-                let left = soft_limit_export(sum_l);
-                let right = soft_limit_export(sum_r);
-                peak_linear = peak_linear.max(left.abs()).max(right.abs());
-                mix_block.push(left);
-                mix_block.push(right);
+                tp_limiter.push_frame(sum_l, sum_r, &mut mix_block);
             }
 
-            writer.write_samples(&mix_block)?;
+            if !mix_block.is_empty() {
+                writer.write_samples(&mix_block)?;
+            }
             block_start += block_len as u64;
+        }
+        mix_block.clear();
+        tp_limiter.flush(&mut mix_block);
+        if !mix_block.is_empty() {
+            writer.write_samples(&mix_block)?;
         }
         Ok(())
     })();
@@ -1741,6 +1825,8 @@ pub fn export_mix_wav(
         let _ = fs::remove_file(&tmp_path);
         return Err(map_io_err(err));
     }
+
+    let (peak_linear, true_peak_linear) = tp_limiter.peaks();
 
     let output_frames = match writer.finish() {
         Ok(frames) => frames,
@@ -1763,8 +1849,430 @@ pub fn export_mix_wav(
         output_frames,
         duration_ms: frames_to_duration_ms(output_frames, INTERNAL_SAMPLE_RATE_HZ),
         peak_linear,
+        true_peak_linear,
         sample_rate_hz: INTERNAL_SAMPLE_RATE_HZ,
     })
+}
+
+/// 4x oversampling polyphase FIR true-peak detector (128 taps = 4 phases x 32 taps, Kaiser-windowed
+/// sinc with cutoff 0.97, beta=9.0) matching ITU-R BS.1770-4 / `ffmpeg ebur128=peak=true`.
+struct Bs1770TruePeakDetector {
+    /// Precomputed normalized polyphase FIR coefficients for fractional phases 1/4, 2/4, 3/4.
+    coeffs: [[f64; Self::TAPS_PER_PHASE]; 3],
+    hist_l: [f64; Self::TAPS_PER_PHASE],
+    hist_r: [f64; Self::TAPS_PER_PHASE],
+}
+
+impl Bs1770TruePeakDetector {
+    const TAPS_PER_PHASE: usize = 32;
+    const CAUSAL_DELAY: usize = 15;
+
+    fn bessel_i0(x: f64) -> f64 {
+        let half = 0.5 * x;
+        let half_sq = half * half;
+        let mut term = 1.0_f64;
+        let mut sum = 1.0_f64;
+        for m in 1..=24 {
+            let mf = m as f64;
+            term *= half_sq / (mf * mf);
+            sum += term;
+            if term < 1e-15 * sum {
+                break;
+            }
+        }
+        sum
+    }
+
+    fn new() -> Self {
+        const KAISER_BETA: f64 = 9.0;
+        const CUTOFF: f64 = 0.97;
+        let inv_i0_beta = 1.0 / Self::bessel_i0(KAISER_BETA);
+        let half_span = (Self::TAPS_PER_PHASE as f64) * 0.5;
+        let mut coeffs = [[0.0_f64; Self::TAPS_PER_PHASE]; 3];
+        for (phase_idx, row) in coeffs.iter_mut().enumerate() {
+            let frac = (phase_idx + 1) as f64 / 4.0;
+            let mut sum = 0.0_f64;
+            for (k, slot) in row.iter_mut().enumerate() {
+                let d = (k as f64) - (Self::CAUSAL_DELAY as f64 - frac);
+                let sinc = if d.abs() < 1e-12 {
+                    CUTOFF
+                } else {
+                    let x = std::f64::consts::PI * CUTOFF * d;
+                    CUTOFF * (x.sin() / x)
+                };
+                let ratio = d / half_span;
+                let win = if ratio.abs() < 1.0 {
+                    Self::bessel_i0(KAISER_BETA * (1.0 - ratio * ratio).sqrt()) * inv_i0_beta
+                } else {
+                    0.0
+                };
+                let v = sinc * win;
+                *slot = v;
+                sum += v;
+            }
+            if sum.abs() > 1e-12 {
+                for slot in row.iter_mut() {
+                    *slot /= sum;
+                }
+            }
+        }
+        Self {
+            coeffs,
+            hist_l: [0.0; Self::TAPS_PER_PHASE],
+            hist_r: [0.0; Self::TAPS_PER_PHASE],
+        }
+    }
+
+    #[inline]
+    fn seed_frame(&mut self, left: f64, right: f64) {
+        self.hist_l.copy_within(0..(Self::TAPS_PER_PHASE - 1), 1);
+        self.hist_r.copy_within(0..(Self::TAPS_PER_PHASE - 1), 1);
+        self.hist_l[0] = left;
+        self.hist_r[0] = right;
+    }
+
+    #[inline]
+    fn push_frame(&mut self, left: f64, right: f64) -> f64 {
+        self.seed_frame(left, right);
+
+        // Phase 0 is exact center sample at index CAUSAL_DELAY (15).
+        let mut peak = self.hist_l[Self::CAUSAL_DELAY]
+            .abs()
+            .max(self.hist_r[Self::CAUSAL_DELAY].abs());
+        for row in &self.coeffs {
+            let mut acc_l = 0.0_f64;
+            let mut acc_r = 0.0_f64;
+            for k in 0..Self::TAPS_PER_PHASE {
+                let c = row[k];
+                acc_l += c * self.hist_l[k];
+                acc_r += c * self.hist_r[k];
+            }
+            peak = peak.max(acc_l.abs()).max(acc_r.abs());
+        }
+        peak
+    }
+}
+
+/// Streaming zero-latency-compensated 4x oversampled lookahead true-peak limiter.
+///
+/// Tracks both zero-padded and `FFABS(index)` mirror-reflected startup reconstruction so
+/// exported stereo WAV streams remain strictly within `-1.0 dBTP` under ITU-R BS.1770-4 and
+/// `ffmpeg ebur128=peak=true` while leaving normal signals well below threshold bit-transparent.
+struct StreamingTruePeakLimiter {
+    pre_detector: Bs1770TruePeakDetector,
+    refl_pre_detector: Bs1770TruePeakDetector,
+    pre_startup_buf: Vec<(f32, f32)>,
+    pre_started: bool,
+    pre_frames_fed: u64,
+    post_detector: Bs1770TruePeakDetector,
+    refl_post_detector: Bs1770TruePeakDetector,
+    post_startup_buf: Vec<(f32, f32)>,
+    post_started: bool,
+    post_frames_fed: u64,
+    fir_fifo: [(f32, f32); Bs1770TruePeakDetector::CAUSAL_DELAY],
+    fir_fifo_len: usize,
+    fir_fifo_head: usize,
+    pending_pre_ring_tp: f64,
+    ring: [(f32, f32, f64); Self::LOOKAHEAD_FRAMES],
+    ring_head: usize,
+    ring_len: usize,
+    post_hold_gain: f64,
+    post_hold_remaining: usize,
+    release_env: f64,
+    release_coeff: f64,
+    total_pushed: u64,
+    total_emitted: u64,
+    sample_peak_linear: f32,
+    true_peak_linear: f64,
+}
+
+impl StreamingTruePeakLimiter {
+    const STARTUP_REFLECT_FRAMES: usize = Bs1770TruePeakDetector::CAUSAL_DELAY + 1;
+    const REFL_ACTIVE_WINDOW: u64 = (Bs1770TruePeakDetector::TAPS_PER_PHASE as u64) * 2;
+    const LOOKAHEAD_FRAMES: usize = 80;
+    const HOLD_FRAMES: usize = 18;
+    const ATTACK_FRAMES: usize = 32;
+
+    fn new(sample_rate_hz: f64) -> Self {
+        let release_coeff = (-1.0 / (0.010 * sample_rate_hz.max(1.0))).exp();
+        Self {
+            pre_detector: Bs1770TruePeakDetector::new(),
+            refl_pre_detector: Bs1770TruePeakDetector::new(),
+            pre_startup_buf: Vec::with_capacity(Self::STARTUP_REFLECT_FRAMES),
+            pre_started: false,
+            pre_frames_fed: 0,
+            post_detector: Bs1770TruePeakDetector::new(),
+            refl_post_detector: Bs1770TruePeakDetector::new(),
+            post_startup_buf: Vec::with_capacity(Self::STARTUP_REFLECT_FRAMES),
+            post_started: false,
+            post_frames_fed: 0,
+            fir_fifo: [(0.0, 0.0); Bs1770TruePeakDetector::CAUSAL_DELAY],
+            fir_fifo_len: 0,
+            fir_fifo_head: 0,
+            pending_pre_ring_tp: 0.0,
+            ring: [(0.0, 0.0, 1.0); Self::LOOKAHEAD_FRAMES],
+            ring_head: 0,
+            ring_len: 0,
+            post_hold_gain: 1.0,
+            post_hold_remaining: 0,
+            release_env: 1.0,
+            release_coeff,
+            total_pushed: 0,
+            total_emitted: 0,
+            sample_peak_linear: 0.0,
+            true_peak_linear: 0.0,
+        }
+    }
+
+    fn seed_mirror_reflection(detector: &mut Bs1770TruePeakDetector, startup: &[(f32, f32)]) {
+        if startup.len() <= 1 {
+            return;
+        }
+        // Mirror s[-k] = s[k] (matching libswresample FFABS(index) boundary handling) for
+        // k = (startup.len() - 1) down to 1 so hist[0] holds s[-1] = s[1] right before s[0].
+        for k in (1..startup.len()).rev() {
+            let (l, r) = startup[k];
+            detector.seed_frame(f64::from(l), f64::from(r));
+        }
+    }
+
+    fn apply_backward_gain_envelope(&mut self, g_req: f64) {
+        if g_req >= 1.0 || self.ring_len == 0 {
+            return;
+        }
+        let newest = (self.ring_head + self.ring_len - 1) % Self::LOOKAHEAD_FRAMES;
+        let max_back = (Self::HOLD_FRAMES + Self::ATTACK_FRAMES).min(self.ring_len - 1);
+        for k in 0..=max_back {
+            let idx = (newest + Self::LOOKAHEAD_FRAMES - k) % Self::LOOKAHEAD_FRAMES;
+            let bound = if k <= Self::HOLD_FRAMES {
+                g_req
+            } else {
+                let t = (k - Self::HOLD_FRAMES) as f64 / (Self::ATTACK_FRAMES as f64);
+                g_req + (1.0 - g_req) * 0.5 * (1.0 - (std::f64::consts::PI * t).cos())
+            };
+            if bound < self.ring[idx].2 {
+                self.ring[idx].2 = bound;
+            }
+        }
+    }
+
+    fn record_post_frame(&mut self, left: f32, right: f32) {
+        if !self.post_started {
+            self.post_startup_buf.push((left, right));
+            if self.post_startup_buf.len() == Self::STARTUP_REFLECT_FRAMES {
+                self.flush_post_startup();
+            }
+            return;
+        }
+        self.feed_post_detectors(left, right);
+    }
+
+    fn flush_post_startup(&mut self) {
+        if self.post_started {
+            return;
+        }
+        self.post_started = true;
+        Self::seed_mirror_reflection(&mut self.refl_post_detector, &self.post_startup_buf);
+        let buf = std::mem::take(&mut self.post_startup_buf);
+        for (l, r) in buf {
+            self.feed_post_detectors(l, r);
+        }
+    }
+
+    fn feed_post_detectors(&mut self, left: f32, right: f32) {
+        let mut post_tp = self.post_detector.push_frame(f64::from(left), f64::from(right));
+        if self.post_frames_fed < Self::REFL_ACTIVE_WINDOW {
+            let refl_tp = self
+                .refl_post_detector
+                .push_frame(f64::from(left), f64::from(right));
+            if self.post_frames_fed >= Bs1770TruePeakDetector::CAUSAL_DELAY as u64 {
+                post_tp = post_tp.max(refl_tp);
+            }
+        }
+        self.post_frames_fed += 1;
+        if post_tp > self.true_peak_linear {
+            self.true_peak_linear = post_tp;
+        }
+    }
+
+    fn emit_oldest_ring_frame(&mut self, out: &mut Vec<f32>) {
+        debug_assert!(self.ring_len > 0);
+        let (sl, sr, slot_gain) = self.ring[self.ring_head];
+        self.ring_head = (self.ring_head + 1) % Self::LOOKAHEAD_FRAMES;
+        self.ring_len -= 1;
+
+        self.release_env =
+            (self.release_env * self.release_coeff + (1.0 - self.release_coeff)).min(slot_gain);
+        let g = self.release_env.min(slot_gain);
+        let (left, right) = if (1.0 - g) < 1e-12 {
+            (sl, sr)
+        } else {
+            (
+                soft_limit_export((f64::from(sl) * g) as f32),
+                soft_limit_export((f64::from(sr) * g) as f32),
+            )
+        };
+        self.sample_peak_linear = self.sample_peak_linear.max(left.abs()).max(right.abs());
+        self.record_post_frame(left, right);
+        out.push(left);
+        out.push(right);
+        self.total_emitted += 1;
+    }
+
+    fn push_aligned_frame(&mut self, sl: f32, sr: f32, tp: f64, out: &mut Vec<f32>) {
+        let mut g_req = if tp > EXPORT_TRUE_PEAK_TARGET_LINEAR {
+            EXPORT_TRUE_PEAK_TARGET_LINEAR / tp
+        } else {
+            1.0
+        };
+        if self.post_hold_remaining > 0 {
+            if self.post_hold_gain < g_req {
+                g_req = self.post_hold_gain;
+            }
+            self.post_hold_remaining -= 1;
+            if self.post_hold_remaining == 0 {
+                self.post_hold_gain = 1.0;
+            }
+        }
+        if tp > EXPORT_TRUE_PEAK_TARGET_LINEAR {
+            let new_hold = EXPORT_TRUE_PEAK_TARGET_LINEAR / tp;
+            if new_hold <= self.post_hold_gain || self.post_hold_remaining == 0 {
+                self.post_hold_gain = new_hold;
+                self.post_hold_remaining = Self::HOLD_FRAMES;
+            }
+        }
+
+        if self.ring_len == Self::LOOKAHEAD_FRAMES {
+            self.emit_oldest_ring_frame(out);
+        }
+        let write_idx = (self.ring_head + self.ring_len) % Self::LOOKAHEAD_FRAMES;
+        self.ring[write_idx] = (sl, sr, g_req);
+        self.ring_len += 1;
+        if g_req < 1.0 {
+            self.apply_backward_gain_envelope(g_req);
+        }
+    }
+
+    fn flush_pre_startup(&mut self, out: &mut Vec<f32>) {
+        if self.pre_started {
+            return;
+        }
+        self.pre_started = true;
+        Self::seed_mirror_reflection(&mut self.refl_pre_detector, &self.pre_startup_buf);
+        let buf = std::mem::take(&mut self.pre_startup_buf);
+        for (sl, sr) in buf {
+            self.feed_pre_frame(sl, sr, out);
+        }
+    }
+
+    fn feed_pre_frame(&mut self, sl: f32, sr: f32, out: &mut Vec<f32>) {
+        let mut tp = self.pre_detector.push_frame(f64::from(sl), f64::from(sr));
+        if self.pre_frames_fed < Self::REFL_ACTIVE_WINDOW {
+            let refl_tp = self
+                .refl_pre_detector
+                .push_frame(f64::from(sl), f64::from(sr));
+            if self.pre_frames_fed >= Bs1770TruePeakDetector::CAUSAL_DELAY as u64 {
+                tp = tp.max(refl_tp);
+            }
+        }
+        self.pre_frames_fed += 1;
+
+        if self.fir_fifo_len < Bs1770TruePeakDetector::CAUSAL_DELAY {
+            if tp > self.pending_pre_ring_tp {
+                self.pending_pre_ring_tp = tp;
+            }
+            self.fir_fifo[self.fir_fifo_len] = (sl, sr);
+            self.fir_fifo_len += 1;
+        } else {
+            let (aligned_l, aligned_r) = self.fir_fifo[self.fir_fifo_head];
+            self.fir_fifo[self.fir_fifo_head] = (sl, sr);
+            self.fir_fifo_head = (self.fir_fifo_head + 1) % Bs1770TruePeakDetector::CAUSAL_DELAY;
+            let effective_tp = if self.pending_pre_ring_tp > 0.0 {
+                let folded = tp.max(self.pending_pre_ring_tp);
+                self.pending_pre_ring_tp = 0.0;
+                folded
+            } else {
+                tp
+            };
+            self.push_aligned_frame(aligned_l, aligned_r, effective_tp, out);
+        }
+    }
+
+    fn push_frame(&mut self, raw_l: f32, raw_r: f32, out: &mut Vec<f32>) {
+        let sl = soft_limit_export(raw_l);
+        let sr = soft_limit_export(raw_r);
+        self.total_pushed += 1;
+        if !self.pre_started {
+            self.pre_startup_buf.push((sl, sr));
+            if self.pre_startup_buf.len() == Self::STARTUP_REFLECT_FRAMES {
+                self.flush_pre_startup(out);
+            }
+            return;
+        }
+        self.feed_pre_frame(sl, sr, out);
+    }
+
+    fn flush(&mut self, out: &mut Vec<f32>) {
+        if self.total_pushed == 0 {
+            return;
+        }
+        if !self.pre_started {
+            self.flush_pre_startup(out);
+        }
+        // Drain the causal FIR delay FIFO with trailing zeros.
+        let remaining_in_fifo = self.fir_fifo_len;
+        for _ in 0..remaining_in_fifo {
+            let mut tp = self.pre_detector.push_frame(0.0, 0.0);
+            if self.pre_frames_fed < Self::REFL_ACTIVE_WINDOW {
+                let refl_tp = self.refl_pre_detector.push_frame(0.0, 0.0);
+                if self.pre_frames_fed >= Bs1770TruePeakDetector::CAUSAL_DELAY as u64 {
+                    tp = tp.max(refl_tp);
+                }
+            }
+            self.pre_frames_fed += 1;
+            let (aligned_l, aligned_r) = self.fir_fifo[self.fir_fifo_head];
+            self.fir_fifo_head = (self.fir_fifo_head + 1) % Bs1770TruePeakDetector::CAUSAL_DELAY;
+            let effective_tp = if self.pending_pre_ring_tp > 0.0 {
+                let folded = tp.max(self.pending_pre_ring_tp);
+                self.pending_pre_ring_tp = 0.0;
+                folded
+            } else {
+                tp
+            };
+            self.push_aligned_frame(aligned_l, aligned_r, effective_tp, out);
+        }
+        self.fir_fifo_len = 0;
+
+        // Evaluate post-tail Gibbs ringing over 16 trailing zero frames and fold into buffered tail.
+        for _ in 0..16 {
+            let tp = self.pre_detector.push_frame(0.0, 0.0);
+            if tp > EXPORT_TRUE_PEAK_TARGET_LINEAR {
+                let g_req = EXPORT_TRUE_PEAK_TARGET_LINEAR / tp;
+                self.apply_backward_gain_envelope(g_req);
+            }
+        }
+
+        while self.ring_len > 0 && self.total_emitted < self.total_pushed {
+            self.emit_oldest_ring_frame(out);
+        }
+
+        if !self.post_started {
+            self.flush_post_startup();
+        }
+        // Flush post-limiter true-peak detector tail for accurate end-of-file peak reporting.
+        for _ in 0..Bs1770TruePeakDetector::TAPS_PER_PHASE {
+            let post_tp = self.post_detector.push_frame(0.0, 0.0);
+            if post_tp > self.true_peak_linear {
+                self.true_peak_linear = post_tp;
+            }
+        }
+    }
+
+    fn peaks(&self) -> (f32, f32) {
+        let sample_peak = self.sample_peak_linear;
+        let true_peak = (self.true_peak_linear as f32).max(sample_peak);
+        (sample_peak, true_peak)
+    }
 }
 
 /// Constant-0 dB-peak-gain 2nd-order RBJ bandpass biquad for streaming export glue.
@@ -4152,5 +4660,350 @@ mod tests {
             h2.join().unwrap();
         });
         assert_eq!(fs::read(&user_sidecar).unwrap(), sentinel);
+    }
+
+    #[test]
+    fn sg013_mismatched_duration_polished_and_clean_caches_fall_back_to_raw_track() {
+        let dir = TempDir::new("sg013");
+        let id = ProjectId::parse("sg013_cache_len").unwrap();
+        let rec = FsTakeRecorder::start(
+            dir.path(),
+            &id,
+            "2026-12-31T10:31:00Z",
+            AccompanimentModeKind::ExternalMixVocalOnly,
+            false,
+        )
+        .unwrap();
+        // 4 seconds @ 48 kHz = 192,000 frames at 440 Hz (amp 0.25).
+        let raw_frames = 192_000_usize;
+        let raw_vocal: Vec<f32> = (0..raw_frames)
+            .map(|i| 0.25 * (std::f32::consts::TAU * 440.0 * i as f32 / 48_000.0).sin())
+            .collect();
+        rec.append_vocal(&raw_vocal).unwrap();
+        rec.finish(0.0).unwrap();
+
+        let bundle = rec.bundle_path();
+        let vocal_raw_before = fs::read(bundle.join(VOCAL_RAW_FILE)).unwrap();
+
+        // Replace render_cache/vocal_polished.wav with a valid 1-second (48,000-frame) stereo WAV
+        // carrying a distinct amplitude (0.7) — must be rejected in both load and export!
+        let short_polished = vec![0.7_f32; 48_000 * 2];
+        write_wav(&bundle.join(VOCAL_POLISHED_CACHE_FILE), 2, 48_000, &short_polished);
+        let short_clean = vec![0.6_f32; 48_000];
+        write_wav(&bundle.join(VOCAL_CLEAN_CACHE_FILE), 1, 48_000, &short_clean);
+
+        let (_, loaded_short) = load_project_bundle(bundle).unwrap();
+        assert!(!loaded_short.has_polished_vocal);
+        assert!(!loaded_short.has_clean_vocal);
+        assert_eq!(loaded_short.vocal_duration_ms, 4_000);
+
+        let out_short = dir.path().join("export_short_cache.wav");
+        let stats_short = export_mix_wav(
+            bundle,
+            &out_short,
+            ExportConfig {
+                vocal_gain_db: 0.0,
+                bgm_gain_db: 0.0,
+                alignment_offset_ms: 0.0,
+                include_bgm: false,
+                original_vocal_mix: 1.0,
+                use_clean_vocal: true,
+                use_polished_vocal: true,
+                trim_start_ms: 0.0,
+                trim_end_ms: None,
+            },
+        )
+        .unwrap();
+        assert_eq!(stats_short.output_frames, raw_frames as u64);
+        assert_eq!(stats_short.duration_ms, 4_000);
+        assert!(stats_short.peak_linear < 0.30, "must fall back to 0.25 raw vocal, not 0.7 cache");
+
+        // Oversized 6-second cache must also be rejected.
+        let long_polished = vec![0.7_f32; 288_000 * 2];
+        write_wav(&bundle.join(VOCAL_POLISHED_CACHE_FILE), 2, 48_000, &long_polished);
+        let (_, loaded_long) = load_project_bundle(bundle).unwrap();
+        assert!(!loaded_long.has_polished_vocal);
+
+        // Matching 4-second polished cache is accepted cleanly.
+        let matching_polished = vec![0.35_f32; raw_frames * 2];
+        write_wav(&bundle.join(VOCAL_POLISHED_CACHE_FILE), 2, 48_000, &matching_polished);
+        let (_, loaded_match) = load_project_bundle(bundle).unwrap();
+        assert!(loaded_match.has_polished_vocal);
+        let out_match = dir.path().join("export_matching_cache.wav");
+        let stats_match = export_mix_wav(
+            bundle,
+            &out_match,
+            ExportConfig {
+                vocal_gain_db: 0.0,
+                bgm_gain_db: 0.0,
+                alignment_offset_ms: 0.0,
+                include_bgm: false,
+                original_vocal_mix: 1.0,
+                use_clean_vocal: false,
+                use_polished_vocal: true,
+                trim_start_ms: 0.0,
+                trim_end_ms: None,
+            },
+        )
+        .unwrap();
+        assert_eq!(stats_match.output_frames, raw_frames as u64);
+        assert!((stats_match.peak_linear - 0.35).abs() < 1e-3);
+        assert_eq!(vocal_raw_before, fs::read(bundle.join(VOCAL_RAW_FILE)).unwrap());
+    }
+
+    #[test]
+    fn sg015_wav_export_bounds_intersample_true_peak_below_minus_one_dbtp() {
+        let dir = TempDir::new("sg015");
+        let ceiling_linear = 0.891_250_9_f32; // -1.0 dBTP
+
+        // Case 1: 1.0 s repeating [0.8, 0.8, -0.8, -0.8] (12 kHz 45°-phase inter-sample true peak).
+        let id1 = ProjectId::parse("sg015_isp").unwrap();
+        let rec1 = FsTakeRecorder::start(
+            dir.path(),
+            &id1,
+            "2026-12-31T10:32:00Z",
+            AccompanimentModeKind::ExternalMixVocalOnly,
+            false,
+        )
+        .unwrap();
+        let mut isp = Vec::with_capacity(48_000);
+        for i in 0..48_000 {
+            isp.push(match i % 4 {
+                0 | 1 => 0.8_f32,
+                _ => -0.8_f32,
+            });
+        }
+        rec1.append_vocal(&isp).unwrap();
+        rec1.finish(0.0).unwrap();
+
+        let out_isp = dir.path().join("isp_peak.wav");
+        let stats_isp = export_mix_wav(
+            rec1.bundle_path(),
+            &out_isp,
+            ExportConfig {
+                vocal_gain_db: 0.0,
+                bgm_gain_db: 0.0,
+                alignment_offset_ms: 0.0,
+                include_bgm: false,
+                original_vocal_mix: 1.0,
+                use_clean_vocal: false,
+                use_polished_vocal: false,
+                trim_start_ms: 0.0,
+                trim_end_ms: None,
+            },
+        )
+        .unwrap();
+        assert_eq!(stats_isp.output_frames, 48_000);
+        assert!(
+            stats_isp.peak_linear <= ceiling_linear,
+            "sample peak {} exceeded -1 dBFS",
+            stats_isp.peak_linear
+        );
+        assert!(
+            stats_isp.true_peak_linear <= ceiling_linear,
+            "true peak {} exceeded -1 dBTP",
+            stats_isp.true_peak_linear
+        );
+        assert!(
+            stats_isp.true_peak_linear > stats_isp.peak_linear,
+            "expected inter-sample true peak ({}) > sample peak ({})",
+            stats_isp.true_peak_linear,
+            stats_isp.peak_linear
+        );
+
+        // Case 2: Hot multi-track vocal + BGM superposition.
+        let id2 = ProjectId::parse("sg015_multitrack").unwrap();
+        let rec2 = FsTakeRecorder::start(
+            dir.path(),
+            &id2,
+            "2026-12-31T10:33:00Z",
+            AccompanimentModeKind::FilePlayback,
+            true,
+        )
+        .unwrap();
+        let vocal2: Vec<f32> = (0..48_000)
+            .map(|i| 0.7 * (std::f32::consts::TAU * 12_000.0 * i as f32 / 48_000.0 + 0.785).sin())
+            .collect();
+        let mut bgm2 = Vec::with_capacity(48_000 * 2);
+        for i in 0..48_000 {
+            let t = i as f32 / 48_000.0;
+            let l = 0.65 * (std::f32::consts::TAU * 16_000.0 * t + 0.4).sin()
+                + 0.4 * (std::f32::consts::TAU * 1_000.0 * t).sin();
+            let r = 0.65 * (std::f32::consts::TAU * 12_000.0 * t + 0.785).sin()
+                - 0.4 * (std::f32::consts::TAU * 800.0 * t).sin();
+            bgm2.push(l);
+            bgm2.push(r);
+        }
+        rec2.append_vocal(&vocal2).unwrap();
+        rec2.append_bgm(&bgm2).unwrap();
+        rec2.finish(0.0).unwrap();
+
+        let out_multi = dir.path().join("multi_peak.wav");
+        let stats_multi = export_mix_wav(
+            rec2.bundle_path(),
+            &out_multi,
+            ExportConfig {
+                vocal_gain_db: 3.0,
+                bgm_gain_db: 3.0,
+                alignment_offset_ms: 0.0,
+                include_bgm: true,
+                original_vocal_mix: 1.0,
+                use_clean_vocal: false,
+                use_polished_vocal: false,
+                trim_start_ms: 0.0,
+                trim_end_ms: None,
+            },
+        )
+        .unwrap();
+        assert_eq!(stats_multi.output_frames, 48_000);
+        assert!(stats_multi.peak_linear <= ceiling_linear);
+        assert!(stats_multi.true_peak_linear <= ceiling_linear);
+
+        // Case 3: Normal -12 dBFS material remains transparent (unity gain).
+        let id3 = ProjectId::parse("sg015_normal").unwrap();
+        let rec3 = FsTakeRecorder::start(
+            dir.path(),
+            &id3,
+            "2026-12-31T10:34:00Z",
+            AccompanimentModeKind::ExternalMixVocalOnly,
+            false,
+        )
+        .unwrap();
+        let normal: Vec<f32> = (0..24_000)
+            .map(|i| 0.25 * (std::f32::consts::TAU * 440.0 * i as f32 / 48_000.0).sin())
+            .collect();
+        rec3.append_vocal(&normal).unwrap();
+        rec3.finish(0.0).unwrap();
+        let out_norm = dir.path().join("normal_peak.wav");
+        let stats_norm = export_mix_wav(
+            rec3.bundle_path(),
+            &out_norm,
+            ExportConfig {
+                vocal_gain_db: 0.0,
+                bgm_gain_db: 0.0,
+                alignment_offset_ms: 0.0,
+                include_bgm: false,
+                original_vocal_mix: 1.0,
+                use_clean_vocal: false,
+                use_polished_vocal: false,
+                trim_start_ms: 0.0,
+                trim_end_ms: None,
+            },
+        )
+        .unwrap();
+        assert!((stats_norm.peak_linear - 0.25).abs() < 1e-4);
+        assert!((stats_norm.true_peak_linear - 0.25).abs() < 2e-3);
+
+        // Cross-check exported WAV files with external ffmpeg ITU-R BS.1770 ebur128 true-peak meter when available.
+        if let Ok(check) = std::process::Command::new("ffmpeg")
+            .arg("-version")
+            .output()
+            && check.status.success()
+        {
+            for path in [&out_isp, &out_multi, &out_norm] {
+                let output = std::process::Command::new("ffmpeg")
+                    .args([
+                        "-hide_banner",
+                        "-nostats",
+                        "-i",
+                    ])
+                    .arg(path)
+                    .args(["-af", "ebur128=peak=true", "-f", "null", "-"])
+                    .output()
+                    .expect("run ffmpeg ebur128");
+                assert!(output.status.success());
+                let stderr = String::from_utf8_lossy(&output.stderr);
+                let mut found_tp_db: Option<f64> = None;
+                let mut in_true_peak_section = false;
+                for line in stderr.lines() {
+                    let trimmed = line.trim();
+                    if trimmed.starts_with("True peak:") {
+                        in_true_peak_section = true;
+                        continue;
+                    }
+                    if in_true_peak_section && trimmed.starts_with("Peak:") {
+                        if let Some(num_str) = trimmed
+                            .strip_prefix("Peak:")
+                            .and_then(|s| s.split_whitespace().next())
+                            && let Ok(val) = num_str.parse::<f64>()
+                        {
+                            found_tp_db = Some(val);
+                            break;
+                        }
+                    }
+                }
+                let tp_db = found_tp_db.expect("parse ffmpeg True peak dBTP");
+                assert!(
+                    tp_db <= -1.0,
+                    "ffmpeg ebur128 true peak for {:?} was {tp_db:.2} dBTP (> -1.0 dBTP)",
+                    path
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn sg017_zero_frame_bgm_marks_has_bgm_false_while_silent_bgm_frames_stay_has_bgm_true() {
+        let dir = TempDir::new("sg017");
+
+        // 1. Pre-opened bgm writer with 0 appended frames -> finishes cleanly as vocal-only.
+        let id_zero = ProjectId::parse("sg017_zero_bgm").unwrap();
+        let rec_zero = FsTakeRecorder::start(
+            dir.path(),
+            &id_zero,
+            "2026-12-31T10:35:00Z",
+            AccompanimentModeKind::SystemPassthrough,
+            true,
+        )
+        .unwrap();
+        rec_zero.append_vocal(&vec![0.2_f32; 48_000]).unwrap();
+        let summary_zero = rec_zero.finish(0.0).unwrap();
+        assert!(!summary_zero.has_bgm);
+        assert_eq!(summary_zero.bgm_duration_ms, 0);
+        assert_eq!(summary_zero.vocal_duration_ms, 1_000);
+        assert!(!rec_zero.bundle_path().join(BGM_RAW_FILE).exists());
+
+        let (_, reloaded_zero) = load_project_bundle(rec_zero.bundle_path()).unwrap();
+        assert!(!reloaded_zero.has_bgm);
+        assert_eq!(reloaded_zero.bgm_duration_ms, 0);
+
+        let out_zero = dir.path().join("sg017_zero_export.wav");
+        let stats_zero = export_mix_wav(
+            rec_zero.bundle_path(),
+            &out_zero,
+            ExportConfig {
+                vocal_gain_db: 0.0,
+                bgm_gain_db: 0.0,
+                alignment_offset_ms: 0.0,
+                include_bgm: true,
+                original_vocal_mix: 1.0,
+                use_clean_vocal: false,
+                use_polished_vocal: false,
+                trim_start_ms: 0.0,
+                trim_end_ms: None,
+            },
+        )
+        .unwrap();
+        assert_eq!(stats_zero.output_frames, 48_000);
+
+        // 2. Full-duration silent BGM (48,000 frames of 0.0) retains has_bgm == true.
+        let id_silent = ProjectId::parse("sg017_silent_bgm").unwrap();
+        let rec_silent = FsTakeRecorder::start(
+            dir.path(),
+            &id_silent,
+            "2026-12-31T10:36:00Z",
+            AccompanimentModeKind::SystemPassthrough,
+            true,
+        )
+        .unwrap();
+        rec_silent.append_vocal(&vec![0.2_f32; 48_000]).unwrap();
+        rec_silent.append_bgm(&vec![0.0_f32; 48_000 * 2]).unwrap();
+        let summary_silent = rec_silent.finish(0.0).unwrap();
+        assert!(summary_silent.has_bgm);
+        assert_eq!(summary_silent.bgm_duration_ms, 1_000);
+        assert!(rec_silent.bundle_path().join(BGM_RAW_FILE).is_file());
+        let (_, reloaded_silent) = load_project_bundle(rec_silent.bundle_path()).unwrap();
+        assert!(reloaded_silent.has_bgm);
+        assert_eq!(reloaded_silent.bgm_duration_ms, 1_000);
     }
 }

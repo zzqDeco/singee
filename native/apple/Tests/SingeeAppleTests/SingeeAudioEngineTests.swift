@@ -881,7 +881,12 @@ final class SingeeAudioMacEngineTests: XCTestCase {
         return dir
     }
 
-    private func writeFloatWav(url: URL, channels: AVAudioChannelCount, frames: AVAudioFrameCount) throws {
+    private func writeFloatWav(
+        url: URL,
+        channels: AVAudioChannelCount,
+        frames: AVAudioFrameCount,
+        constantAmplitude: Float? = nil
+    ) throws {
         guard let format = AVAudioFormat(
             commonFormat: .pcmFormatFloat32,
             sampleRate: 48_000,
@@ -895,7 +900,11 @@ final class SingeeAudioMacEngineTests: XCTestCase {
         for ch in 0..<Int(channels) {
             if let data = buffer.floatChannelData?[ch] {
                 for i in 0..<Int(frames) {
-                    data[i] = 0.25 * sinf(2.0 * .pi * 440.0 * Float(i) / 48_000.0)
+                    if let constantAmplitude {
+                        data[i] = constantAmplitude
+                    } else {
+                        data[i] = 0.25 * sinf(2.0 * .pi * 440.0 * Float(i) / 48_000.0)
+                    }
                 }
             }
         }
@@ -1410,6 +1419,176 @@ final class SingeeAudioMacEngineTests: XCTestCase {
         let attrs = try FileManager.default.attributesOfItem(atPath: outM4A.path)
         let size = (attrs[.size] as? NSNumber)?.intValue ?? 0
         XCTAssertGreaterThan(size, 1_024)
+    }
+
+    func testSG016HostTimeTimelineAlignerCompensatesPositiveAndNegativeClockDriftAndDistinguishesLateStartAndDropouts() {
+        let numer: UInt32 = 125
+        let denom: UInt32 = 3
+        let ticksPerFrame: Double = 500.0
+        let anchor: UInt64 = 10_000_000_000
+        let totalDurationSec = 180.0
+        let nominalTotalFrames = Int(totalDurationSec * 48_000.0) // 8,640,000 frames
+        let blockFrames = 480 // 10 ms @ 48 kHz
+        let monoChunk = Array(repeating: Float(0.25), count: blockFrames)
+
+        // 1. Test 0, +100, -100, +200, -200 ppm clock skew across 180 seconds.
+        for ppm in [0.0, 100.0, -100.0, 200.0, -200.0] {
+            var refAligner = HostTimeTimelineAligner(anchorHostTime: anchor, timebaseNumer: numer, timebaseDenom: denom)
+            var skewAligner = HostTimeTimelineAligner(anchorHostTime: anchor, timebaseNumer: numer, timebaseDenom: denom)
+
+            let refBlocks = nominalTotalFrames / blockFrames
+            for idx in 0..<refBlocks {
+                let hostTime = anchor + UInt64(idx * blockFrames) * UInt64(ticksPerFrame)
+                let res = refAligner.alignMonoChunk(monoChunk[...], hostTime: hostTime)
+                XCTAssertEqual(res.leadingSilenceFrames, 0)
+            }
+
+            let skewRateMultiplier = 1.0 + (ppm * 1e-6)
+            let skewTotalRawFrames = Int((Double(nominalTotalFrames) * skewRateMultiplier).rounded())
+            let skewBlocks = skewTotalRawFrames / blockFrames
+            var sawInsert = false
+            var sawDrop = false
+            for idx in 0..<skewBlocks {
+                let hostFrames = Double(idx * blockFrames) / skewRateMultiplier
+                let hostTime = anchor + UInt64((hostFrames * ticksPerFrame).rounded())
+                let res = skewAligner.alignMonoChunk(monoChunk[...], hostTime: hostTime)
+                XCTAssertEqual(res.leadingSilenceFrames, 0, "Continuous \(ppm) ppm drift must not trigger silence gap")
+                if res.kind == .clockDriftInsert { sawInsert = true }
+                if res.kind == .clockDriftDrop { sawDrop = true }
+            }
+
+            // Expected host timeline covered by skewBlocks chunks:
+            let skewCoveredHostFrames = Int((Double(skewBlocks * blockFrames) / skewRateMultiplier).rounded())
+            let residual = abs(Int64(skewAligner.emittedFrames) - Int64(skewCoveredHostFrames))
+            XCTAssertLessThanOrEqual(
+                residual,
+                24,
+                "180 s residual at \(ppm) ppm exceeded 24 frames (0.5 ms): got \(residual)"
+            )
+            XCTAssertEqual(Int64(refAligner.emittedFrames), Int64(nominalTotalFrames))
+            if ppm < 0 {
+                XCTAssertTrue(sawInsert, "Negative clock drift (\(ppm) ppm) must insert drift frames")
+            } else if ppm > 0 {
+                XCTAssertTrue(sawDrop, "Positive clock drift (\(ppm) ppm) must drop drift frames")
+            }
+        }
+
+        // 2. Verify 200 ms late start (9,600 frames) and 100 ms burst dropout (4,800 frames) are classified and padded accurately.
+        var burst = HostTimeTimelineAligner(anchorHostTime: anchor, timebaseNumer: numer, timebaseDenom: denom)
+        let lateFrames = 9_600 // 200 ms
+        let r0 = burst.alignMonoChunk(monoChunk[...], hostTime: anchor + UInt64(lateFrames) * UInt64(ticksPerFrame))
+        XCTAssertEqual(r0.leadingSilenceFrames, lateFrames)
+        XCTAssertEqual(r0.kind, .initialLateStart)
+
+        let r1 = burst.alignMonoChunk(monoChunk[...], hostTime: anchor + UInt64(lateFrames + blockFrames) * UInt64(ticksPerFrame))
+        XCTAssertEqual(r1.leadingSilenceFrames, 0)
+        XCTAssertEqual(r1.kind, .nominal)
+
+        let holeFrames = 4_800 // 100 ms
+        let r2 = burst.alignMonoChunk(
+            monoChunk[...],
+            hostTime: anchor + UInt64(lateFrames + blockFrames * 2 + holeFrames) * UInt64(ticksPerFrame)
+        )
+        XCTAssertEqual(r2.leadingSilenceFrames, holeFrames)
+        XCTAssertEqual(r2.kind, .burstDropout)
+        XCTAssertEqual(abs(burst.estimatedDriftPpm), 0.0, accuracy: 5.0)
+    }
+
+    func testSG019FeedbackProtectionTripsOnSustainedNarrowbandSineAndIgnoresBriefMusicalTransients() {
+        // 1. Sustained 1 kHz sine @ amplitude 0.9 with 2.0x monitor gain (repeated zero-crossings).
+        do {
+            let h = RTTestHarness()
+            singee_rt_ctx_set_monitor_enabled(h.ctx, true)
+            singee_rt_ctx_set_vocal_monitor_gain(h.ctx, 2.0)
+            singee_rt_ctx_set_fade_gain_target(h.ctx, 1.0)
+            singee_rt_ctx_snap_gains(h.ctx)
+
+            let blockFrames = 256
+            var trippedAtFrame: Int? = nil
+            var out = Array(repeating: Float(0), count: blockFrames * 2)
+            for blockIdx in 0..<(48_000 / blockFrames) {
+                var mic = [Float](repeating: 0, count: blockFrames)
+                let base = blockIdx * blockFrames
+                for i in 0..<blockFrames {
+                    mic[i] = 0.9 * sinf(2.0 * Float.pi * 1_000.0 * Float(base + i) / 48_000.0)
+                }
+                _ = singee_rt_ctx_push_mic_to_out(h.ctx, mic, UInt32(blockFrames))
+                singee_rt_process_output_block(h.ctx, &out, UInt32(blockFrames))
+                if trippedAtFrame == nil && singee_rt_ctx_is_emergency_muted(h.ctx) {
+                    trippedAtFrame = base + blockFrames
+                }
+            }
+            XCTAssertNotNil(trippedAtFrame, "Sustained 1 kHz overdriven sine must trip emergency mute")
+            XCTAssertLessThan(trippedAtFrame ?? 48_000, 4_800, "1 kHz feedback howl should trip within 100 ms")
+            var meters = SingeeRTMeterSnapshot()
+            singee_rt_ctx_read_and_reset_meters(h.ctx, &meters)
+            XCTAssertEqual(meters.feedback_trip_count, 1)
+            XCTAssertEqual(meters.emergency_muted, 1)
+        }
+
+        // 2. Dynamic normal music/vocals (3 seconds) with brief 10 ms loud peaks every 250 ms must NOT false-trip.
+        do {
+            let h = RTTestHarness()
+            singee_rt_ctx_set_monitor_enabled(h.ctx, true)
+            singee_rt_ctx_set_vocal_monitor_gain(h.ctx, 1.0)
+            singee_rt_ctx_set_fade_gain_target(h.ctx, 1.0)
+            singee_rt_ctx_snap_gains(h.ctx)
+
+            let blockFrames = 256
+            var out = Array(repeating: Float(0), count: blockFrames * 2)
+            for blockIdx in 0..<(48_000 * 3 / blockFrames) {
+                var mic = [Float](repeating: 0, count: blockFrames)
+                let base = blockIdx * blockFrames
+                for i in 0..<blockFrames {
+                    let frame = base + i
+                    let posInBeat = frame % 12_000 // every 250 ms
+                    let amp: Float = posInBeat < 480 ? 0.96 : 0.45 // 10 ms loud transient, 240 ms normal headroom
+                    let t = Float(frame) / 48_000.0
+                    mic[i] = amp * (0.7 * sinf(2.0 * Float.pi * 330.0 * t) + 0.3 * sinf(2.0 * Float.pi * 660.0 * t))
+                }
+                _ = singee_rt_ctx_push_mic_to_out(h.ctx, mic, UInt32(blockFrames))
+                singee_rt_process_output_block(h.ctx, &out, UInt32(blockFrames))
+            }
+            XCTAssertFalse(singee_rt_ctx_is_emergency_muted(h.ctx), "Brief musical transients must not false-trip feedback mute")
+        }
+    }
+
+    func testSG020LoadAccompanimentFileRetainsOldBufferOnQuiescenceTimeoutAndReclaimsOnceQuiescent() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let wavA = dir.appendingPathComponent("song_a.wav")
+        let wavB = dir.appendingPathComponent("song_b.wav")
+        let wavC = dir.appendingPathComponent("song_c.wav")
+        try writeFloatWav(url: wavA, channels: 2, frames: 2_400, constantAmplitude: 0.125)
+        try writeFloatWav(url: wavB, channels: 2, frames: 2_400, constantAmplitude: 0.25)
+        try writeFloatWav(url: wavC, channels: 2, frames: 2_400, constantAmplitude: 0.5)
+
+        let engine = MacAudioEngine()
+        var simulateInFlight = false
+        engine.outputCallbackInFlightOverrideForTesting = { simulateInFlight }
+
+        // Load song A while quiescent.
+        _ = try engine.loadAccompanimentFile(url: wavA)
+        XCTAssertEqual(engine.loadedFileBgmPreviewSampleForTesting() ?? -1, 0.125, accuracy: 1e-4)
+        XCTAssertEqual(engine.retiredFileBgmBufferCountForTesting, 0)
+
+        // Simulate blocked/in-flight output callback across consecutive song changes: old buffers must be retained, not UAF-freed.
+        simulateInFlight = true
+        _ = try engine.loadAccompanimentFile(url: wavB)
+        XCTAssertEqual(engine.loadedFileBgmPreviewSampleForTesting() ?? -1, 0.25, accuracy: 1e-4)
+        XCTAssertEqual(engine.retiredFileBgmBufferCountForTesting, 1)
+
+        _ = try engine.loadAccompanimentFile(url: wavC)
+        XCTAssertEqual(engine.loadedFileBgmPreviewSampleForTesting() ?? -1, 0.5, accuracy: 1e-4)
+        XCTAssertEqual(engine.retiredFileBgmBufferCountForTesting, 2)
+
+        // Once output callback becomes quiescent, next load or unload reclaims all retired buffers cleanly.
+        simulateInFlight = false
+        engine.unloadAccompanimentFile()
+        XCTAssertNil(engine.loadedFileBgmPreviewSampleForTesting())
+        XCTAssertFalse(engine.hasLoadedAccompanimentFile)
+        XCTAssertEqual(engine.retiredFileBgmBufferCountForTesting, 0)
     }
 }
 #endif

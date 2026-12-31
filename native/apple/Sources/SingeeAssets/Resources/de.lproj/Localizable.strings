@@ -329,6 +329,7 @@
 "mac.err.calibration_failed_reason" = "Kalibrierung fehlgeschlagen: {0} (prüfen Sie, ob der Lautsprecher nicht stumm ist, und bleiben Sie ruhig).";
 "mac.err.calibration_mic_denied" = "Mikrofonberechtigung fehlt. Erlauben Sie Singee den Mikrofonzugriff in den Systemeinstellungen.";
 "mac.err.calibration_no_devices" = "Kein gültiger Lautsprecher oder kein gültiges Mikrofon erkannt.";
+"mac.err.calibration_restore_file_failed" = "Die Kalibrierung wurde beendet und das Testsignal entfernt, aber die vorherige Begleitdatei konnte nicht wiederhergestellt werden. Bitte wählen Sie die Datei erneut aus.";
 "mac.err.clean_vocal_cache_clear_failed" = "Clean-Vocal-Cache konnte nicht gelöscht werden. Prüfen Sie die Dateirechte und versuchen Sie es erneut.";
 "mac.err.device_locked_while_recording" = "Audiogeräte können während der Aufnahme nicht gewechselt werden. Stoppen Sie zuerst die Aufnahme.";
 "mac.err.echo.generic" = "Die Stimmenextraktion konnte nicht abgeschlossen werden. Prüfen Sie den Speicherplatz oder versuchen Sie es erneut.";
