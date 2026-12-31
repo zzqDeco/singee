@@ -205,7 +205,10 @@ mod tests {
             ) -> Result<ProjectRecord, ProjectError> {
                 unreachable!()
             }
-            fn list_manifests(&self, _: &str) -> Result<Vec<(String, ProjectRecord)>, ProjectError> {
+            fn list_manifests(
+                &self,
+                _: &str,
+            ) -> Result<Vec<(String, ProjectRecord)>, ProjectError> {
                 unreachable!()
             }
         }

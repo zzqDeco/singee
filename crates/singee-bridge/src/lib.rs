@@ -2207,10 +2207,8 @@ mod tests {
     #[test]
     fn sg011_stale_polish_render_never_overwrites_newer_disabled_state() {
         let id = TEST_COUNTER.fetch_add(1, Ordering::Relaxed);
-        let root = std::env::temp_dir().join(format!(
-            "singee-sg011-test-{}-{id}",
-            std::process::id()
-        ));
+        let root =
+            std::env::temp_dir().join(format!("singee-sg011-test-{}-{id}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
 
         let recorder = TakeRecorder::start(
@@ -2259,7 +2257,9 @@ mod tests {
         // Stale render must abort with InvalidState (or, if it beat the wait, disable still won last).
         assert!(
             render_outcome == Err(BridgeError::InvalidState)
-                || !load_project(bundle_path.clone()).unwrap().use_polished_vocal
+                || !load_project(bundle_path.clone())
+                    .unwrap()
+                    .use_polished_vocal
         );
         let final_loaded = load_project(bundle_path).unwrap();
         assert!(

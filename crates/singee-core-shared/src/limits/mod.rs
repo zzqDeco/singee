@@ -61,7 +61,10 @@ mod tests {
     #[test]
     fn soft_limit_export_is_linear_below_knee_and_strictly_bounded() {
         assert_eq!(soft_limit_export(f32::NAN).to_bits(), 0.0_f32.to_bits());
-        assert_eq!(soft_limit_export(f32::INFINITY).to_bits(), 0.0_f32.to_bits());
+        assert_eq!(
+            soft_limit_export(f32::INFINITY).to_bits(),
+            0.0_f32.to_bits()
+        );
         assert_eq!(
             soft_limit_export(f32::NEG_INFINITY).to_bits(),
             0.0_f32.to_bits()

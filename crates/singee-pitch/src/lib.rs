@@ -937,15 +937,8 @@ mod tests {
             time_ms: 100.0,
             chroma_salience: salience,
         }];
-        let bb_notes = segment_notes_guided(
-            &bb_frames,
-            &key_segments,
-            &chords,
-            None,
-            &[],
-            HOP_MS,
-            false,
-        );
+        let bb_notes =
+            segment_notes_guided(&bb_frames, &key_segments, &chords, None, &[], HOP_MS, false);
         assert_eq!(bb_notes.len(), 1);
         assert_eq!(bb_notes[0].auto_target_midi, 70);
         assert_eq!(bb_notes[0].reference_midi, None);
@@ -960,9 +953,19 @@ mod tests {
             mod_windows.push((start, end, if w < 16 { c_chroma } else { g_chroma }));
         }
         let mod_segs = adapter::decode_key_timeline_viterbi(&mod_windows);
-        assert_eq!(mod_segs.len(), 2, "expected 2 key segments, got {mod_segs:?}");
-        assert_eq!((mod_segs[0].root_pc, mod_segs[0].scale), (0, ScaleKind::Major));
-        assert_eq!((mod_segs[1].root_pc, mod_segs[1].scale), (7, ScaleKind::Major));
+        assert_eq!(
+            mod_segs.len(),
+            2,
+            "expected 2 key segments, got {mod_segs:?}"
+        );
+        assert_eq!(
+            (mod_segs[0].root_pc, mod_segs[0].scale),
+            (0, ScaleKind::Major)
+        );
+        assert_eq!(
+            (mod_segs[1].root_pc, mod_segs[1].scale),
+            (7, ScaleKind::Major)
+        );
 
         // 2-second stray G-major flip inside 16 s C-major track is absorbed.
         let mut stray_windows = Vec::new();
@@ -982,7 +985,10 @@ mod tests {
             1,
             "expected stray flip absorbed into 1 segment, got {stray_segs:?}"
         );
-        assert_eq!((stray_segs[0].root_pc, stray_segs[0].scale), (0, ScaleKind::Major));
+        assert_eq!(
+            (stray_segs[0].root_pc, stray_segs[0].scale),
+            (0, ScaleKind::Major)
+        );
 
         // 6. ChromaKeyAnalyzer::analyze_timeline produces valid key segments and normalized chords.
         let analyzer = ChromaKeyAnalyzer::new();
@@ -1003,7 +1009,10 @@ mod tests {
             .analyze_timeline(&c_chord_audio, SR)
             .expect("analyze_timeline");
         assert!(!tl_keys.is_empty());
-        assert_eq!((tl_keys[0].root_pc, tl_keys[0].scale), (0, ScaleKind::Major));
+        assert_eq!(
+            (tl_keys[0].root_pc, tl_keys[0].scale),
+            (0, ScaleKind::Major)
+        );
         assert!(!tl_chords.is_empty());
         assert!(tl_chords.iter().all(|cf| {
             cf.time_ms.is_finite()
@@ -1045,7 +1054,10 @@ mod tests {
         let frames = estimator.estimate_f0(&signal, SR).expect("estimate_f0");
         let mask = compute_sibilant_mask(&signal, SR, HOP_SAMPLES, &frames);
         assert_eq!(mask.len(), frames.len());
-        assert!(mask.iter().all(|&v| v.is_finite() && (0.0..=1.0).contains(&v)));
+        assert!(
+            mask.iter()
+                .all(|&v| v.is_finite() && (0.0..=1.0).contains(&v))
+        );
 
         let vowel_med = median_f32(&mask[10..40]);
         let burst_med = median_f32(&mask[60..90]);
@@ -1074,7 +1086,11 @@ mod tests {
             HOP_SAMPLES,
             &frames[..2],
         );
-        assert!(nan_mask.iter().all(|v| v.is_finite() && (0.0..=1.0).contains(v)));
+        assert!(
+            nan_mask
+                .iter()
+                .all(|v| v.is_finite() && (0.0..=1.0).contains(v))
+        );
 
         // Part B: Formant ratio generation in compute_pitch_curve_v2 & formant downshift in shifter.
         let key_segments = vec![KeySegment {
@@ -1123,7 +1139,8 @@ mod tests {
             high_note_support: 0.90,
             sibilant_prob: &[],
         };
-        let v2_curve = adapter::build_pitch_curve_v2(&phrase_frames, &phrase_notes, &v2_params, HOP_MS);
+        let v2_curve =
+            adapter::build_pitch_curve_v2(&phrase_frames, &phrase_notes, &v2_params, HOP_MS);
         assert_eq!(v2_curve.formant_ratios.len(), phrase_frames.len());
         let high_formant = median_f32(&v2_curve.formant_ratios[74..86]);
         assert!(
@@ -1195,9 +1212,7 @@ mod tests {
         let voiced_len = signal.len();
         let mut rng_state = 0x9e37_79b9_7f4a_7c15_u64;
         for i in 0..(SR as usize / 4) {
-            rng_state = rng_state
-                .wrapping_mul(6364136223846793005)
-                .wrapping_add(1);
+            rng_state = rng_state.wrapping_mul(6364136223846793005).wrapping_add(1);
             let r = ((rng_state >> 33) as f64 / (1_u64 << 31) as f64) - 1.0;
             let t = i as f64 / f64::from(SR);
             signal.push((0.15 * r * (TAU * 7_500.0 * t).sin()) as f32);
@@ -1259,7 +1274,10 @@ mod tests {
         let interior_end = (voiced_len * 3) / 4;
         let crest_factor = |buf: &[f32]| -> f64 {
             let peak = buf.iter().map(|s| s.abs() as f64).fold(0.0_f64, f64::max);
-            let rms = (buf.iter().map(|&s| f64::from(s) * f64::from(s)).sum::<f64>()
+            let rms = (buf
+                .iter()
+                .map(|&s| f64::from(s) * f64::from(s))
+                .sum::<f64>()
                 / buf.len().max(1) as f64)
                 .sqrt();
             peak / rms.max(1e-12)

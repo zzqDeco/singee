@@ -41,11 +41,7 @@ pub struct WavFloatWriter {
 
 impl WavFloatWriter {
     /// Creates a new mono or stereo float32 WAV file and writes a placeholder header.
-    pub fn create<P: AsRef<Path>>(
-        path: P,
-        channels: u16,
-        sample_rate_hz: u32,
-    ) -> io::Result<Self> {
+    pub fn create<P: AsRef<Path>>(path: P, channels: u16, sample_rate_hz: u32) -> io::Result<Self> {
         let file = File::create(path)?;
         Self::from_file(file, channels, sample_rate_hz)
     }
@@ -187,9 +183,8 @@ impl WavFloatWriter {
             .into_inner()
             .map_err(io::IntoInnerError::into_error)?;
 
-        let data_bytes = u32::try_from(self.data_bytes).map_err(|_| {
-            io::Error::new(io::ErrorKind::InvalidData, "WAV data size exceeds u32")
-        })?;
+        let data_bytes = u32::try_from(self.data_bytes)
+            .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "WAV data size exceeds u32"))?;
         let riff_size = data_bytes.checked_add(36).ok_or_else(|| {
             io::Error::new(io::ErrorKind::InvalidData, "WAV RIFF size exceeds u32")
         })?;
@@ -349,15 +344,13 @@ impl WavFloatReader {
         let byte_len = frames * block_align;
 
         if !self.cursor_valid || self.cursor_frame != start_frame {
-            let byte_offset = self
-                .meta
-                .data_offset
-                .checked_add(
-                    start_frame
-                        .checked_mul(block_align as u64)
-                        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "seek overflow"))?,
-                )
-                .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "seek overflow"))?;
+            let byte_offset =
+                self.meta
+                    .data_offset
+                    .checked_add(start_frame.checked_mul(block_align as u64).ok_or_else(|| {
+                        io::Error::new(io::ErrorKind::InvalidData, "seek overflow")
+                    })?)
+                    .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "seek overflow"))?;
             self.file.seek(SeekFrom::Start(byte_offset))?;
             self.cursor_frame = start_frame;
             self.cursor_valid = true;
@@ -394,7 +387,10 @@ impl WavFloatReader {
 pub fn inspect_wav_duration_ms<P: AsRef<Path>>(path: P) -> io::Result<u64> {
     let reader = WavFloatReader::open(path)?;
     let meta = reader.metadata();
-    Ok(frames_to_duration_ms(meta.total_frames, meta.sample_rate_hz))
+    Ok(frames_to_duration_ms(
+        meta.total_frames,
+        meta.sample_rate_hz,
+    ))
 }
 
 /// Repairs a standard 44-byte Singee float32 WAV header left unpatched after an abrupt crash
@@ -448,12 +444,11 @@ pub fn repair_unfinalized_f32_wav_header<P: AsRef<Path>>(
     if aligned_bytes == 0 || aligned_bytes > MAX_WAV_DATA_BYTES {
         return Ok(false);
     }
-    let data_bytes = u32::try_from(aligned_bytes).map_err(|_| {
-        io::Error::new(io::ErrorKind::InvalidData, "WAV data size exceeds u32")
-    })?;
-    let riff_size = data_bytes.checked_add(36).ok_or_else(|| {
-        io::Error::new(io::ErrorKind::InvalidData, "WAV RIFF size exceeds u32")
-    })?;
+    let data_bytes = u32::try_from(aligned_bytes)
+        .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "WAV data size exceeds u32"))?;
+    let riff_size = data_bytes
+        .checked_add(36)
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "WAV RIFF size exceeds u32"))?;
 
     file.seek(SeekFrom::Start(4))?;
     file.write_all(&riff_size.to_le_bytes())?;
@@ -473,7 +468,10 @@ mod tests {
 
     fn temp_wav_path(label: &str) -> PathBuf {
         let id = COUNTER.fetch_add(1, Ordering::Relaxed);
-        std::env::temp_dir().join(format!("singee-wav-test-{}-{id}-{label}.wav", std::process::id()))
+        std::env::temp_dir().join(format!(
+            "singee-wav-test-{}-{id}-{label}.wav",
+            std::process::id()
+        ))
     }
 
     #[test]
@@ -586,7 +584,14 @@ mod tests {
         }
         writer.write_f32_le_bytes(&finite_bytes).unwrap();
 
-        let dirty_samples = [0.25_f32, f32::NAN, f32::INFINITY, -0.5_f32, f32::NEG_INFINITY, 0.75_f32];
+        let dirty_samples = [
+            0.25_f32,
+            f32::NAN,
+            f32::INFINITY,
+            -0.5_f32,
+            f32::NEG_INFINITY,
+            0.75_f32,
+        ];
         let mut dirty_bytes = Vec::with_capacity(dirty_samples.len() * 4);
         for &s in &dirty_samples {
             dirty_bytes.extend_from_slice(&s.to_le_bytes());
@@ -601,7 +606,9 @@ mod tests {
         assert_eq!(meta.channels, 2);
         assert_eq!(meta.total_frames, expected_frames);
 
-        let read_all = reader.read_frame_chunk(0, expected_frames as usize).unwrap();
+        let read_all = reader
+            .read_frame_chunk(0, expected_frames as usize)
+            .unwrap();
         assert_eq!(&read_all[..finite_samples.len()], &finite_samples[..]);
         assert_eq!(
             &read_all[finite_samples.len()..],

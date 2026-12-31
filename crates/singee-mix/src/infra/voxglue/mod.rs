@@ -43,9 +43,8 @@ const VOCAL_EQ_CENTERS_HZ: [f64; VOXGLUE_V4_VOCAL_EQ_BANDS] = [
     80.0, 140.0, 250.0, 420.0, 700.0, 1150.0, 1850.0, 2900.0, 4500.0, 7000.0, 10500.0, 14000.0,
 ];
 
-const BGM_MID_CUT_CENTERS_HZ: [f64; VOXGLUE_V4_BGM_CUT_BANDS] = [
-    280.0, 460.0, 750.0, 1200.0, 1950.0, 3000.0, 4400.0, 6000.0,
-];
+const BGM_MID_CUT_CENTERS_HZ: [f64; VOXGLUE_V4_BGM_CUT_BANDS] =
+    [280.0, 460.0, 750.0, 1200.0, 1950.0, 3000.0, 4400.0, 6000.0];
 
 /// Self-contained iterative radix-2 Cooley-Tukey FFT supporting arbitrary power-of-2 sizes.
 pub(crate) struct Radix2Fft {
@@ -58,7 +57,10 @@ pub(crate) struct Radix2Fft {
 
 impl Radix2Fft {
     pub(crate) fn new(n: usize) -> Self {
-        assert!(n >= 2 && n.is_power_of_two(), "FFT size must be power of 2 >= 2");
+        assert!(
+            n >= 2 && n.is_power_of_two(),
+            "FFT size must be power of 2 >= 2"
+        );
         let half = n / 2;
         let mut cos_table = vec![0.0_f64; half];
         let mut sin_table = vec![0.0_f64; half];
@@ -259,7 +261,9 @@ impl Radix2Fft {
     ) {
         let mut z_re = vec![0.0_f64; half_fft.n];
         let mut z_im = vec![0.0_f64; half_fft.n];
-        Self::irfft_via_half_with_scratch(half_fft, spec_re, spec_im, out_real, &mut z_re, &mut z_im);
+        Self::irfft_via_half_with_scratch(
+            half_fft, spec_re, spec_im, out_real, &mut z_re, &mut z_im,
+        );
     }
 }
 
@@ -517,7 +521,10 @@ fn build_filtered_er(
     }
     let mut time_buf = vec![0.0_f64; IR_FFT_LEN];
     Radix2Fft::irfft_via_half(fft_half_ir, &spec_re, &spec_im, &mut time_buf);
-    time_buf[..REVERB_IR_LEN].iter().map(|&v| v as f32).collect()
+    time_buf[..REVERB_IR_LEN]
+        .iter()
+        .map(|&v| v as f32)
+        .collect()
 }
 
 #[inline]
@@ -637,7 +644,9 @@ fn build_min_phase_bases(
         let down_denom = (right - center).max(1e-4);
         for k in 0..N_FREQS {
             let lf = log_f[k];
-            let mut tri = ((lf - left) / up_denom).min((right - lf) / down_denom).max(0.0);
+            let mut tri = ((lf - left) / up_denom)
+                .min((right - lf) / down_denom)
+                .max(0.0);
             if i == 0 && lf < center {
                 tri = 1.0;
             }
@@ -736,8 +745,16 @@ fn compute_track_loudness_anchors(vocal_mono: &[f64], bgm_mid: &[f64]) -> (f64, 
         let mut b_sq = 0.0_f64;
         for i in 0..HOP_LENGTH {
             let idx = start + i;
-            let vs = if idx < vocal_mono.len() { vocal_mono[idx] } else { 0.0 };
-            let bs = if idx < bgm_mid.len() { bgm_mid[idx] } else { 0.0 };
+            let vs = if idx < vocal_mono.len() {
+                vocal_mono[idx]
+            } else {
+                0.0
+            };
+            let bs = if idx < bgm_mid.len() {
+                bgm_mid[idx]
+            } else {
+                0.0
+            };
             v_sq += vs * vs;
             b_sq += bs * bs;
         }
@@ -769,8 +786,8 @@ fn stft_power_frames(
     mono: &[f64],
     target_frames: usize,
 ) -> Vec<[f64; N_FREQS]> {
-    let pad_total = ((target_frames.saturating_sub(1)) * HOP_LENGTH + N_FFT)
-        .saturating_sub(mono.len());
+    let pad_total =
+        ((target_frames.saturating_sub(1)) * HOP_LENGTH + N_FFT).saturating_sub(mono.len());
     let pad_left = pad_total / 2;
 
     let mut frame_buf = vec![0.0_f64; N_FFT];
@@ -815,7 +832,11 @@ fn frame_rms_and_crest(mono: &[f64], target_frames: usize) -> (Vec<f64>, Vec<f64
         let mut sq = 0.0_f64;
         let mut peak = 0.0_f64;
         for i in 0..HOP_LENGTH {
-            let s = if start + i < mono.len() { mono[start + i] } else { 0.0 };
+            let s = if start + i < mono.len() {
+                mono[start + i]
+            } else {
+                0.0
+            };
             sq += s * s;
             let a = s.abs();
             if a > peak {
@@ -965,7 +986,11 @@ struct DecodedGlobalParams {
 fn decode_global_params(raw: &[f64]) -> DecodedGlobalParams {
     let g = |i: usize| {
         let v = raw.get(i).copied().unwrap_or(0.5);
-        if v.is_finite() { v.clamp(0.0, 1.0) } else { 0.5 }
+        if v.is_finite() {
+            v.clamp(0.0, 1.0)
+        } else {
+            0.5
+        }
     };
     let is_v5 = raw.len() >= VOXGLUE_V5_GLOBAL_PARAMS;
     DecodedGlobalParams {
@@ -1244,14 +1269,8 @@ pub(crate) fn apply_deesser_v5(mono: &[f64], deess_strength: f64, max_gr_db: f64
     let env_hi = causal_exp_smooth(&rms_hi, 8.0);
     let env_bd = causal_exp_smooth(&rms_bd, 8.0);
 
-    let hi_dbs: Vec<f64> = env_hi
-        .iter()
-        .map(|&v| 20.0 * v.max(1e-6).log10())
-        .collect();
-    let bd_dbs: Vec<f64> = env_bd
-        .iter()
-        .map(|&v| 20.0 * v.max(1e-6).log10())
-        .collect();
+    let hi_dbs: Vec<f64> = env_hi.iter().map(|&v| 20.0 * v.max(1e-6).log10()).collect();
+    let bd_dbs: Vec<f64> = env_bd.iter().map(|&v| 20.0 * v.max(1e-6).log10()).collect();
     let bd_p90 = quantile_linear(&bd_dbs, 0.90);
 
     let strength = deess_strength.clamp(0.15, 1.35);
@@ -1717,15 +1736,14 @@ impl VoxGlueConsolePort for VoxGlueV4ConsoleProcessor {
 
         let (starts, n_pad) = compute_window_starts(n_total);
         let w_count = starts.len();
-        let global_param_count = if predictions.global_params_flat.len()
-            == w_count * VOXGLUE_V5_GLOBAL_PARAMS
-        {
-            VOXGLUE_V5_GLOBAL_PARAMS
-        } else if predictions.global_params_flat.len() == w_count * VOXGLUE_V4_GLOBAL_PARAMS {
-            VOXGLUE_V4_GLOBAL_PARAMS
-        } else {
-            return Err(MixError::EngineUnavailable);
-        };
+        let global_param_count =
+            if predictions.global_params_flat.len() == w_count * VOXGLUE_V5_GLOBAL_PARAMS {
+                VOXGLUE_V5_GLOBAL_PARAMS
+            } else if predictions.global_params_flat.len() == w_count * VOXGLUE_V4_GLOBAL_PARAMS {
+                VOXGLUE_V4_GLOBAL_PARAMS
+            } else {
+                return Err(MixError::EngineUnavailable);
+            };
         if predictions.window_count != w_count
             || predictions.rider_db_flat.len() != w_count * WIN_FRAMES
             || predictions.vocal_eq_db_flat.len()
@@ -1823,9 +1841,13 @@ impl VoxGlueConsolePort for VoxGlueV4ConsoleProcessor {
                 let row_off = eq_base + f * VOXGLUE_V4_VOCAL_EQ_BANDS;
                 for b in 0..VOXGLUE_V4_VOCAL_EQ_BANDS {
                     let raw = predictions.vocal_eq_db_flat[row_off + b];
-                    let clean = if raw.is_finite() { f64::from(raw).clamp(-8.0, 8.0) } else { 0.0 };
-                    eq_row[b] =
-                        (clean * glue_scale + clarity_delta_db * clarity_weights[b]).clamp(-10.0, 10.0);
+                    let clean = if raw.is_finite() {
+                        f64::from(raw).clamp(-8.0, 8.0)
+                    } else {
+                        0.0
+                    };
+                    eq_row[b] = (clean * glue_scale + clarity_delta_db * clarity_weights[b])
+                        .clamp(-10.0, 10.0);
                 }
             }
             let vocal_eq = apply_min_phase_band_eq(
@@ -1849,7 +1871,11 @@ impl VoxGlueConsolePort for VoxGlueV4ConsoleProcessor {
             let mut rider_db = Vec::with_capacity(WIN_FRAMES);
             for f in 0..WIN_FRAMES {
                 let raw = predictions.rider_db_flat[rider_base + f];
-                let clean = if raw.is_finite() { f64::from(raw).clamp(-6.0, 6.0) } else { 0.0 };
+                let clean = if raw.is_finite() {
+                    f64::from(raw).clamp(-6.0, 6.0)
+                } else {
+                    0.0
+                };
                 rider_db.push(clean * glue_scale);
             }
             let rider_audio = interp_linear_align_corners(&rider_db, WIN_SAMPLES);
@@ -1912,7 +1938,11 @@ impl VoxGlueConsolePort for VoxGlueV4ConsoleProcessor {
                 let dst_f = frame_start + f;
                 for b in 0..VOXGLUE_V4_BGM_CUT_BANDS {
                     let raw = predictions.bgm_mid_cut_db_flat[row_off + b];
-                    let clean = if raw.is_finite() { f64::from(raw).clamp(0.0, 4.5) } else { 0.0 };
+                    let clean = if raw.is_finite() {
+                        f64::from(raw).clamp(0.0, 4.5)
+                    } else {
+                        0.0
+                    };
                     cut_acc[dst_f][b] += (clean * bgm_cut_scale).clamp(0.0, 4.5) * w;
                 }
                 cut_w_acc[dst_f] += w;
@@ -1976,7 +2006,8 @@ impl VoxGlueConsolePort for VoxGlueV4ConsoleProcessor {
 
         // Overlapping span in BGM sample coordinates: vocal[m] aligns with bgm[m + offset_frames].
         let ov_start_i = alignment_offset_frames.max(0);
-        let ov_end_i = (alignment_offset_frames + (vocal_sample_count as i64)).min(bgm_frames as i64);
+        let ov_end_i =
+            (alignment_offset_frames + (vocal_sample_count as i64)).min(bgm_frames as i64);
         if ov_start_i >= ov_end_i {
             return Ok(bgm_interleaved_stereo.to_vec());
         }

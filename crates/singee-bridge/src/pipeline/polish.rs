@@ -69,11 +69,7 @@ pub(crate) fn with_polish_commit_lock<T>(
         let mut table = POLISH_COMMIT_LOCKS
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        Arc::clone(
-            table
-                .entry(key)
-                .or_insert_with(|| Arc::new(Mutex::new(()))),
-        )
+        Arc::clone(table.entry(key).or_insert_with(|| Arc::new(Mutex::new(()))))
     };
     let _guard = bundle_lock
         .lock()
@@ -691,8 +687,10 @@ pub(crate) fn render_project_vocal_polish_impl(
         config.mix_glue,
     );
 
-    let want_bgm_carve =
-        stage.record.has_bgm && config.enabled && config.mix_glue > 1e-4 && sample_rate_hz == 48_000;
+    let want_bgm_carve = stage.record.has_bgm
+        && config.enabled
+        && config.mix_glue > 1e-4
+        && sample_rate_hz == 48_000;
     let carved_raw = if want_bgm_carve {
         read_wav_interleaved_stereo(&bundle_dir.join("bgm_raw.wav"))
             .ok()

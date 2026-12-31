@@ -370,7 +370,8 @@ pub fn segment_notes_guided(
         let nearest_chord = find_nearest_chord(chords, bgm_mid_ms);
         let mut chromatic_preserved = false;
 
-        let auto_target_midi = if let (Some(rg), Some(projected_ref)) = (ref_guide, reference_midi) {
+        let auto_target_midi = if let (Some(rg), Some(projected_ref)) = (ref_guide, reference_midi)
+        {
             let support = if rg.high_note_support.is_finite() {
                 rg.high_note_support.clamp(0.0, 1.0)
             } else {
@@ -449,12 +450,7 @@ pub fn segment_notes_guided(
     notes
 }
 
-fn gather_ref_midis(
-    rg: &ReferenceMelodyConfig<'_>,
-    lo_ms: f64,
-    hi_ms: f64,
-    out: &mut Vec<f32>,
-) {
+fn gather_ref_midis(rg: &ReferenceMelodyConfig<'_>, lo_ms: f64, hi_ms: f64, out: &mut Vec<f32>) {
     out.clear();
     if rg.ref_frames.is_empty() || !lo_ms.is_finite() || !hi_ms.is_finite() || hi_ms < lo_ms {
         return;
@@ -668,10 +664,7 @@ fn build_span(
         let cand_start = start + PLATEAU_TRIM_HEAD;
         let cand_end = end.saturating_sub(PLATEAU_TRIM_TAIL);
         if cand_start < cand_end {
-            let trimmed_voiced = voiced[cand_start..cand_end]
-                .iter()
-                .filter(|&&v| v)
-                .count();
+            let trimmed_voiced = voiced[cand_start..cand_end].iter().filter(|&&v| v).count();
             if trimmed_voiced >= PLATEAU_MIN_REMAINING_VOICED {
                 trim_start = cand_start;
                 trim_end = cand_end;

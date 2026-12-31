@@ -234,7 +234,11 @@ pub fn validate_trim_bounds(
     if !trim_start_ms.is_finite() || !(0.0..=MAX_TRIM_MS).contains(&trim_start_ms) {
         return Err(ProjectError::InvalidArgument);
     }
-    let start = if trim_start_ms == 0.0 { 0.0 } else { trim_start_ms };
+    let start = if trim_start_ms == 0.0 {
+        0.0
+    } else {
+        trim_start_ms
+    };
     let end = match trim_end_ms {
         None => None,
         Some(val) => {
@@ -373,7 +377,10 @@ pub trait ProjectRepositoryPort {
         trim_end_ms: Option<f64>,
     ) -> Result<ProjectRecord, ProjectError>;
 
-    fn list_manifests(&self, parent_dir: &str) -> Result<Vec<(String, ProjectRecord)>, ProjectError>;
+    fn list_manifests(
+        &self,
+        parent_dir: &str,
+    ) -> Result<Vec<(String, ProjectRecord)>, ProjectError>;
 }
 
 #[cfg(test)]
@@ -382,7 +389,10 @@ mod tests {
 
     #[test]
     fn project_id_validation_accepts_safe_ids_and_rejects_traversal() {
-        assert_eq!(ProjectId::parse("take-01_ABC").unwrap().as_str(), "take-01_ABC");
+        assert_eq!(
+            ProjectId::parse("take-01_ABC").unwrap().as_str(),
+            "take-01_ABC"
+        );
         assert!(ProjectId::parse(&"a".repeat(128)).is_ok());
 
         for bad in [
@@ -397,7 +407,11 @@ mod tests {
             "café",
             "null\0byte",
         ] {
-            assert_eq!(ProjectId::parse(bad), Err(ProjectError::InvalidArgument), "for {bad:?}");
+            assert_eq!(
+                ProjectId::parse(bad),
+                Err(ProjectError::InvalidArgument),
+                "for {bad:?}"
+            );
         }
         assert_eq!(
             ProjectId::parse(&"a".repeat(129)),
@@ -434,7 +448,10 @@ mod tests {
         );
         assert_eq!(validate_display_name("a"), Ok("a".to_owned()));
         let max_utf8 = "晴".repeat(MAX_DISPLAY_NAME_CHARS);
-        assert_eq!(validate_display_name(&format!("  {max_utf8}  ")), Ok(max_utf8));
+        assert_eq!(
+            validate_display_name(&format!("  {max_utf8}  ")),
+            Ok(max_utf8)
+        );
 
         for bad in [
             "",
@@ -555,35 +572,65 @@ mod tests {
         for bad in [-0.001, 1.001, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
             let mut s = defaults.clone();
             s.pitch_amount = bad;
-            assert_eq!(validate_polish_settings(&s), Err(ProjectError::InvalidArgument));
+            assert_eq!(
+                validate_polish_settings(&s),
+                Err(ProjectError::InvalidArgument)
+            );
             let mut s = defaults.clone();
             s.pitch_speed = bad;
-            assert_eq!(validate_polish_settings(&s), Err(ProjectError::InvalidArgument));
+            assert_eq!(
+                validate_polish_settings(&s),
+                Err(ProjectError::InvalidArgument)
+            );
             let mut s = defaults.clone();
             s.clarity = bad;
-            assert_eq!(validate_polish_settings(&s), Err(ProjectError::InvalidArgument));
+            assert_eq!(
+                validate_polish_settings(&s),
+                Err(ProjectError::InvalidArgument)
+            );
             let mut s = defaults.clone();
             s.reverb = bad;
-            assert_eq!(validate_polish_settings(&s), Err(ProjectError::InvalidArgument));
+            assert_eq!(
+                validate_polish_settings(&s),
+                Err(ProjectError::InvalidArgument)
+            );
             let mut s = defaults.clone();
             s.high_note_support = bad;
-            assert_eq!(validate_polish_settings(&s), Err(ProjectError::InvalidArgument));
+            assert_eq!(
+                validate_polish_settings(&s),
+                Err(ProjectError::InvalidArgument)
+            );
             let mut s = defaults.clone();
             s.room_clarity = bad;
-            assert_eq!(validate_polish_settings(&s), Err(ProjectError::InvalidArgument));
+            assert_eq!(
+                validate_polish_settings(&s),
+                Err(ProjectError::InvalidArgument)
+            );
             let mut s = defaults.clone();
             s.mix_glue = bad;
-            assert_eq!(validate_polish_settings(&s), Err(ProjectError::InvalidArgument));
+            assert_eq!(
+                validate_polish_settings(&s),
+                Err(ProjectError::InvalidArgument)
+            );
         }
 
         valid.key_root = Some(12);
-        assert_eq!(validate_polish_settings(&valid), Err(ProjectError::InvalidArgument));
+        assert_eq!(
+            validate_polish_settings(&valid),
+            Err(ProjectError::InvalidArgument)
+        );
         valid.key_root = Some(0);
 
         valid.note_edits[0].semitone_offset = -25;
-        assert_eq!(validate_polish_settings(&valid), Err(ProjectError::InvalidArgument));
+        assert_eq!(
+            validate_polish_settings(&valid),
+            Err(ProjectError::InvalidArgument)
+        );
         valid.note_edits[0].semitone_offset = 25;
-        assert_eq!(validate_polish_settings(&valid), Err(ProjectError::InvalidArgument));
+        assert_eq!(
+            validate_polish_settings(&valid),
+            Err(ProjectError::InvalidArgument)
+        );
 
         valid.note_edits = vec![
             NoteEditRecord {
@@ -600,6 +647,9 @@ mod tests {
             semitone_offset: 0,
             mode: NoteEditModeKind::Auto,
         });
-        assert_eq!(validate_polish_settings(&valid), Err(ProjectError::InvalidArgument));
+        assert_eq!(
+            validate_polish_settings(&valid),
+            Err(ProjectError::InvalidArgument)
+        );
     }
 }

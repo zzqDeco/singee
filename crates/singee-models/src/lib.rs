@@ -8,8 +8,8 @@ pub mod infra;
 #[cfg(test)]
 mod tests {
     use crate::adapter::{
-        ModelError, ModelPackDescriptor, ModelPackId, ModelPackStatus, ModelStorePort,
-        pack_status, validate_sha256_hex, verify_pack_readiness,
+        ModelError, ModelPackDescriptor, ModelPackId, ModelPackStatus, ModelStorePort, pack_status,
+        validate_sha256_hex, verify_pack_readiness,
     };
     use crate::infra::NoopModelStore;
     use singee_core_shared::errors::ErrorCode;
@@ -40,7 +40,10 @@ mod tests {
     fn validate_sha256_hex_enforces_exact_64_hex_digits() {
         assert!(validate_sha256_hex(SAMPLE_SHA).is_ok());
         assert!(validate_sha256_hex(&SAMPLE_SHA.to_uppercase()).is_ok());
-        assert_eq!(validate_sha256_hex("deadbeef"), Err(ModelError::ChecksumMismatch));
+        assert_eq!(
+            validate_sha256_hex("deadbeef"),
+            Err(ModelError::ChecksumMismatch)
+        );
         assert_eq!(
             validate_sha256_hex(&"z".repeat(64)),
             Err(ModelError::ChecksumMismatch)

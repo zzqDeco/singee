@@ -345,11 +345,7 @@ fn with_bundle_manifest_lock<T>(
         let mut table = BUNDLE_MANIFEST_LOCKS
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        Arc::clone(
-            table
-                .entry(key)
-                .or_insert_with(|| Arc::new(Mutex::new(()))),
-        )
+        Arc::clone(table.entry(key).or_insert_with(|| Arc::new(Mutex::new(()))))
     };
     let _guard = bundle_lock
         .lock()
@@ -435,16 +431,123 @@ pub fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> Result<(), ProjectError>
     Ok(())
 }
 
-fn write_manifest_atomic(bundle_dir: &Path, manifest: &ProjectManifestV1) -> Result<(), ProjectError> {
+fn write_manifest_atomic(
+    bundle_dir: &Path,
+    manifest: &ProjectManifestV1,
+) -> Result<(), ProjectError> {
     if bundle_dir.join(MANIFEST_TMP_FILE).is_dir() {
         return Err(ProjectError::IoFailure);
     }
-    let mut bytes = serde_json::to_vec_pretty(manifest).map_err(|_| ProjectError::InvalidArgument)?;
+    let mut bytes =
+        serde_json::to_vec_pretty(manifest).map_err(|_| ProjectError::InvalidArgument)?;
     bytes.push(b'\n');
     write_bytes_atomic(&bundle_dir.join(MANIFEST_FILE), &bytes)
 }
 
-fn parse_and_validate_manifest(bundle_path: &Path) -> Result<(ProjectManifestV1, AccompanimentModeKind, bool), ProjectError> {
+fn is_leap_year(year: u32) -> bool {
+    (year.is_multiple_of(4) && !year.is_multiple_of(100)) || year.is_multiple_of(400)
+}
+
+fn parse_ascii_digits(bytes: &[u8]) -> Option<u32> {
+    if bytes.is_empty() || !bytes.iter().all(u8::is_ascii_digit) {
+        return None;
+    }
+    let mut acc = 0_u32;
+    for &b in bytes {
+        acc = acc.checked_mul(10)?.checked_add(u32::from(b - b'0'))?;
+    }
+    Some(acc)
+}
+
+/// Validates strict RFC 3339 / ISO-8601 `date-time` with mandatory timezone (`Z`/`z` or `±HH:MM`)
+/// and Gregorian calendar bounds (SG-021).
+pub fn is_valid_rfc3339_datetime(input: &str) -> bool {
+    if !input.is_ascii() || input.len() < 20 || input.len() > 128 {
+        return false;
+    }
+    let b = input.as_bytes();
+    if b[4] != b'-'
+        || b[7] != b'-'
+        || !matches!(b[10], b'T' | b't')
+        || b[13] != b':'
+        || b[16] != b':'
+    {
+        return false;
+    }
+    let Some(year) = parse_ascii_digits(&b[0..4]) else {
+        return false;
+    };
+    let Some(month) = parse_ascii_digits(&b[5..7]) else {
+        return false;
+    };
+    let Some(day) = parse_ascii_digits(&b[8..10]) else {
+        return false;
+    };
+    let Some(hour) = parse_ascii_digits(&b[11..13]) else {
+        return false;
+    };
+    let Some(minute) = parse_ascii_digits(&b[14..16]) else {
+        return false;
+    };
+    let Some(second) = parse_ascii_digits(&b[17..19]) else {
+        return false;
+    };
+    if !(1..=12).contains(&month) || hour > 23 || minute > 59 || second > 59 {
+        return false;
+    }
+    let max_day = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 => {
+            if is_leap_year(year) {
+                29
+            } else {
+                28
+            }
+        }
+        _ => return false,
+    };
+    if !(1..=max_day).contains(&day) {
+        return false;
+    }
+
+    let mut idx = 19;
+    if idx < b.len() && b[idx] == b'.' {
+        idx += 1;
+        let frac_start = idx;
+        while idx < b.len() && b[idx].is_ascii_digit() {
+            idx += 1;
+        }
+        let frac_len = idx - frac_start;
+        if frac_len == 0 || frac_len > 9 {
+            return false;
+        }
+    }
+
+    if idx >= b.len() {
+        return false;
+    }
+    match b[idx] {
+        b'Z' | b'z' => idx + 1 == b.len(),
+        b'+' | b'-' => {
+            if idx + 6 != b.len() || b[idx + 3] != b':' {
+                return false;
+            }
+            let Some(tz_hour) = parse_ascii_digits(&b[idx + 1..idx + 3]) else {
+                return false;
+            };
+            let Some(tz_min) = parse_ascii_digits(&b[idx + 4..idx + 6]) else {
+                return false;
+            };
+            tz_hour <= 23 && tz_min <= 59
+        }
+        _ => false,
+    }
+}
+
+fn parse_and_validate_manifest(
+    bundle_path: &Path,
+) -> Result<(ProjectManifestV1, AccompanimentModeKind, bool), ProjectError> {
     let raw = fs::read(bundle_path.join(MANIFEST_FILE)).map_err(map_io_err)?;
     let value: serde_json::Value =
         serde_json::from_slice(&raw).map_err(|_| ProjectError::UnsupportedSchema)?;
@@ -524,6 +627,24 @@ fn parse_and_validate_manifest(bundle_path: &Path) -> Result<(ProjectManifestV1,
             .is_some_and(|polish| validate_polish_settings(&polish.to_domain()).is_err())
     {
         return Err(ProjectError::UnsupportedSchema);
+    }
+
+    // SG-021: Recover historical bundles whose legacy `createdAt` is non-RFC3339 instead of hiding
+    // saved user projects; synthesize a valid UTC RFC 3339 timestamp from raw vocal/manifest mtime.
+    if !is_valid_rfc3339_datetime(&manifest.created_at) {
+        let mtime = fs::metadata(bundle_path.join(VOCAL_RAW_FILE))
+            .and_then(|m| m.modified())
+            .or_else(|_| fs::metadata(bundle_path.join(MANIFEST_FILE)).and_then(|m| m.modified()))
+            .unwrap_or(UNIX_EPOCH);
+        manifest.created_at = format_utc_rfc3339(mtime);
+        let _ = write_manifest_atomic(bundle_path, &manifest);
+        log_event(
+            LogLevel::Warn,
+            "singee-project",
+            "manifest_created_at_healed",
+            "ok",
+            0,
+        );
     }
 
     Ok((manifest, mode, has_bgm))
@@ -893,7 +1014,7 @@ fn recover_unfinished_bundle_if_needed(bundle_path: &Path) {
         let created_at = recovery_meta
             .as_ref()
             .map(|m| m.created_at.clone())
-            .filter(|s| !s.is_empty() && s.len() <= 128)
+            .filter(|s| is_valid_rfc3339_datetime(s))
             .unwrap_or_else(|| {
                 let mtime = fs::metadata(&vocal_path)
                     .and_then(|m| m.modified())
@@ -936,13 +1057,7 @@ fn recover_unfinished_bundle_if_needed(bundle_path: &Path) {
 
         if write_manifest_atomic(bundle_path, &manifest).is_ok() {
             let _ = fs::remove_file(&meta_path);
-            log_event(
-                LogLevel::Info,
-                "singee-project",
-                "take_recovered",
-                "ok",
-                0,
-            );
+            log_event(LogLevel::Info, "singee-project", "take_recovered", "ok", 0);
         }
         Ok(())
     });
@@ -999,11 +1114,7 @@ impl FsTakeRecorder {
         mode: AccompanimentModeKind,
         has_bgm: bool,
     ) -> Result<Self, ProjectError> {
-        if parent_dir.as_os_str().is_empty()
-            || created_at.is_empty()
-            || created_at.len() > 128
-            || created_at.bytes().any(|b| b.is_ascii_control())
-        {
+        if parent_dir.as_os_str().is_empty() || !is_valid_rfc3339_datetime(created_at) {
             return Err(ProjectError::InvalidArgument);
         }
 
@@ -1033,11 +1144,8 @@ impl FsTakeRecorder {
         };
 
         let bgm_writer = if has_bgm {
-            match WavFloatWriter::create(
-                bundle_dir.join(BGM_RAW_FILE),
-                2,
-                INTERNAL_SAMPLE_RATE_HZ,
-            ) {
+            match WavFloatWriter::create(bundle_dir.join(BGM_RAW_FILE), 2, INTERNAL_SAMPLE_RATE_HZ)
+            {
                 Ok(writer) => Some(writer),
                 Err(err) => {
                     drop(vocal_writer);
@@ -1094,7 +1202,10 @@ impl FsTakeRecorder {
         let RecorderLifecycle::Recording(active) = &mut *guard else {
             return Err(ProjectError::InvalidState);
         };
-        active.vocal_writer.write_samples(samples).map_err(map_io_err)
+        active
+            .vocal_writer
+            .write_samples(samples)
+            .map_err(map_io_err)
     }
 
     /// Appends interleaved stereo 48 kHz accompaniment PCM samples (non-RT thread only).
@@ -1106,7 +1217,10 @@ impl FsTakeRecorder {
         let RecorderLifecycle::Recording(active) = &mut *guard else {
             return Err(ProjectError::InvalidState);
         };
-        let writer = active.bgm_writer.as_mut().ok_or(ProjectError::InvalidState)?;
+        let writer = active
+            .bgm_writer
+            .as_mut()
+            .ok_or(ProjectError::InvalidState)?;
         writer.write_samples(interleaved_stereo).map_err(map_io_err)
     }
 
@@ -1134,10 +1248,11 @@ impl FsTakeRecorder {
         let RecorderLifecycle::Recording(active) = &mut *guard else {
             return Err(ProjectError::InvalidState);
         };
-        let writer = active.bgm_writer.as_mut().ok_or(ProjectError::InvalidState)?;
-        writer
-            .write_f32_le_bytes(pcm_f32_le)
-            .map_err(map_io_err)
+        let writer = active
+            .bgm_writer
+            .as_mut()
+            .ok_or(ProjectError::InvalidState)?;
+        writer.write_f32_le_bytes(pcm_f32_le).map_err(map_io_err)
     }
 
     /// Finalizes and syncs raw WAV files, then atomically writes `project.json`.
@@ -1237,7 +1352,9 @@ impl FsTakeRecorder {
             polish: None,
         };
 
-        with_bundle_manifest_lock(&bundle_dir, || write_manifest_atomic(&bundle_dir, &manifest))?;
+        with_bundle_manifest_lock(&bundle_dir, || {
+            write_manifest_atomic(&bundle_dir, &manifest)
+        })?;
 
         let _ = fs::remove_file(bundle_dir.join(RECOVERY_META_FILE));
         *guard = RecorderLifecycle::Completed;
@@ -1249,7 +1366,13 @@ impl FsTakeRecorder {
         }
 
         let duration_ns = started.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64;
-        log_event(LogLevel::Info, "singee-project", "take_finished", "ok", duration_ns);
+        log_event(
+            LogLevel::Info,
+            "singee-project",
+            "take_finished",
+            "ok",
+            duration_ns,
+        );
 
         let vocal_duration_ms = frames_to_duration_ms(vocal_frames, INTERNAL_SAMPLE_RATE_HZ);
         let bgm_duration_ms = frames_to_duration_ms(bgm_frames, INTERNAL_SAMPLE_RATE_HZ);
@@ -1354,7 +1477,13 @@ pub fn save_project_mix(
         write_manifest_atomic(bundle_path, &manifest)?;
 
         let duration_ns = started.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64;
-        log_event(LogLevel::Info, "singee-project", "mix_saved", "ok", duration_ns);
+        log_event(
+            LogLevel::Info,
+            "singee-project",
+            "mix_saved",
+            "ok",
+            duration_ns,
+        );
 
         Ok(build_record(
             &manifest,
@@ -1370,7 +1499,10 @@ pub fn save_project_mix(
 /// Atomically updates `displayName` in `project.json` without renaming the `.singee` bundle.
 ///
 /// Never modifies `vocal_raw.wav` or `bgm_raw.wav`, and never logs the title or bundle path.
-pub fn rename_project(bundle_path: &Path, display_name: &str) -> Result<ProjectRecord, ProjectError> {
+pub fn rename_project(
+    bundle_path: &Path,
+    display_name: &str,
+) -> Result<ProjectRecord, ProjectError> {
     let cleaned = validate_display_name(display_name)?;
     let started = Instant::now();
 
@@ -1383,7 +1515,13 @@ pub fn rename_project(bundle_path: &Path, display_name: &str) -> Result<ProjectR
         write_manifest_atomic(bundle_path, &manifest)?;
 
         let duration_ns = started.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64;
-        log_event(LogLevel::Info, "singee-project", "project_renamed", "ok", duration_ns);
+        log_event(
+            LogLevel::Info,
+            "singee-project",
+            "project_renamed",
+            "ok",
+            duration_ns,
+        );
 
         Ok(build_record(
             &manifest,
@@ -1423,7 +1561,13 @@ pub fn save_project_polish(
         write_manifest_atomic(bundle_path, &manifest)?;
 
         let duration_ns = started.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64;
-        log_event(LogLevel::Info, "singee-project", "polish_saved", "ok", duration_ns);
+        log_event(
+            LogLevel::Info,
+            "singee-project",
+            "polish_saved",
+            "ok",
+            duration_ns,
+        );
 
         Ok(build_record(
             &manifest,
@@ -1459,7 +1603,13 @@ pub fn save_project_trim(
         write_manifest_atomic(bundle_path, &manifest)?;
 
         let duration_ns = started.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64;
-        log_event(LogLevel::Info, "singee-project", "trim_saved", "ok", duration_ns);
+        log_event(
+            LogLevel::Info,
+            "singee-project",
+            "trim_saved",
+            "ok",
+            duration_ns,
+        );
 
         Ok(build_record(
             &manifest,
@@ -1473,7 +1623,9 @@ pub fn save_project_trim(
 }
 
 /// Lists valid `.singee` bundles under `parent_dir`, sorted descending by `created_at`, `project_id`, then bundle path.
-pub fn list_project_bundles(parent_dir: &Path) -> Result<Vec<(String, ProjectRecord)>, ProjectError> {
+pub fn list_project_bundles(
+    parent_dir: &Path,
+) -> Result<Vec<(String, ProjectRecord)>, ProjectError> {
     let entries = match fs::read_dir(parent_dir) {
         Ok(iter) => iter,
         Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
@@ -1549,15 +1701,15 @@ pub fn export_mix_wav(
 
     let started = Instant::now();
     let (_, record) = load_project_bundle(bundle_path)?;
-    let raw_vocal_reader = WavFloatReader::open(bundle_path.join(VOCAL_RAW_FILE)).map_err(map_io_err)?;
+    let raw_vocal_reader =
+        WavFloatReader::open(bundle_path.join(VOCAL_RAW_FILE)).map_err(map_io_err)?;
     let raw_vocal_frames = raw_vocal_reader.metadata().total_frames;
 
     let mut vocal_reader = if config.use_polished_vocal
         && let Some(reader) = open_valid_polished_vocal_wav(
             &bundle_path.join(VOCAL_POLISHED_CACHE_FILE),
             raw_vocal_frames,
-        )
-    {
+        ) {
         reader
     } else if config.use_clean_vocal
         && let Some(reader) = open_valid_cache_wav(
@@ -1593,11 +1745,8 @@ pub fn export_mix_wav(
                 WavFloatReader::open(bundle_path.join(BGM_RAW_FILE)).map_err(map_io_err)?;
             let raw_frames = raw_reader.metadata().total_frames;
             if effective_mix_glue > 1e-4
-                && let Some(glued_reader) = open_valid_cache_wav(
-                    &bundle_path.join(BGM_RAW_GLUED_CACHE_FILE),
-                    2,
-                    raw_frames,
-                )
+                && let Some(glued_reader) =
+                    open_valid_cache_wav(&bundle_path.join(BGM_RAW_GLUED_CACHE_FILE), 2, raw_frames)
                 && glued_reader.metadata().total_frames == raw_frames
             {
                 (Some(glued_reader), true, raw_frames)
@@ -1611,34 +1760,30 @@ pub fn export_mix_wav(
         .as_ref()
         .map_or(0, |reader| reader.metadata().total_frames);
 
-    let (mut bgm_inst_reader, inst_pocket_precarved) = if config.include_bgm
-        && record.has_bgm
-        && original_vocal_mix < MAX_ORIGINAL_VOCAL_MIX
-    {
-        if let Some(inst_reader) = open_valid_cache_wav(
-            &bundle_path.join(BGM_INST_CACHE_FILE),
-            2,
-            raw_bgm_frames,
-        ) {
-            let inst_frames = inst_reader.metadata().total_frames;
-            if effective_mix_glue > 1e-4
-                && let Some(glued_inst_reader) = open_valid_cache_wav(
-                    &bundle_path.join(BGM_INST_GLUED_CACHE_FILE),
-                    2,
-                    inst_frames,
-                )
-                && glued_inst_reader.metadata().total_frames == inst_frames
+    let (mut bgm_inst_reader, inst_pocket_precarved) =
+        if config.include_bgm && record.has_bgm && original_vocal_mix < MAX_ORIGINAL_VOCAL_MIX {
+            if let Some(inst_reader) =
+                open_valid_cache_wav(&bundle_path.join(BGM_INST_CACHE_FILE), 2, raw_bgm_frames)
             {
-                (Some(glued_inst_reader), true)
+                let inst_frames = inst_reader.metadata().total_frames;
+                if effective_mix_glue > 1e-4
+                    && let Some(glued_inst_reader) = open_valid_cache_wav(
+                        &bundle_path.join(BGM_INST_GLUED_CACHE_FILE),
+                        2,
+                        inst_frames,
+                    )
+                    && glued_inst_reader.metadata().total_frames == inst_frames
+                {
+                    (Some(glued_inst_reader), true)
+                } else {
+                    (Some(inst_reader), false)
+                }
             } else {
-                (Some(inst_reader), false)
+                (None, false)
             }
         } else {
             (None, false)
-        }
-    } else {
-        (None, false)
-    };
+        };
     let pocket_already_carved = if bgm_inst_reader.is_some() {
         raw_pocket_precarved && inst_pocket_precarved
     } else {
@@ -1843,7 +1988,13 @@ pub fn export_mix_wav(
     sync_parent_dir(output_wav_path);
 
     let duration_ns = started.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64;
-    log_event(LogLevel::Info, "singee-project", "mix_exported", "ok", duration_ns);
+    log_event(
+        LogLevel::Info,
+        "singee-project",
+        "mix_exported",
+        "ok",
+        duration_ns,
+    );
 
     Ok(ExportStats {
         output_frames,
@@ -2080,7 +2231,9 @@ impl StreamingTruePeakLimiter {
     }
 
     fn feed_post_detectors(&mut self, left: f32, right: f32) {
-        let mut post_tp = self.post_detector.push_frame(f64::from(left), f64::from(right));
+        let mut post_tp = self
+            .post_detector
+            .push_frame(f64::from(left), f64::from(right));
         if self.post_frames_fed < Self::REFL_ACTIVE_WINDOW {
             let refl_tp = self
                 .refl_post_detector
@@ -2493,7 +2646,10 @@ impl ProjectRepositoryPort for FsProjectRepository {
         save_project_trim(Path::new(bundle_path), trim_start_ms, trim_end_ms)
     }
 
-    fn list_manifests(&self, parent_dir: &str) -> Result<Vec<(String, ProjectRecord)>, ProjectError> {
+    fn list_manifests(
+        &self,
+        parent_dir: &str,
+    ) -> Result<Vec<(String, ProjectRecord)>, ProjectError> {
         list_project_bundles(Path::new(parent_dir))
     }
 }
@@ -2677,7 +2833,11 @@ mod tests {
 
         let mut reader = WavFloatReader::open(&out).unwrap();
         let decoded = reader.read_frame_chunk(0, total + 2400).unwrap();
-        assert!(decoded.iter().all(|s| s.is_finite() && s.abs() <= EXPORT_LIMITER_LINEAR));
+        assert!(
+            decoded
+                .iter()
+                .all(|s| s.is_finite() && s.abs() <= EXPORT_LIMITER_LINEAR)
+        );
     }
 
     #[test]
@@ -3509,8 +3669,14 @@ mod tests {
 
         let saved_json: serde_json::Value =
             serde_json::from_slice(&fs::read(&manifest_path).unwrap()).unwrap();
-        assert_eq!(saved_json["mix"]["usePolishedVocal"], serde_json::json!(true));
-        assert_eq!(saved_json["polish"]["preset"], serde_json::json!("light_electro"));
+        assert_eq!(
+            saved_json["mix"]["usePolishedVocal"],
+            serde_json::json!(true)
+        );
+        assert_eq!(
+            saved_json["polish"]["preset"],
+            serde_json::json!("light_electro")
+        );
         assert_eq!(saved_json["polish"]["keyRoot"], serde_json::json!(9));
         assert_eq!(saved_json["polish"]["scale"], serde_json::json!("minor"));
         assert_eq!(saved_json["polish"]["keyManual"], serde_json::json!(true));
@@ -3518,14 +3684,26 @@ mod tests {
         assert_eq!(saved_json["polish"]["highNoteSupport"].as_f64(), Some(0.0));
         assert_eq!(saved_json["polish"]["roomClarity"].as_f64(), Some(0.74));
         assert_eq!(saved_json["polish"]["mixGlue"].as_f64(), Some(0.58));
-        assert_eq!(saved_json["polish"]["noteEdits"][0]["noteId"], serde_json::json!(0));
+        assert_eq!(
+            saved_json["polish"]["noteEdits"][0]["noteId"],
+            serde_json::json!(0)
+        );
         assert_eq!(
             saved_json["polish"]["noteEdits"][0]["semitoneOffset"],
             serde_json::json!(-12)
         );
-        assert_eq!(saved_json["polish"]["noteEdits"][0]["mode"], serde_json::json!("flatten"));
-        assert_eq!(saved_json["polish"]["noteEdits"][1]["mode"], serde_json::json!("bypass"));
-        assert_eq!(saved_json["polish"]["noteEdits"][2]["mode"], serde_json::json!("auto"));
+        assert_eq!(
+            saved_json["polish"]["noteEdits"][0]["mode"],
+            serde_json::json!("flatten")
+        );
+        assert_eq!(
+            saved_json["polish"]["noteEdits"][1]["mode"],
+            serde_json::json!("bypass")
+        );
+        assert_eq!(
+            saved_json["polish"]["noteEdits"][2]["mode"],
+            serde_json::json!("auto")
+        );
 
         let (_, reloaded) = load_project_bundle(bundle).unwrap();
         assert!(reloaded.use_polished_vocal);
@@ -3580,7 +3758,10 @@ mod tests {
         assert_eq!(default_on.polish, VocalPolishSettings::default());
         let default_on_json: serde_json::Value =
             serde_json::from_slice(&fs::read(&manifest_path).unwrap()).unwrap();
-        assert_eq!(default_on_json["mix"]["usePolishedVocal"], serde_json::json!(true));
+        assert_eq!(
+            default_on_json["mix"]["usePolishedVocal"],
+            serde_json::json!(true)
+        );
         assert!(default_on_json.get("polish").is_some());
         assert!(default_on_json["polish"].get("keyRoot").is_none());
         assert!(default_on_json["polish"].get("noteEdits").is_none());
@@ -3715,31 +3896,77 @@ mod tests {
         let base_prefix = r#"{"schemaVersion":1,"projectId":"polish_take_01","createdAt":"2026-12-18T14:00:00Z","sampleRateHz":48000,"tracks":{"vocalRaw":"vocal_raw.wav","bgmRaw":"bgm_raw.wav"},"#;
         let valid_mix = r#""mix":{"vocalGainDb":0,"bgmGainDb":0}"#;
         for body in [
-            format!(r#"{base_prefix}"mix":{{"vocalGainDb":0,"bgmGainDb":0,"usePolishedVocal":1}}}}"#),
-            format!(r#"{base_prefix}"mix":{{"vocalGainDb":0,"bgmGainDb":0,"usePolishedVocal":"true"}}}}"#),
-            format!(r#"{base_prefix}"mix":{{"vocalGainDb":0,"bgmGainDb":0,"usePolishedVocal":null}}}}"#),
+            format!(
+                r#"{base_prefix}"mix":{{"vocalGainDb":0,"bgmGainDb":0,"usePolishedVocal":1}}}}"#
+            ),
+            format!(
+                r#"{base_prefix}"mix":{{"vocalGainDb":0,"bgmGainDb":0,"usePolishedVocal":"true"}}}}"#
+            ),
+            format!(
+                r#"{base_prefix}"mix":{{"vocalGainDb":0,"bgmGainDb":0,"usePolishedVocal":null}}}}"#
+            ),
             format!(r#"{base_prefix}{valid_mix},"polish":null}}"#),
             format!(r#"{base_prefix}{valid_mix},"polish":{{}}}}"#),
-            format!(r#"{base_prefix}{valid_mix},"polish":{{"preset":"unknown","pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5}}}}"#),
-            format!(r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","pitchAmount":1.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5}}}}"#),
-            format!(r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","pitchAmount":-0.1,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5}}}}"#),
-            format!(r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","keyRoot":12,"pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5}}}}"#),
-            format!(r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","keyRoot":null,"pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5}}}}"#),
-            format!(r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","keyRoot":1.5,"pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5}}}}"#),
-            format!(r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","scale":"dorian","pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5}}}}"#),
-            format!(r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","extra":1,"pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5}}}}"#),
-            format!(r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5,"noteEdits":[{{"noteId":-1,"semitoneOffset":0,"mode":"auto"}}]}}}}"#),
-            format!(r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5,"noteEdits":[{{"noteId":0,"semitoneOffset":-25,"mode":"auto"}}]}}}}"#),
-            format!(r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5,"noteEdits":[{{"noteId":0,"semitoneOffset":0,"mode":"bogus"}}]}}}}"#),
-            format!(r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5,"highNoteSupport":-0.1}}}}"#),
-            format!(r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5,"highNoteSupport":1.1}}}}"#),
-            format!(r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5,"highNoteSupport":null}}}}"#),
-            format!(r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5,"highNoteSupport":"0.5"}}}}"#),
-            format!(r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5,"roomClarity":-0.1}}}}"#),
-            format!(r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5,"roomClarity":1.1}}}}"#),
-            format!(r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5,"roomClarity":null}}}}"#),
-            format!(r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5,"roomClarity":true}}}}"#),
-            format!(r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5,"noteEdits":[{{"noteId":0,"semitoneOffset":0,"mode":"auto","extra":true}}]}}}}"#),
+            format!(
+                r#"{base_prefix}{valid_mix},"polish":{{"preset":"unknown","pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5}}}}"#
+            ),
+            format!(
+                r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","pitchAmount":1.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5}}}}"#
+            ),
+            format!(
+                r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","pitchAmount":-0.1,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5}}}}"#
+            ),
+            format!(
+                r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","keyRoot":12,"pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5}}}}"#
+            ),
+            format!(
+                r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","keyRoot":null,"pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5}}}}"#
+            ),
+            format!(
+                r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","keyRoot":1.5,"pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5}}}}"#
+            ),
+            format!(
+                r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","scale":"dorian","pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5}}}}"#
+            ),
+            format!(
+                r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","extra":1,"pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5}}}}"#
+            ),
+            format!(
+                r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5,"noteEdits":[{{"noteId":-1,"semitoneOffset":0,"mode":"auto"}}]}}}}"#
+            ),
+            format!(
+                r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5,"noteEdits":[{{"noteId":0,"semitoneOffset":-25,"mode":"auto"}}]}}}}"#
+            ),
+            format!(
+                r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5,"noteEdits":[{{"noteId":0,"semitoneOffset":0,"mode":"bogus"}}]}}}}"#
+            ),
+            format!(
+                r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5,"highNoteSupport":-0.1}}}}"#
+            ),
+            format!(
+                r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5,"highNoteSupport":1.1}}}}"#
+            ),
+            format!(
+                r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5,"highNoteSupport":null}}}}"#
+            ),
+            format!(
+                r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5,"highNoteSupport":"0.5"}}}}"#
+            ),
+            format!(
+                r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5,"roomClarity":-0.1}}}}"#
+            ),
+            format!(
+                r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5,"roomClarity":1.1}}}}"#
+            ),
+            format!(
+                r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5,"roomClarity":null}}}}"#
+            ),
+            format!(
+                r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5,"roomClarity":true}}}}"#
+            ),
+            format!(
+                r#"{base_prefix}{valid_mix},"polish":{{"preset":"natural","pitchAmount":0.5,"pitchSpeed":0.5,"clarity":0.5,"reverb":0.5,"noteEdits":[{{"noteId":0,"semitoneOffset":0,"mode":"auto","extra":true}}]}}}}"#
+            ),
         ] {
             fs::write(&manifest_path, &body).unwrap();
             assert_eq!(
@@ -3790,8 +4017,18 @@ mod tests {
 
         let final_raw = fs::read(&*target).unwrap();
         let parsed: serde_json::Value = serde_json::from_slice(&final_raw).unwrap();
-        assert!(parsed.get("thread").and_then(serde_json::Value::as_u64).is_some());
-        assert!(parsed.get("iter").and_then(serde_json::Value::as_u64).is_some());
+        assert!(
+            parsed
+                .get("thread")
+                .and_then(serde_json::Value::as_u64)
+                .is_some()
+        );
+        assert!(
+            parsed
+                .get("iter")
+                .and_then(serde_json::Value::as_u64)
+                .is_some()
+        );
 
         let leftovers: Vec<_> = fs::read_dir(dir.path())
             .unwrap()
@@ -4132,7 +4369,8 @@ mod tests {
             vocal_stereo.push(v);
             vocal_stereo.push(v);
         }
-        let mut writer = WavFloatWriter::create(&polished_path, 2, INTERNAL_SAMPLE_RATE_HZ).unwrap();
+        let mut writer =
+            WavFloatWriter::create(&polished_path, 2, INTERNAL_SAMPLE_RATE_HZ).unwrap();
         writer.write_samples(&vocal_stereo).unwrap();
         writer.finish().unwrap();
 
@@ -4227,7 +4465,11 @@ mod tests {
             for idx in start..end {
                 let l = f64::from(samples[idx * 2]);
                 let r = f64::from(samples[idx * 2 + 1]);
-                let ch = if side_mode { 0.5 * (l - r) } else { 0.5 * (l + r) };
+                let ch = if side_mode {
+                    0.5 * (l - r)
+                } else {
+                    0.5 * (l + r)
+                };
                 let ph = std::f64::consts::TAU * freq_hz * idx as f64 / sr as f64;
                 re += ch * ph.cos();
                 im -= ch * ph.sin();
@@ -4365,7 +4607,11 @@ mod tests {
             .read_frame_chunk(0, sr)
             .unwrap();
         // First sample and last sample should be faded to ~0 to avoid clicks.
-        assert!(decoded[0].abs() < 1e-4, "expected fade-in start near 0, got {}", decoded[0]);
+        assert!(
+            decoded[0].abs() < 1e-4,
+            "expected fade-in start near 0, got {}",
+            decoded[0]
+        );
         assert!(
             decoded[(sr - 1) * 2].abs() < 1e-4,
             "expected fade-out end near 0, got {}",
@@ -4379,7 +4625,10 @@ mod tests {
         );
 
         // Raw WAV files remain byte-for-byte untouched.
-        assert_eq!(raw_vocal_before, fs::read(bundle.join(VOCAL_RAW_FILE)).unwrap());
+        assert_eq!(
+            raw_vocal_before,
+            fs::read(bundle.join(VOCAL_RAW_FILE)).unwrap()
+        );
         assert_eq!(raw_bgm_before, fs::read(bundle.join(BGM_RAW_FILE)).unwrap());
     }
 
@@ -4470,8 +4719,14 @@ mod tests {
         assert!(export_mix_wav(bundle_a, &safe_out, cfg).is_ok());
 
         // Both bundles remain byte-for-byte intact and readable.
-        assert_eq!(vocal_a_before, fs::read(bundle_a.join(VOCAL_RAW_FILE)).unwrap());
-        assert_eq!(vocal_b_before, fs::read(bundle_b.join(VOCAL_RAW_FILE)).unwrap());
+        assert_eq!(
+            vocal_a_before,
+            fs::read(bundle_a.join(VOCAL_RAW_FILE)).unwrap()
+        );
+        assert_eq!(
+            vocal_b_before,
+            fs::read(bundle_b.join(VOCAL_RAW_FILE)).unwrap()
+        );
         assert!(load_project_bundle(bundle_a).is_ok());
         assert!(load_project_bundle(bundle_b).is_ok());
     }
@@ -4506,7 +4761,10 @@ mod tests {
         assert_eq!(summary.project_id, "sg005_retry_01");
         assert_eq!(summary.vocal_duration_ms, 1000);
         assert_eq!(summary.bgm_duration_ms, 1000);
-        assert_eq!(vocal_bytes_after_fail, fs::read(bundle.join(VOCAL_RAW_FILE)).unwrap());
+        assert_eq!(
+            vocal_bytes_after_fail,
+            fs::read(bundle.join(VOCAL_RAW_FILE)).unwrap()
+        );
 
         let listed = list_project_bundles(dir.path()).unwrap();
         assert_eq!(listed.len(), 1);
@@ -4688,9 +4946,19 @@ mod tests {
         // Replace render_cache/vocal_polished.wav with a valid 1-second (48,000-frame) stereo WAV
         // carrying a distinct amplitude (0.7) — must be rejected in both load and export!
         let short_polished = vec![0.7_f32; 48_000 * 2];
-        write_wav(&bundle.join(VOCAL_POLISHED_CACHE_FILE), 2, 48_000, &short_polished);
+        write_wav(
+            &bundle.join(VOCAL_POLISHED_CACHE_FILE),
+            2,
+            48_000,
+            &short_polished,
+        );
         let short_clean = vec![0.6_f32; 48_000];
-        write_wav(&bundle.join(VOCAL_CLEAN_CACHE_FILE), 1, 48_000, &short_clean);
+        write_wav(
+            &bundle.join(VOCAL_CLEAN_CACHE_FILE),
+            1,
+            48_000,
+            &short_clean,
+        );
 
         let (_, loaded_short) = load_project_bundle(bundle).unwrap();
         assert!(!loaded_short.has_polished_vocal);
@@ -4716,17 +4984,30 @@ mod tests {
         .unwrap();
         assert_eq!(stats_short.output_frames, raw_frames as u64);
         assert_eq!(stats_short.duration_ms, 4_000);
-        assert!(stats_short.peak_linear < 0.30, "must fall back to 0.25 raw vocal, not 0.7 cache");
+        assert!(
+            stats_short.peak_linear < 0.30,
+            "must fall back to 0.25 raw vocal, not 0.7 cache"
+        );
 
         // Oversized 6-second cache must also be rejected.
         let long_polished = vec![0.7_f32; 288_000 * 2];
-        write_wav(&bundle.join(VOCAL_POLISHED_CACHE_FILE), 2, 48_000, &long_polished);
+        write_wav(
+            &bundle.join(VOCAL_POLISHED_CACHE_FILE),
+            2,
+            48_000,
+            &long_polished,
+        );
         let (_, loaded_long) = load_project_bundle(bundle).unwrap();
         assert!(!loaded_long.has_polished_vocal);
 
         // Matching 4-second polished cache is accepted cleanly.
         let matching_polished = vec![0.35_f32; raw_frames * 2];
-        write_wav(&bundle.join(VOCAL_POLISHED_CACHE_FILE), 2, 48_000, &matching_polished);
+        write_wav(
+            &bundle.join(VOCAL_POLISHED_CACHE_FILE),
+            2,
+            48_000,
+            &matching_polished,
+        );
         let (_, loaded_match) = load_project_bundle(bundle).unwrap();
         assert!(loaded_match.has_polished_vocal);
         let out_match = dir.path().join("export_matching_cache.wav");
@@ -4748,7 +5029,10 @@ mod tests {
         .unwrap();
         assert_eq!(stats_match.output_frames, raw_frames as u64);
         assert!((stats_match.peak_linear - 0.35).abs() < 1e-3);
-        assert_eq!(vocal_raw_before, fs::read(bundle.join(VOCAL_RAW_FILE)).unwrap());
+        assert_eq!(
+            vocal_raw_before,
+            fs::read(bundle.join(VOCAL_RAW_FILE)).unwrap()
+        );
     }
 
     #[test]
@@ -4902,11 +5186,7 @@ mod tests {
         {
             for path in [&out_isp, &out_multi, &out_norm] {
                 let output = std::process::Command::new("ffmpeg")
-                    .args([
-                        "-hide_banner",
-                        "-nostats",
-                        "-i",
-                    ])
+                    .args(["-hide_banner", "-nostats", "-i"])
                     .arg(path)
                     .args(["-af", "ebur128=peak=true", "-f", "null", "-"])
                     .output()
@@ -4921,15 +5201,14 @@ mod tests {
                         in_true_peak_section = true;
                         continue;
                     }
-                    if in_true_peak_section && trimmed.starts_with("Peak:") {
-                        if let Some(num_str) = trimmed
+                    if in_true_peak_section
+                        && let Some(num_str) = trimmed
                             .strip_prefix("Peak:")
                             .and_then(|s| s.split_whitespace().next())
-                            && let Ok(val) = num_str.parse::<f64>()
-                        {
-                            found_tp_db = Some(val);
-                            break;
-                        }
+                        && let Ok(val) = num_str.parse::<f64>()
+                    {
+                        found_tp_db = Some(val);
+                        break;
                     }
                 }
                 let tp_db = found_tp_db.expect("parse ffmpeg True peak dBTP");
@@ -5005,5 +5284,111 @@ mod tests {
         let (_, reloaded_silent) = load_project_bundle(rec_silent.bundle_path()).unwrap();
         assert!(reloaded_silent.has_bgm);
         assert_eq!(reloaded_silent.bgm_duration_ms, 1_000);
+    }
+
+    #[test]
+    fn sg021_created_at_enforces_rfc3339_with_timezone_and_heals_legacy_manifests() {
+        let dir = TempDir::new("sg021");
+
+        // Valid RFC 3339 values (UTC Z, positive/negative offsets, fractional seconds, leap day).
+        for (idx, valid_ts) in [
+            "2026-12-31T10:40:00Z",
+            "2026-12-31T18:40:00+08:00",
+            "2026-12-31T05:10:00.123456-05:30",
+            "2024-02-29T23:59:59Z",
+        ]
+        .iter()
+        .enumerate()
+        {
+            assert!(
+                is_valid_rfc3339_datetime(valid_ts),
+                "expected valid: {valid_ts}"
+            );
+            let id = ProjectId::parse(&format!("sg021_ok_{idx}")).unwrap();
+            let rec = FsTakeRecorder::start(
+                dir.path(),
+                &id,
+                valid_ts,
+                AccompanimentModeKind::ExternalMixVocalOnly,
+                false,
+            )
+            .unwrap();
+            rec.append_vocal(&[0.1; 480]).unwrap();
+            let summary = rec.finish(0.0).unwrap();
+            assert_eq!(summary.created_at, *valid_ts);
+        }
+
+        // Invalid values must be rejected on start without creating bundle directories.
+        for (idx, bad_ts) in [
+            "not-a-date",
+            "",
+            "2026-12-31T10:40:00",       // missing timezone
+            "2026-12-31 10:40:00Z",      // space separator instead of T
+            "2026-02-29T10:40:00Z",      // non-leap year Feb 29
+            "2026-04-31T10:40:00Z",      // April has 30 days
+            "2026-13-01T10:40:00Z",      // invalid month
+            "2026-12-31T24:00:00Z",      // invalid hour
+            "2026-12-31T10:60:00Z",      // invalid minute
+            "2026-12-31T10:40:60Z",      // invalid second
+            "2026-12-31T10:40:00+24:00", // invalid tz offset hour
+            "2026-12-31T10:40:00+08:60", // invalid tz offset minute
+            "2026-12-31T10:40:00.Z",     // empty fraction
+        ]
+        .iter()
+        .enumerate()
+        {
+            assert!(
+                !is_valid_rfc3339_datetime(bad_ts),
+                "expected invalid: {bad_ts}"
+            );
+            let id = ProjectId::parse(&format!("sg021_bad_{idx}")).unwrap();
+            let res = FsTakeRecorder::start(
+                dir.path(),
+                &id,
+                bad_ts,
+                AccompanimentModeKind::ExternalMixVocalOnly,
+                false,
+            );
+            assert!(
+                matches!(res, Err(ProjectError::InvalidArgument)),
+                "bad_ts={bad_ts}"
+            );
+            assert!(!dir.path().join(format!("{}.singee", id.as_str())).exists());
+        }
+
+        // Historical manifest with malformed createdAt ("not-a-date") must still load and list,
+        // healing createdAt to a valid UTC RFC 3339 timestamp without touching vocal_raw.wav.
+        let legacy_id = ProjectId::parse("sg021_legacy").unwrap();
+        let rec = FsTakeRecorder::start(
+            dir.path(),
+            &legacy_id,
+            "2026-12-31T10:45:00Z",
+            AccompanimentModeKind::ExternalMixVocalOnly,
+            false,
+        )
+        .unwrap();
+        rec.append_vocal(&[0.25; 480]).unwrap();
+        rec.finish(0.0).unwrap();
+        let legacy_bundle = rec.bundle_path();
+        let vocal_before = fs::read(legacy_bundle.join(VOCAL_RAW_FILE)).unwrap();
+        fs::write(
+            legacy_bundle.join(MANIFEST_FILE),
+            br#"{"schemaVersion":1,"projectId":"sg021_legacy","createdAt":"not-a-date","sampleRateHz":48000,"tracks":{"vocalRaw":"vocal_raw.wav"},"mix":{"vocalGainDb":0,"bgmGainDb":0}}"#,
+        )
+        .unwrap();
+
+        let (_, healed) = load_project_bundle(legacy_bundle).unwrap();
+        assert!(
+            is_valid_rfc3339_datetime(&healed.created_at),
+            "expected healed RFC3339 createdAt, got {}",
+            healed.created_at
+        );
+        assert_eq!(
+            vocal_before,
+            fs::read(legacy_bundle.join(VOCAL_RAW_FILE)).unwrap()
+        );
+
+        let listed = list_project_bundles(dir.path()).unwrap();
+        assert!(listed.iter().any(|(_, r)| r.project_id == "sg021_legacy"));
     }
 }
