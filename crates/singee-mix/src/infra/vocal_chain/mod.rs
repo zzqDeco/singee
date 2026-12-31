@@ -222,7 +222,13 @@ impl StudioVocalChainProcessor {
 
         let mut buf: Vec<f64> = clean.into_iter().map(f64::from).collect();
 
-        apply_downward_expander(&mut buf, sr, input_active_rms, f64::from(params.denoise), None);
+        apply_downward_expander(
+            &mut buf,
+            sr,
+            input_active_rms,
+            f64::from(params.denoise),
+            None,
+        );
         let tilt_deficit_db =
             measure_active_tilt_deficit_db(&buf, sr, input_active_rms, TILT_NOMINAL_VOCAL_DB);
         apply_five_band_eq(
@@ -646,8 +652,7 @@ fn measure_bgm_spectral_profile(
     let nominal_vocal_tilt_db = TILT_NOMINAL_VOCAL_DB + mix_glue * tilt_shift;
     let warm_excess = ((bgm_tilt_db - TILT_NOMINAL_VOCAL_DB) / 8.0).clamp(-0.5, 1.0);
     let air_ceiling_scale = (1.0 - 0.35 * mix_glue * warm_excess).clamp(0.55, 1.15);
-    let reverb_damp_hz = (REVERB_DAMP_LPF_HZ
-        - mix_glue * 1_600.0 * warm_excess.max(0.0)
+    let reverb_damp_hz = (REVERB_DAMP_LPF_HZ - mix_glue * 1_600.0 * warm_excess.max(0.0)
         + mix_glue * 400.0 * (-warm_excess).max(0.0))
     .clamp(3_800.0, 6_000.0);
 
@@ -1671,8 +1676,10 @@ fn render_glued_space_and_limit(
     let mut damp = [0.0_f64; 4];
 
     // 8-tap decorrelated stereo Early Reflections (11-39 ms) anchoring dry vocal inside track depth.
-    let er_taps_l = ER_TAPS_L_48K.map(|(d, g)| (((d as f64 * delay_scale).round() as usize).max(1), g));
-    let er_taps_r = ER_TAPS_R_48K.map(|(d, g)| (((d as f64 * delay_scale).round() as usize).max(1), g));
+    let er_taps_l =
+        ER_TAPS_L_48K.map(|(d, g)| (((d as f64 * delay_scale).round() as usize).max(1), g));
+    let er_taps_r =
+        ER_TAPS_R_48K.map(|(d, g)| (((d as f64 * delay_scale).round() as usize).max(1), g));
     let er_buf_len = er_taps_l
         .iter()
         .chain(er_taps_r.iter())
@@ -1768,7 +1775,8 @@ fn render_glued_space_and_limit(
                 let dc = if sq > duck_env_sq { duck_att } else { duck_rel };
                 duck_env_sq = dc * duck_env_sq + (1.0 - dc) * sq;
                 let env = duck_env_sq.sqrt();
-                let vocal_act = ((env - 0.35 * duck_ref_rms) / (0.85 * duck_ref_rms)).clamp(0.0, 1.0);
+                let vocal_act =
+                    ((env - 0.35 * duck_ref_rms) / (0.85 * duck_ref_rms)).clamp(0.0, 1.0);
                 let duck_db = REVERB_DUCK_MAX_DB * mix_glue * vocal_act;
                 10.0_f64.powf(-duck_db / 20.0)
             } else {

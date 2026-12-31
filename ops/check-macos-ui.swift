@@ -17,6 +17,145 @@ struct CheckResult {
 }
 
 let args = CommandLine.arguments
+
+// MARK: - Isolated Process Ownership Controller (SG-010)
+
+protocol UIRegressionProcessHandle {
+    var processIdentifier: pid_t { get }
+    var isTerminated: Bool { get }
+    @discardableResult func terminate() -> Bool
+    @discardableResult func forceTerminate() -> Bool
+}
+
+extension NSRunningApplication: UIRegressionProcessHandle {}
+
+struct UIRegressionProcessController {
+    let preExistingPIDs: Set<pid_t>
+    private(set) var ownedPIDs: Set<pid_t> = []
+
+    init(runningProcesses: [any UIRegressionProcessHandle]) {
+        self.preExistingPIDs = Set(runningProcesses.map(\.processIdentifier))
+    }
+
+    var hasPreExistingInstances: Bool {
+        !preExistingPIDs.isEmpty
+    }
+
+    mutating func registerOwned(pid: pid_t) {
+        guard !preExistingPIDs.contains(pid), pid > 0 else { return }
+        ownedPIDs.insert(pid)
+    }
+
+    mutating func adoptNewlySpawned(from runningProcesses: [any UIRegressionProcessHandle]) {
+        for proc in runningProcesses where !preExistingPIDs.contains(proc.processIdentifier) {
+            ownedPIDs.insert(proc.processIdentifier)
+        }
+    }
+
+    func cleanupOwned(
+        runningProcesses: () -> [any UIRegressionProcessHandle],
+        graceWait: () -> Void
+    ) {
+        guard !ownedPIDs.isEmpty else { return }
+        let targets = runningProcesses().filter {
+            ownedPIDs.contains($0.processIdentifier) && !preExistingPIDs.contains($0.processIdentifier)
+        }
+        for proc in targets {
+            _ = proc.terminate()
+        }
+        guard !targets.isEmpty else { return }
+        graceWait()
+        for proc in runningProcesses() where
+            ownedPIDs.contains(proc.processIdentifier)
+            && !preExistingPIDs.contains(proc.processIdentifier)
+            && !proc.isTerminated
+        {
+            _ = proc.forceTerminate()
+        }
+    }
+}
+
+final class MockProcessHandle: UIRegressionProcessHandle {
+    let processIdentifier: pid_t
+    var isTerminated: Bool = false
+    var terminateCalls: Int = 0
+    var forceTerminateCalls: Int = 0
+    let resistGracefulTerminate: Bool
+
+    init(pid: pid_t, resistGracefulTerminate: Bool = false) {
+        self.processIdentifier = pid
+        self.resistGracefulTerminate = resistGracefulTerminate
+    }
+
+    func terminate() -> Bool {
+        terminateCalls += 1
+        if !resistGracefulTerminate {
+            isTerminated = true
+        }
+        return true
+    }
+
+    func forceTerminate() -> Bool {
+        forceTerminateCalls += 1
+        isTerminated = true
+        return true
+    }
+}
+
+func runProcessIsolationSelfTest() -> Int32 {
+    // 1. Pre-existing user Singee instance must prevent launch and NEVER receive terminate/forceTerminate.
+    let existing = MockProcessHandle(pid: 1001)
+    let c1 = UIRegressionProcessController(runningProcesses: [existing])
+    guard c1.hasPreExistingInstances else {
+        fputs("SELF-TEST FAIL: expected preExistingInstances == true\n", stderr)
+        return 1
+    }
+    c1.cleanupOwned(runningProcesses: { [existing] }, graceWait: {})
+    guard existing.terminateCalls == 0 && existing.forceTerminateCalls == 0 && !existing.isTerminated else {
+        fputs("SELF-TEST FAIL: pre-existing process was touched!\n", stderr)
+        return 1
+    }
+
+    // 2. Clean launch + reopen spawns new PID; cleanup terminates ONLY owned + reopened PIDs.
+    var c2 = UIRegressionProcessController(runningProcesses: [])
+    let launched = MockProcessHandle(pid: 2001)
+    c2.registerOwned(pid: launched.processIdentifier)
+    let reopened = MockProcessHandle(pid: 2002, resistGracefulTerminate: true)
+    c2.adoptNewlySpawned(from: [launched, reopened])
+    c2.cleanupOwned(runningProcesses: { [launched, reopened] }, graceWait: {})
+    guard launched.terminateCalls == 1 && launched.forceTerminateCalls == 0 && launched.isTerminated else {
+        fputs("SELF-TEST FAIL: launched process cleanup mismatch\n", stderr)
+        return 1
+    }
+    guard reopened.terminateCalls == 1 && reopened.forceTerminateCalls == 1 && reopened.isTerminated else {
+        fputs("SELF-TEST FAIL: reopened stubborn process cleanup mismatch\n", stderr)
+        return 1
+    }
+
+    // 3. Mid-test failure: even if an unowned process exists, cleanup kills ONLY owned PID.
+    let bystander = MockProcessHandle(pid: 3001)
+    var c3 = UIRegressionProcessController(runningProcesses: [bystander])
+    let owned = MockProcessHandle(pid: 3002)
+    c3.registerOwned(pid: owned.processIdentifier)
+    c3.registerOwned(pid: bystander.processIdentifier) // must be ignored!
+    c3.cleanupOwned(runningProcesses: { [bystander, owned] }, graceWait: {})
+    guard bystander.terminateCalls == 0 && bystander.forceTerminateCalls == 0 && !bystander.isTerminated else {
+        fputs("SELF-TEST FAIL: bystander process was terminated!\n", stderr)
+        return 1
+    }
+    guard owned.terminateCalls == 1 && owned.isTerminated else {
+        fputs("SELF-TEST FAIL: owned process not terminated on failure cleanup\n", stderr)
+        return 1
+    }
+
+    print("check-macos-ui process isolation self-test: PASS")
+    return 0
+}
+
+if args.contains("--self-test") {
+    exit(runProcessIsolationSelfTest())
+}
+
 let defaultReleasePath = ".runtime/DerivedData/Build/Products/Release/Singee.app"
 let defaultDebugPath = ".runtime/DerivedData/Build/Products/Debug/Singee.app"
 let rawAppPath = args.count > 1
@@ -190,31 +329,74 @@ func waitForWindow(axApp: AXUIElement, timeoutSec: TimeInterval = 6.0) -> AXUIEl
     return nil
 }
 
-// Terminate any prior Singee instance so we start cleanly.
-for bid in Set([bundleID, "dev.singee.app", "dev.singee.mac"]) {
-    for existing in NSRunningApplication.runningApplications(withBundleIdentifier: bid) {
-        existing.forceTerminate()
+let candidateBundleIDs = Set([bundleID, "dev.singee.app", "dev.singee.mac"])
+
+func runningSingeeApps() -> [NSRunningApplication] {
+    var seen = Set<pid_t>()
+    var list: [NSRunningApplication] = []
+    for bid in candidateBundleIDs {
+        for proc in NSRunningApplication.runningApplications(withBundleIdentifier: bid) {
+            if seen.insert(proc.processIdentifier).inserted {
+                list.append(proc)
+            }
+        }
     }
+    return list
 }
-Thread.sleep(forTimeInterval: 0.5)
+
+// Never terminate pre-existing user Singee instances (SG-010).
+var processController = UIRegressionProcessController(runningProcesses: runningSingeeApps())
+if processController.hasPreExistingInstances {
+    let pids = processController.preExistingPIDs.sorted().map(String.init).joined(separator: ",")
+    fputs("SKIP: existing Singee instance(s) already running (pids=\(pids)); refusing to terminate active user session.\n", stderr)
+    exit(2)
+}
+
+// Isolate projects directory so regression runs never touch user recordings.
+let isolatedProjectsDir = FileManager.default.temporaryDirectory
+    .appendingPathComponent("singee-ui-regression-\(UUID().uuidString)", isDirectory: true)
+try? FileManager.default.createDirectory(at: isolatedProjectsDir, withIntermediateDirectories: true)
+
+func cleanupIsolatedRun() {
+    processController.cleanupOwned(
+        runningProcesses: { runningSingeeApps() },
+        graceWait: { Thread.sleep(forTimeInterval: 0.4) }
+    )
+    try? FileManager.default.removeItem(at: isolatedProjectsDir)
+}
 
 let launchLocaleArgs = [
-    "--args",
     "-AppleLanguages", "(zh-Hans)",
     "-singee.ui.appLanguage", "zh-Hans",
 ]
 
-runShell("/usr/bin/open", ["-F", appPath] + launchLocaleArgs)
-
-var runningApp: NSRunningApplication?
-let launchDeadline = Date().addingTimeInterval(6.0)
-while Date() < launchDeadline {
-    runningApp = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first
-    if runningApp != nil { break }
-    Thread.sleep(forTimeInterval: 0.15)
+func launchIsolatedSingee() -> NSRunningApplication? {
+    let cfg = NSWorkspace.OpenConfiguration()
+    cfg.activates = true
+    cfg.createsNewApplicationInstance = true
+    cfg.arguments = launchLocaleArgs
+    cfg.environment = ["SINGEE_PROJECTS_DIR": isolatedProjectsDir.path]
+    let sem = DispatchSemaphore(value: 0)
+    var launchedApp: NSRunningApplication?
+    NSWorkspace.shared.openApplication(
+        at: URL(fileURLWithPath: appPath),
+        configuration: cfg
+    ) { opened, _ in
+        launchedApp = opened
+        sem.signal()
+    }
+    _ = sem.wait(timeout: .now() + 6.0)
+    if let opened = launchedApp {
+        processController.registerOwned(pid: opened.processIdentifier)
+    } else {
+        processController.adoptNewlySpawned(from: runningSingeeApps())
+        launchedApp = runningSingeeApps().first { processController.ownedPIDs.contains($0.processIdentifier) }
+    }
+    return launchedApp
 }
 
-guard let app = runningApp else {
+guard let app = launchIsolatedSingee() else {
+    cleanupIsolatedRun()
     fputs("FAIL: Singee.app did not launch.\n", stderr)
     exit(1)
 }
@@ -222,8 +404,8 @@ app.activate()
 let axApp = AXUIElementCreateApplication(app.processIdentifier)
 
 guard let win = waitForWindow(axApp: axApp) else {
+    cleanupIsolatedRun()
     fputs("FAIL: No Singee main window appeared (ensure Accessibility permission is granted).\n", stderr)
-    app.terminate()
     exit(1)
 }
 Thread.sleep(forTimeInterval: 0.6)
@@ -784,7 +966,7 @@ Thread.sleep(forTimeInterval: 0.3)
 if let closeBtn = attr(win, kAXCloseButtonAttribute) {
     _ = press(closeBtn as! AXUIElement)
     Thread.sleep(forTimeInterval: 0.6)
-    let runningBeforeReopen = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
+    let runningBeforeReopen = runningSingeeApps().filter { processController.ownedPIDs.contains($0.processIdentifier) }
     if let existingApp = runningBeforeReopen.first {
         let cfg = NSWorkspace.OpenConfiguration()
         cfg.activates = true
@@ -792,19 +974,23 @@ if let closeBtn = attr(win, kAXCloseButtonAttribute) {
         NSWorkspace.shared.openApplication(
             at: existingApp.bundleURL ?? URL(fileURLWithPath: appPath),
             configuration: cfg
-        ) { _, _ in
+        ) { opened, _ in
+            if let opened {
+                processController.registerOwned(pid: opened.processIdentifier)
+            }
             sem.signal()
         }
         _ = sem.wait(timeout: .now() + 3.0)
     } else {
-        runShell("/usr/bin/open", ["-F", appPath] + launchLocaleArgs)
+        _ = launchIsolatedSingee()
     }
     var reopened = false
     var appCount = 0
     var winCount = 0
     let reopenDeadline = Date().addingTimeInterval(5.0)
     while Date() < reopenDeadline {
-        let currentApps = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
+        processController.adoptNewlySpawned(from: runningSingeeApps())
+        let currentApps = runningSingeeApps().filter { processController.ownedPIDs.contains($0.processIdentifier) }
         appCount = currentApps.count
         var totalWins = 0
         for candidate in currentApps {
@@ -823,13 +1009,7 @@ if let closeBtn = attr(win, kAXCloseButtonAttribute) {
     record("reopen-single-window-after-close", reopened, "reopened=\(reopened) apps=\(appCount) wins=\(winCount)")
 }
 
-for remaining in NSRunningApplication.runningApplications(withBundleIdentifier: bundleID) {
-    remaining.terminate()
-}
-Thread.sleep(forTimeInterval: 0.4)
-for remaining in NSRunningApplication.runningApplications(withBundleIdentifier: bundleID) {
-    if !remaining.isTerminated { remaining.forceTerminate() }
-}
+cleanupIsolatedRun()
 
 let failures = results.filter { !$0.passed }.count
 print("UI Regression Summary: \(results.count - failures)/\(results.count) passed, \(failures) failed")

@@ -329,6 +329,7 @@
 "mac.err.calibration_failed_reason" = "采样训练失败：{0}（请确认外放音量未静音并保持安静）";
 "mac.err.calibration_mic_denied" = "未获得麦克风权限，请在系统设置中允许 Singee 访问麦克风。";
 "mac.err.calibration_no_devices" = "未检测到有效的输出扬声器或麦克风设备。";
+"mac.err.calibration_restore_file_failed" = "校准已结束并清除了测试信号，但无法恢复之前的本地伴奏文件，请重新选择伴奏。";
 "mac.err.clean_vocal_cache_clear_failed" = "清除提取人声缓存失败，请检查文件权限后重试。";
 "mac.err.device_locked_while_recording" = "录音中无法切换音频设备，请先停止录制。";
 "mac.err.echo.generic" = "外放人声提取未能完成，请检查磁盘空间或稍后重试。";
@@ -380,6 +381,7 @@
 "mac.err.stem_file_load_failed_reason" = "AI 去原唱完成，但载入纯伴奏失败：{0}";
 "mac.err.stop_recording_before_monitor_off" = "请先停止录制，再关闭监听。";
 "mac.err.tap_target_locked_while_recording" = "录音中无法更换伴奏来源，请先停止录制。";
+"mac.err.tap_target_missing" = "所选伴奏应用当前未运行或暂无音频流，请重新打开该应用或手动更换伴奏来源。";
 "mac.export.notice_summary" = "导出完成 · {0} · {1} · {2} kHz · 峰值 {3}";
 "mac.info.auto_balance_done" = "已智能配平音量：人声 {0}，伴奏 {1}。";
 "mac.info.calibration_cancelled" = "已取消本机声学采样。";

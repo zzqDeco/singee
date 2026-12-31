@@ -72,8 +72,8 @@ struct MixExportView: View {
         .navigationTitle(L10n.tr("mac.projects.nav_title"))
         .toolbar {
             if let project = store.selectedProject {
-                let isProcessing = store.isProcessing(projectID: project.projectId)
-                let isExportingThis = store.exportingProjectID == project.projectId
+                let isProcessing = store.isProcessing(projectID: project.instanceKey)
+                let isExportingThis = store.exportingProjectID == project.instanceKey
                 ToolbarItem(placement: .primaryAction) {
                     Button {
                         Task { await store.exportSelectedProject(format: store.selectedExportFormat) }
@@ -111,7 +111,7 @@ struct MixExportView: View {
             presenting: pendingDeleteProject
         ) { project in
             Button(L10n.tr("mac.projects.action.move_to_trash"), role: .destructive) {
-                store.deleteProject(id: project.projectId)
+                store.deleteProject(id: project.instanceKey)
                 pendingDeleteProject = nil
             }
             Button(L10n.tr("action.cancel"), role: .cancel) {
@@ -135,7 +135,7 @@ struct MixExportView: View {
         ) { project in
             TextField(L10n.tr("mac.projects.rename_alert.placeholder"), text: $renameDraft)
             Button(L10n.tr("action.save")) {
-                if store.renameProject(id: project.projectId, newName: renameDraft) {
+                if store.renameProject(id: project.instanceKey, newName: renameDraft) {
                     pendingRenameProject = nil
                 }
             }
@@ -163,7 +163,7 @@ struct MixExportView: View {
     }
 
     private func beginRename(_ project: SingeeCore.ProjectSummary) {
-        guard store.exportingProjectID != project.projectId else { return }
+        guard store.exportingProjectID != project.instanceKey else { return }
         renameDraft = SingeeSessionStore.projectTitle(project)
         pendingRenameProject = project
     }

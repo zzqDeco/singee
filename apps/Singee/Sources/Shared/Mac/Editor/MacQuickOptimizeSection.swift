@@ -10,9 +10,9 @@ struct MacQuickOptimizeSection: View {
     let project: SingeeCore.ProjectSummary
 
     var body: some View {
-        let isSep = store.isSeparating(projectID: project.projectId)
-        let isEcho = store.isCancellingEcho(projectID: project.projectId)
-        let isPolishing = store.isPolishing(projectID: project.projectId)
+        let isSep = store.isSeparating(projectID: project.instanceKey)
+        let isEcho = store.isCancellingEcho(projectID: project.instanceKey)
+        let isPolishing = store.isPolishing(projectID: project.instanceKey)
 
         VStack(alignment: .leading, spacing: SingeeSpacing.m) {
             if isSep || isEcho || isPolishing {
@@ -81,7 +81,7 @@ struct MacQuickOptimizeSection: View {
                     }
                     .buttonStyle(.singeePrimary)
                     .controlSize(.small)
-                    .disabled(store.exportingProjectID == project.projectId || otherAIBusy)
+                    .disabled(store.exportingProjectID == project.instanceKey || otherAIBusy)
                     .accessibilityIdentifier("btn-ai-process-all")
                     .help(
                         otherAIBusy

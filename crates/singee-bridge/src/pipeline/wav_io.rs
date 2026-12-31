@@ -58,7 +58,9 @@ pub(crate) fn read_wav_mono(path: &Path) -> Result<(Vec<f32>, u32, u64), BridgeE
     Ok((mono, meta.sample_rate_hz, meta.total_frames))
 }
 
-pub(crate) fn read_wav_interleaved_stereo(path: &Path) -> Result<(Vec<f32>, u32, u64), BridgeError> {
+pub(crate) fn read_wav_interleaved_stereo(
+    path: &Path,
+) -> Result<(Vec<f32>, u32, u64), BridgeError> {
     let mut reader = WavFloatReader::open(path).map_err(|_| BridgeError::IoFailure)?;
     let meta = reader.metadata();
     if meta.total_frames == 0 || meta.total_frames > MAX_POLISH_FRAMES || meta.sample_rate_hz == 0 {
@@ -104,10 +106,11 @@ pub(crate) fn write_stereo_wav_atomic(
         .file_name()
         .and_then(|n| n.to_str())
         .unwrap_or("vocal_polished.wav");
-    let tmp_path = final_path.with_file_name(format!("{file_name}.{}.{seq}.tmp", std::process::id()));
+    let tmp_path =
+        final_path.with_file_name(format!("{file_name}.{}.{seq}.tmp", std::process::id()));
     let write_res = (|| -> Result<(), BridgeError> {
-        let mut writer =
-            WavFloatWriter::create(&tmp_path, 2, sample_rate_hz).map_err(|_| BridgeError::IoFailure)?;
+        let mut writer = WavFloatWriter::create(&tmp_path, 2, sample_rate_hz)
+            .map_err(|_| BridgeError::IoFailure)?;
         writer
             .write_samples(interleaved_stereo)
             .map_err(|_| BridgeError::IoFailure)?;

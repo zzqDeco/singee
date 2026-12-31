@@ -41,7 +41,10 @@ mod tests {
     #[test]
     fn clamp_sample_sanitizes_and_bounds() {
         let limit = DEFAULT_MONITOR_LIMITER_LINEAR;
-        assert_eq!(singee_rt_clamp_sample(f32::NAN).to_bits(), 0.0_f32.to_bits());
+        assert_eq!(
+            singee_rt_clamp_sample(f32::NAN).to_bits(),
+            0.0_f32.to_bits()
+        );
         assert_eq!(
             singee_rt_clamp_sample(f32::INFINITY).to_bits(),
             0.0_f32.to_bits()

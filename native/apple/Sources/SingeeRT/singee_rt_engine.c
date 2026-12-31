@@ -527,6 +527,7 @@ bool singee_rt_ctx_init(
     atomic_init(&ctx->reverb_enabled, 0u);
     atomic_init(&ctx->managed_mix_active, 0u);
     atomic_init(&ctx->recording_active, 0u);
+    atomic_init(&ctx->transport_flags, 0u);
     atomic_init(&ctx->emergency_muted, 0u);
     atomic_init(&ctx->fade_gain_target_bits, singee_rt_float_to_bits(1.0f));
     atomic_init(&ctx->vocal_monitor_gain_bits, singee_rt_float_to_bits(1.0f));
@@ -628,9 +629,10 @@ void singee_rt_ctx_snap_gains(SingeeRTContext *ctx) {
     }
     const bool mon_on = atomic_load_explicit(&ctx->monitor_enabled, memory_order_relaxed) != 0u;
     const bool rev_on = atomic_load_explicit(&ctx->reverb_enabled, memory_order_relaxed) != 0u;
+    const uint32_t tflags = atomic_load_explicit(&ctx->transport_flags, memory_order_relaxed);
     const bool bgm_on =
         atomic_load_explicit(&ctx->managed_mix_active, memory_order_relaxed) != 0u ||
-        atomic_load_explicit(&ctx->file_playback_active, memory_order_relaxed) != 0u;
+        (tflags & SINGEE_RT_TRANSPORT_FILE_PLAYBACK) != 0u;
 
     ctx->dsp.current_vocal_gain = mon_on
         ? singee_rt_bits_to_float(atomic_load_explicit(&ctx->vocal_monitor_gain_bits, memory_order_relaxed))
@@ -671,11 +673,21 @@ void singee_rt_ctx_set_recording_active(SingeeRTContext *ctx, bool active) {
     if (!ctx) {
         return;
     }
-    atomic_store_explicit(
-        &ctx->recording_active,
-        active ? 1u : 0u,
-        active ? memory_order_release : memory_order_seq_cst
-    );
+    if (active) {
+        atomic_store_explicit(&ctx->recording_active, 1u, memory_order_relaxed);
+        (void)atomic_fetch_or_explicit(
+            &ctx->transport_flags,
+            SINGEE_RT_TRANSPORT_RECORDING,
+            memory_order_release
+        );
+    } else {
+        (void)atomic_fetch_and_explicit(
+            &ctx->transport_flags,
+            ~SINGEE_RT_TRANSPORT_RECORDING,
+            memory_order_seq_cst
+        );
+        atomic_store_explicit(&ctx->recording_active, 0u, memory_order_relaxed);
+    }
 }
 
 void singee_rt_ctx_set_emergency_muted(SingeeRTContext *ctx, bool muted) {
@@ -750,9 +762,67 @@ void singee_rt_ctx_set_file_playback_active(
         const uintptr_t samples_addr = atomic_load_explicit(&ctx->file_bgm_samples_addr, memory_order_acquire);
         const uint64_t clamped_start = (start_frame < total) ? start_frame : total;
         atomic_store_explicit(&ctx->file_bgm_cursor_frame, clamped_start, memory_order_relaxed);
-        atomic_store_explicit(&ctx->file_playback_active, (total > 0u && samples_addr != 0u) ? 1u : 0u, memory_order_release);
+        const bool can_play = (total > 0u && samples_addr != 0u);
+        atomic_store_explicit(&ctx->file_playback_active, can_play ? 1u : 0u, memory_order_relaxed);
+        if (can_play) {
+            (void)atomic_fetch_or_explicit(
+                &ctx->transport_flags,
+                SINGEE_RT_TRANSPORT_FILE_PLAYBACK,
+                memory_order_release
+            );
+        } else {
+            (void)atomic_fetch_and_explicit(
+                &ctx->transport_flags,
+                ~SINGEE_RT_TRANSPORT_FILE_PLAYBACK,
+                memory_order_release
+            );
+        }
     } else {
-        atomic_store_explicit(&ctx->file_playback_active, 0u, memory_order_seq_cst);
+        (void)atomic_fetch_and_explicit(
+            &ctx->transport_flags,
+            ~SINGEE_RT_TRANSPORT_FILE_PLAYBACK,
+            memory_order_seq_cst
+        );
+        atomic_store_explicit(&ctx->file_playback_active, 0u, memory_order_relaxed);
+    }
+}
+
+void singee_rt_ctx_begin_recording(
+    SingeeRTContext *ctx,
+    bool start_file_playback,
+    uint64_t file_start_frame
+) {
+    if (!ctx) {
+        return;
+    }
+    uint32_t enable_mask = SINGEE_RT_TRANSPORT_RECORDING;
+    if (start_file_playback) {
+        const uint64_t total = atomic_load_explicit(&ctx->file_bgm_total_frames, memory_order_acquire);
+        const uintptr_t samples_addr = atomic_load_explicit(&ctx->file_bgm_samples_addr, memory_order_acquire);
+        const uint64_t clamped_start = (file_start_frame < total) ? file_start_frame : total;
+        atomic_store_explicit(&ctx->file_bgm_cursor_frame, clamped_start, memory_order_relaxed);
+        if (total > 0u && samples_addr != 0u) {
+            enable_mask |= SINGEE_RT_TRANSPORT_FILE_PLAYBACK;
+            atomic_store_explicit(&ctx->file_playback_active, 1u, memory_order_relaxed);
+        }
+    }
+    atomic_store_explicit(&ctx->recording_active, 1u, memory_order_relaxed);
+    (void)atomic_fetch_or_explicit(&ctx->transport_flags, enable_mask, memory_order_release);
+}
+
+void singee_rt_ctx_end_recording(
+    SingeeRTContext *ctx,
+    bool stop_file_playback
+) {
+    if (!ctx) {
+        return;
+    }
+    const uint32_t clear_mask =
+        SINGEE_RT_TRANSPORT_RECORDING | (stop_file_playback ? SINGEE_RT_TRANSPORT_FILE_PLAYBACK : 0u);
+    (void)atomic_fetch_and_explicit(&ctx->transport_flags, ~clear_mask, memory_order_seq_cst);
+    atomic_store_explicit(&ctx->recording_active, 0u, memory_order_relaxed);
+    if (stop_file_playback) {
+        atomic_store_explicit(&ctx->file_playback_active, 0u, memory_order_relaxed);
     }
 }
 
@@ -937,7 +1007,8 @@ void singee_rt_process_input_block(
     // Always route raw dry mono vocal to monitor ring and capture ring (never HPF/reverb!).
     (void)singee_rt_ring_push(&ctx->mic_to_out, mono_in, num_frames);
 
-    if (atomic_load_explicit(&ctx->recording_active, memory_order_acquire) != 0u) {
+    const uint32_t tflags = atomic_load_explicit(&ctx->transport_flags, memory_order_acquire);
+    if ((tflags & SINGEE_RT_TRANSPORT_RECORDING) != 0u) {
         const uint32_t written_frames = singee_rt_push_capture_frames(
             &ctx->vocal_capture,
             &ctx->vocal_meta,
@@ -985,7 +1056,8 @@ void singee_rt_process_tap_block(
     }
     const uint32_t total_samples = num_frames * 2u;
 
-    if (atomic_load_explicit(&ctx->recording_active, memory_order_acquire) != 0u) {
+    const uint32_t tflags = atomic_load_explicit(&ctx->transport_flags, memory_order_acquire);
+    if ((tflags & SINGEE_RT_TRANSPORT_RECORDING) != 0u) {
         const uint32_t written_frames = singee_rt_push_capture_frames(
             &ctx->bgm_capture,
             &ctx->bgm_meta,
@@ -1055,9 +1127,10 @@ static void singee_rt_process_output_chunk(
         memset(ctx->out_vocal_scratch + mic_read, 0, (size_t)(num_frames - mic_read) * sizeof(float));
     }
 
-    const bool file_active = atomic_load_explicit(&ctx->file_playback_active, memory_order_acquire) != 0u;
+    const uint32_t tflags = atomic_load_explicit(&ctx->transport_flags, memory_order_acquire);
+    const bool file_active = (tflags & SINGEE_RT_TRANSPORT_FILE_PLAYBACK) != 0u;
     const bool managed_active = atomic_load_explicit(&ctx->managed_mix_active, memory_order_acquire) != 0u;
-    const bool recording_active = atomic_load_explicit(&ctx->recording_active, memory_order_acquire) != 0u;
+    const bool recording_active = (tflags & SINGEE_RT_TRANSPORT_RECORDING) != 0u;
     bool bgm_enabled = false;
 
     if (file_active) {
@@ -1078,10 +1151,20 @@ static void singee_rt_process_output_chunk(
             const uint64_t updated_cursor = cursor + (uint64_t)copy_frames;
             atomic_store_explicit(&ctx->file_bgm_cursor_frame, updated_cursor, memory_order_relaxed);
             if (updated_cursor >= total) {
-                atomic_store_explicit(&ctx->file_playback_active, 0u, memory_order_release);
+                (void)atomic_fetch_and_explicit(
+                    &ctx->transport_flags,
+                    ~SINGEE_RT_TRANSPORT_FILE_PLAYBACK,
+                    memory_order_release
+                );
+                atomic_store_explicit(&ctx->file_playback_active, 0u, memory_order_relaxed);
             }
         } else {
-            atomic_store_explicit(&ctx->file_playback_active, 0u, memory_order_release);
+            (void)atomic_fetch_and_explicit(
+                &ctx->transport_flags,
+                ~SINGEE_RT_TRANSPORT_FILE_PLAYBACK,
+                memory_order_release
+            );
+            atomic_store_explicit(&ctx->file_playback_active, 0u, memory_order_relaxed);
         }
         if (copy_frames < num_frames) {
             memset(
@@ -1279,8 +1362,8 @@ static void singee_rt_process_output_chunk(
         if (monitor_enabled) {
             if (fabsf(out_l) >= SINGEE_RT_FEEDBACK_THRESHOLD ||
                 fabsf(out_r) >= SINGEE_RT_FEEDBACK_THRESHOLD) {
-                ++dsp->consecutive_clip_frames;
-                if (dsp->consecutive_clip_frames >= SINGEE_RT_FEEDBACK_CONSECUTIVE_LIMIT) {
+                dsp->consecutive_clip_frames += SINGEE_RT_FEEDBACK_CLIP_STEP;
+                if (dsp->consecutive_clip_frames >= SINGEE_RT_FEEDBACK_SCORE_LIMIT) {
                     dsp->consecutive_clip_frames = 0u;
                     emergency_muted = true;
                     atomic_fetch_add_explicit(&ctx->feedback_trip_count, 1u, memory_order_relaxed);
@@ -1288,6 +1371,8 @@ static void singee_rt_process_output_chunk(
                     out_l = 0.0f;
                     out_r = 0.0f;
                 }
+            } else if (dsp->consecutive_clip_frames > SINGEE_RT_FEEDBACK_DECAY_STEP) {
+                dsp->consecutive_clip_frames -= SINGEE_RT_FEEDBACK_DECAY_STEP;
             } else {
                 dsp->consecutive_clip_frames = 0u;
             }

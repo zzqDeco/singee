@@ -1,6 +1,8 @@
 //! Vocal Engine v2 pitch-correction frontend and DSP polish rendering pipeline.
 
-use std::path::Path;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Instant;
 
 use singee_core_shared::observability::{LogLevel, log_event};
@@ -30,6 +32,50 @@ use crate::{
 };
 
 const MAX_CONTOUR_POINTS: usize = 3_000;
+
+static POLISH_BUNDLE_EPOCHS: LazyLock<Mutex<HashMap<PathBuf, u64>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+static POLISH_COMMIT_LOCKS: LazyLock<Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn normalize_polish_bundle_key(bundle_path: &Path) -> PathBuf {
+    std::fs::canonicalize(bundle_path).unwrap_or_else(|_| bundle_path.to_path_buf())
+}
+
+pub(crate) fn current_polish_bundle_epoch(bundle_path: &Path) -> u64 {
+    let key = normalize_polish_bundle_key(bundle_path);
+    let table = POLISH_BUNDLE_EPOCHS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    table.get(&key).copied().unwrap_or(0)
+}
+
+pub(crate) fn bump_polish_bundle_epoch(bundle_path: &Path) -> u64 {
+    let key = normalize_polish_bundle_key(bundle_path);
+    let mut table = POLISH_BUNDLE_EPOCHS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let entry = table.entry(key).or_insert(0);
+    *entry = entry.wrapping_add(1);
+    *entry
+}
+
+pub(crate) fn with_polish_commit_lock<T>(
+    bundle_path: &Path,
+    f: impl FnOnce() -> Result<T, BridgeError>,
+) -> Result<T, BridgeError> {
+    let key = normalize_polish_bundle_key(bundle_path);
+    let bundle_lock = {
+        let mut table = POLISH_COMMIT_LOCKS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        Arc::clone(table.entry(key).or_insert_with(|| Arc::new(Mutex::new(()))))
+    };
+    let _guard = bundle_lock
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    f()
+}
 
 #[derive(Clone)]
 pub(crate) struct VocalPolishStage {
@@ -548,6 +594,9 @@ pub(crate) fn render_project_vocal_polish_impl(
     let base_settings = settings_from_config(&config);
     project_adapter::validate_polish_settings(&base_settings)?;
 
+    let bundle_dir = Path::new(&bundle_path);
+    let start_epoch = bump_polish_bundle_epoch(bundle_dir);
+
     let stage = prepare_vocal_polish_stage(
         &bundle_path,
         &config,
@@ -555,7 +604,9 @@ pub(crate) fn render_project_vocal_polish_impl(
         bgm_lufs_db,
         use_clean_vocal,
     )?;
-    let bundle_dir = Path::new(&bundle_path);
+    if current_polish_bundle_epoch(bundle_dir) != start_epoch {
+        return Err(BridgeError::InvalidState);
+    }
     let sample_rate_hz = stage.sample_rate_hz;
     let offset_frames = ms_to_frames(stage.offset_ms, sample_rate_hz);
 
@@ -615,8 +666,9 @@ pub(crate) fn render_project_vocal_polish_impl(
     )?;
     drop(aligned_bgm_mono);
 
-    let polished_path = bundle_dir.join(VOCAL_POLISHED_CACHE_FILE);
-    write_stereo_wav_atomic(&polished_path, sample_rate_hz, &polished_stereo)?;
+    if current_polish_bundle_epoch(bundle_dir) != start_epoch {
+        return Err(BridgeError::InvalidState);
+    }
 
     let active_vocal_rms = mix_adapter::measure_active_rms(&stage.vocal_mono, sample_rate_hz)?;
     let polished_mid: Vec<f32> = polished_stereo
@@ -625,7 +677,6 @@ pub(crate) fn render_project_vocal_polish_impl(
         .iter()
         .map(|lr| 0.5 * (lr[0] + lr[1]))
         .collect();
-    drop(polished_stereo);
     let measured_post_rms = mix_adapter::measure_active_rms(&polished_mid, sample_rate_hz)
         .ok()
         .filter(|&r| r.is_finite() && r > 1e-6)
@@ -636,11 +687,12 @@ pub(crate) fn render_project_vocal_polish_impl(
         config.mix_glue,
     );
 
-    let bgm_raw_glued_path = bundle_dir.join(BGM_RAW_GLUED_CACHE_FILE);
-    let bgm_inst_glued_path = bundle_dir.join(BGM_INST_GLUED_CACHE_FILE);
-    if stage.record.has_bgm && config.enabled && config.mix_glue > 1e-4 && sample_rate_hz == 48_000
-    {
-        let raw_carved_ok = read_wav_interleaved_stereo(&bundle_dir.join("bgm_raw.wav"))
+    let want_bgm_carve = stage.record.has_bgm
+        && config.enabled
+        && config.mix_glue > 1e-4
+        && sample_rate_hz == 48_000;
+    let carved_raw = if want_bgm_carve {
+        read_wav_interleaved_stereo(&bundle_dir.join("bgm_raw.wav"))
             .ok()
             .filter(|(_, bgm_sr, _)| *bgm_sr == sample_rate_hz)
             .and_then(|(bgm_raw_stereo, _, _)| {
@@ -654,42 +706,50 @@ pub(crate) fn render_project_vocal_polish_impl(
                 )
                 .ok()
             })
-            .is_some_and(|carved_raw| {
-                write_stereo_wav_atomic(&bgm_raw_glued_path, sample_rate_hz, &carved_raw).is_ok()
-            });
-        if !raw_carved_ok {
-            let _ = std::fs::remove_file(&bgm_raw_glued_path);
-            log_event(
-                LogLevel::Warn,
-                "singee-bridge",
-                "bgm_pocket_carve",
-                "fallback_uncarved",
-                0,
-            );
+    } else {
+        None
+    };
+    let carved_inst = if want_bgm_carve && stage.record.has_bgm_instrumental {
+        read_wav_interleaved_stereo(&bundle_dir.join(BGM_INSTRUMENTAL_CACHE_FILE))
+            .ok()
+            .filter(|(_, inst_sr, _)| *inst_sr == sample_rate_hz)
+            .and_then(|(bgm_inst_stereo, _, _)| {
+                mix_adapter::carve_accompaniment_pocket(
+                    &StudioVocalChainProcessor,
+                    &bgm_inst_stereo,
+                    &polished_mid,
+                    sample_rate_hz,
+                    offset_frames,
+                    config.mix_glue,
+                )
+                .ok()
+            })
+    } else {
+        None
+    };
+
+    let mut persisted_settings = base_settings;
+    if !persisted_settings.key_manual {
+        persisted_settings.key_root = Some(stage.detected_root);
+        persisted_settings.scale = stage.detected_scale.into();
+    }
+
+    let updated_record = with_polish_commit_lock(bundle_dir, || {
+        if current_polish_bundle_epoch(bundle_dir) != start_epoch {
+            return Err(BridgeError::InvalidState);
         }
 
-        if stage.record.has_bgm_instrumental {
-            let inst_carved_ok =
-                read_wav_interleaved_stereo(&bundle_dir.join(BGM_INSTRUMENTAL_CACHE_FILE))
-                    .ok()
-                    .filter(|(_, inst_sr, _)| *inst_sr == sample_rate_hz)
-                    .and_then(|(bgm_inst_stereo, _, _)| {
-                        mix_adapter::carve_accompaniment_pocket(
-                            &StudioVocalChainProcessor,
-                            &bgm_inst_stereo,
-                            &polished_mid,
-                            sample_rate_hz,
-                            offset_frames,
-                            config.mix_glue,
-                        )
-                        .ok()
-                    })
-                    .is_some_and(|carved_inst| {
-                        write_stereo_wav_atomic(&bgm_inst_glued_path, sample_rate_hz, &carved_inst)
-                            .is_ok()
-                    });
-            if !inst_carved_ok {
-                let _ = std::fs::remove_file(&bgm_inst_glued_path);
+        let polished_path = bundle_dir.join(VOCAL_POLISHED_CACHE_FILE);
+        write_stereo_wav_atomic(&polished_path, sample_rate_hz, &polished_stereo)?;
+
+        let bgm_raw_glued_path = bundle_dir.join(BGM_RAW_GLUED_CACHE_FILE);
+        let bgm_inst_glued_path = bundle_dir.join(BGM_INST_GLUED_CACHE_FILE);
+        if want_bgm_carve {
+            let raw_carved_ok = carved_raw.as_deref().is_some_and(|samples| {
+                write_stereo_wav_atomic(&bgm_raw_glued_path, sample_rate_hz, samples).is_ok()
+            });
+            if !raw_carved_ok {
+                let _ = std::fs::remove_file(&bgm_raw_glued_path);
                 log_event(
                     LogLevel::Warn,
                     "singee-bridge",
@@ -698,25 +758,38 @@ pub(crate) fn render_project_vocal_polish_impl(
                     0,
                 );
             }
+
+            if stage.record.has_bgm_instrumental {
+                let inst_carved_ok = carved_inst.as_deref().is_some_and(|samples| {
+                    write_stereo_wav_atomic(&bgm_inst_glued_path, sample_rate_hz, samples).is_ok()
+                });
+                if !inst_carved_ok {
+                    let _ = std::fs::remove_file(&bgm_inst_glued_path);
+                    log_event(
+                        LogLevel::Warn,
+                        "singee-bridge",
+                        "bgm_pocket_carve",
+                        "fallback_uncarved",
+                        0,
+                    );
+                }
+            } else {
+                let _ = std::fs::remove_file(&bgm_inst_glued_path);
+            }
         } else {
+            let _ = std::fs::remove_file(&bgm_raw_glued_path);
             let _ = std::fs::remove_file(&bgm_inst_glued_path);
         }
-    } else {
-        let _ = std::fs::remove_file(&bgm_raw_glued_path);
-        let _ = std::fs::remove_file(&bgm_inst_glued_path);
-    }
 
-    let mut persisted_settings = base_settings;
-    if !persisted_settings.key_manual {
-        persisted_settings.key_root = Some(stage.detected_root);
-        persisted_settings.scale = stage.detected_scale.into();
-    }
-    let updated_record = project_adapter::save_manifest_polish(
-        &FsProjectRepository,
-        &bundle_path,
-        config.enabled,
-        &persisted_settings,
-    )?;
+        project_adapter::save_manifest_polish(
+            &FsProjectRepository,
+            &bundle_path,
+            config.enabled,
+            &persisted_settings,
+        )
+        .map_err(BridgeError::from)
+    })?;
+    drop(polished_stereo);
     let summary = summary_from_record(bundle_path, updated_record);
 
     Ok(VocalPolishResult {

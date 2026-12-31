@@ -329,6 +329,7 @@
 "mac.err.calibration_failed_reason" = "Calibration failed: {0} (make sure speaker volume is unmuted and the room is quiet).";
 "mac.err.calibration_mic_denied" = "Microphone permission denied. Allow Singee microphone access in System Settings.";
 "mac.err.calibration_no_devices" = "No valid speaker output or microphone input detected.";
+"mac.err.calibration_restore_file_failed" = "Calibration ended and cleared the test signal, but the previous backing track could not be restored. Please select a backing file again.";
 "mac.err.clean_vocal_cache_clear_failed" = "Failed to clear clean vocal cache. Check file permissions and try again.";
 "mac.err.device_locked_while_recording" = "Cannot switch audio devices while recording. Stop recording first.";
 "mac.err.echo.generic" = "Clean vocal extraction did not complete. Check disk space or try again later.";
@@ -380,6 +381,7 @@
 "mac.err.stem_file_load_failed_reason" = "AI vocal removal finished, but loading the instrumental failed: {0}";
 "mac.err.stop_recording_before_monitor_off" = "Stop recording before turning off monitoring.";
 "mac.err.tap_target_locked_while_recording" = "Cannot change the backing source while recording. Stop recording first.";
+"mac.err.tap_target_missing" = "Selected backing app is not currently active. Reopen it or manually choose another backing source.";
 "mac.export.notice_summary" = "Exported · {0} · {1} · {2} kHz · Peak {3}";
 "mac.info.auto_balance_done" = "Auto-balanced levels: Vocal {0}, Backing {1}.";
 "mac.info.calibration_cancelled" = "Cancelled acoustic calibration.";

@@ -224,7 +224,9 @@ pub fn decode_key_segments_viterbi(window_chromas: &[(f64, f64, [f64; 12])]) -> 
                 .iter()
                 .enumerate()
                 .filter(|(_, r)| (r.end_ms - r.start_ms) < STRAY_KEY_FLIP_MAX_MS)
-                .min_by(|(_, a), (_, b)| (a.end_ms - a.start_ms).total_cmp(&(b.end_ms - b.start_ms)))
+                .min_by(|(_, a), (_, b)| {
+                    (a.end_ms - a.start_ms).total_cmp(&(b.end_ms - b.start_ms))
+                })
                 .map(|(i, _)| i);
 
             let Some(idx) = shortest else {

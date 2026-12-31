@@ -108,8 +108,40 @@ if [[ ! -f "${recorded_manifest}" ]]; then
 fi
 
 python3 - "${recorded_manifest}" <<'PY'
+import datetime
 import json
+import re
 import sys
+
+RFC3339_RE = re.compile(
+    r"^\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:[Zz]|[+-]\d{2}:\d{2})$"
+)
+
+
+def is_valid_rfc3339(value: object) -> bool:
+    if type(value) is not str or not RFC3339_RE.match(value):
+        return False
+    normalized = value[:-1] + "+00:00" if value[-1] in ("Z", "z") else value
+    try:
+        dt = datetime.datetime.fromisoformat(normalized)
+    except ValueError:
+        return False
+    return dt.tzinfo is not None
+
+
+# Positive and negative createdAt date-time regression vectors (SG-021).
+assert is_valid_rfc3339("2026-12-18T11:00:00Z")
+assert is_valid_rfc3339("2026-12-18T19:00:00.250+08:00")
+assert is_valid_rfc3339("2024-02-29T23:59:59-05:00")
+for bad_ts in (
+    "not-a-date",
+    "",
+    "2026-12-18T11:00:00",
+    "2026-02-29T11:00:00Z",
+    "2026-12-18 11:00:00Z",
+    "2026-12-18T25:00:00Z",
+):
+    assert not is_valid_rfc3339(bad_ts), f"unexpectedly accepted invalid createdAt: {bad_ts!r}"
 
 with open("contracts/schema/project.schema.json", "r", encoding="utf-8") as handle:
     schema = json.load(handle)
@@ -132,7 +164,7 @@ if "displayName" in doc:
     dn = doc["displayName"]
     assert type(dn) is str, "displayName must be string"
     assert props["displayName"]["minLength"] <= len(dn) <= props["displayName"]["maxLength"]
-assert type(doc["createdAt"]) is str and doc["createdAt"]
+assert is_valid_rfc3339(doc["createdAt"]), f"createdAt must be valid RFC 3339 date-time: {doc['createdAt']!r}"
 if "accompanimentMode" in doc:
     assert doc["accompanimentMode"] in props["accompanimentMode"]["enum"]
 if "alignmentOffsetMs" in doc:

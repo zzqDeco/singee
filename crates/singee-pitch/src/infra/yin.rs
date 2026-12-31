@@ -262,13 +262,7 @@ impl PitchEstimatorPort for YinViterbiPitchEstimator {
                     &mut scratch,
                 );
                 compute_cmndf(&diff_buf, tau_max, &mut cmndf);
-                extract_candidates_into(
-                    &cmndf,
-                    tau_min,
-                    tau_max,
-                    sr,
-                    &mut primary_cands_scratch,
-                );
+                extract_candidates_into(&cmndf, tau_min, tau_max, sr, &mut primary_cands_scratch);
             }
 
             let primary_weak = primary_cands_scratch
@@ -415,13 +409,13 @@ pub fn compute_sibilant_mask(
         }
 
         let count = (hi - lo) as f64;
-        let hf_rms =
-            ((hf_prefix_ring[hi & RING_MASK] - hf_prefix_ring[lo & RING_MASK]).max(0.0) / count)
-                .sqrt();
-        let core_rms =
-            ((core_prefix_ring[hi & RING_MASK] - core_prefix_ring[lo & RING_MASK]).max(0.0)
-                / count)
-                .sqrt();
+        let hf_rms = ((hf_prefix_ring[hi & RING_MASK] - hf_prefix_ring[lo & RING_MASK]).max(0.0)
+            / count)
+            .sqrt();
+        let core_rms = ((core_prefix_ring[hi & RING_MASK] - core_prefix_ring[lo & RING_MASK])
+            .max(0.0)
+            / count)
+            .sqrt();
         let total_rms = (hf_rms * hf_rms + core_rms * core_rms).sqrt();
         if !total_rms.is_finite() || total_rms < SIBILANT_SILENCE_RMS {
             raw_mask[k] = 0.0;
@@ -440,7 +434,9 @@ pub fn compute_sibilant_mask(
         let ratio_score = ((band_ratio - 0.25) / 0.75).clamp(0.0, 1.0);
         let zcr_score = ((zcr - 0.10) / 0.18).clamp(0.0, 1.0);
         let spectral_cue = ratio_score.max(zcr_score);
-        let prob = 0.55 * ratio_score + 0.25 * zcr_score + 0.20 * aperiodicity * (0.3 + 0.7 * spectral_cue);
+        let prob = 0.55 * ratio_score
+            + 0.25 * zcr_score
+            + 0.20 * aperiodicity * (0.3 + 0.7 * spectral_cue);
         raw_mask[k] = if prob.is_finite() {
             (prob as f32).clamp(0.0, 1.0)
         } else {
@@ -532,11 +528,7 @@ fn compute_cmndf(diff_buf: &[f64], tau_max: usize, cmndf: &mut [f64]) {
     }
 }
 
-fn merge_agile_candidates(
-    primary: &mut Vec<Candidate>,
-    agile: &[Candidate],
-    primary_weak: bool,
-) {
+fn merge_agile_candidates(primary: &mut Vec<Candidate>, agile: &[Candidate], primary_weak: bool) {
     if agile.is_empty() {
         return;
     }

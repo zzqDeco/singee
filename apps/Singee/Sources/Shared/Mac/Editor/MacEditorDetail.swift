@@ -41,7 +41,7 @@ struct MacEditorDetail: View {
             .padding(.vertical, SingeeSpacing.l)
             .frame(maxWidth: .infinity, alignment: .center)
         }
-        .id(store.selectedProjectID ?? "empty")
+        .id(store.selectedProject?.instanceKey ?? "empty")
         .background(SingeeColor.stageCanvas)
     }
 
@@ -49,8 +49,8 @@ struct MacEditorDetail: View {
         let rawTitle = SingeeSessionStore.projectTitle(project)
         let displayTitle = SingeeProjectTitleFormatter.displayTitle(rawTitle)
         let totalMs = max(project.vocalDurationMs, project.bgmDurationMs)
-        let isProcessing = store.isProcessing(projectID: project.projectId)
-        let isExportingThis = store.exportingProjectID == project.projectId
+        let isProcessing = store.isProcessing(projectID: project.instanceKey)
+        let isExportingThis = store.exportingProjectID == project.instanceKey
         let metadataParts: [String] = [
             MacEditorFormatting.compactDate(project.createdAt),
             SingeeSessionStore.formatDuration(ms: totalMs),
@@ -96,7 +96,7 @@ struct MacEditorDetail: View {
             Spacer(minLength: SingeeSpacing.s)
 
             Button {
-                store.revealProjectInFinder(id: project.projectId)
+                store.revealProjectInFinder(id: project.instanceKey)
             } label: {
                 Image(systemName: "folder")
                     .font(.callout)

@@ -423,7 +423,10 @@ mod tests {
             tap_to_mix_latency_ms: f64::NEG_INFINITY,
             stream_start_delta_ms: f64::NAN,
         };
-        assert_eq!(compute_alignment_offset_ms(non_finite).to_bits(), 0.0_f64.to_bits());
+        assert_eq!(
+            compute_alignment_offset_ms(non_finite).to_bits(),
+            0.0_f64.to_bits()
+        );
 
         let late_tap = AlignmentInputs {
             mode: AccompanimentMode::SystemPassthrough,

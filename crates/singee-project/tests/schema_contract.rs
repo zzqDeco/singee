@@ -11,12 +11,14 @@ use singee_project::domain::{
     ScaleModeKind, VocalPolishSettings,
 };
 use singee_project::infra::fs::{
-    FsTakeRecorder, load_project_bundle, rename_project, save_project_mix, save_project_polish,
-    save_project_trim,
+    FsTakeRecorder, is_valid_rfc3339_datetime, load_project_bundle, rename_project,
+    save_project_mix, save_project_polish, save_project_trim,
 };
 
 fn validate_against_schema(manifest: &Value, schema: &Value) {
-    let obj = manifest.as_object().expect("manifest must be a JSON object");
+    let obj = manifest
+        .as_object()
+        .expect("manifest must be a JSON object");
     let props = schema["properties"]
         .as_object()
         .expect("schema.properties must be an object");
@@ -28,7 +30,10 @@ fn validate_against_schema(manifest: &Value, schema: &Value) {
         .map(|v| v.as_str().expect("required key must be string"))
         .collect();
     for key in &required {
-        assert!(obj.contains_key(*key), "manifest missing required key '{key}'");
+        assert!(
+            obj.contains_key(*key),
+            "manifest missing required key '{key}'"
+        );
     }
 
     if schema["additionalProperties"] == Value::Bool(false) {
@@ -54,11 +59,10 @@ fn validate_against_schema(manifest: &Value, schema: &Value) {
         assert!((dn_min..=dn_max).contains(&dn.chars().count()));
     }
 
+    let created_at = obj["createdAt"].as_str().expect("createdAt must be string");
     assert!(
-        !obj["createdAt"]
-            .as_str()
-            .expect("createdAt must be string")
-            .is_empty()
+        is_valid_rfc3339_datetime(created_at),
+        "createdAt must be a valid RFC 3339 date-time with timezone, got '{created_at}'"
     );
 
     let allowed_sr = props["sampleRateHz"]["enum"].as_array().unwrap();
@@ -170,7 +174,9 @@ fn validate_against_schema(manifest: &Value, schema: &Value) {
             assert!(key_manual.is_boolean(), "polish.keyManual must be boolean");
         }
         for field in ["pitchAmount", "pitchSpeed", "clarity", "reverb"] {
-            let val = polish[field].as_f64().expect("polish slider must be number");
+            let val = polish[field]
+                .as_f64()
+                .expect("polish slider must be number");
             let min = polish_props[field]["minimum"].as_f64().unwrap();
             let max = polish_props[field]["maximum"].as_f64().unwrap();
             assert!((min..=max).contains(&val));
@@ -184,7 +190,9 @@ fn validate_against_schema(manifest: &Value, schema: &Value) {
             }
         }
         if let Some(edits_val) = polish.get("noteEdits") {
-            let edits = edits_val.as_array().expect("polish.noteEdits must be array");
+            let edits = edits_val
+                .as_array()
+                .expect("polish.noteEdits must be array");
             let max_items = polish_props["noteEdits"]["maxItems"].as_u64().unwrap() as usize;
             assert!(edits.len() <= max_items);
             let item_schema = &polish_props["noteEdits"]["items"];
@@ -220,18 +228,23 @@ fn recorded_manifests_conform_to_project_schema() {
         serde_json::from_slice(&fs::read(schema_path()).expect("read project.schema.json"))
             .expect("parse project.schema.json");
 
-    let root = std::env::temp_dir().join(format!(
-        "singee-schema-contract-{}",
-        std::process::id()
-    ));
+    let root = std::env::temp_dir().join(format!("singee-schema-contract-{}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
     fs::create_dir_all(&root).unwrap();
 
     for (name, mode, has_bgm) in [
         ("with_bgm", AccompanimentModeKind::SystemManagedMix, true),
-        ("vocal_only", AccompanimentModeKind::ExternalMixVocalOnly, false),
+        (
+            "vocal_only",
+            AccompanimentModeKind::ExternalMixVocalOnly,
+            false,
+        ),
         ("file_play", AccompanimentModeKind::FilePlayback, true),
-        ("passthrough", AccompanimentModeKind::SystemPassthrough, true),
+        (
+            "passthrough",
+            AccompanimentModeKind::SystemPassthrough,
+            true,
+        ),
     ] {
         let id = ProjectId::parse(name).unwrap();
         let rec = FsTakeRecorder::start(&root, &id, "2026-12-18T11:00:00Z", mode, has_bgm).unwrap();

@@ -702,9 +702,8 @@ mod tests {
             Err(MixError::InvalidSampleRate)
         );
         assert!(adapter::purify_vocal_room(&SpectralRoomPurifier, &room_signal, 0, 0.85).is_err());
-        let adapter_out =
-            adapter::purify_vocal_room(&SpectralRoomPurifier, &room_signal, SR, 0.85)
-                .expect("purify succeeds");
+        let adapter_out = adapter::purify_vocal_room(&SpectralRoomPurifier, &room_signal, SR, 0.85)
+            .expect("purify succeeds");
         assert_eq!(adapter_out.len(), room_signal.len());
 
         // 1. Artificial late room tail (0.82..1.10 s) is substantially attenuated and
@@ -765,7 +764,7 @@ mod tests {
 
     #[test]
     fn high_note_support_lifts_weak_high_note_and_synthesizes_harmonics_without_raising_pause_floor()
-    {
+     {
         let sr = f64::from(SR);
         let total_len = (3.2 * sr).round() as usize;
         let idx_at = |secs: f64| (secs * sr).round() as usize;
@@ -1173,8 +1172,10 @@ mod tests {
         for i in 0..total_len {
             let t = i as f64 / sr;
             let amp = if i < idx_at(1.50) { 0.055 } else { 0.26 };
-            warm_bgm[i] = (amp * (0.95 * (TAU * 280.0 * t).sin() + 0.025 * (TAU * 3_600.0 * t).sin())) as f32;
-            bright_bgm[i] = (amp * (0.35 * (TAU * 280.0 * t).sin() + 0.65 * (TAU * 3_600.0 * t).sin())) as f32;
+            warm_bgm[i] =
+                (amp * (0.95 * (TAU * 280.0 * t).sin() + 0.025 * (TAU * 3_600.0 * t).sin())) as f32;
+            bright_bgm[i] =
+                (amp * (0.35 * (TAU * 280.0 * t).sin() + 0.65 * (TAU * 3_600.0 * t).sin())) as f32;
         }
 
         let params_glued = VocalChainV2Params {
@@ -1211,10 +1212,18 @@ mod tests {
             bgm_sample_rate_hz: SR,
         };
 
-        let out_warm = adapter::polish_vocal_glued(&proc, &vocal, SR, &params_glued, None, Some(&warm_ctx)).unwrap();
-        let out_bright = adapter::polish_vocal_glued(&proc, &vocal, SR, &params_glued, None, Some(&bright_ctx)).unwrap();
-        let out_unglued = adapter::polish_vocal_glued(&proc, &vocal, SR, &params_unglued, None, Some(&warm_ctx)).unwrap();
-        let out_er_only = adapter::polish_vocal_glued(&proc, &vocal, SR, &params_er_only, None, Some(&warm_ctx)).unwrap();
+        let out_warm =
+            adapter::polish_vocal_glued(&proc, &vocal, SR, &params_glued, None, Some(&warm_ctx))
+                .unwrap();
+        let out_bright =
+            adapter::polish_vocal_glued(&proc, &vocal, SR, &params_glued, None, Some(&bright_ctx))
+                .unwrap();
+        let out_unglued =
+            adapter::polish_vocal_glued(&proc, &vocal, SR, &params_unglued, None, Some(&warm_ctx))
+                .unwrap();
+        let out_er_only =
+            adapter::polish_vocal_glued(&proc, &vocal, SR, &params_er_only, None, Some(&warm_ctx))
+                .unwrap();
 
         // 1. Spectral tilt match: vocal glued to bright BGM has more 3.6 kHz presence than vocal glued to warm BGM.
         let band_3k6_db = |stereo: &[f32], start: usize, end: usize| -> f64 {
@@ -1310,7 +1319,10 @@ mod tests {
 
         // Silent vocal first half is bit-transparent.
         for i in 0..(split * 2) {
-            assert_eq!(carved[i], bgm[i], "expected silent section bit-identical at sample {i}");
+            assert_eq!(
+                carved[i], bgm[i],
+                "expected silent section bit-identical at sample {i}"
+            );
         }
 
         // Active vocal second half: Mid 1950 Hz drops >= 1.5 dB while Side 1950 Hz stays < 0.05 dB delta.
@@ -1319,7 +1331,11 @@ mod tests {
             for i in start..end {
                 let l = f64::from(buf[i * 2]);
                 let r = f64::from(buf[i * 2 + 1]);
-                let c = if is_side { 0.5 * (l - r) } else { 0.5 * (l + r) };
+                let c = if is_side {
+                    0.5 * (l - r)
+                } else {
+                    0.5 * (l + r)
+                };
                 sum_sq += c * c;
             }
             (sum_sq / (end - start) as f64).sqrt()
@@ -1421,7 +1437,15 @@ mod tests {
         let f25 = &batch.features_flat[25 * 171..26 * 171];
         let f75 = &batch.features_flat[75 * 171..76 * 171];
 
-        let expected_f25_v = [0.48076_f32, -0.75072, 0.67886, 0.97238, -0.99999, 0.48381, -0.00305];
+        let expected_f25_v = [
+            0.48076_f32,
+            -0.75072,
+            0.67886,
+            0.97238,
+            -0.99999,
+            0.48381,
+            -0.00305,
+        ];
         for (idx, &exp) in expected_f25_v.iter().enumerate() {
             let got = f25[64 + idx];
             assert!(
@@ -1445,8 +1469,16 @@ mod tests {
                 "f25 bgm scalar {idx} mismatch: got {got:.5} vs PyTorch {exp:.5}"
             );
         }
-        assert!((f25[71] - (-1.67985_f32)).abs() < 1e-3, "f25 bgm_mid_erb[0]={}", f25[71]);
-        assert!((f25[119] - (-2.0_f32)).abs() < 1e-3, "f25 bgm_side_erb[0]={}", f25[119]);
+        assert!(
+            (f25[71] - (-1.67985_f32)).abs() < 1e-3,
+            "f25 bgm_mid_erb[0]={}",
+            f25[71]
+        );
+        assert!(
+            (f25[119] - (-2.0_f32)).abs() < 1e-3,
+            "f25 bgm_side_erb[0]={}",
+            f25[119]
+        );
     }
 
     #[test]
@@ -1562,7 +1594,11 @@ mod tests {
             for i in start..end {
                 let l = f64::from(buf[i * 2]);
                 let r = f64::from(buf[i * 2 + 1]);
-                let c = if is_side { 0.5 * (l - r) } else { 0.5 * (l + r) };
+                let c = if is_side {
+                    0.5 * (l - r)
+                } else {
+                    0.5 * (l + r)
+                };
                 sum_sq += c * c;
             }
             (sum_sq / (end - start) as f64).sqrt()
@@ -1571,9 +1607,9 @@ mod tests {
         let e = len - SR as usize / 2;
         let mid_drop_db =
             20.0 * (ch_rms(&bgm, s, e, false) / ch_rms(&carved, s, e, false).max(1e-12)).log10();
-        let side_delta_db =
-            (20.0 * (ch_rms(&bgm, s, e, true) / ch_rms(&carved, s, e, true).max(1e-12)).log10())
-                .abs();
+        let side_delta_db = (20.0
+            * (ch_rms(&bgm, s, e, true) / ch_rms(&carved, s, e, true).max(1e-12)).log10())
+        .abs();
         assert!(
             mid_drop_db >= 2.0,
             "expected VoxGlue BGM Mid 1950 Hz drop >= 2.0 dB, got {mid_drop_db:.2} dB"
@@ -1702,46 +1738,71 @@ mod tests {
         let y_tr = apply_transient_shaper_v5(&x, 0.45);
         let y_ex = apply_harmonic_exciter_v5(&x, 0.42);
 
-        let check_golden = |name: &str, got: &[f64], exp_rms: f64, exp_peak: f64, exp_vals: [f64; 7]| {
-            let rms = (got.iter().map(|v| v * v).sum::<f64>() / got.len() as f64).sqrt();
-            let peak = got.iter().map(|v| v.abs()).fold(0.0_f64, f64::max);
-            assert!(
-                (rms - exp_rms).abs() < 1e-4,
-                "{name} rms mismatch: got={rms:.8} exp={exp_rms:.8}"
-            );
-            assert!(
-                (peak - exp_peak).abs() < 1e-4,
-                "{name} peak mismatch: got={peak:.8} exp={exp_peak:.8}"
-            );
-            for (k, (&idx, &ev)) in idxs.iter().zip(exp_vals.iter()).enumerate() {
-                let gv = got[idx];
+        let check_golden =
+            |name: &str, got: &[f64], exp_rms: f64, exp_peak: f64, exp_vals: [f64; 7]| {
+                let rms = (got.iter().map(|v| v * v).sum::<f64>() / got.len() as f64).sqrt();
+                let peak = got.iter().map(|v| v.abs()).fold(0.0_f64, f64::max);
                 assert!(
-                    (gv - ev).abs() < 1e-4,
-                    "{name} sample[{k}] (idx={idx}) mismatch: got={gv:.8} exp={ev:.8}"
+                    (rms - exp_rms).abs() < 1e-4,
+                    "{name} rms mismatch: got={rms:.8} exp={exp_rms:.8}"
                 );
-            }
-        };
+                assert!(
+                    (peak - exp_peak).abs() < 1e-4,
+                    "{name} peak mismatch: got={peak:.8} exp={exp_peak:.8}"
+                );
+                for (k, (&idx, &ev)) in idxs.iter().zip(exp_vals.iter()).enumerate() {
+                    let gv = got[idx];
+                    assert!(
+                        (gv - ev).abs() < 1e-4,
+                        "{name} sample[{k}] (idx={idx}) mismatch: got={gv:.8} exp={ev:.8}"
+                    );
+                }
+            };
 
         check_golden(
             "deesser_v5",
             &y_de,
             0.07448626,
             0.31391227,
-            [0.00664962, -0.00659180, 0.08594390, -0.00346866, 0.00965856, 0.00437211, -0.11732832],
+            [
+                0.00664962,
+                -0.00659180,
+                0.08594390,
+                -0.00346866,
+                0.00965856,
+                0.00437211,
+                -0.11732832,
+            ],
         );
         check_golden(
             "transient_v5",
             &y_tr,
             0.08782898,
             0.38175198,
-            [0.00705203, -0.00819935, 0.10062730, -0.00278791, 0.00776785, 0.00437567, -0.14235553],
+            [
+                0.00705203,
+                -0.00819935,
+                0.10062730,
+                -0.00278791,
+                0.00776785,
+                0.00437567,
+                -0.14235553,
+            ],
         );
         check_golden(
             "exciter_v5",
             &y_ex,
             0.07761475,
             0.32910043,
-            [0.00660764, 0.00095258, 0.08857305, -0.00377758, 0.01041766, 0.00337697, -0.10091345],
+            [
+                0.00660764,
+                0.00095258,
+                0.08857305,
+                -0.00377758,
+                0.01041766,
+                0.00337697,
+                -0.10091345,
+            ],
         );
 
         // 3. ±12 dB 1-homogeneity (scale covariance) across all three Console v5 nonlinear modules

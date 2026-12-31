@@ -34,7 +34,7 @@ struct MacAccompanimentSection: View {
     }
 
     var body: some View {
-        let isSep = store.isSeparating(projectID: project.projectId)
+        let isSep = store.isSeparating(projectID: project.instanceKey)
         let isSolo = store.soloTrack == .bgm
         let isMuted = store.mixBgmMuted
         let isAudible = (store.soloTrack == .none) ? !isMuted : isSolo
@@ -157,9 +157,9 @@ struct MacAccompanimentSection: View {
 
     @ViewBuilder
     private var bgmDetailsContent: some View {
-        let isSep = store.isSeparating(projectID: project.projectId)
-        let isProcessingThis = store.isProcessing(projectID: project.projectId)
-        let isExportingThis = store.exportingProjectID == project.projectId
+        let isSep = store.isSeparating(projectID: project.instanceKey)
+        let isProcessingThis = store.isProcessing(projectID: project.instanceKey)
+        let isExportingThis = store.exportingProjectID == project.instanceKey
 
         Group {
             if project.hasBgmInstrumental {

@@ -33,6 +33,9 @@ extern "C" {
 #define SINGEE_RT_MAX_FRAMES 4096u
 #define SINGEE_RT_FEEDBACK_THRESHOLD 0.94f
 #define SINGEE_RT_FEEDBACK_CONSECUTIVE_LIMIT 960u
+#define SINGEE_RT_FEEDBACK_CLIP_STEP 4u
+#define SINGEE_RT_FEEDBACK_DECAY_STEP 1u
+#define SINGEE_RT_FEEDBACK_SCORE_LIMIT (SINGEE_RT_FEEDBACK_CONSECUTIVE_LIMIT * SINGEE_RT_FEEDBACK_CLIP_STEP)
 #define SINGEE_RT_SILENT_THRESHOLD 1e-6f
 #define SINGEE_RT_SILENT_WARNING_FRAMES (48000u * 2u)
 #define SINGEE_RT_GAIN_SMOOTH_COEFF 0.0026f
@@ -44,6 +47,10 @@ extern "C" {
 #define SINGEE_RT_NUM_ALLPASS 2u
 #define SINGEE_RT_COMB_MAX_LEN 1664u
 #define SINGEE_RT_ALLPASS_MAX_LEN 592u
+
+// Bitmask flags for atomic transport_flags (single-load block-boundary visibility).
+#define SINGEE_RT_TRANSPORT_RECORDING (1u << 0)
+#define SINGEE_RT_TRANSPORT_FILE_PLAYBACK (1u << 1)
 
 // Lock-free, wait-free single-producer / single-consumer float ring buffer.
 typedef struct SingeeRTSpscRing {
@@ -160,6 +167,7 @@ typedef struct SingeeRTContext {
     _Atomic uint32_t reverb_enabled;
     _Atomic uint32_t managed_mix_active;
     _Atomic uint32_t recording_active;
+    _Atomic uint32_t transport_flags;
     _Atomic uint32_t emergency_muted;
     _Atomic uint32_t fade_gain_target_bits;
     _Atomic uint32_t vocal_monitor_gain_bits;
@@ -288,6 +296,18 @@ void singee_rt_ctx_set_file_playback_active(
     SingeeRTContext * SINGEE_RT_NULLABLE ctx,
     bool active,
     uint64_t start_frame
+);
+// Atomically arms recording (and optional file accompaniment playback from `file_start_frame`)
+// so playback cursor and capture become active on the exact same output callback block boundary.
+void singee_rt_ctx_begin_recording(
+    SingeeRTContext * SINGEE_RT_NULLABLE ctx,
+    bool start_file_playback,
+    uint64_t file_start_frame
+);
+// Atomically disarms recording (and optionally file accompaniment playback).
+void singee_rt_ctx_end_recording(
+    SingeeRTContext * SINGEE_RT_NULLABLE ctx,
+    bool stop_file_playback
 );
 
 // Telemetry & stream timing reads (safe while IO is running).

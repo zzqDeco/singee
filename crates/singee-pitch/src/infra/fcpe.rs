@@ -157,7 +157,9 @@ pub fn extract_fcpe_mel_windows(
     data.fill(log_floor);
     for w in 0..window_count {
         let src_start = w * FCPE_STRIDE_FRAMES;
-        let valid = target_frames.saturating_sub(src_start).min(FCPE_WINDOW_FRAMES);
+        let valid = target_frames
+            .saturating_sub(src_start)
+            .min(FCPE_WINDOW_FRAMES);
         let src_off = src_start * FCPE_MEL_BINS;
         let dst_off = w * FCPE_WINDOW_FRAMES * FCPE_MEL_BINS;
         data[dst_off..dst_off + valid * FCPE_MEL_BINS]
@@ -231,7 +233,11 @@ pub fn decode_fcpe_windows(
             let src = &probs_flat[w_off + lt * FCPE_OUT_BINS..w_off + (lt + 1) * FCPE_OUT_BINS];
             let dst = &mut stitched[gt * FCPE_OUT_BINS..(gt + 1) * FCPE_OUT_BINS];
             for (d, &s) in dst.iter_mut().zip(src.iter()) {
-                let clean = if s.is_finite() { s.clamp(0.0, 1.0) } else { 0.0 };
+                let clean = if s.is_finite() {
+                    s.clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
                 *d += clean * weight;
             }
         }
@@ -267,7 +273,8 @@ pub fn decode_fcpe_windows(
             let mut num = 0.0_f64;
             let mut den = 0.0_f64;
             for delta in -4_isize..=4_isize {
-                let idx = (max_idx as isize + delta).clamp(0, (FCPE_OUT_BINS - 1) as isize) as usize;
+                let idx =
+                    (max_idx as isize + delta).clamp(0, (FCPE_OUT_BINS - 1) as isize) as usize;
                 let p = f64::from((row[idx] * inv_w).max(0.0));
                 num += cent_table[idx] * p;
                 den += p;
@@ -374,7 +381,13 @@ fn resample_to_16k(mono: &[f32], sample_rate_hz: u32) -> Vec<f32> {
     if sample_rate_hz == FCPE_SAMPLE_RATE_HZ {
         return mono
             .iter()
-            .map(|&s| if s.is_finite() { s.clamp(-1.0, 1.0) } else { 0.0 })
+            .map(|&s| {
+                if s.is_finite() {
+                    s.clamp(-1.0, 1.0)
+                } else {
+                    0.0
+                }
+            })
             .collect();
     }
     if sample_rate_hz == 48_000 {
@@ -395,7 +408,11 @@ fn resample_to_16k(mono: &[f32], sample_rate_hz: u32) -> Vec<f32> {
             *slot = v as f32;
             sum += v;
         }
-        let inv = if sum.abs() > 1e-12 { (1.0 / sum) as f32 } else { 1.0 };
+        let inv = if sum.abs() > 1e-12 {
+            (1.0 / sum) as f32
+        } else {
+            1.0
+        };
         for slot in &mut kernel {
             *slot *= inv;
         }
@@ -484,9 +501,14 @@ mod tests {
             probs[base..base + FCPE_OUT_BINS].fill(0.001);
         }
 
-        let frames =
-            decode_fcpe_windows(&probs, window_count, total_frames, 10.0, FCPE_VOICED_THRESHOLD)
-                .expect("decode succeeds");
+        let frames = decode_fcpe_windows(
+            &probs,
+            window_count,
+            total_frames,
+            10.0,
+            FCPE_VOICED_THRESHOLD,
+        )
+        .expect("decode succeeds");
         assert_eq!(frames.len(), total_frames);
         for &idx in &[10_usize, 500, 925, 950, 980, 1020] {
             let hz = f64::from(frames[idx].frequency_hz);

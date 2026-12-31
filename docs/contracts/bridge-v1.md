@@ -25,7 +25,7 @@ The control plane crosses between SwiftUI (`apps/Singee`) and the Rust compositi
 - `AlignmentInputs { mode, input_latency_ms, output_latency_ms, tap_to_mix_latency_ms, stream_start_delta_ms }`
 - `ProjectSummary { project_id, bundle_path, created_at, sample_rate_hz, accompaniment_mode, alignment_offset_ms, has_bgm, vocal_gain_db, bgm_gain_db, vocal_duration_ms, bgm_duration_ms, original_vocal_mix, use_clean_vocal, has_bgm_instrumental, has_clean_vocal, display_name: Option<String>, use_polished_vocal, has_polished_vocal, polish_config, trim_start_ms, trim_end_ms }`
 - `ExportRequest { vocal_gain_db, bgm_gain_db, alignment_offset_ms, include_bgm, original_vocal_mix, use_clean_vocal, use_polished_vocal, trim_start_ms, trim_end_ms }`
-- `ExportResult { output_frames, duration_ms, peak_linear, sample_rate_hz }`
+- `ExportResult { output_frames, duration_ms, peak_linear, true_peak_linear, sample_rate_hz }`
 
 ### Objects
 - `TakeRecorder` (non-RT bundle writer; never overwrites an existing `<project_id>.singee` bundle):

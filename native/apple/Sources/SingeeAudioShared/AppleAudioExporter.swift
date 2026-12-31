@@ -11,13 +11,19 @@ public enum AppleAudioExporter: Sendable {
     }
 
     /// Transcodes a WAV file to a 48 kHz stereo AAC `.m4a` file using `ExtAudioFile`,
-    /// writing to a sibling `.tmp` file, calling `fsync`, and atomically replacing `outputURL`.
+    /// writing to a short fixed-length unique sibling temp file, calling `fsync`, and
+    /// atomically replacing `outputURL` via POSIX `rename(2)` so any existing file stays
+    /// intact on failure and near-`NAME_MAX` output names succeed cleanly.
     public static func transcodeWavToM4A(
         wavURL: URL,
         outputURL: URL,
         sampleRateHz: Double = 48_000,
         bitRate: Int = 256_000
     ) throws {
+        if isInsideSingeeBundle(outputURL) {
+            throw ExportError.extAudioFileFailure(OSStatus(EINVAL))
+        }
+
         var inFile: ExtAudioFileRef?
         let openStatus = ExtAudioFileOpenURL(wavURL as CFURL, &inFile)
         guard openStatus == noErr, let sourceFile = inFile else {
@@ -70,8 +76,9 @@ public enum AppleAudioExporter: Sendable {
 
         let destinationDir = outputURL.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: destinationDir, withIntermediateDirectories: true)
+        // Compact 50-byte unique temp filename avoids exceeding 255-byte NAME_MAX when outputURL is long.
         let tmpURL = destinationDir.appendingPathComponent(
-            ".\(outputURL.lastPathComponent).\(UUID().uuidString).tmp"
+            ".singee-m4a-\(UUID().uuidString).m4a"
         )
         var outFile: ExtAudioFileRef?
         var committed = false
@@ -196,12 +203,46 @@ public enum AppleAudioExporter: Sendable {
             _ = Darwin.close(fd)
         }
 
-        if FileManager.default.fileExists(atPath: outputURL.path) {
-            _ = try FileManager.default.replaceItemAt(outputURL, withItemAt: tmpURL)
-        } else {
-            try FileManager.default.moveItem(at: tmpURL, to: outputURL)
+        if Darwin.rename(tmpURL.path, outputURL.path) != 0 {
+            throw ExportError.extAudioFileFailure(OSStatus(Darwin.errno))
+        }
+        let dirFD = Darwin.open(destinationDir.path, O_RDONLY)
+        if dirFD >= 0 {
+            _ = Darwin.fsync(dirFD)
+            _ = Darwin.close(dirFD)
         }
         committed = true
+    }
+
+    /// Returns `true` if any component of `url` (or its deepest existing canonicalized ancestor)
+    /// lies inside a `.singee` project bundle directory (ASCII case-insensitive).
+    public static func isInsideSingeeBundle(_ url: URL) -> Bool {
+        func hasSingeeComponent(_ target: URL) -> Bool {
+            target.pathComponents.contains { comp in
+                (comp as NSString).pathExtension.caseInsensitiveCompare("singee") == .orderedSame
+            }
+        }
+        if hasSingeeComponent(url) {
+            return true
+        }
+        let fm = FileManager.default
+        var cursor = url
+        while true {
+            let p = cursor.path(percentEncoded: false)
+            if fm.fileExists(atPath: p) {
+                let resolved = cursor.resolvingSymlinksInPath()
+                if hasSingeeComponent(resolved) {
+                    return true
+                }
+                break
+            }
+            let parent = cursor.deletingLastPathComponent()
+            if parent.path == cursor.path {
+                break
+            }
+            cursor = parent
+        }
+        return false
     }
 
     private static func interleavedStereoFloatASBD(sampleRateHz: Double) -> AudioStreamBasicDescription {

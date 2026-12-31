@@ -214,11 +214,13 @@ pub fn compute_pitch_curve_v2(
             } else {
                 1.0
             };
-            let sib = params
-                .sibilant_prob
-                .get(i)
-                .copied()
-                .map_or(0.0, |v| if v.is_finite() { v.clamp(0.0, 1.0) } else { 0.0 });
+            let sib = params.sibilant_prob.get(i).copied().map_or(0.0, |v| {
+                if v.is_finite() {
+                    v.clamp(0.0, 1.0)
+                } else {
+                    0.0
+                }
+            });
             let sib_fade = 1.0 - 0.85 * sib;
             let eff_env = attack_env * slope_gain[j] * sib_fade;
 

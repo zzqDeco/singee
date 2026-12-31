@@ -1145,14 +1145,16 @@ public struct ExportResult: Equatable, Hashable {
     public var outputFrames: UInt64
     public var durationMs: UInt64
     public var peakLinear: Float
+    public var truePeakLinear: Float
     public var sampleRateHz: UInt32
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(outputFrames: UInt64, durationMs: UInt64, peakLinear: Float, sampleRateHz: UInt32) {
+    public init(outputFrames: UInt64, durationMs: UInt64, peakLinear: Float, truePeakLinear: Float, sampleRateHz: UInt32) {
         self.outputFrames = outputFrames
         self.durationMs = durationMs
         self.peakLinear = peakLinear
+        self.truePeakLinear = truePeakLinear
         self.sampleRateHz = sampleRateHz
     }
 
@@ -1175,6 +1177,7 @@ public struct FfiConverterTypeExportResult: FfiConverterRustBuffer {
                 outputFrames: FfiConverterUInt64.read(from: &buf), 
                 durationMs: FfiConverterUInt64.read(from: &buf), 
                 peakLinear: FfiConverterFloat.read(from: &buf), 
+                truePeakLinear: FfiConverterFloat.read(from: &buf), 
                 sampleRateHz: FfiConverterUInt32.read(from: &buf)
         )
     }
@@ -1183,6 +1186,7 @@ public struct FfiConverterTypeExportResult: FfiConverterRustBuffer {
         FfiConverterUInt64.write(value.outputFrames, into: &buf)
         FfiConverterUInt64.write(value.durationMs, into: &buf)
         FfiConverterFloat.write(value.peakLinear, into: &buf)
+        FfiConverterFloat.write(value.truePeakLinear, into: &buf)
         FfiConverterUInt32.write(value.sampleRateHz, into: &buf)
     }
 }

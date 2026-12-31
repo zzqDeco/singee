@@ -166,7 +166,9 @@ final class IOSSessionStore {
     @ObservationIgnored private var pendingStartRecordingAfterBroadcast = false
     @ObservationIgnored private var trimSaveDebounceTask: Task<Void, Never>?
     @ObservationIgnored private var vinylExportTask: Task<Void, Never>?
-    private var lastExportSummary: (format: IOSExportFormat, durationMs: UInt64, peakLinear: Float)?
+    @ObservationIgnored private let polishGenerationTracker = ApplePolishGenerationTracker()
+    private var lastExportSummary: (format: IOSExportFormat, durationMs: UInt64, peakLinear: Float, truePeakLinear: Float)?
+    private(set) var isPlayerReady = false
 
     // MARK: - Navigation & Banners
 
@@ -697,7 +699,8 @@ final class IOSSessionStore {
             lastExportNotice = Self.formatExportCompletedNotice(
                 format: summary.format,
                 durationMs: summary.durationMs,
-                peakLinear: summary.peakLinear
+                peakLinear: summary.peakLinear,
+                truePeakLinear: summary.truePeakLinear
             )
         }
     }
@@ -1406,6 +1409,7 @@ final class IOSSessionStore {
 
         guard let project = selectedProject else {
             mixPlayer.unload()
+            isPlayerReady = false
             mixOriginalVocalMix = 1.0
             mixUseCleanVocal = false
             mixTrimStartSec = 0
@@ -1453,6 +1457,7 @@ final class IOSSessionStore {
                 mixGlue: bgmTracks.mixGlue
             )
             applyMixGainsToPlayer()
+            isPlayerReady = true
             let fallbackDuration = Double(max(project.vocalDurationMs, project.bgmDurationMs)) / 1_000.0
             playbackDuration = mixPlayer.duration > 0 ? mixPlayer.duration : fallbackDuration
             if preservePosition {
@@ -1476,8 +1481,11 @@ final class IOSSessionStore {
             }
             return true
         } catch {
+            mixPlayer.unload()
+            isPlayerReady = false
             isPlaying = false
             playbackTime = 0
+            playbackDuration = 0
             setError(L10n.tr("ios.error.load_preview_tracks_failed"))
             return false
         }
@@ -2011,7 +2019,7 @@ final class IOSSessionStore {
 
         alignmentDebounceTask?.cancel()
         alignmentDebounceTask = nil
-        if mixPlayer.duration <= 0 {
+        if !isPlayerReady || mixPlayer.duration <= 0 {
             guard loadSelectedProjectIntoPlayer() else { return }
         }
         applyMixGainsToPlayer()
@@ -2032,7 +2040,7 @@ final class IOSSessionStore {
     }
 
     func seekPlayback(to seconds: Double) {
-        guard selectedProject != nil else { return }
+        guard selectedProject != nil, isPlayerReady, mixPlayer.duration > 0 else { return }
         let maxDuration = max(mixPlayer.duration, playbackDuration)
         let clamped = seconds.isFinite ? Self.clamp(seconds, min: 0, max: maxDuration) : 0
         mixPlayer.seek(to: clamped)
@@ -2172,11 +2180,17 @@ final class IOSSessionStore {
                 }
             }.value
 
-            lastExportSummary = (format: format, durationMs: result.durationMs, peakLinear: result.peakLinear)
+            lastExportSummary = (
+                format: format,
+                durationMs: result.durationMs,
+                peakLinear: result.peakLinear,
+                truePeakLinear: result.truePeakLinear
+            )
             lastExportNotice = Self.formatExportCompletedNotice(
                 format: format,
                 durationMs: result.durationMs,
-                peakLinear: result.peakLinear
+                peakLinear: result.peakLinear,
+                truePeakLinear: result.truePeakLinear
             )
             lastExportedFileURL = destinationURL
             feedback.resolve(issueID: FeedbackIssueID.exportFailed)
@@ -2766,7 +2780,8 @@ final class IOSSessionStore {
     }
 
     func cancelAllAIForSelectedProject() {
-        guard let projectID = selectedProjectID else { return }
+        guard let project = selectedProject else { return }
+        let projectID = project.projectId
         pendingAutoEchoProjectIDs.remove(projectID)
         pendingAutoPolishProjectIDs.remove(projectID)
         if separatingProjectID == projectID {
@@ -2775,7 +2790,8 @@ final class IOSSessionStore {
         if echoProjectID == projectID {
             echoTask?.cancel()
         }
-        if polishingProjectID == projectID {
+        if polishingProjectID == projectID || activePolishJobID != nil {
+            polishGenerationTracker.bump(bundlePath: project.bundlePath)
             polishTask?.cancel()
         }
     }
@@ -3482,7 +3498,8 @@ final class IOSSessionStore {
         guard let project = selectedProject else { return }
         polishDebounceTask?.cancel()
         polishDebounceTask = nil
-        if polishingProjectID == project.projectId {
+        polishGenerationTracker.bump(bundlePath: project.bundlePath)
+        if polishingProjectID == project.projectId || activePolishJobID != nil {
             polishTask?.cancel()
         }
         var next = polishConfig
@@ -3507,7 +3524,8 @@ final class IOSSessionStore {
     }
 
     func applyPolishPreset(_ preset: SingeeCore.VocalPolishPreset, autoBalanceIfDefault: Bool = false) {
-        guard selectedProject != nil else { return }
+        guard let project = selectedProject else { return }
+        polishGenerationTracker.bump(bundlePath: project.bundlePath)
         var next = SingeeCore.presetDefaultVocalPolishConfig(preset: preset)
         next.enabled = true
         next.keyRoot = polishConfig.keyRoot
@@ -3521,6 +3539,7 @@ final class IOSSessionStore {
 
     func updatePolishKey(root: UInt8?, scale: SingeeCore.MusicalScale, manual: Bool) {
         guard let project = selectedProject else { return }
+        polishGenerationTracker.bump(bundlePath: project.bundlePath)
         var next = polishConfig
         next.keyRoot = root.map { $0 % 12 }
         next.scale = scale
@@ -3775,6 +3794,8 @@ final class IOSSessionStore {
         let voxglueRunner = voxglueEngine
         let inferenceGate = coreAIGate
         let jobID = UUID()
+        let generationTracker = polishGenerationTracker
+        let jobGeneration = generationTracker.bump(bundlePath: bundlePath)
 
         polishingProjectID = projectID
         activePolishJobID = jobID
@@ -3802,13 +3823,19 @@ final class IOSSessionStore {
                     voxtuneRunner: voxtuneRunner,
                     voxgluePack: voxgluePack,
                     voxglueRunner: voxglueRunner,
-                    inferenceGate: inferenceGate
+                    inferenceGate: inferenceGate,
+                    isStale: {
+                        generationTracker.current(bundlePath: bundlePath) != jobGeneration
+                    }
                 )
                 let result = output.result
                 let analysis = output.analysis
                 let usedVoxGlue = output.usedVoxGlue
                 try Task.checkCancellation()
-                guard let self, self.activePolishJobID == jobID else { return }
+                guard let self,
+                      self.activePolishJobID == jobID,
+                      self.polishGenerationTracker.current(bundlePath: bundlePath) == jobGeneration
+                else { return }
 
                 if let analysis {
                     self.musicAnalysisCache[projectID] = analysis
@@ -3854,10 +3881,16 @@ final class IOSSessionStore {
             } catch is CancellationError {
                 return
             } catch let error as SingeeCore.BridgeError {
-                guard let self, self.activePolishJobID == jobID else { return }
+                guard let self,
+                      self.activePolishJobID == jobID,
+                      self.polishGenerationTracker.current(bundlePath: bundlePath) == jobGeneration
+                else { return }
                 self.setError(L10n.fmt("feedback.issue.polish_render_detail", Self.describeBridgeError(error)))
             } catch {
-                guard let self, self.activePolishJobID == jobID else { return }
+                guard let self,
+                      self.activePolishJobID == jobID,
+                      self.polishGenerationTracker.current(bundlePath: bundlePath) == jobGeneration
+                else { return }
                 self.setError(L10n.tr("feedback.issue.polish_render_failed"))
             }
         }
@@ -3968,9 +4001,14 @@ final class IOSSessionStore {
     static func formatExportCompletedNotice(
         format: IOSExportFormat,
         durationMs: UInt64,
-        peakLinear: Float
+        peakLinear: Float,
+        truePeakLinear: Float? = nil
     ) -> String {
-        let peakText = formatPeakDbfs(peakLinear)
+        let peakText: String = if let truePeakLinear {
+            "\(formatPeakDbfs(peakLinear)) / \(formatTruePeakDbtp(truePeakLinear))"
+        } else {
+            formatPeakDbfs(peakLinear)
+        }
         let durationText = formatDuration(ms: durationMs)
         return L10n.fmt("ios.export.completed_notice", format.shortLabel, durationText, peakText)
     }
@@ -4023,6 +4061,11 @@ final class IOSSessionStore {
     static func formatPeakDbfs(_ linear: Float) -> String {
         guard linear > 0.00001 else { return "-∞ dBFS" }
         return String(format: "%.1f dBFS", 20.0 * log10(Double(linear)))
+    }
+
+    static func formatTruePeakDbtp(_ linear: Float) -> String {
+        guard linear > 0.00001 else { return "-∞ dBTP" }
+        return String(format: "%.1f dBTP", 20.0 * log10(Double(linear)))
     }
 
     private static func cleanupStaleAecTempFiles(in renderCacheURL: URL) {

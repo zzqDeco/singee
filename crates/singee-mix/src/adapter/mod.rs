@@ -6,10 +6,11 @@ pub use crate::domain::{
     DenoiserPort, GainSettings, MixError, RoomPurifierPort, VOXGLUE_V4_BGM_CUT_BANDS,
     VOXGLUE_V4_FEATURE_DIM, VOXGLUE_V4_GLOBAL_PARAMS, VOXGLUE_V4_HOP_LENGTH,
     VOXGLUE_V4_OVERLAP_FRAMES, VOXGLUE_V4_SAMPLE_RATE_HZ, VOXGLUE_V4_VOCAL_EQ_BANDS,
-    VOXGLUE_V4_VOCAL_EQ_FRAMES, VOXGLUE_V4_WINDOW_FRAMES, VOXGLUE_V5_GLOBAL_PARAMS, VocalChainPreset, VocalChainV2Params,
-    VocalPitchTelemetry, VocalPolishChainParams, VocalPolishPort, VocalPolishV2Port,
-    VoxGlueConsoleOutput, VoxGlueConsolePort, VoxGlueCurvePredictions, VoxGlueRenderControls,
-    VoxGlueWindowBatch, compute_active_rms, compute_auto_balance, compute_glued_auto_balance,
+    VOXGLUE_V4_VOCAL_EQ_FRAMES, VOXGLUE_V4_WINDOW_FRAMES, VOXGLUE_V5_GLOBAL_PARAMS,
+    VocalChainPreset, VocalChainV2Params, VocalPitchTelemetry, VocalPolishChainParams,
+    VocalPolishPort, VocalPolishV2Port, VoxGlueConsoleOutput, VoxGlueConsolePort,
+    VoxGlueCurvePredictions, VoxGlueRenderControls, VoxGlueWindowBatch, compute_active_rms,
+    compute_auto_balance, compute_glued_auto_balance,
 };
 use singee_core_shared::errors::SafeError;
 
@@ -62,7 +63,14 @@ pub fn polish_vocal_glued(
     telemetry: Option<&VocalPitchTelemetry<'_>>,
     bgm_context: Option<&AccompanimentGlueContext<'_>>,
 ) -> Result<Vec<f32>, SafeError> {
-    app::polish_vocal_glued(processor, input, sample_rate_hz, params, telemetry, bgm_context)
+    app::polish_vocal_glued(
+        processor,
+        input,
+        sample_rate_hz,
+        params,
+        telemetry,
+        bgm_context,
+    )
 }
 
 /// Dynamically carves a transparent Mid-channel vocal pocket on stereo accompaniment PCM.

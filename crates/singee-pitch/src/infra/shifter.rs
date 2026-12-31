@@ -207,7 +207,9 @@ impl FormantPreservingPitchShifter {
             let is_silent = frame_rms < SILENCE_REANCHOR_RMS;
 
             // Fast exact passthrough for silent or unvoiced-unity frames without phase jumps.
-            if is_silent || (is_unity_frame && !is_voiced) || (is_unity_frame && !prev_voiced_active)
+            if is_silent
+                || (is_unity_frame && !is_voiced)
+                || (is_unity_frame && !prev_voiced_active)
             {
                 if !is_silent && is_voiced {
                     self.fft.forward_f32(&mut re, &mut im);
@@ -331,8 +333,12 @@ impl FormantPreservingPitchShifter {
                         peak_mag = mv;
                     }
                 }
-                let val_left = ((h_int - 0.5) * bin_f0).round().clamp(1.0, (BINS - 1) as f32) as usize;
-                let val_right = ((h_int + 0.5) * bin_f0).round().clamp(1.0, (BINS - 1) as f32) as usize;
+                let val_left = ((h_int - 0.5) * bin_f0)
+                    .round()
+                    .clamp(1.0, (BINS - 1) as f32) as usize;
+                let val_right = ((h_int + 0.5) * bin_f0)
+                    .round()
+                    .clamp(1.0, (BINS - 1) as f32) as usize;
                 let valley_mag = 0.5 * (mag[val_left] + mag[val_right]) + LOG_MAG_FLOOR;
                 let snr = peak_mag / valley_mag;
                 let snr_w = ((snr - HARM_SNR_LOW) / (HARM_SNR_HIGH - HARM_SNR_LOW)).clamp(0.0, 1.0);
@@ -399,11 +405,13 @@ impl FormantPreservingPitchShifter {
             if !prev_synth_valid || !prev_voiced_active {
                 master_epoch_phase = psi0_in;
             } else {
-                master_epoch_phase =
-                    principal_arg(master_epoch_phase + TAU_F32 * f0_inst * ratio * hop_f32 / sr_f32);
+                master_epoch_phase = principal_arg(
+                    master_epoch_phase + TAU_F32 * f0_inst * ratio * hop_f32 / sr_f32,
+                );
                 let dist_unity = (ratio - 1.0).abs();
                 if dist_unity < EPOCH_LOCK_BAND_EPS {
-                    let alpha_lock = EPOCH_LOCK_ALPHA_MAX * (1.0 - dist_unity / EPOCH_LOCK_BAND_EPS);
+                    let alpha_lock =
+                        EPOCH_LOCK_ALPHA_MAX * (1.0 - dist_unity / EPOCH_LOCK_BAND_EPS);
                     master_epoch_phase = principal_arg(
                         master_epoch_phase
                             + alpha_lock * principal_arg(psi0_in - master_epoch_phase),
@@ -458,7 +466,8 @@ impl FormantPreservingPitchShifter {
                     let p_phase = phase[src_p_int];
                     for (k, slot) in out_harm_phase.iter_mut().enumerate().take(hi).skip(lo) {
                         let src_k = (src_p_int as isize + (k as isize - p as isize))
-                            .clamp(0, (BINS - 1) as isize) as usize;
+                            .clamp(0, (BINS - 1) as isize)
+                            as usize;
                         *slot = principal_arg(synth_p + principal_arg(phase[src_k] - p_phase));
                     }
                 }
@@ -515,7 +524,8 @@ impl FormantPreservingPitchShifter {
                 _ => 1.0,
             };
             let unvoiced = has_f0_track && f0 == 0.0;
-            let unity = (r - 1.0).abs() < UNITY_REANCHOR_EPS && (fr - 1.0).abs() < UNITY_REANCHOR_EPS;
+            let unity =
+                (r - 1.0).abs() < UNITY_REANCHOR_EPS && (fr - 1.0).abs() < UNITY_REANCHOR_EPS;
             if unvoiced && unity { 1.0 } else { 0.0 }
         };
 

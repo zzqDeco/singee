@@ -329,6 +329,7 @@
 "mac.err.calibration_failed_reason" = "Kalibrierung fehlgeschlagen: {0} (prüfen Sie, ob der Lautsprecher nicht stumm ist, und bleiben Sie ruhig).";
 "mac.err.calibration_mic_denied" = "Mikrofonberechtigung fehlt. Erlauben Sie Singee den Mikrofonzugriff in den Systemeinstellungen.";
 "mac.err.calibration_no_devices" = "Kein gültiger Lautsprecher oder kein gültiges Mikrofon erkannt.";
+"mac.err.calibration_restore_file_failed" = "Die Kalibrierung wurde beendet und das Testsignal entfernt, aber die vorherige Begleitdatei konnte nicht wiederhergestellt werden. Bitte wählen Sie die Datei erneut aus.";
 "mac.err.clean_vocal_cache_clear_failed" = "Clean-Vocal-Cache konnte nicht gelöscht werden. Prüfen Sie die Dateirechte und versuchen Sie es erneut.";
 "mac.err.device_locked_while_recording" = "Audiogeräte können während der Aufnahme nicht gewechselt werden. Stoppen Sie zuerst die Aufnahme.";
 "mac.err.echo.generic" = "Die Stimmenextraktion konnte nicht abgeschlossen werden. Prüfen Sie den Speicherplatz oder versuchen Sie es erneut.";
@@ -380,6 +381,7 @@
 "mac.err.stem_file_load_failed_reason" = "KI-Gesangsentfernung abgeschlossen, aber das Laden des Instrumentals schlug fehl: {0}";
 "mac.err.stop_recording_before_monitor_off" = "Stoppen Sie die Aufnahme, bevor Sie das Monitoring beenden.";
 "mac.err.tap_target_locked_while_recording" = "Die Begleitungsquelle kann während der Aufnahme nicht geändert werden. Stoppen Sie zuerst die Aufnahme.";
+"mac.err.tap_target_missing" = "Die gewählte Begleitungs-App ist derzeit nicht aktiv. Öffnen Sie sie erneut oder wählen Sie manuell eine andere Quelle.";
 "mac.export.notice_summary" = "Exportiert · {0} · {1} · {2} kHz · Peak {3}";
 "mac.info.auto_balance_done" = "Pegel automatisch abgeglichen: Stimme {0}, Begleitung {1}.";
 "mac.info.calibration_cancelled" = "Akustik-Kalibrierung abgebrochen.";
