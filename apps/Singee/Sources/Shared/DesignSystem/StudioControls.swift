@@ -628,7 +628,11 @@ struct SlidingCapsuleSwitch<Option: Hashable & Sendable>: View {
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
+        #if os(macOS)
+        .padding(SingeeSpacing.xxs)
+        #else
         .padding(SingeeSpacing.xs)
+        #endif
         .background(SingeeColor.stageInset, in: Capsule())
         .overlay(
             Capsule()
@@ -752,7 +756,11 @@ struct AIStageStepperBar: View {
                 Button(L10n.tr("action.cancel")) {
                     onCancel()
                 }
+                #if os(macOS)
+                .buttonStyle(.singeeSecondary)
+                #else
                 .buttonStyle(.bordered)
+                #endif
                 .controlSize(.small)
                 #if os(iOS)
                 .frame(minWidth: 44, minHeight: 44)

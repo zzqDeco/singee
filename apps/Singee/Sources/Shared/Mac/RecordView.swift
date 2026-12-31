@@ -51,7 +51,7 @@ struct RecordView: View {
     // MARK: - 1. Minimal Top Context Pill Bar
 
     private var topContextBar: some View {
-        HStack(spacing: SingeeSpacing.s) {
+        HStack(alignment: .center, spacing: SingeeSpacing.s) {
             inputDevicePillMenu
             outputDevicePillMenu
             latencyBadge
@@ -66,17 +66,14 @@ struct RecordView: View {
 
             Spacer(minLength: SingeeSpacing.s)
 
-            Picker(L10n.tr("mac.record.mode_picker"), selection: modeBinding) {
-                ForEach(store.availableModes, id: \.self) { mode in
-                    Text(mode.compactSegmentTitle).tag(mode)
-                }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .controlSize(.small)
-            .fixedSize()
-            .disabled(store.isRecording)
-            .accessibilityIdentifier("picker-mode")
+            SlidingCapsuleSwitch(
+                options: store.availableModes.map { (title: $0.compactSegmentTitle, value: $0) },
+                selection: modeBinding,
+                accent: SingeeColor.brand,
+                isEnabled: !store.isRecording,
+                accessibilityId: "picker-mode"
+            )
+            .fixedSize(horizontal: true, vertical: false)
             .help(L10n.tr("mac.record.mode_picker_help"))
         }
     }
@@ -87,6 +84,17 @@ struct RecordView: View {
         let badgeKind: SingeeStatusBadge.Kind = isWarning ? .warning : .neutral
 
         return Menu {
+            Button {
+                store.selectSystemDefaultInput()
+            } label: {
+                let title = L10n.fmt("mac.device.follow_system_fmt", store.systemDefaultInputDeviceName)
+                if store.followsSystemDefaultInput {
+                    Label(title, systemImage: "checkmark")
+                } else {
+                    Text(title)
+                }
+            }
+            Divider()
             if store.inputDevices.isEmpty {
                 Text(L10n.tr("mac.record.no_mic_available"))
             } else {
@@ -94,7 +102,7 @@ struct RecordView: View {
                     Button {
                         store.selectInputDevice(device.id)
                     } label: {
-                        if store.selectedInputID == device.id {
+                        if !store.followsSystemDefaultInput && store.selectedInputID == device.id {
                             Label(deviceLabel(device), systemImage: "checkmark")
                         } else {
                             Text(deviceLabel(device))
@@ -148,6 +156,7 @@ struct RecordView: View {
         }
         .padding(.horizontal, SingeeSpacing.s)
         .padding(.vertical, SingeeSpacing.xs)
+        .frame(minHeight: 26)
         .background(kind.fillColor, in: Capsule())
         .overlay(
             Capsule()
@@ -163,12 +172,21 @@ struct RecordView: View {
         } else {
             "headphones"
         }
-        let isWarning = store.health.outputDevice == nil
-            || store.health.isBuiltInSpeakerOutput
-            || store.health.isBluetoothOutput
+        let isWarning = store.health.outputDevice == nil || store.health.isBluetoothOutput
         let badgeKind: SingeeStatusBadge.Kind = isWarning ? .warning : .neutral
 
         return Menu {
+            Button {
+                store.selectSystemDefaultOutput()
+            } label: {
+                let title = L10n.fmt("mac.device.follow_system_fmt", store.systemDefaultOutputDeviceName)
+                if store.followsSystemDefaultOutput {
+                    Label(title, systemImage: "checkmark")
+                } else {
+                    Text(title)
+                }
+            }
+            Divider()
             if store.outputDevices.isEmpty {
                 Text(L10n.tr("mac.record.no_output_available"))
             } else {
@@ -176,13 +194,27 @@ struct RecordView: View {
                     Button {
                         store.selectOutputDevice(device.id)
                     } label: {
-                        if store.selectedOutputID == device.id {
+                        if !store.followsSystemDefaultOutput && store.selectedOutputID == device.id {
                             Label(deviceLabel(device), systemImage: "checkmark")
                         } else {
                             Text(deviceLabel(device))
                         }
                     }
                 }
+            }
+            if store.health.isBuiltInSpeakerOutput {
+                Divider()
+                Button {
+                    store.showSpeakerCalibrationSheet = true
+                } label: {
+                    Label(
+                        store.activeAcousticProfile != nil
+                            ? L10n.tr("mac.record.menu.speaker_calibrated")
+                            : L10n.tr("mac.record.menu.speaker_calibrate"),
+                        systemImage: "waveform.and.mic"
+                    )
+                }
+                .disabled(store.isRecording || store.isBusyProcessingAudio)
             }
             Divider()
             Button {
@@ -262,7 +294,7 @@ struct RecordView: View {
     }
 
     private var systemTapContextStrip: some View {
-        HStack(spacing: SingeeSpacing.s) {
+        HStack(alignment: .center, spacing: SingeeSpacing.s) {
             SingeeTrackLabel(.bgm)
 
             Menu {
@@ -311,7 +343,12 @@ struct RecordView: View {
                 }
                 .padding(.horizontal, SingeeSpacing.s)
                 .padding(.vertical, SingeeSpacing.xs)
+                .frame(minHeight: 24)
                 .background(SingeeColor.stageInset, in: Capsule())
+                .overlay(
+                    Capsule()
+                        .strokeBorder(SingeeColor.stageBorder, lineWidth: 1)
+                )
             }
             .menuStyle(.button)
             .menuIndicator(.hidden)
@@ -329,14 +366,6 @@ struct RecordView: View {
                     systemImage: "lock.fill"
                 )
             } else {
-                SingeeStatusBadge(
-                    store.selectedMode.compactSegmentTitle,
-                    kind: .neutral,
-                    systemImage: store.selectedMode == .systemManagedMix
-                        ? "slider.horizontal.3"
-                        : "arrow.triangle.branch"
-                )
-
                 Text(
                     store.selectedMode == .systemManagedMix
                         ? L10n.tr("mac.record.tap.hint_managed")
@@ -347,13 +376,14 @@ struct RecordView: View {
                 .lineLimit(1)
             }
         }
-        .padding(.horizontal, SingeeSpacing.m)
-        .padding(.vertical, SingeeSpacing.s)
+        .padding(.horizontal, SingeeSpacing.l)
+        .padding(.vertical, SingeeSpacing.xs)
         .background(SingeeColor.stageSurface, in: Capsule())
         .overlay(
             Capsule()
                 .strokeBorder(SingeeColor.stageBorder, lineWidth: 1)
         )
+        .compositingGroup()
     }
 
     private var filePlaybackStrip: some View {
@@ -396,7 +426,7 @@ struct RecordView: View {
                             Button(L10n.tr("mac.record.file.restore_original")) {
                                 store.restoreOriginalLoadedFile()
                             }
-                            .buttonStyle(.bordered)
+                            .buttonStyle(.singeeSecondary)
                             .controlSize(.small)
                             .disabled(store.isRecording)
                         } else {
@@ -415,7 +445,7 @@ struct RecordView: View {
                     Button(L10n.tr("action.change")) {
                         store.importAccompanimentFile()
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.singeeSecondary)
                     .controlSize(.small)
                     .disabled(store.isRecording || store.isSeparatingLoadedFile)
                 }
@@ -432,7 +462,7 @@ struct RecordView: View {
                         Button(L10n.tr("action.cancel")) {
                             store.cancelStemSeparation()
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.singeeSecondary)
                         .controlSize(.mini)
                     }
                     .frame(maxWidth: 640)
@@ -453,7 +483,7 @@ struct RecordView: View {
                     } label: {
                         Label(L10n.tr("mac.record.file.try_demo"), systemImage: "waveform.badge.plus")
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.singeeSecondary)
                     .controlSize(.regular)
                     .disabled(store.isRecording)
                     .accessibilityIdentifier("btn-try-demo-bgm")
@@ -498,49 +528,25 @@ struct RecordView: View {
                 Button(L10n.tr("mac.record.notice.open_system_settings")) {
                     store.openSystemAudioPrivacySettings()
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.singeeSecondary)
                 .controlSize(.small)
             }
-        } else if store.health.isBuiltInSpeakerOutput {
-            noticeStrip(
-                icon: "lock.shield.fill",
-                tint: SingeeColor.warning,
-                message: L10n.tr("mac.record.notice.speaker_locked")
-            ) {
-                Button(
-                    store.activeAcousticProfile != nil
-                        ? L10n.tr("mac.record.notice.calibrated")
-                        : L10n.tr("settings.calibration.action")
-                ) {
-                    store.showSpeakerCalibrationSheet = true
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .disabled(store.isRecording || store.isBusyProcessingAudio)
-                .accessibilityIdentifier("btn-record-speaker-calibrate")
-            }
-        } else if store.health.isBluetoothOutput || store.health.isBluetoothInput {
-            let btMessage: String = if store.health.isBluetoothOutput && store.health.isBluetoothInput {
-                L10n.tr("mac.record.notice.bt_both")
-            } else if store.health.isBluetoothOutput {
-                L10n.tr("mac.record.notice.bt_output")
-            } else {
-                L10n.tr("mac.record.notice.bt_input")
-            }
+        } else if store.health.isBluetoothInput, store.preferredNonBluetoothMic != nil {
+            let btMessage: String = store.health.isBluetoothOutput
+                ? L10n.tr("mac.record.notice.bt_both")
+                : L10n.tr("mac.record.notice.bt_input")
             noticeStrip(
                 icon: "wave.3.right",
                 tint: SingeeColor.warning,
                 message: btMessage
             ) {
-                if store.health.isBluetoothInput, store.preferredNonBluetoothMic != nil {
-                    Button(L10n.tr("mac.record.notice.switch_non_bt_mic")) {
-                        store.switchToPreferredNonBluetoothMic()
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .disabled(store.isRecording)
-                    .accessibilityIdentifier("btn-switch-non-bt-mic")
+                Button(L10n.tr("mac.record.notice.switch_non_bt_mic")) {
+                    store.switchToPreferredNonBluetoothMic()
                 }
+                .buttonStyle(.singeeSecondary)
+                .controlSize(.small)
+                .disabled(store.isRecording)
+                .accessibilityIdentifier("btn-switch-non-bt-mic")
             }
         }
     }
@@ -643,28 +649,57 @@ struct RecordView: View {
             )
 
         return HStack(alignment: .center, spacing: SingeeSpacing.l) {
-            // Left half: Ear-return toggle + compact popover tuning + Mic Check right-aligned next to center Record
-            HStack(alignment: .center, spacing: SingeeSpacing.m) {
+            // Left half: Ear-return toggle + compact popover tuning (or calm speaker note) + Mic Check right-aligned next to center Record
+            HStack(alignment: .center, spacing: SingeeSpacing.s) {
                 Toggle(L10n.tr("mac.record.transport.monitor_toggle"), isOn: monitorEnabledBinding)
                     .toggleStyle(.switch)
                     .controlSize(.small)
                     .fixedSize(horizontal: true, vertical: false)
                     .disabled(store.health.monitoringLockedOff)
                     .accessibilityIdentifier("toggle-monitor")
+                    .help(store.health.monitoringLockedOff ? L10n.tr("mac.record.notice.speaker_locked") : "")
 
-                Button {
-                    showVocalMonitorOptions.toggle()
-                } label: {
-                    Label(L10n.tr("mac.record.transport.monitor_tuning"), systemImage: "slider.horizontal.3")
+                if store.health.monitoringLockedOff {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: SingeeSpacing.xs) {
+                            Image(systemName: "lock.fill")
+                                .font(.caption2)
+                                .foregroundStyle(.tertiary)
+                                .accessibilityHidden(true)
+                            Text(L10n.tr("mac.record.transport.speaker_mute_hint"))
+                                .singeeTextStyle(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                        }
+
+                        Image(systemName: "lock.fill")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, SingeeSpacing.xs)
+                            .padding(.vertical, SingeeSpacing.xxs)
+                            .background(SingeeColor.stageInset, in: Capsule())
+                            .overlay(
+                                Capsule()
+                                    .strokeBorder(SingeeColor.stageBorder, lineWidth: 1)
+                            )
+                            .accessibilityLabel(L10n.tr("mac.record.transport.speaker_mute_hint"))
+                    }
+                    .help(L10n.tr("mac.record.notice.speaker_locked"))
+                } else {
+                    Button {
+                        showVocalMonitorOptions.toggle()
+                    } label: {
+                        Label(L10n.tr("mac.record.transport.monitor_tuning"), systemImage: "slider.horizontal.3")
+                    }
+                    .buttonStyle(.singeeSecondary(isActive: showVocalMonitorOptions))
+                    .controlSize(.small)
+                    .popover(isPresented: $showVocalMonitorOptions, arrowEdge: .top) {
+                        vocalMonitorPopover
+                    }
+                    .accessibilityIdentifier("btn-monitor-fx")
+                    .help(L10n.tr("mac.record.transport.monitor_tuning_help"))
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .disabled(store.health.monitoringLockedOff)
-                .popover(isPresented: $showVocalMonitorOptions, arrowEdge: .top) {
-                    vocalMonitorPopover
-                }
-                .accessibilityIdentifier("btn-monitor-fx")
-                .help(L10n.tr("mac.record.transport.monitor_tuning_help"))
 
                 Spacer(minLength: SingeeSpacing.s)
 
@@ -677,10 +712,15 @@ struct RecordView: View {
                             : L10n.tr("record.mic_check"),
                         systemImage: store.isMonitoring ? "speaker.slash" : "headphones"
                     )
-                    .foregroundStyle(store.isMonitoring ? SingeeColor.successText : Color.primary)
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.large)
+                .buttonStyle(
+                    .singeeSecondary(
+                        isActive: store.isMonitoring,
+                        tint: SingeeColor.success,
+                        activeForeground: SingeeColor.successText
+                    )
+                )
+                .controlSize(.regular)
                 .fixedSize(horizontal: true, vertical: false)
                 .disabled(!store.canToggleAudio || store.isRecording)
                 .accessibilityIdentifier("btn-monitor-toggle")

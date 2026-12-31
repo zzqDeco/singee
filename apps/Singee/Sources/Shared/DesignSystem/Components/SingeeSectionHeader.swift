@@ -19,7 +19,7 @@ struct SingeeSectionHeader<Trailing: View>: View {
     }
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: SingeeSpacing.s) {
+        HStack(alignment: .center, spacing: SingeeSpacing.s) {
             VStack(alignment: .leading, spacing: SingeeSpacing.xxs) {
                 Text(title)
                     .singeeTextStyle(.sectionTitle)

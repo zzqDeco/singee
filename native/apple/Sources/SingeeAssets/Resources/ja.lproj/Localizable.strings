@@ -34,7 +34,7 @@
 "editor.badge.cleaned" = "クリーン済み";
 "editor.badge.tuned" = "補正済み";
 "editor.export.format_m4a" = "M4A (AAC · 共有に最適)";
-"editor.export.format_wav" = "WAV (48 kHz ロスレス)";
+"editor.export.format_wav" = "WAV (ロスレス原音)";
 "editor.ios.accompaniment_advanced" = "詳細なアライメントとミックス";
 "editor.ios.export_summary" = "{0} またはレコード動画で書き出し可能";
 "editor.ios.solo_track_a11y" = "{0}をソロ再生";
@@ -318,6 +318,7 @@
 "mac.device.bluetooth_suffix" = "{0}（Bluetooth）";
 "mac.device.default_mic" = "デフォルトマイク";
 "mac.device.default_speaker" = "デフォルトスピーカー";
+"mac.device.follow_system_fmt" = "システムデフォルト（{0}）";
 "mac.device.speaker_suffix" = "{0}（スピーカー）";
 "mac.err.bridge.invalid_argument" = "パラメータが無効です。設定範囲を確認して再試行してください。";
 "mac.err.bridge.invalid_state" = "現在の録音状態ではこの操作を実行できません。";
@@ -526,15 +527,17 @@
 "mac.record.file.separating_default" = "オフライン分離中…";
 "mac.record.file.try_demo" = "デモ伴奏を試す";
 "mac.record.hero.dropped_samples" = "ドロップ {0}";
-"mac.record.hero.monitoring_status" = "マイクテスト中 · 48 kHz";
-"mac.record.hero.ready_status" = "2トラック 48 kHz ロスレス待機中";
-"mac.record.hero.recording_status" = "録音中 · 2トラック 48 kHz";
+"mac.record.hero.monitoring_status" = "マイクテスト中";
+"mac.record.hero.ready_status" = "録音準備完了";
+"mac.record.hero.recording_status" = "録音中";
 "mac.record.latency.bluetooth" = "{0} ms · Bluetooth 高遅延";
 "mac.record.latency.help_default" = "推定往復オーディオ遅延 約 {0} ms";
 "mac.record.latency.help_managed" = "往復モニター遅延 約 {0} ms、伴奏取り込みミックスの追加遅延 約 {1} ms";
 "mac.record.latency.high" = "{0} ms · 遅延やや高め";
 "mac.record.latency.low" = "{0} ms · 低遅延";
 "mac.record.latency.ultra_low" = "{0} ms · 超低遅延";
+"mac.record.menu.speaker_calibrate" = "スピーカー音響キャリブレーション…";
+"mac.record.menu.speaker_calibrated" = "スピーカー音響キャリブレーション（設定済み）…";
 "mac.record.mode_picker" = "伴奏モード";
 "mac.record.mode_picker_help" = "スルー：追加遅延なし、元のプレーヤーで音量調整\nミックス：伴奏を取り込み右下でモニター音量調整（原音保存）\nファイル：ローカル音声ファイルを直接再生";
 "mac.record.monitor_popover.dry_note" = "リアルタイムモニターのみに適用されます。録音されるドライボーカルは常に無加工です。";
@@ -572,6 +575,7 @@
 "mac.record.transport.monitor_tuning" = "モニター調整";
 "mac.record.transport.monitor_tuning_help" = "モニター音量と軽リバーブを調整します（録音するドライボーカルには影響しません）";
 "mac.record.transport.saving" = "保存中…";
+"mac.record.transport.speaker_mute_hint" = "スピーカー時は耳返しオフ";
 "mac.record.transport.start_recording" = "録音開始";
 "mac.record.transport.stop_mic_test" = "テスト停止";
 "mac.record.transport.stop_recording" = "録音停止";

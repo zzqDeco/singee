@@ -7,6 +7,17 @@ import SingeeCore
 import SwiftUI
 
 @MainActor
+enum MacEditorLayout {
+    static func trackLabelColumnWidth(for locale: Locale) -> CGFloat {
+        let code = locale.language.languageCode?.identifier ?? ""
+        if ["zh", "ja", "ko"].contains(code) {
+            return 68
+        }
+        return 112
+    }
+}
+
+@MainActor
 enum MacEditorFormatting {
     static func compactDate(_ isoString: String) -> String {
         let full = SingeeSessionStore.formatCreatedAt(isoString)
@@ -48,16 +59,34 @@ struct MacTrackMuteButton: View {
     let label: String
     let action: () -> Void
 
+    @State private var isHovered = false
+
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: SingeeRadius.medium, style: .continuous)
+
         Button(action: action) {
             Image(systemName: isMuted ? "speaker.slash.fill" : "speaker.wave.2")
                 .font(.caption.weight(.medium))
-                .foregroundStyle(isMuted ? SingeeColor.danger : Color.secondary)
-                .frame(width: SingeeSpacing.xl, height: SingeeSpacing.l + SingeeSpacing.xs)
+                .foregroundStyle(isMuted ? SingeeColor.dangerText : (isHovered ? Color.primary : Color.secondary))
+                .frame(width: 32, height: 26)
+                .background(
+                    isMuted
+                        ? SingeeColor.danger.opacity(SingeeOpacity.muted)
+                        : (isHovered ? Color.primary.opacity(SingeeOpacity.subtle) : SingeeColor.stageInset),
+                    in: shape
+                )
+                .overlay(
+                    shape.strokeBorder(
+                        isMuted ? SingeeColor.danger.opacity(SingeeOpacity.medium) : SingeeColor.stageBorder,
+                        lineWidth: 1
+                    )
+                )
+                .contentShape(shape)
         }
-        .buttonStyle(.bordered)
-        .controlSize(.mini)
-        .tint(isMuted ? SingeeColor.danger : nil)
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            isHovered = hovering
+        }
         .accessibilityIdentifier(identifier)
         .accessibilityLabel(label)
         .accessibilityAddTraits(isMuted ? .isSelected : [])
@@ -71,16 +100,35 @@ struct MacTrackSoloButton: View {
     let label: String
     let action: () -> Void
 
+    @State private var isHovered = false
+
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: SingeeRadius.medium, style: .continuous)
+
         Button(action: action) {
             Text(L10n.tr("mac.common.solo"))
                 .singeeTextStyle(.captionEmphasized)
-                .foregroundStyle(isSolo ? SingeeColor.warning : Color.secondary)
-                .frame(minWidth: SingeeSpacing.xl, minHeight: SingeeSpacing.l + SingeeSpacing.xs)
+                .foregroundStyle(isSolo ? SingeeColor.warningText : (isHovered ? Color.primary : Color.secondary))
+                .padding(.horizontal, SingeeSpacing.s)
+                .frame(minWidth: 44, minHeight: 26)
+                .background(
+                    isSolo
+                        ? SingeeColor.warning.opacity(SingeeOpacity.muted)
+                        : (isHovered ? Color.primary.opacity(SingeeOpacity.subtle) : SingeeColor.stageInset),
+                    in: shape
+                )
+                .overlay(
+                    shape.strokeBorder(
+                        isSolo ? SingeeColor.warning.opacity(SingeeOpacity.medium) : SingeeColor.stageBorder,
+                        lineWidth: 1
+                    )
+                )
+                .contentShape(shape)
         }
-        .buttonStyle(.bordered)
-        .controlSize(.mini)
-        .tint(isSolo ? SingeeColor.warning : nil)
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            isHovered = hovering
+        }
         .accessibilityIdentifier(identifier)
         .accessibilityLabel(label)
         .accessibilityAddTraits(isSolo ? .isSelected : [])
@@ -112,7 +160,7 @@ struct MacEditorNoticeRow: View {
             Spacer(minLength: SingeeSpacing.xs)
 
             Button(buttonTitle, action: action)
-                .buttonStyle(.bordered)
+                .buttonStyle(.singeeSecondary)
                 .controlSize(.mini)
         }
         .padding(.horizontal, SingeeSpacing.s)

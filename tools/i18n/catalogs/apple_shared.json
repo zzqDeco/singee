@@ -326,13 +326,13 @@
     "de": "M4A (AAC · ideal zum Teilen)"
   },
   "editor.export.format_wav": {
-    "zh-Hans": "WAV (48 kHz 无损)",
-    "zh-Hant": "WAV (48 kHz 無損)",
-    "en": "WAV (48 kHz Lossless)",
-    "ja": "WAV (48 kHz ロスレス)",
-    "ko": "WAV (48 kHz 무손실)",
-    "fr": "WAV (48 kHz sans perte)",
-    "de": "WAV (48 kHz verlustfrei)"
+    "zh-Hans": "WAV (无损原质)",
+    "zh-Hant": "WAV (無損原質)",
+    "en": "WAV (Lossless Master)",
+    "ja": "WAV (ロスレス原音)",
+    "ko": "WAV (무손실 원음)",
+    "fr": "WAV (Master sans perte)",
+    "de": "WAV (Verlustfreies Master)"
   },
   "editor.ios.accompaniment_advanced": {
     "zh-Hans": "高级对齐与混音",
@@ -1415,8 +1415,8 @@
     "de": "Warmer Folk"
   },
   "record.badge.instrumental": {
-    "zh-Hans": "伴奏",
-    "zh-Hant": "伴奏",
+    "zh-Hans": "纯伴奏",
+    "zh-Hant": "純伴奏",
     "en": "Instrumental",
     "ja": "インストゥルメンタル",
     "ko": "순수 반주",

@@ -117,14 +117,39 @@ final class SingeeMacScreenshotMatrixTests: XCTestCase {
             try? fm.removeItem(at: workDir)
         }
 
-        let primaryTake = try SingeePreviewFixtures.makeSyntheticTake(
+        let baseTake = try SingeePreviewFixtures.makeSyntheticTake(
             in: projectsDir,
             projectId: SingeePreviewFixtures.primaryProjectID,
             createdAt: SingeePreviewFixtures.primaryCreatedAt,
             displayName: SingeePreviewFixtures.primaryDisplayName,
             mode: .filePlayback,
             durationSeconds: 2.0,
-            alignmentOffsetMs: -18.0
+            alignmentOffsetMs: -67.0
+        )
+        var warmFolkCfg = SingeeCore.presetDefaultVocalPolishConfig(preset: .warmFolk)
+        warmFolkCfg.enabled = true
+        let primaryTake = SingeeCore.ProjectSummary(
+            projectId: baseTake.projectId,
+            bundlePath: baseTake.bundlePath,
+            createdAt: baseTake.createdAt,
+            sampleRateHz: baseTake.sampleRateHz,
+            accompanimentMode: baseTake.accompanimentMode,
+            alignmentOffsetMs: -67.0,
+            hasBgm: true,
+            vocalGainDb: 14.5,
+            bgmGainDb: 9.5,
+            vocalDurationMs: baseTake.vocalDurationMs,
+            bgmDurationMs: baseTake.bgmDurationMs,
+            originalVocalMix: 0.0,
+            useCleanVocal: true,
+            hasBgmInstrumental: true,
+            hasCleanVocal: true,
+            displayName: baseTake.displayName,
+            usePolishedVocal: true,
+            hasPolishedVocal: true,
+            polishConfig: warmFolkCfg,
+            trimStartMs: 0.0,
+            trimEndMs: nil
         )
         let secondaryTake = try SingeePreviewFixtures.makeSyntheticTake(
             in: projectsDir,
@@ -135,45 +160,162 @@ final class SingeeMacScreenshotMatrixTests: XCTestCase {
             durationSeconds: 1.5,
             alignmentOffsetMs: 4.0
         )
-        let polishResult = SingeePreviewFixtures.makeSyntheticPolishResult(for: primaryTake)
+        let rawPolishResult = SingeePreviewFixtures.makeSyntheticPolishResult(for: primaryTake)
+        let polishResult = SingeeCore.VocalPolishResult(
+            summary: primaryTake,
+            detectedKeyRootPitchClass: 9,
+            detectedScale: .major,
+            detectedKeyConfidence: rawPolishResult.detectedKeyConfidence,
+            medianAbsCentsBefore: rawPolishResult.medianAbsCentsBefore,
+            medianAbsCentsAfter: rawPolishResult.medianAbsCentsAfter,
+            activeVocalRmsDb: rawPolishResult.activeVocalRmsDb,
+            bgmRmsDb: rawPolishResult.bgmRmsDb,
+            recommendedVocalGainDb: rawPolishResult.recommendedVocalGainDb,
+            recommendedBgmGainDb: rawPolishResult.recommendedBgmGainDb,
+            usedF0Cache: rawPolishResult.usedF0Cache,
+            usedCleanVocalSource: true,
+            renderDurationMs: rawPolishResult.renderDurationMs,
+            notes: rawPolishResult.notes,
+            contour: rawPolishResult.contour
+        )
 
-        let screens: [(name: String, title: String, makeScreen: @MainActor () -> (store: SingeeSessionStore, view: AnyView))] = [
-            ("record", "Record", {
+        let builtInMic = AudioDeviceInfo(
+            id: 77,
+            uid: "preview-mic",
+            name: "MacBook Pro Microphone",
+            isBluetooth: false,
+            isBuiltInSpeaker: false,
+            nominalSampleRate: 48_000,
+            latencyFrames: 32,
+            safetyOffsetFrames: 32,
+            streamLatencyFrames: 0
+        )
+        let builtInSpeaker = AudioDeviceInfo(
+            id: 84,
+            uid: "preview-speaker",
+            name: "MacBook Pro Speakers",
+            isBluetooth: false,
+            isBuiltInSpeaker: true,
+            nominalSampleRate: 48_000,
+            latencyFrames: 48,
+            safetyOffsetFrames: 32,
+            streamLatencyFrames: 0
+        )
+        let speakerHealth = HardwareHealthSnapshot(
+            inputDevice: builtInMic,
+            outputDevice: builtInSpeaker,
+            isBluetoothOutput: false,
+            isBuiltInSpeakerOutput: true,
+            isBluetoothInput: false,
+            monitoringLockedOff: true,
+            estimatedRoundTripMs: 8.5,
+            tapToMixMs: 0.0,
+            warnings: []
+        )
+
+        let screens: [(name: String, title: String, customSizes: [(name: String, size: NSSize)]?, makeScreen: @MainActor () -> (store: SingeeSessionStore, view: AnyView))] = [
+            ("record", "Record (Full Shell)", nil, {
                 let store = SingeeSessionStore()
+                store.markBootstrappedForTesting()
                 store.activeTab = .record
+                store.inputDevices = [builtInMic]
+                store.outputDevices = [builtInSpeaker]
+                store.selectedInputID = builtInMic.id
+                store.selectedOutputID = builtInSpeaker.id
+                store.health = speakerHealth
+                store.monitorEnabled = false
                 store.projects = [primaryTake, secondaryTake]
-                store.selectedProjectID = primaryTake.projectId
+                store.selectedProjectID = primaryTake.instanceKey
                 store.refreshLocalizedIdleStrings()
-                return (store, AnyView(RecordView(store: store)))
+                return (store, AnyView(MacMainView(store: store)))
             }),
-            ("projects_editor", "Projects & Editor", {
+            ("projects_editor", "Projects & Editor (Full Shell)", [
+                ("default", NSSize(width: 1280, height: 1060)),
+                ("compact", NSSize(width: 960, height: 1060)),
+            ], {
                 let store = SingeeSessionStore()
+                store.markBootstrappedForTesting()
+                store.activeTab = .projects
+                store.inputDevices = [builtInMic]
+                store.outputDevices = [builtInSpeaker]
+                store.selectedInputID = builtInMic.id
+                store.selectedOutputID = builtInSpeaker.id
+                store.health = speakerHealth
+                store.projects = [primaryTake, secondaryTake]
+                store.selectedProjectID = primaryTake.instanceKey
+                store.playbackDuration = 2.0
+                store.mixVocalGainDb = 14.5
+                store.mixBgmGainDb = 9.5
+                store.mixAlignmentOffsetMs = -67.0
+                store.mixOriginalVocalMix = 0.0
+                store.mixUseCleanVocal = true
+                store.polishConfig = warmFolkCfg
+                store.lastPolishResults[primaryTake.instanceKey] = polishResult
+                store.refreshLocalizedIdleStrings()
+                return (store, AnyView(MacMainView(store: store)))
+            }),
+            ("projects_editor_expanded", "Projects Editor (All Drawers Expanded)", [
+                ("default", NSSize(width: 960, height: 1400)),
+                ("compact", NSSize(width: 680, height: 1400)),
+            ], {
+                let store = SingeeSessionStore()
+                store.markBootstrappedForTesting()
                 store.activeTab = .projects
                 store.projects = [primaryTake, secondaryTake]
-                store.selectedProjectID = primaryTake.projectId
+                store.selectedProjectID = primaryTake.instanceKey
                 store.playbackDuration = 2.0
-                store.mixAlignmentOffsetMs = -18.0
-                store.lastPolishResults[primaryTake.projectId] = polishResult
+                store.mixVocalGainDb = 14.5
+                store.mixBgmGainDb = 9.5
+                store.mixAlignmentOffsetMs = -67.0
+                store.mixOriginalVocalMix = 0.0
+                store.mixUseCleanVocal = true
+                store.polishConfig = warmFolkCfg
+                store.lastPolishResults[primaryTake.instanceKey] = polishResult
                 store.refreshLocalizedIdleStrings()
-                return (store, AnyView(MixExportView(store: store)))
+                return (
+                    store,
+                    AnyView(
+                        MacEditorDetail(
+                            store: store,
+                            isScrubbing: .constant(false),
+                            scrubDraftTime: .constant(0),
+                            showPolishDetails: .constant(true),
+                            showVocalDetails: .constant(true),
+                            showBgmDetails: .constant(true),
+                            wideAlignmentRange: .constant(false),
+                            isTrimMode: .constant(false),
+                            showVinylExportSheet: .constant(false),
+                            onRename: { _ in },
+                            onDelete: { _ in }
+                        )
+                    )
+                )
             }),
-            ("settings", "Settings", {
+            ("settings", "Settings", nil, {
                 let store = SingeeSessionStore()
+                store.markBootstrappedForTesting()
+                store.inputDevices = [builtInMic]
+                store.outputDevices = [builtInSpeaker]
+                store.selectedInputID = builtInMic.id
+                store.selectedOutputID = builtInSpeaker.id
+                store.health = speakerHealth
                 store.refreshLocalizedIdleStrings()
                 return (store, AnyView(MacSettingsView(store: store)))
             }),
-            ("model_pack_sheet", "Model Pack Sheet", {
+            ("model_pack_sheet", "Model Pack Sheet", nil, {
                 let store = SingeeSessionStore()
+                store.markBootstrappedForTesting()
                 store.showModelPackSheet = true
                 store.refreshLocalizedIdleStrings()
                 return (store, AnyView(ModelPackSheet(store: store)))
             }),
-            ("note_tuning_sheet", "Note Tuning Sheet", {
+            ("note_tuning_sheet", "Note Tuning Sheet", nil, {
                 let store = SingeeSessionStore()
+                store.markBootstrappedForTesting()
                 store.projects = [primaryTake]
-                store.selectedProjectID = primaryTake.projectId
+                store.selectedProjectID = primaryTake.instanceKey
                 store.playbackDuration = 3.5
-                store.lastPolishResults[primaryTake.projectId] = polishResult
+                store.lastPolishResults[primaryTake.instanceKey] = polishResult
                 store.refreshLocalizedIdleStrings()
                 return (store, AnyView(NoteTuningSheet(store: store)))
             }),
@@ -197,6 +339,7 @@ final class SingeeMacScreenshotMatrixTests: XCTestCase {
             var screenFiles: [String] = []
             let state = MacMatrixState()
             let built = screen.makeScreen()
+            let sizesForScreen = screen.customSizes ?? Self.windowSizes
 
             let hosting = NSHostingView(
                 rootView: MacMatrixWrapper(state: state) {
@@ -218,7 +361,7 @@ final class SingeeMacScreenshotMatrixTests: XCTestCase {
                     SingeeLocaleController.shared.setLanguage(locale.language)
                     built.store.refreshLocalizedIdleStrings()
 
-                    for winSize in Self.windowSizes {
+                    for winSize in sizesForScreen {
                         let bounds = NSRect(origin: .zero, size: winSize.size)
                         window.setFrame(bounds, display: false)
                         hosting.frame = bounds

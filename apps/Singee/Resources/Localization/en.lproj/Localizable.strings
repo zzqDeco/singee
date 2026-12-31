@@ -34,7 +34,7 @@
 "editor.badge.cleaned" = "Cleaned";
 "editor.badge.tuned" = "Tuned";
 "editor.export.format_m4a" = "M4A (AAC · Best for Sharing)";
-"editor.export.format_wav" = "WAV (48 kHz Lossless)";
+"editor.export.format_wav" = "WAV (Lossless Master)";
 "editor.ios.accompaniment_advanced" = "Advanced Alignment & Mix";
 "editor.ios.export_summary" = "Ready to export as {0} or vinyl video";
 "editor.ios.solo_track_a11y" = "Solo {0}";
@@ -318,6 +318,7 @@
 "mac.device.bluetooth_suffix" = "{0} (Bluetooth)";
 "mac.device.default_mic" = "Default Microphone";
 "mac.device.default_speaker" = "Default Speaker";
+"mac.device.follow_system_fmt" = "System Default ({0})";
 "mac.device.speaker_suffix" = "{0} (Speaker)";
 "mac.err.bridge.invalid_argument" = "Invalid argument. Check value ranges and try again.";
 "mac.err.bridge.invalid_state" = "This operation is not allowed in the current recording state.";
@@ -526,15 +527,17 @@
 "mac.record.file.separating_default" = "Separating offline…";
 "mac.record.file.try_demo" = "Try Demo Backing";
 "mac.record.hero.dropped_samples" = "Dropped {0}";
-"mac.record.hero.monitoring_status" = "Mic Check Active · 48 kHz";
-"mac.record.hero.ready_status" = "Split-Track 48 kHz Lossless Ready";
-"mac.record.hero.recording_status" = "Recording · Split-Track 48 kHz";
+"mac.record.hero.monitoring_status" = "Live Mic Check";
+"mac.record.hero.ready_status" = "Ready to Record";
+"mac.record.hero.recording_status" = "Recording Active";
 "mac.record.latency.bluetooth" = "{0} ms · High Bluetooth Latency";
 "mac.record.latency.help_default" = "Estimated round-trip audio latency ~{0} ms";
 "mac.record.latency.help_managed" = "Round-trip monitoring ~{0} ms; managed backing capture adds ~{1} ms";
 "mac.record.latency.high" = "{0} ms · Elevated Latency";
 "mac.record.latency.low" = "{0} ms · Low Latency";
 "mac.record.latency.ultra_low" = "{0} ms · Ultra-Low Latency";
+"mac.record.menu.speaker_calibrate" = "Speaker Acoustic Calibration…";
+"mac.record.menu.speaker_calibrated" = "Speaker Calibration (Active)…";
 "mac.record.mode_picker" = "Backing Mode";
 "mac.record.mode_picker_help" = "Direct: zero extra latency; adjust volume in your player\nMix: capture backing and control monitor volume in the bottom-right (pre-fader recording)\nLocal: play a local audio file directly";
 "mac.record.monitor_popover.dry_note" = "Applies to live monitoring only. Your recorded dry vocal track always stays pure.";
@@ -572,6 +575,7 @@
 "mac.record.transport.monitor_tuning" = "Monitor FX";
 "mac.record.transport.monitor_tuning_help" = "Adjust live monitor volume and light reverb (dry vocal recording stays untouched)";
 "mac.record.transport.saving" = "Saving…";
+"mac.record.transport.speaker_mute_hint" = "Off on speakers";
 "mac.record.transport.start_recording" = "Start Recording";
 "mac.record.transport.stop_mic_test" = "Stop Check";
 "mac.record.transport.stop_recording" = "Stop Recording";

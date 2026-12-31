@@ -87,6 +87,9 @@ struct SingeeStatusBadge: View {
         }
         .padding(.horizontal, SingeeSpacing.s)
         .padding(.vertical, SingeeSpacing.xs)
+        #if os(macOS)
+        .frame(minHeight: 24)
+        #endif
         .background(kind.fillColor, in: Capsule())
         .overlay(
             Capsule()

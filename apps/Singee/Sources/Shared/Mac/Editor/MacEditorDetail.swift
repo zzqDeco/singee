@@ -54,7 +54,6 @@ struct MacEditorDetail: View {
         let metadataParts: [String] = [
             MacEditorFormatting.compactDate(project.createdAt),
             SingeeSessionStore.formatDuration(ms: totalMs),
-            "\(project.sampleRateHz / 1_000) kHz",
             MacEditorFormatting.detectedKeyLabel(store: store),
         ].compactMap { $0 }
 
@@ -99,11 +98,10 @@ struct MacEditorDetail: View {
                 store.revealProjectInFinder(id: project.instanceKey)
             } label: {
                 Image(systemName: "folder")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .frame(width: SingeeSpacing.xl, height: SingeeSpacing.xl)
+                    .font(.caption.weight(.medium))
             }
-            .buttonStyle(.borderless)
+            .buttonStyle(.singeeSecondary)
+            .controlSize(.small)
             .accessibilityLabel(L10n.tr("mac.projects.action.reveal_in_finder"))
             .help(L10n.tr("mac.projects.header.reveal_bundle_help"))
 
@@ -111,11 +109,10 @@ struct MacEditorDetail: View {
                 onDelete(project)
             } label: {
                 Image(systemName: "trash")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .frame(width: SingeeSpacing.xl, height: SingeeSpacing.xl)
+                    .font(.caption.weight(.medium))
             }
-            .buttonStyle(.borderless)
+            .buttonStyle(.singeeSecondary)
+            .controlSize(.small)
             .disabled(isProcessing)
             .accessibilityIdentifier("btn-delete-project")
             .accessibilityLabel(L10n.tr("mac.projects.action.move_to_trash"))

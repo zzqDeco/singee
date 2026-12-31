@@ -12,6 +12,8 @@ struct MacVocalSection: View {
     @Binding var showVocalDetails: Bool
     @Binding var wideAlignmentRange: Bool
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.locale) private var locale
     @State private var hoveredPresetID: String?
 
     private var vocalDbBinding: Binding<Double> {
@@ -42,7 +44,29 @@ struct MacVocalSection: View {
 
             presetGrid(cfg: cfg, isDisabled: isDisabled)
 
-            HStack(spacing: SingeeSpacing.m) {
+            HStack(alignment: .center, spacing: SingeeSpacing.s) {
+                Button {
+                    if reduceMotion {
+                        showPolishDetails.toggle()
+                    } else {
+                        withAnimation(.snappy(duration: 0.22)) {
+                            showPolishDetails.toggle()
+                        }
+                    }
+                } label: {
+                    HStack(spacing: SingeeSpacing.xs) {
+                        Image(systemName: "chevron.right")
+                            .font(.caption2.weight(.bold))
+                            .rotationEffect(.degrees(showPolishDetails ? 90 : 0))
+                            .accessibilityHidden(true)
+                        Text(L10n.tr("editor.polish.fine_tune"))
+                    }
+                }
+                .buttonStyle(.singeeSecondary(isActive: showPolishDetails))
+                .controlSize(.small)
+                .accessibilityIdentifier("btn-expand-polish")
+                .accessibilityValue(L10n.tr(showPolishDetails ? "action.disclosure.expanded" : "action.disclosure.collapsed"))
+
                 Button {
                     store.openNoteTuningSheet()
                 } label: {
@@ -52,9 +76,8 @@ struct MacVocalSection: View {
                             : L10n.fmt("mac.polish.edit_notes_count", String(cfg.noteEdits.count)),
                         systemImage: "music.note.list"
                     )
-                    .singeeTextStyle(.captionEmphasized)
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.singeeSecondary(isActive: !cfg.noteEdits.isEmpty))
                 .controlSize(.small)
                 .disabled(isDisabled)
                 .accessibilityIdentifier("btn-open-note-editor")
@@ -65,21 +88,17 @@ struct MacVocalSection: View {
                     store.autoBalanceSelectedProjectLoudness()
                 } label: {
                     Label(L10n.tr("mac.polish.auto_balance"), systemImage: "slider.horizontal.3")
-                        .singeeTextStyle(.captionEmphasized)
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.singeeSecondary)
                 .controlSize(.small)
                 .disabled(isDisabled || isPolishing)
                 .accessibilityIdentifier("btn-auto-balance")
                 .help(L10n.tr("mac.polish.auto_balance_help"))
             }
 
-            SingeeDisclosureDrawer(
-                L10n.tr("editor.polish.fine_tune"),
-                isExpanded: $showPolishDetails,
-                accessibilityIdentifier: "btn-expand-polish"
-            ) {
+            if showPolishDetails {
                 fineTuneSliders(cfg: cfg, isDisabled: isDisabled)
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
             }
 
             Divider()
@@ -124,18 +143,67 @@ struct MacVocalSection: View {
             L10n.fmt("editor.key.auto_chip", keyLabel)
         }
 
-        HStack(spacing: SingeeSpacing.s) {
-            if project.hasBgm && abs(store.mixAlignmentOffsetMs) >= 0.5 {
+        ViewThatFits(in: .horizontal) {
+            headerTrailingRow(
+                cfg: cfg,
+                keyMenuTitle: keyMenuTitle,
+                isPolishing: isPolishing,
+                isDisabled: isDisabled,
+                includePitchStats: true,
+                includeAlignment: true
+            )
+            headerTrailingRow(
+                cfg: cfg,
+                keyMenuTitle: keyMenuTitle,
+                isPolishing: isPolishing,
+                isDisabled: isDisabled,
+                includePitchStats: false,
+                includeAlignment: true
+            )
+            headerTrailingRow(
+                cfg: cfg,
+                keyMenuTitle: keyMenuTitle,
+                isPolishing: isPolishing,
+                isDisabled: isDisabled,
+                includePitchStats: false,
+                includeAlignment: false
+            )
+        }
+    }
+
+    private func headerTrailingRow(
+        cfg: SingeeCore.VocalPolishConfig,
+        keyMenuTitle: String,
+        isPolishing: Bool,
+        isDisabled: Bool,
+        includePitchStats: Bool,
+        includeAlignment: Bool
+    ) -> some View {
+        let showCleanBadge = project.hasCleanVocal && store.mixUseCleanVocal
+        let showAlignmentBadge = project.hasBgm && abs(store.mixAlignmentOffsetMs) >= 0.5
+        let showSoloBadge = store.soloTrack == .vocal
+        let showCustomBadge = cfg.enabled && cfg.preset == .custom
+        let polishResultForBadge = cfg.enabled ? store.selectedProjectPolishResult : nil
+
+        return HStack(alignment: .center, spacing: SingeeSpacing.s) {
+            if showCleanBadge {
+                SingeeStatusBadge(L10n.tr("mac.tracks.clean_vocal_badge"), kind: .vocal)
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+
+            if includeAlignment && showAlignmentBadge {
                 SingeeStatusBadge(
                     SingeeSessionStore.formatSignedMs(store.mixAlignmentOffsetMs),
                     kind: .neutral,
                     systemImage: "arrow.left.and.right"
                 )
+                .fixedSize(horizontal: true, vertical: false)
             }
 
-            if store.soloTrack == .vocal {
+            if showSoloBadge {
                 HStack(spacing: SingeeSpacing.xs) {
                     SingeeStatusBadge(L10n.tr("mac.tracks.solo_active_badge"), kind: .warning)
+                        .fixedSize(horizontal: true, vertical: false)
                     Button {
                         store.toggleSolo(.none)
                     } label: {
@@ -147,10 +215,12 @@ struct MacVocalSection: View {
                     .accessibilityLabel(L10n.tr("mac.tracks.cancel_solo"))
                     .help(L10n.tr("mac.tracks.cancel_solo"))
                 }
+                .fixedSize(horizontal: true, vertical: false)
             }
 
-            if cfg.enabled && cfg.preset == .custom {
+            if showCustomBadge {
                 SingeeStatusBadge(L10n.tr("mac.polish.custom_badge"), kind: .brand)
+                    .fixedSize(horizontal: true, vertical: false)
             }
 
             if isPolishing {
@@ -158,7 +228,7 @@ struct MacVocalSection: View {
                     .controlSize(.mini)
             }
 
-            if let res = store.selectedProjectPolishResult, cfg.enabled {
+            if includePitchStats, let res = polishResultForBadge {
                 SingeeStatusBadge(
                     L10n.fmt(
                         "mac.polish.pitch_stats",
@@ -167,54 +237,60 @@ struct MacVocalSection: View {
                     ),
                     kind: .success
                 )
+                .fixedSize(horizontal: true, vertical: false)
             }
 
-            HStack(spacing: SingeeSpacing.xs) {
-                Menu {
-                    Button(L10n.tr("editor.key.auto_detect")) {
-                        store.updatePolishKey(root: nil, scale: .major, manual: false)
-                    }
-                    Button(L10n.tr("editor.key.chromatic_any")) {
-                        store.updatePolishKey(root: 0, scale: .chromatic, manual: true)
-                    }
-                    Divider()
-                    Menu(L10n.tr("editor.scale.major")) {
-                        ForEach(0..<12, id: \.self) { pc in
-                            Button(L10n.fmt("editor.key.major_item", SingeeSessionStore.pitchClassNames[pc])) {
-                                store.updatePolishKey(root: UInt8(pc), scale: .major, manual: true)
-                            }
+            Menu {
+                Button(L10n.tr("editor.key.auto_detect")) {
+                    store.updatePolishKey(root: nil, scale: .major, manual: false)
+                }
+                Button(L10n.tr("editor.key.chromatic_any")) {
+                    store.updatePolishKey(root: 0, scale: .chromatic, manual: true)
+                }
+                Divider()
+                Menu(L10n.tr("editor.scale.major")) {
+                    ForEach(0..<12, id: \.self) { pc in
+                        Button(L10n.fmt("editor.key.major_item", SingeeSessionStore.pitchClassNames[pc])) {
+                            store.updatePolishKey(root: UInt8(pc), scale: .major, manual: true)
                         }
                     }
-                    Menu(L10n.tr("editor.scale.minor")) {
-                        ForEach(0..<12, id: \.self) { pc in
-                            Button(L10n.fmt("editor.key.minor_item", SingeeSessionStore.pitchClassNames[pc])) {
-                                store.updatePolishKey(root: UInt8(pc), scale: .minor, manual: true)
-                            }
+                }
+                Menu(L10n.tr("editor.scale.minor")) {
+                    ForEach(0..<12, id: \.self) { pc in
+                        Button(L10n.fmt("editor.key.minor_item", SingeeSessionStore.pitchClassNames[pc])) {
+                            store.updatePolishKey(root: UInt8(pc), scale: .minor, manual: true)
                         }
                     }
-                } label: {
+                }
+            } label: {
+                HStack(spacing: SingeeSpacing.xs) {
                     Text(keyMenuTitle)
                         .singeeTextStyle(.captionEmphasized)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.primary)
                         .lineLimit(1)
+                    Image(systemName: "chevron.down")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
                 }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .disabled(isDisabled)
-                .accessibilityIdentifier("menu-polish-key")
-                .help(L10n.tr("mac.polish.key.help"))
-
-                Image(systemName: "chevron.down")
-                    .font(.caption2.weight(.bold))
-                    .foregroundStyle(.tertiary)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
+                .padding(.horizontal, SingeeSpacing.s)
+                .padding(.vertical, SingeeSpacing.xs)
+                .frame(minHeight: 24)
+                .background(SingeeColor.stageInset, in: Capsule())
+                .overlay(
+                    Capsule()
+                        .strokeBorder(SingeeColor.stageBorder, lineWidth: 1)
+                )
             }
-            .padding(.horizontal, SingeeSpacing.s)
-            .padding(.vertical, SingeeSpacing.xs)
-            .background(SingeeColor.stageInset, in: Capsule())
+            .menuStyle(.button)
+            .menuIndicator(.hidden)
+            .buttonStyle(.plain)
+            .fixedSize()
+            .disabled(isDisabled)
+            .accessibilityIdentifier("menu-polish-key")
+            .help(L10n.tr("mac.polish.key.help"))
         }
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     private func presetGrid(
@@ -246,13 +322,13 @@ struct MacVocalSection: View {
                         store.setPolishDisabled()
                     }
                 } label: {
+                    let presetShape = RoundedRectangle(cornerRadius: SingeeRadius.medium, style: .continuous)
                     Text(item.title)
                         .singeeTextStyle(.captionEmphasized)
                         .lineLimit(1)
                         .minimumScaleFactor(0.82)
                         .padding(.horizontal, SingeeSpacing.xs)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, SingeeSpacing.s)
+                        .frame(maxWidth: .infinity, minHeight: 32)
                         .foregroundStyle(active ? SingeeColor.onBrand : Color.primary)
                         .background(
                             active
@@ -260,9 +336,15 @@ struct MacVocalSection: View {
                                 : (isHovered
                                     ? Color.primary.opacity(SingeeOpacity.subtle)
                                     : SingeeColor.stageInset),
-                            in: RoundedRectangle(cornerRadius: SingeeRadius.medium, style: .continuous)
+                            in: presetShape
                         )
-                        .contentShape(RoundedRectangle(cornerRadius: SingeeRadius.medium, style: .continuous))
+                        .overlay(
+                            presetShape.strokeBorder(
+                                active ? Color.clear : SingeeColor.stageBorder,
+                                lineWidth: 1
+                            )
+                        )
+                        .contentShape(presetShape)
                 }
                 .buttonStyle(.plain)
                 .disabled(isDisabled)
@@ -355,15 +437,9 @@ struct MacVocalSection: View {
         let durationDeltaMs = project.hasBgm ? abs(vocalMs - bgmMs) : 0
 
         return VStack(alignment: .leading, spacing: SingeeSpacing.s) {
-            HStack(spacing: SingeeSpacing.s) {
-                HStack(spacing: SingeeSpacing.xs) {
-                    SingeeTrackLabel(.vocal)
-
-                    if project.hasCleanVocal && store.mixUseCleanVocal {
-                        SingeeStatusBadge(L10n.tr("mac.tracks.clean_vocal_badge"), kind: .vocal)
-                    }
-                }
-                .frame(width: 196, alignment: .leading)
+            HStack(alignment: .center, spacing: SingeeSpacing.s) {
+                SingeeTrackLabel(.vocal)
+                    .frame(width: MacEditorLayout.trackLabelColumnWidth(for: locale), alignment: .leading)
 
                 MacTrackMuteButton(
                     isMuted: isMuted,
@@ -399,7 +475,8 @@ struct MacVocalSection: View {
                 Text(SingeeSessionStore.formatSignedDb(store.mixVocalGainDb))
                     .singeeTextStyle(.stageValue)
                     .foregroundStyle(isAudible ? .primary : .secondary)
-                    .frame(width: 52, alignment: .trailing)
+                    .lineLimit(1)
+                    .frame(width: 64, alignment: .trailing)
                     .onTapGesture(count: 2) {
                         store.updateMixVocalGainDb(0)
                     }
@@ -458,7 +535,7 @@ struct MacVocalSection: View {
                 Button(L10n.tr("action.cancel")) {
                     store.cancelEchoCancellation()
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.singeeSecondary)
                 .controlSize(.mini)
             }
             ProgressView(value: store.echoProgress, total: 1.0)
@@ -502,7 +579,7 @@ struct MacVocalSection: View {
             }
 
             if project.hasBgm {
-                HStack(spacing: SingeeSpacing.xs) {
+                HStack(alignment: .center, spacing: SingeeSpacing.xs) {
                     Text(L10n.tr("mac.tracks.alignment"))
                         .singeeTextStyle(.stageLabel)
                         .foregroundStyle(.secondary)
@@ -510,30 +587,30 @@ struct MacVocalSection: View {
                     Spacer(minLength: SingeeSpacing.xs)
 
                     Button("-100") { nudgeAlignment(by: -100) }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.singeeSecondary)
                         .controlSize(.mini)
                     Button("-10") { nudgeAlignment(by: -10) }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.singeeSecondary)
                         .controlSize(.mini)
                         .accessibilityIdentifier("btn-align-minus-10")
                     Button("-1") { nudgeAlignment(by: -1) }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.singeeSecondary)
                         .controlSize(.mini)
 
                     Text(SingeeSessionStore.formatSignedMs(store.mixAlignmentOffsetMs))
                         .singeeTextStyle(.stageValue)
-                        .frame(minWidth: 60, alignment: .center)
+                        .frame(minWidth: 64, alignment: .center)
                         .accessibilityIdentifier("label-alignment-ms")
 
                     Button("+1") { nudgeAlignment(by: 1) }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.singeeSecondary)
                         .controlSize(.mini)
                     Button("+10") { nudgeAlignment(by: 10) }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.singeeSecondary)
                         .controlSize(.mini)
                         .accessibilityIdentifier("btn-align-plus-10")
                     Button("+100") { nudgeAlignment(by: 100) }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.singeeSecondary)
                         .controlSize(.mini)
 
                     Button(L10n.tr("action.reset")) {
@@ -545,7 +622,7 @@ struct MacVocalSection: View {
                     .disabled(abs(store.mixAlignmentOffsetMs - project.alignmentOffsetMs) < 0.05)
                 }
 
-                HStack(spacing: SingeeSpacing.s) {
+                HStack(alignment: .center, spacing: SingeeSpacing.s) {
                     StudioFaderSlider(
                         value: clampedAlignmentBinding,
                         range: alignmentRange,
@@ -561,9 +638,11 @@ struct MacVocalSection: View {
                     )
                     .frame(minWidth: 120)
 
-                    Toggle(L10n.tr("mac.tracks.wide_alignment_range"), isOn: $wideAlignmentRange)
-                        .toggleStyle(.button)
-                        .controlSize(.mini)
+                    Button(L10n.tr("mac.tracks.wide_alignment_range")) {
+                        wideAlignmentRange.toggle()
+                    }
+                    .buttonStyle(.singeeSecondary(isActive: wideAlignmentRange))
+                    .controlSize(.mini)
                 }
 
                 Divider()
@@ -571,7 +650,7 @@ struct MacVocalSection: View {
             }
 
             VStack(alignment: .leading, spacing: SingeeSpacing.xs) {
-                HStack(spacing: SingeeSpacing.s) {
+                HStack(alignment: .center, spacing: SingeeSpacing.s) {
                     Text(L10n.tr("mac.tracks.speaker_cleanup"))
                         .singeeTextStyle(.stageLabel)
                         .foregroundStyle(.secondary)
@@ -589,7 +668,7 @@ struct MacVocalSection: View {
                     ) {
                         store.extractCleanVocalForSelectedProject()
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.singeeSecondary)
                     .controlSize(.small)
                     .disabled(store.isCancellingEcho || isExportingThis)
                     .accessibilityIdentifier("btn-extract-vocal")

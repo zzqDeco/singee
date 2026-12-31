@@ -11,6 +11,9 @@ struct SingeeDisclosureDrawer<Content: View>: View {
     private let content: Content
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    #if os(macOS)
+    @State private var isHovered = false
+    #endif
 
     init(
         _ title: String,
@@ -47,6 +50,27 @@ struct SingeeDisclosureDrawer<Content: View>: View {
                 }
             }
         } label: {
+            #if os(macOS)
+            HStack(spacing: SingeeSpacing.xs) {
+                Image(systemName: "chevron.right")
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(isExpanded || isHovered ? .primary : .secondary)
+                    .frame(width: 10, alignment: .leading)
+                    .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                    .accessibilityHidden(true)
+
+                Text(title)
+                    .singeeTextStyle(.captionEmphasized)
+                    .foregroundStyle(isExpanded || isHovered ? .primary : .secondary)
+
+                Spacer(minLength: SingeeSpacing.s)
+            }
+            .padding(.vertical, SingeeSpacing.xs)
+            .contentShape(Rectangle())
+            .onHover { hovering in
+                isHovered = hovering
+            }
+            #else
             HStack(spacing: SingeeSpacing.s) {
                 Image(systemName: "chevron.right")
                     .font(.caption.weight(.semibold))
@@ -61,10 +85,9 @@ struct SingeeDisclosureDrawer<Content: View>: View {
                 Spacer(minLength: SingeeSpacing.s)
             }
             .padding(.vertical, SingeeSpacing.s)
-            #if os(iOS)
             .frame(minHeight: SingeeSpacing.xxl + SingeeSpacing.m)
-            #endif
             .contentShape(Rectangle())
+            #endif
         }
         .buttonStyle(.plain)
         .accessibilityValue(L10n.tr(isExpanded ? "action.disclosure.expanded" : "action.disclosure.collapsed"))

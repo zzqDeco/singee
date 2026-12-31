@@ -87,6 +87,7 @@ struct MacPlaybackStageSection: View {
                 .accessibilityLabel(store.isPlaying ? L10n.tr("action.pause") : L10n.tr("mac.common.play"))
                 .help(store.isPlaying ? L10n.tr("action.pause") : L10n.tr("mac.common.play"))
 
+                let stopDisabled = !store.isPlaying && displayedTime <= 0.01
                 Button {
                     isScrubbing = false
                     scrubDraftTime = 0
@@ -94,11 +95,17 @@ struct MacPlaybackStageSection: View {
                 } label: {
                     Image(systemName: "stop.fill")
                         .font(.caption.weight(.semibold))
-                        .frame(width: SingeeSpacing.l + SingeeSpacing.xs, height: SingeeSpacing.l + SingeeSpacing.xs)
+                        .foregroundStyle(stopDisabled ? Color.secondary.opacity(SingeeOpacity.disabled) : Color.primary)
+                        .frame(width: SingeeSpacing.xxl, height: SingeeSpacing.xxl)
+                        .background(SingeeColor.stageInset, in: Circle())
+                        .overlay(
+                            Circle()
+                                .strokeBorder(SingeeColor.stageBorder, lineWidth: 1)
+                        )
+                        .contentShape(Circle())
                 }
-                .buttonStyle(.bordered)
-                .buttonBorderShape(.circle)
-                .disabled(!store.isPlaying && displayedTime <= 0.01)
+                .buttonStyle(.plain)
+                .disabled(stopDisabled)
                 .accessibilityIdentifier("btn-stop-playback")
                 .accessibilityLabel(L10n.tr("mac.common.stop"))
                 .help(L10n.tr("mac.playback.stop_help"))
@@ -138,7 +145,6 @@ struct MacPlaybackStageSection: View {
             isTrimMode ? L10n.tr("action.done") : L10n.tr("shared.trim.button"),
             systemImage: "scissors"
         )
-        .singeeTextStyle(.captionEmphasized)
 
         if isTrimMode {
             Button(action: toggleAction) { label }
@@ -148,9 +154,14 @@ struct MacPlaybackStageSection: View {
                 .accessibilityIdentifier("btn-toggle-trim")
         } else {
             Button(action: toggleAction) { label }
-                .buttonStyle(.bordered)
+                .buttonStyle(
+                    .singeeSecondary(
+                        isActive: store.hasActiveTrim,
+                        tint: SingeeColor.warning,
+                        activeForeground: SingeeColor.warningText
+                    )
+                )
                 .controlSize(.small)
-                .tint(store.hasActiveTrim ? SingeeColor.warning : nil)
                 .disabled(total <= 0.25 || isExportingThis || store.isExportingVinylVideo)
                 .accessibilityIdentifier("btn-toggle-trim")
         }
@@ -158,43 +169,26 @@ struct MacPlaybackStageSection: View {
 
     @ViewBuilder
     private func abCompareButton(abEnabled: Bool) -> some View {
-        let toggleAction = {
-            store.setComparingDryVocal(!store.isComparingDryVocal)
-        }
         let title = store.isComparingDryVocal
             ? L10n.tr("editor.ab.comparing")
             : L10n.tr("editor.ab.compare")
 
-        if store.isComparingDryVocal {
-            Button(action: toggleAction) {
-                Label(title, systemImage: "waveform.path.ecg")
-                    .singeeTextStyle(.captionEmphasized)
-                    .foregroundStyle(SingeeColor.onWarning)
-                    .padding(.horizontal, SingeeSpacing.s)
-                    .padding(.vertical, SingeeSpacing.xs)
-                    .background(
-                        SingeeColor.warning,
-                        in: RoundedRectangle(cornerRadius: SingeeRadius.medium, style: .continuous)
-                    )
-                    .contentShape(RoundedRectangle(cornerRadius: SingeeRadius.medium, style: .continuous))
-            }
-            .buttonStyle(.plain)
-            .disabled(!abEnabled)
-            .opacity(abEnabled ? 1.0 : SingeeOpacity.disabled)
-            .accessibilityIdentifier("btn-ab-dry-compare")
-            .help(L10n.tr("mac.projects.ab.help"))
-        } else {
-            Button(action: toggleAction) {
-                Text(title)
-                    .singeeTextStyle(.captionEmphasized)
-            }
-            .buttonStyle(.bordered)
-            .tint(abEnabled ? SingeeColor.warning : nil)
-            .controlSize(.small)
-            .disabled(!abEnabled)
-            .accessibilityIdentifier("btn-ab-dry-compare")
-            .help(L10n.tr("mac.projects.ab.help"))
+        Button {
+            store.setComparingDryVocal(!store.isComparingDryVocal)
+        } label: {
+            Label(title, systemImage: "waveform.path.ecg")
         }
+        .buttonStyle(
+            .singeeSecondary(
+                isActive: store.isComparingDryVocal,
+                tint: SingeeColor.warning,
+                activeForeground: SingeeColor.warningText
+            )
+        )
+        .controlSize(.small)
+        .disabled(!abEnabled)
+        .accessibilityIdentifier("btn-ab-dry-compare")
+        .help(L10n.tr("mac.projects.ab.help"))
     }
 
     private func trimRangeBar(displayedTime: Double, total: Double) -> some View {
@@ -221,26 +215,26 @@ struct MacPlaybackStageSection: View {
                 let newStart = min(displayedTime, max(0, effectiveEnd - 0.25))
                 store.updateTrimRange(startSec: newStart, endSec: store.mixTrimEndSec, commit: true)
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.singeeSecondary)
             .controlSize(.mini)
 
             Button(L10n.tr("shared.trim.set_end")) {
                 let newEnd = max(displayedTime, min(total, store.mixTrimStartSec + 0.25))
                 store.updateTrimRange(startSec: store.mixTrimStartSec, endSec: newEnd, commit: true)
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.singeeSecondary)
             .controlSize(.mini)
 
             Button(L10n.tr("shared.trim.preview")) {
                 store.previewTrimRange()
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.singeeSecondary)
             .controlSize(.mini)
 
             Button(L10n.tr("action.reset")) {
                 store.resetTrimRange()
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.singeeSecondary)
             .controlSize(.mini)
             .disabled(!store.hasActiveTrim)
         }

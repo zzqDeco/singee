@@ -34,7 +34,7 @@
 "editor.badge.cleaned" = "Bereinigt";
 "editor.badge.tuned" = "Korrigiert";
 "editor.export.format_m4a" = "M4A (AAC · ideal zum Teilen)";
-"editor.export.format_wav" = "WAV (48 kHz verlustfrei)";
+"editor.export.format_wav" = "WAV (Verlustfreies Master)";
 "editor.ios.accompaniment_advanced" = "Erweiterte Ausrichtung & Mix";
 "editor.ios.export_summary" = "Bereit für Export als {0} oder Vinyl-Video";
 "editor.ios.solo_track_a11y" = "{0} solo schalten";
@@ -318,6 +318,7 @@
 "mac.device.bluetooth_suffix" = "{0} (Bluetooth)";
 "mac.device.default_mic" = "Standardmikrofon";
 "mac.device.default_speaker" = "Standardlautsprecher";
+"mac.device.follow_system_fmt" = "Systemstandard ({0})";
 "mac.device.speaker_suffix" = "{0} (Lautsprecher)";
 "mac.err.bridge.invalid_argument" = "Ungültiger Parameter. Prüfen Sie die Wertebereiche und versuchen Sie es erneut.";
 "mac.err.bridge.invalid_state" = "Dieser Vorgang ist im aktuellen Aufnahmezustand nicht zulässig.";
@@ -526,15 +527,17 @@
 "mac.record.file.separating_default" = "Offline-Trennung läuft…";
 "mac.record.file.try_demo" = "Demo-Playback laden";
 "mac.record.hero.dropped_samples" = "Aussetzer {0}";
-"mac.record.hero.monitoring_status" = "Mikrofontest aktiv · 48 kHz";
-"mac.record.hero.ready_status" = "Bereit · Zweispur 48 kHz Lossless";
-"mac.record.hero.recording_status" = "Aufnahme läuft · Zweispur 48 kHz";
+"mac.record.hero.monitoring_status" = "Live-Mikrofontest";
+"mac.record.hero.ready_status" = "Aufnahmebereit";
+"mac.record.hero.recording_status" = "Aufnahme aktiv";
 "mac.record.latency.bluetooth" = "{0} ms · Hohe Bluetooth-Latenz";
 "mac.record.latency.help_default" = "Geschätzte Audio-Roundtrip-Latenz ca. {0} ms";
 "mac.record.latency.help_managed" = "Roundtrip-Monitoring ca. {0} ms; gesteuerte Begleitungsaufnahme ca. {1} ms zusätzlich";
 "mac.record.latency.high" = "{0} ms · Erhöhte Latenz";
 "mac.record.latency.low" = "{0} ms · Niedrige Latenz";
 "mac.record.latency.ultra_low" = "{0} ms · Sehr niedrige Latenz";
+"mac.record.menu.speaker_calibrate" = "Lautsprecher-Akustikkalibrierung…";
+"mac.record.menu.speaker_calibrated" = "Lautsprecherkalibrierung (aktiv)…";
 "mac.record.mode_picker" = "Begleitungsmodus";
 "mac.record.mode_picker_help" = "Direkt: keine Zusatzlatenz, Lautstärke im Player regeln\nMix: Begleitung übernehmen und Monitoring-Pegel unten rechts steuern (Pre-Fader-Aufnahme)\nLokal: lokale Audiodatei direkt abspielen";
 "mac.record.monitor_popover.dry_note" = "Wirkt nur auf das Live-Monitoring. Ihre aufgenommene trockene Stimmspur bleibt stets unbearbeitet.";
@@ -572,6 +575,7 @@
 "mac.record.transport.monitor_tuning" = "Monitor-FX";
 "mac.record.transport.monitor_tuning_help" = "Monitoring-Lautstärke und leichten Hall regeln (trockene Stimmaufnahme bleibt unverändert)";
 "mac.record.transport.saving" = "Wird gesichert…";
+"mac.record.transport.speaker_mute_hint" = "Bei Lautsprechern aus";
 "mac.record.transport.start_recording" = "Aufnahme starten";
 "mac.record.transport.stop_mic_test" = "Test stoppen";
 "mac.record.transport.stop_recording" = "Aufnahme stoppen";

@@ -34,7 +34,7 @@
 "editor.badge.cleaned" = "Nettoyé";
 "editor.badge.tuned" = "Corrigé";
 "editor.export.format_m4a" = "M4A (AAC · idéal pour partager)";
-"editor.export.format_wav" = "WAV (48 kHz sans perte)";
+"editor.export.format_wav" = "WAV (Master sans perte)";
 "editor.ios.accompaniment_advanced" = "Alignement et mixage avancés";
 "editor.ios.export_summary" = "Prêt à exporter en {0} ou vidéo vinyle";
 "editor.ios.solo_track_a11y" = "Mettre {0} en solo";
@@ -318,6 +318,7 @@
 "mac.device.bluetooth_suffix" = "{0} (Bluetooth)";
 "mac.device.default_mic" = "Microphone par défaut";
 "mac.device.default_speaker" = "Haut-parleur par défaut";
+"mac.device.follow_system_fmt" = "Par défaut du système ({0})";
 "mac.device.speaker_suffix" = "{0} (Haut-parleur)";
 "mac.err.bridge.invalid_argument" = "Paramètre invalide. Vérifiez les plages de valeurs puis réessayez.";
 "mac.err.bridge.invalid_state" = "Cette opération n'est pas autorisée dans l'état d'enregistrement actuel.";
@@ -526,15 +527,17 @@
 "mac.record.file.separating_default" = "Séparation hors ligne…";
 "mac.record.file.try_demo" = "Essayer la démo";
 "mac.record.hero.dropped_samples" = "Pertes {0}";
-"mac.record.hero.monitoring_status" = "Test micro actif · 48 kHz";
-"mac.record.hero.ready_status" = "Prêt · Double piste 48 kHz sans perte";
-"mac.record.hero.recording_status" = "Enregistrement · Double piste 48 kHz";
+"mac.record.hero.monitoring_status" = "Test micro en cours";
+"mac.record.hero.ready_status" = "Prêt à enregistrer";
+"mac.record.hero.recording_status" = "Enregistrement actif";
 "mac.record.latency.bluetooth" = "{0} ms · Latence Bluetooth élevée";
 "mac.record.latency.help_default" = "Latence audio aller-retour estimée ~{0} ms";
 "mac.record.latency.help_managed" = "Latence aller-retour ~{0} ms ; la capture de l'accompagnement ajoute ~{1} ms";
 "mac.record.latency.high" = "{0} ms · Latence élevée";
 "mac.record.latency.low" = "{0} ms · Faible latence";
 "mac.record.latency.ultra_low" = "{0} ms · Latence ultra-faible";
+"mac.record.menu.speaker_calibrate" = "Calibration acoustique des haut-parleurs…";
+"mac.record.menu.speaker_calibrated" = "Calibration des haut-parleurs (active)…";
 "mac.record.mode_picker" = "Mode d'accompagnement";
 "mac.record.mode_picker_help" = "Direct : zéro latence supplémentaire, réglez le volume dans le lecteur\nMixage : capture l'accompagnement avec réglage du retour en bas à droite (enregistrement pré-fader)\nFichier : lecture directe d'un fichier audio local";
 "mac.record.monitor_popover.dry_note" = "S'applique uniquement au retour casque. La piste de voix sèche enregistrée reste toujours intacte.";
@@ -572,6 +575,7 @@
 "mac.record.transport.monitor_tuning" = "Réglages retour";
 "mac.record.transport.monitor_tuning_help" = "Réglez le volume et la réverbération légère du retour (la voix sèche enregistrée reste intacte)";
 "mac.record.transport.saving" = "Enregistrement…";
+"mac.record.transport.speaker_mute_hint" = "Désactivé sur haut-parleurs";
 "mac.record.transport.start_recording" = "Enregistrer";
 "mac.record.transport.stop_mic_test" = "Arrêter le test";
 "mac.record.transport.stop_recording" = "Arrêter";

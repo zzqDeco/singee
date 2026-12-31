@@ -34,7 +34,7 @@
 "editor.badge.cleaned" = "已净声";
 "editor.badge.tuned" = "已修音";
 "editor.export.format_m4a" = "M4A (AAC · 适合分享)";
-"editor.export.format_wav" = "WAV (48 kHz 无损)";
+"editor.export.format_wav" = "WAV (无损原质)";
 "editor.ios.accompaniment_advanced" = "高级对齐与混音";
 "editor.ios.export_summary" = "可导出为 {0} 或黑胶视频";
 "editor.ios.solo_track_a11y" = "独奏{0}";
@@ -318,6 +318,7 @@
 "mac.device.bluetooth_suffix" = "{0}（蓝牙）";
 "mac.device.default_mic" = "默认麦克风";
 "mac.device.default_speaker" = "默认扬声器";
+"mac.device.follow_system_fmt" = "跟随系统（{0}）";
 "mac.device.speaker_suffix" = "{0}（外放）";
 "mac.err.bridge.invalid_argument" = "参数无效，请检查调整范围后重试。";
 "mac.err.bridge.invalid_state" = "当前录音状态不允许此操作。";
@@ -526,15 +527,17 @@
 "mac.record.file.separating_default" = "正在离线分离…";
 "mac.record.file.try_demo" = "加载示例伴奏";
 "mac.record.hero.dropped_samples" = "丢帧 {0}";
-"mac.record.hero.monitoring_status" = "试麦监听中 · 48 kHz";
-"mac.record.hero.ready_status" = "双轨 48 kHz 无损就绪";
-"mac.record.hero.recording_status" = "正在录制 · 双轨 48 kHz";
+"mac.record.hero.monitoring_status" = "试麦监听中";
+"mac.record.hero.ready_status" = "准备就绪";
+"mac.record.hero.recording_status" = "正在录制";
 "mac.record.latency.bluetooth" = "{0} ms · 蓝牙高延迟";
 "mac.record.latency.help_default" = "估算往返音频延迟约 {0} ms";
 "mac.record.latency.help_managed" = "往返监听约 {0} ms，伴奏采集混音额外延迟约 {1} ms";
 "mac.record.latency.high" = "{0} ms · 延迟偏高";
 "mac.record.latency.low" = "{0} ms · 低延迟";
 "mac.record.latency.ultra_low" = "{0} ms · 极低延迟";
+"mac.record.menu.speaker_calibrate" = "外放声学标定…";
+"mac.record.menu.speaker_calibrated" = "外放声学标定（已标定）…";
 "mac.record.mode_picker" = "伴奏模式";
 "mac.record.mode_picker_help" = "直通：零额外延迟，在原播放器调音量\n调音：接管伴奏并在右下角实时调监听音量（原声落盘）\n本地：直接播放本地音频文件";
 "mac.record.monitor_popover.dry_note" = "仅作用于实时耳返，录制的人声干轨始终纯净。";
@@ -572,6 +575,7 @@
 "mac.record.transport.monitor_tuning" = "耳返调音";
 "mac.record.transport.monitor_tuning_help" = "调节耳返监听音量与轻混响（不影响录制干声）";
 "mac.record.transport.saving" = "正在保存…";
+"mac.record.transport.speaker_mute_hint" = "外放防啸叫已关耳返";
 "mac.record.transport.start_recording" = "开始录制";
 "mac.record.transport.stop_mic_test" = "停止试麦";
 "mac.record.transport.stop_recording" = "停止录制";
@@ -696,7 +700,7 @@
 "preset.pop_ktv" = "流行 KTV";
 "preset.studio" = "录音棚";
 "preset.warm_folk" = "温暖民谣";
-"record.badge.instrumental" = "伴奏";
+"record.badge.instrumental" = "纯伴奏";
 "record.mic_check" = "试麦";
 "record.mode.managed_mix_short" = "接管调音";
 "record.mode.system_passthrough" = "系统直通";
