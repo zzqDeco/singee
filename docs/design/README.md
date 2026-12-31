@@ -22,7 +22,9 @@ Code in `apps/Singee/Sources/Shared/DesignSystem/` is the single source of truth
 
 | Token | Semantic Role | Constraints |
 |---|---|---|
-| `SingeeColor.brand` | Primary actions (`.borderedProminent`), active selection, focus rings | Bound to `Color.accentColor` (`AccentColor.colorset`). Never leave `AccentColor` unset (system blue collides with `bgm`). Never use `brand` to identify audio tracks. |
+| `SingeeColor.brand` | Primary actions (`.buttonStyle(.singeePrimary)`), active selection, focus rings | Bound to `Color.accentColor` (`AccentColor.colorset`). Never leave `AccentColor` unset (system blue collides with `bgm`). Never use `brand` to identify audio tracks. |
+| `SingeeColor.onBrand` | Foreground label/icon color inside `.singeePrimary` filled buttons | Light/Dark Asset Catalog pair clearing WCAG 4.5:1 over `brand` fills (white on dark-mode violet fell below 3:1). |
+| `SingeeColor.onWarning` | Foreground label/icon color inside filled `warning` / orange active controls | Dark foreground clearing WCAG 4.5:1 over orange fills in both Light and Dark modes. |
 | `SingeeColor.vocal` | Vocal track graphics (waveforms, meters, fader fills, track icons) | Reserved strictly for vocal track identity. Never apply as `.tint(...)` on generic buttons or shell navigation. |
 | `SingeeColor.vocalText` | Vocal track text labels on light/dark backgrounds | Paired with `vocal` when rendering small text labels. |
 | `SingeeColor.bgm` | Backing track graphics (waveforms, meters, fader fills, track icons) | Reserved strictly for backing/accompaniment track identity. Never apply as `.tint(...)` on generic buttons or shell controls. |
@@ -32,7 +34,7 @@ Code in `apps/Singee/Sources/Shared/DesignSystem/` is the single source of truth
 | `SingeeColor.success` / `SingeeColor.warning` | Status badges, latency indicators, inline issue severity | System green (`Color.green`) and system orange (`Color.orange`). |
 | `SingeeColor.stage*` | Studio stage canvas, card surface, inset well, border, and divider | Stage-only (`DesignSystem/` and stage views). Forbidden in shell `Form`/`List` screens. |
 
-Secondary actions use neutral `.bordered` button styling rather than borrowing track colors.
+Primary actions use `.buttonStyle(.singeePrimary)` (`brand` fill + `onBrand` foreground, `SingeeOpacity.disabled` when disabled, platform minimum hit target). Secondary actions use neutral `.bordered` button styling rather than borrowing track colors. Destructive actions use `Button(role: .destructive)`.
 
 ### WCAG Contrast Rationale
 
@@ -40,6 +42,7 @@ WCAG 2.2 AA requires at least **4.5:1** contrast for normal text and **3:1** for
 
 - Darkened Light Mode track graphics (`vocal`, `bgm`) ensure waveforms, faders, and track icons clear the 3:1 floor on light stage surfaces (the legacy cyan backing color fell below 3:1 on white).
 - Separate text tokens (`vocalText`, `bgmText`) darken the Light Mode chroma further so track labels and inline readouts clear the 4.5:1 text threshold without dulling Dark Mode waveforms.
+- Dedicated `onBrand` and `onWarning` foreground tokens ensure filled primary and active warning buttons clear the 4.5:1 text threshold in both Light and Dark modes (avoiding raw `Color.white` or `Color.black`).
 
 ## 4. Typography Roles
 
@@ -68,6 +71,7 @@ Singee treats **WCAG 2.2 AA** as a hard engineering floor:
    - `SingeeStatusBadge` pairs semantic color with capsule geometry and optional SF Symbols; clipping indicators change shape/label rather than tinting only.
 4. **Motion and contrast preferences**: Respect `@Environment(\.accessibilityReduceMotion)` (replace spring transitions with opacity fades) and Increase Contrast.
 5. **Adjustable custom controls**: Custom faders, timeline scrubbers, and piano-roll note controls must expose `accessibilityValue` and implement `accessibilityAdjustableAction` for VoiceOver / Switch Control stepping.
+6. **Stable automation identifiers**: Shared wrapper components accept optional identifier parameters (`SingeeSheetAction(accessibilityIdentifier:)`, `SingeeSheetScaffold(cancelAccessibilityIdentifier:)`, `SingeeDisclosureDrawer(accessibilityIdentifier:)`, `SingeeInlineIssue(actionAccessibilityIdentifier:)`). Keep every existing `accessibilityIdentifier` unique on its interactive control.
 
 ## 7. Adding a New Component
 
@@ -93,10 +97,11 @@ Singee treats **WCAG 2.2 AA** as a hard engineering floor:
 | `DS006` | Raw `Color(red: ...)` |
 | `DS007` | Deprecated `SingeePalette.*`, `studioCard(`, or `studioInset(` |
 | `DS008` | Track colors (`vocal` / `bgm`) passed to `.tint(...)` |
+| `DS009` | `.buttonStyle(.borderedProminent)` outside `DesignSystem` (use `.buttonStyle(.singeePrimary)`) |
 | `L10N001` | Duplicate English string values across multiple keys in `en.lproj/Localizable.strings` |
 
 - **Inline waivers**: Append `// ds-allow: <reason>` to a single line only for genuinely custom-drawn studio graphics geometry. A waiver without a concrete reason fails `DS000`.
-- **Rollout**: `make check-design` runs `--report` (exit 0, non-blocking) during migration waves; `make check-design-strict` runs `--strict` (exit 1 on any violation) and becomes blocking in `make check` and CI once existing violations reach zero.
+- **Enforcement**: `make check-design-strict` (`--strict`, exit 1 on any violation) runs as part of `make check` and CI after `check-architecture`. `make check-design` runs non-blocking `--report` mode for local diagnostics.
 
 ## 9. Visual Screenshot Matrix vs. Hardware Acceptance
 

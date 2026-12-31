@@ -98,7 +98,7 @@ struct MacProjectListColumn: View {
                     Button(L10n.tr("editor.projects.empty_action")) {
                         store.selectTab(.record)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.singeePrimary)
                     .controlSize(.small)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

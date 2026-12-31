@@ -4,12 +4,12 @@ This document defines the shared interaction, feedback, capability-gating, edito
 
 ## 1. Four-Tier Feedback Model
 
-All user-facing feedback routes through `SingeeFeedbackCenter` in `DesignSystem/Feedback/` (`SingeeToast`, `SingeeIssue`, `SingeeFatalAlert`), replacing legacy `bannerMessage` / `bannerIsError` strings.
+All user-facing feedback routes through `SingeeFeedbackCenter` in `DesignSystem/Feedback/` (`SingeeToast`, `SingeeIssue`, `SingeeFatalAlert`), replacing the legacy `bannerMessage` / `bannerIsError` strings.
 
 | Tier | Component | Behavior & Dismissal | When to Use | Singee Examples |
 |---|---|---|---|---|
 | **1. Toast** | `SingeeToast` via `singeeToastHost(_:)` | Non-blocking floating capsule (`.info` or `.success`), auto-dismisses after 2.5s; supports tap/dismiss | Confirmation of completed background or user actions that need no follow-up | Export completed; project renamed; model pack license accepted; switched to cached instrumental; iOS audio session interrupted cleanly with take safely saved |
-| **2. Inline Issue** | `SingeeInlineIssue` bound to `SingeeIssue` | Persistent contextual banner inside the affected screen/section, deduplicated by stable `id`, paired with a `SingeeRecoveryAction` button | Recoverable warnings or errors where the user can fix state in place | Mic permission denied (`openSystemPrivacy(.microphone)`); system tap audio silent (`openSystemPrivacy(.audioCapture)`); optional model pack missing/unaccepted (`downloadModelPack(id:)`); audio input/output device unplugged (`reconnectAudioDevice`); transient save/export/AI failure (`retry(token:)`) |
+| **2. Inline Issue** | `SingeeInlineIssue` bound to `SingeeIssue` | Persistent contextual banner inside the affected screen/section, deduplicated by stable `id`, paired with a `SingeeRecoveryAction` button (supports optional `actionAccessibilityIdentifier`) | Recoverable warnings or errors where the user can fix state in place | Mic permission denied (`openSystemPrivacy(.microphone)`); system tap audio silent (`openSystemPrivacy(.audioCapture)`); optional model pack missing/unaccepted (`downloadModelPack(id:)`); audio input/output device unplugged (`reconnectAudioDevice`); transient save/export/AI failure (`retry(token:)`) |
 | **3. Confirmation** | iOS `confirmationDialog`; macOS `.alert` with destructive role | Modal decision interrupting before an irreversible or high-impact change | Destructive actions or discarding unsaved work | Delete project (Move to Trash on macOS, Delete Project on iOS); remove downloaded model pack; reset all manual note edits |
 | **4. Fatal Alert** | `SingeeFatalAlert` via `singeeFatalAlertHost(_:)` | Blocking modal `.alert` requiring explicit user acknowledgment | Unrecoverable runtime interruption where active capture or core state could not continue | Recording unexpectedly aborted due to audio engine failure, hardware disconnect mid-take without recovery, or unrecoverable disk write error |
 
@@ -51,13 +51,13 @@ Both macOS and iOS share a single unified project editor organized into the 5 ca
 playbackStage ─► quickOptimize ─► vocal ─► accompaniment ─► export
 ```
 
-| Order | Section (`SingeeEditorSection`) | Default Surface (Simple) | Progressive Disclosure (`SingeeDisclosureDrawer` / Sheet) |
-|---|---|---|---|
-| 1 | `playbackStage` | Multi-track waveform timeline, play/pause/stop, elapsed/total time, A/B dry compare pill, Trim toggle | Inline trim range bar (`Set Start`, `Set End`, `Preview`, `Reset`) |
-| 2 | `quickOptimize` | One-Tap Optimize bar (or `AIStageStepperBar` with Cancel while active) | — |
-| 3 | `vocal` | Pitch Correction preset grid (`Original` + 5 presets), Key/Scale menu, `Edit Notes` sheet trigger, Vocal track mute/solo/gain fader | `SingeeDisclosureDrawer`: 7 fine-tune sliders (`Pitch Amount`, `Pitch Speed`, `High-Note Support`, `Room Clarity`, `Clarity`, `Reverb`, `Mix Glue`), Raw vs. AI-Cleaned vocal source switch, standalone Clean Vocal Extraction |
-| 4 | `accompaniment` | Backing track mute/solo/gain fader, Smart Align trigger & ms readout (hidden for vocal-only projects) | `SingeeDisclosureDrawer`: manual alignment nudges (`±100`, `±10`, `±1` ms), alignment fader (`±ms`), wide-range toggle, Original Vocal Mix slider (when stem-separated), standalone Backing Vocal Removal |
-| 5 | `export` | Primary Export action + format selector (header/toolbar on macOS; toolbar export button opening `Export & Share` sheet on iOS) | Spinning Vinyl Video (`MP4`) export sheet with cover art and preview |
+| Order | Section (`SingeeEditorSection`) | Section Title (`en` / `zh-Hans`) | Default Surface (Simple) | Progressive Disclosure (`SingeeDisclosureDrawer` / Sheet) |
+|---|---|---|---|---|
+| 1 | `playbackStage` | `Playback` / `播放` | Multi-track waveform timeline, play/pause/stop, elapsed/total time, A/B dry compare pill, Trim toggle | Inline trim range bar (`Set Start`, `Set End`, `Preview`, `Reset`) |
+| 2 | `quickOptimize` | `Smart Optimize` / `智能优化` | `One-Tap Optimize` (`.buttonStyle(.singeePrimary)`) bar (or `AIStageStepperBar` with Cancel while active) | — |
+| 3 | `vocal` | `Vocal Controls` / `人声` | Pitch Correction preset grid (`Original` + 5 presets), Key/Scale menu, `Edit Notes` sheet trigger, Vocal track mute/solo/gain fader | `SingeeDisclosureDrawer`: 7 fine-tune sliders (`Pitch Amount`, `Pitch Speed`, `High-Note Support`, `Room Clarity`, `Clarity`, `Reverb`, `Mix Glue`), Raw vs. AI-Cleaned vocal source switch, standalone Clean Vocal Extraction |
+| 4 | `accompaniment` | `Accompaniment` / `伴奏` | Backing track mute/solo/gain fader, Smart Align trigger & ms readout (hidden for vocal-only projects) | `SingeeDisclosureDrawer`: manual alignment nudges (`±100`, `±10`, `±1` ms), alignment fader (`±ms`), wide-range toggle, Original Vocal Mix slider (when stem-separated), standalone Backing Vocal Removal |
+| 5 | `export` | `Export Options` / `导出` | Primary Export action (`.buttonStyle(.singeePrimary)`) + format selector (plus persistent toolbar export shortcut on both macOS and iOS) | Spinning Vinyl Video (`MP4`) export sheet with cover art and preview |
 
 ### macOS Wide-Screen Inspector Variant
 

@@ -285,7 +285,7 @@ struct IOSRecordView: View {
                             Button(L10n.tr("editor.accompaniment.remove_vocals")) {
                                 store.requestSeparateLoadedFile()
                             }
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(.singeePrimary)
                             .controlSize(.small)
                             .frame(minHeight: Self.minTouchTarget)
                             .contentShape(Rectangle())
@@ -333,7 +333,7 @@ struct IOSRecordView: View {
                         }
                         .frame(maxWidth: .infinity, minHeight: Self.minTouchTarget)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.singeePrimary)
                     .disabled(store.isRecording || store.isLoadingAccompaniment)
 
                     Button {

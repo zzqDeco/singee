@@ -243,16 +243,6 @@ final class SingeeSessionStore {
 
     var activeTab: MacWorkspaceTab = .record
     let feedback = SingeeFeedbackCenter()
-
-    @available(*, deprecated, message: "Use feedback.toast / feedback.issues / feedback.fatal")
-    var bannerMessage: String? {
-        feedback.issues.last?.title ?? feedback.toast?.message
-    }
-
-    @available(*, deprecated, message: "Use feedback.toast / feedback.issues / feedback.fatal")
-    var bannerIsError: Bool {
-        !feedback.issues.isEmpty
-    }
     var isFinishingRecording = false
     private var lastExportRecord: LastExportRecord?
     var lastExportedURL: URL?
@@ -888,11 +878,6 @@ final class SingeeSessionStore {
         case .warmFolk: return .warmFolk
         case .lightElectro: return .lightElectro
         }
-    }
-
-    @available(*, deprecated, message: "Use feedback.resolve(issueID:) or feedback.show(_:)")
-    func dismissBanner() {
-        clearActiveIssues()
     }
 
     func handleRecoveryAction(_ action: SingeeRecoveryAction) {

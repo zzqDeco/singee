@@ -67,7 +67,7 @@ struct IOSAccompanimentSection: View {
                 } label: {
                     Text(verbatim: "S")
                         .singeeTextStyle(.captionEmphasized)
-                        .foregroundStyle(isSolo ? Color.black : Color.primary)
+                        .foregroundStyle(isSolo ? SingeeColor.onWarning : Color.primary)
                         .frame(width: 28, height: 28)
                         .background(
                             isSolo ? SingeeColor.warning : SingeeColor.stageSurface,

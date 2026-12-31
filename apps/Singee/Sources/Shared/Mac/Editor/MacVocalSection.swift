@@ -76,11 +76,11 @@ struct MacVocalSection: View {
 
             SingeeDisclosureDrawer(
                 L10n.tr("editor.polish.fine_tune"),
-                isExpanded: $showPolishDetails
+                isExpanded: $showPolishDetails,
+                accessibilityIdentifier: "btn-expand-polish"
             ) {
                 fineTuneSliders(cfg: cfg, isDisabled: isDisabled)
             }
-            .accessibilityIdentifier("btn-expand-polish")
 
             Divider()
                 .overlay(SingeeColor.stageDivider)
@@ -94,11 +94,11 @@ struct MacVocalSection: View {
             if project.hasBgm {
                 SingeeDisclosureDrawer(
                     L10n.tr("editor.vocal.advanced_parameters"),
-                    isExpanded: $showVocalDetails
+                    isExpanded: $showVocalDetails,
+                    accessibilityIdentifier: "btn-expand-vocal"
                 ) {
                     vocalDetailsContent(isEcho: isEcho)
                 }
-                .accessibilityIdentifier("btn-expand-vocal")
             }
         }
         .singeeStageSurface(.card, padding: SingeeSpacing.m)
@@ -229,7 +229,7 @@ struct MacVocalSection: View {
                         .padding(.horizontal, SingeeSpacing.xs)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, SingeeSpacing.s)
-                        .foregroundStyle(active ? Color.white : Color.primary)
+                        .foregroundStyle(active ? SingeeColor.onBrand : Color.primary)
                         .background(
                             active
                                 ? SingeeColor.brand

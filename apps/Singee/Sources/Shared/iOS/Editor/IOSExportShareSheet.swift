@@ -100,7 +100,7 @@ struct IOSExportShareSheet: View {
                 .singeeTextStyle(.bodyEmphasized)
                 .frame(maxWidth: .infinity, minHeight: 44)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.singeePrimary)
             .disabled(store.isExporting || (store.selectedProjectID.map { store.isProcessing(projectID: $0) } ?? true))
 
             if let notice = store.lastExportNotice {
@@ -188,7 +188,7 @@ struct IOSExportShareSheet: View {
                         .singeeTextStyle(.bodyEmphasized)
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.singeePrimary)
                 .disabled(store.isExporting || (store.selectedProjectID.map { store.isProcessing(projectID: $0) } ?? true))
             }
 

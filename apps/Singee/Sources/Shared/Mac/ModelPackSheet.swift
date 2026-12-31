@@ -158,7 +158,7 @@ struct MacOfflineModelsManagerView: View {
                 Button(L10n.tr("shared.models.action.review_all_licenses")) {
                     licenseReviewRequest = MacLicenseReviewRequest(entries: store.pendingLicensePackEntries)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.singeePrimary)
                 .controlSize(.small)
                 .accessibilityIdentifier("btn-review-all-licenses")
             } else if store.hasDownloadableMissingPacks {
@@ -167,7 +167,7 @@ struct MacOfflineModelsManagerView: View {
                 } label: {
                     Label(L10n.tr("shared.models.action.download_all"), systemImage: "icloud.and.arrow.down")
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.singeePrimary)
                 .controlSize(.small)
                 .accessibilityIdentifier("btn-download-model-pack")
             }
@@ -259,7 +259,7 @@ struct MacOfflineModelsManagerView: View {
                 Button(L10n.tr("ios.model_pack.download_button")) {
                     store.downloadModelPacks(ids: [entry.id])
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.singeePrimary)
                 .controlSize(.small)
                 .disabled(store.isImportingModelPack)
             } else {
@@ -275,7 +275,7 @@ struct MacOfflineModelsManagerView: View {
             Button(L10n.tr("shared.models.action.review_license")) {
                 licenseReviewRequest = MacLicenseReviewRequest(entries: [entry])
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.singeePrimary)
             .controlSize(.small)
             .disabled(store.isImportingModelPack)
 
@@ -409,14 +409,14 @@ struct MacOfflineModelsManagerView: View {
                     Button(L10n.tr("shared.models.action.review_license")) {
                         licenseReviewRequest = MacLicenseReviewRequest(entries: voxGluePendingEntries)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.singeePrimary)
                     .controlSize(.small)
                     .disabled(store.isImportingModelPack)
                 } else if voxGlueMissingExists {
                     Button(L10n.tr("ios.model_pack.download_button")) {
                         store.downloadVoxGlueBundle()
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.singeePrimary)
                     .controlSize(.small)
                     .disabled(store.isImportingModelPack)
                 } else if voxGlueAnyInstalled {
@@ -576,106 +576,95 @@ private struct MacModelLicenseReviewSheet: View {
     }
 
     var body: some View {
-        SingeeSheetScaffold(title: L10n.tr("shared.models.license.sheet_title")) {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: SingeeSpacing.m) {
-                    Image(systemName: "doc.text.magnifyingglass")
-                        .font(.title2)
-                        .symbolRenderingMode(.hierarchical)
-                        .foregroundStyle(SingeeColor.warning)
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: SingeeSpacing.xxs) {
-                        Text(L10n.tr("shared.models.license.sheet_title"))
-                            .singeeTextStyle(.sectionTitle)
-                        Text(L10n.tr("shared.models.license.sheet_intro"))
-                            .singeeTextStyle(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .padding(.horizontal, SingeeSpacing.l)
-                .padding(.top, SingeeSpacing.l)
-                .padding(.bottom, SingeeSpacing.s)
-
-                Form {
-                    if hasNonCommercial {
-                        Section {
-                            SingeeInlineIssue(
-                                SingeeIssue(
-                                    id: "license_non_commercial_warning",
-                                    severity: .warning,
-                                    title: L10n.tr("shared.models.license.non_commercial_warning"),
-                                    message: nil,
-                                    recovery: nil
-                                ),
-                                onAction: { _ in }
-                            )
-                            .listRowInsets(EdgeInsets())
-                            .listRowBackground(Color.clear)
+        SingeeSheetScaffold(
+            title: L10n.tr("shared.models.license.sheet_title"),
+            content: {
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(spacing: SingeeSpacing.m) {
+                        Image(systemName: "doc.text.magnifyingglass")
+                            .font(.title2)
+                            .symbolRenderingMode(.hierarchical)
+                            .foregroundStyle(SingeeColor.warning)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: SingeeSpacing.xxs) {
+                            Text(L10n.tr("shared.models.license.sheet_title"))
+                                .singeeTextStyle(.sectionTitle)
+                            Text(L10n.tr("shared.models.license.sheet_intro"))
+                                .singeeTextStyle(.caption)
+                                .foregroundStyle(.secondary)
                         }
                     }
+                    .padding(.horizontal, SingeeSpacing.l)
+                    .padding(.top, SingeeSpacing.l)
+                    .padding(.bottom, SingeeSpacing.s)
 
-                    Section {
-                        ForEach(entries) { entry in
-                            let meta = store.metadata(for: entry.id)
-                            let licenseText = (meta?.weightsLicense.isEmpty == false)
-                                ? (meta?.weightsLicense ?? entry.descriptor.weightsLicense)
-                                : entry.descriptor.weightsLicense
-                            let attributionText = (meta?.attribution.isEmpty == false)
-                                ? (meta?.attribution ?? entry.descriptor.attribution)
-                                : entry.descriptor.attribution
-
-                            VStack(alignment: .leading, spacing: SingeeSpacing.xs) {
-                                HStack(spacing: SingeeSpacing.s) {
-                                    Text(entry.displayName)
-                                        .singeeTextStyle(.bodyEmphasized)
-                                    Spacer(minLength: SingeeSpacing.s)
-                                    SingeeStatusBadge(
-                                        entry.descriptor.nonCommercialOnly
-                                            ? L10n.tr("models.license.non_commercial")
-                                            : L10n.tr("mac.model.license.permissive"),
-                                        kind: entry.descriptor.nonCommercialOnly ? .warning : .success
-                                    )
-                                }
-                                Text("\(L10n.tr("models.license.weights")): \(licenseText)")
-                                    .singeeTextStyle(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .textSelection(.enabled)
-                                Text("\(L10n.tr("models.license.attribution")): \(attributionText)")
-                                    .singeeTextStyle(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .textSelection(.enabled)
+                    Form {
+                        if hasNonCommercial {
+                            Section {
+                                SingeeInlineIssue(
+                                    SingeeIssue(
+                                        id: "license_non_commercial_warning",
+                                        severity: .warning,
+                                        title: L10n.tr("shared.models.license.non_commercial_warning"),
+                                        message: nil,
+                                        recovery: nil
+                                    ),
+                                    onAction: { _ in }
+                                )
+                                .listRowInsets(EdgeInsets())
+                                .listRowBackground(Color.clear)
                             }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.vertical, SingeeSpacing.xxs)
+                        }
+
+                        Section {
+                            ForEach(entries) { entry in
+                                let meta = store.metadata(for: entry.id)
+                                let licenseText = (meta?.weightsLicense.isEmpty == false)
+                                    ? (meta?.weightsLicense ?? entry.descriptor.weightsLicense)
+                                    : entry.descriptor.weightsLicense
+                                let attributionText = (meta?.attribution.isEmpty == false)
+                                    ? (meta?.attribution ?? entry.descriptor.attribution)
+                                    : entry.descriptor.attribution
+
+                                VStack(alignment: .leading, spacing: SingeeSpacing.xs) {
+                                    HStack(spacing: SingeeSpacing.s) {
+                                        Text(entry.displayName)
+                                            .singeeTextStyle(.bodyEmphasized)
+                                        Spacer(minLength: SingeeSpacing.s)
+                                        SingeeStatusBadge(
+                                            entry.descriptor.nonCommercialOnly
+                                                ? L10n.tr("models.license.non_commercial")
+                                                : L10n.tr("mac.model.license.permissive"),
+                                            kind: entry.descriptor.nonCommercialOnly ? .warning : .success
+                                        )
+                                    }
+                                    Text("\(L10n.tr("models.license.weights")): \(licenseText)")
+                                        .singeeTextStyle(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .textSelection(.enabled)
+                                    Text("\(L10n.tr("models.license.attribution")): \(attributionText)")
+                                        .singeeTextStyle(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .textSelection(.enabled)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.vertical, SingeeSpacing.xxs)
+                            }
                         }
                     }
+                    .formStyle(.grouped)
+                    .frame(minHeight: 200, maxHeight: 300)
                 }
-                .formStyle(.grouped)
-                .frame(minHeight: 200, maxHeight: 300)
-
-                Divider()
-
-                HStack(spacing: SingeeSpacing.s) {
-                    Button(L10n.tr("action.cancel")) {
-                        onDismiss()
-                    }
-                    .buttonStyle(.bordered)
-                    .keyboardShortcut(.cancelAction)
-
-                    Spacer(minLength: SingeeSpacing.s)
-
-                    Button(L10n.tr("shared.models.action.accept_all_enable")) {
-                        store.acceptModelPackLicenses(ids: entries.map(\.id))
-                        onDismiss()
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.defaultAction)
-                    .accessibilityIdentifier("btn-accept-model-license")
-                }
-                .padding(.horizontal, SingeeSpacing.l)
-                .padding(.vertical, SingeeSpacing.m)
-            }
-        }
+            },
+            primary: SingeeSheetAction(
+                L10n.tr("shared.models.action.accept_all_enable"),
+                accessibilityIdentifier: "btn-accept-model-license"
+            ) {
+                store.acceptModelPackLicenses(ids: entries.map(\.id))
+                onDismiss()
+            },
+            onCancel: onDismiss
+        )
         .frame(width: 540)
     }
 }
@@ -701,7 +690,7 @@ struct ModelPackSheet: View {
                     Button(L10n.tr("action.done")) {
                         store.dismissModelPackSheet()
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.singeePrimary)
                     .keyboardShortcut(.defaultAction)
                     .disabled(store.isImportingModelPack)
                     .accessibilityIdentifier("btn-close-model-sheet")

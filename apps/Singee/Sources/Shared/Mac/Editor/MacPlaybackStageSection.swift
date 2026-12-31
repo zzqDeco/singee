@@ -77,10 +77,12 @@ struct MacPlaybackStageSection: View {
                 } label: {
                     Image(systemName: store.isPlaying ? "pause.fill" : "play.fill")
                         .font(.subheadline.weight(.bold))
-                        .frame(width: SingeeSpacing.xl, height: SingeeSpacing.xl)
+                        .foregroundStyle(SingeeColor.onBrand)
+                        .frame(width: SingeeSpacing.xxl, height: SingeeSpacing.xxl)
+                        .background(SingeeColor.brand, in: Circle())
+                        .contentShape(Circle())
                 }
-                .buttonStyle(.borderedProminent)
-                .buttonBorderShape(.circle)
+                .buttonStyle(.plain)
                 .accessibilityIdentifier("btn-play-toggle")
                 .accessibilityLabel(store.isPlaying ? L10n.tr("action.pause") : L10n.tr("mac.common.play"))
                 .help(store.isPlaying ? L10n.tr("action.pause") : L10n.tr("mac.common.play"))
@@ -140,7 +142,7 @@ struct MacPlaybackStageSection: View {
 
         if isTrimMode {
             Button(action: toggleAction) { label }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.singeePrimary)
                 .controlSize(.small)
                 .disabled(total <= 0.25 || isExportingThis || store.isExportingVinylVideo)
                 .accessibilityIdentifier("btn-toggle-trim")
@@ -167,11 +169,18 @@ struct MacPlaybackStageSection: View {
             Button(action: toggleAction) {
                 Label(title, systemImage: "waveform.path.ecg")
                     .singeeTextStyle(.captionEmphasized)
+                    .foregroundStyle(SingeeColor.onWarning)
+                    .padding(.horizontal, SingeeSpacing.s)
+                    .padding(.vertical, SingeeSpacing.xs)
+                    .background(
+                        SingeeColor.warning,
+                        in: RoundedRectangle(cornerRadius: SingeeRadius.medium, style: .continuous)
+                    )
+                    .contentShape(RoundedRectangle(cornerRadius: SingeeRadius.medium, style: .continuous))
             }
-            .buttonStyle(.borderedProminent)
-            .tint(SingeeColor.warning)
-            .controlSize(.small)
+            .buttonStyle(.plain)
             .disabled(!abEnabled)
+            .opacity(abEnabled ? 1.0 : SingeeOpacity.disabled)
             .accessibilityIdentifier("btn-ab-dry-compare")
             .help(L10n.tr("mac.projects.ab.help"))
         } else {

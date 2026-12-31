@@ -34,7 +34,7 @@ struct IOSExportSection: View {
                     Label(L10n.tr("ios.export.title"), systemImage: "square.and.arrow.up")
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.singeePrimary)
                 .disabled(isBusy)
             }
             .singeeStageSurface(.card)

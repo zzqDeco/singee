@@ -111,7 +111,7 @@ struct MacSettingsView: View {
                         Button(L10n.tr("action.done")) {
                             showStatusSheet = false
                         }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.singeePrimary)
                         .keyboardShortcut(.defaultAction)
                         .accessibilityIdentifier("btn-close-status-sheet")
                     }
@@ -246,7 +246,7 @@ struct MacSettingsView: View {
                     Button(L10n.tr("settings.calibration.action")) {
                         showCalibrationSheet = true
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.singeePrimary)
                     .controlSize(.small)
                     .disabled(store.isRecording)
                     .accessibilityIdentifier("btn-open-speaker-calibration")

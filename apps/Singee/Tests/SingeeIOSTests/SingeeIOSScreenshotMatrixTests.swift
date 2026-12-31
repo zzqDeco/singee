@@ -87,11 +87,6 @@ final class SingeeIOSScreenshotMatrixTests: XCTestCase {
         return platformDir
     }
 
-    func testExportSheetSkippedBecauseViewIsPrivate() throws {
-        try requireScreenshotMode()
-        throw XCTSkip("IOSExportShareSheet is private inside IOSProjectsView.swift and cannot be instantiated without modifying view files.")
-    }
-
     func testGenerateIOSScreenshotMatrix() throws {
         try requireScreenshotMode()
         let outDir = try outputDirectory()
@@ -178,6 +173,15 @@ final class SingeeIOSScreenshotMatrixTests: XCTestCase {
                 let store = IOSSessionStore()
                 store.refreshLocalizedIdleStrings()
                 return (store, AnyView(IOSSettingsView(store: store)))
+            }),
+            ("export_sheet", "Export Sheet", {
+                let store = IOSSessionStore()
+                store.projects = [primaryTake, secondaryTake]
+                store.selectedProjectID = primaryTake.projectId
+                store.playbackDuration = 2.0
+                store.mixAlignmentOffsetMs = -18.0
+                store.refreshLocalizedIdleStrings()
+                return (store, AnyView(IOSExportShareSheet(store: store)))
             }),
             ("model_pack_sheet", "Model Pack Sheet", {
                 let store = IOSSessionStore()
@@ -275,9 +279,7 @@ final class SingeeIOSScreenshotMatrixTests: XCTestCase {
         try Self.writeIndexHTML(
             platform: "iOS",
             screens: screens.map { ($0.name, $0.title) },
-            skipped: [
-                ("export_sheet", "IOSExportShareSheet is private inside IOSProjectsView.swift and cannot be instantiated without modifying view files.")
-            ],
+            skipped: [],
             in: outDir
         )
 
@@ -350,9 +352,17 @@ final class SingeeIOSScreenshotMatrixTests: XCTestCase {
         for screen in screens {
             items += "    <li><a href=\"\(screen.name).index.html\">\(screen.title) (<code>\(screen.name)</code>)</a></li>\n"
         }
-        var skippedItems = ""
-        for item in skipped {
-            skippedItems += "    <li><code>\(item.name)</code>: \(item.reason)</li>\n"
+        var skippedSection = ""
+        if !skipped.isEmpty {
+            var skippedItems = ""
+            for item in skipped {
+                skippedItems += "    <li><code>\(item.name)</code>: \(item.reason)</li>\n"
+            }
+            skippedSection = """
+              <h2>Skipped Screens</h2>
+              <ul>
+            \(skippedItems)  </ul>
+            """
         }
 
         let html = """
@@ -373,9 +383,7 @@ final class SingeeIOSScreenshotMatrixTests: XCTestCase {
           <h2>Rendered Screens</h2>
           <ul>
         \(items)  </ul>
-          <h2>Skipped Screens</h2>
-          <ul>
-        \(skippedItems)  </ul>
+        \(skippedSection)
         </body>
         </html>
         """

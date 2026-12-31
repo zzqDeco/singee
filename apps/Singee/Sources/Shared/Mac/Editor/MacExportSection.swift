@@ -65,7 +65,7 @@ struct MacExportSection: View {
                         )
                     }
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.singeePrimary)
                 .controlSize(.regular)
                 .disabled(isProcessing || store.isExporting || store.isExportingVinylVideo)
                 .accessibilityIdentifier("btn-export")

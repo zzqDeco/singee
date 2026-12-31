@@ -113,7 +113,7 @@ struct MacVinylExportSheet: View {
                                 Label(L10n.tr("shared.vinyl.share_video"), systemImage: "square.and.arrow.up")
                                     .frame(maxWidth: .infinity)
                             }
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(.singeePrimary)
 
                             Button(L10n.tr("mac.projects.action.reveal_in_finder")) {
                                 NSWorkspace.shared.activateFileViewerSelecting([vinylURL])

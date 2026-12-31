@@ -99,11 +99,11 @@ struct MacAccompanimentSection: View {
 
             SingeeDisclosureDrawer(
                 L10n.tr("editor.accompaniment.advanced_parameters"),
-                isExpanded: $showBgmDetails
+                isExpanded: $showBgmDetails,
+                accessibilityIdentifier: "btn-expand-bgm"
             ) {
                 bgmDetailsContent
             }
-            .accessibilityIdentifier("btn-expand-bgm")
         }
         .singeeStageSurface(.card, padding: SingeeSpacing.m)
     }

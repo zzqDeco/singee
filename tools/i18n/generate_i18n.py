@@ -436,6 +436,8 @@ def verify_sources(
 
             for match in SWIFT_KEY_RE.finditer(content):
                 key = match.group(1)
+                if r"\(" in key:
+                    continue
                 referenced_apple.add(key)
                 if key not in apple_keys:
                     ln = content.count("\n", 0, match.start()) + 1

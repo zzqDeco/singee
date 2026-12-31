@@ -108,7 +108,7 @@ struct SpeakerCalibrationSheet: View {
                         ) {
                             store.startSpeakerAcousticCalibration()
                         }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.singeePrimary)
                         .controlSize(.regular)
                         .disabled(store.isRecording || store.isBusyProcessingAudio)
                         .accessibilityIdentifier("btn-start-speaker-calibration")

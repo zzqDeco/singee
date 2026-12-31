@@ -18,7 +18,7 @@ check-design:
 check-design-strict:
 	bash ops/check-design-system.sh --strict
 
-check: check-arch check-ops
+check: check-arch check-ops check-design-strict
 
 xcodeproj:
 	xcodegen generate --spec apps/Singee/project.yml

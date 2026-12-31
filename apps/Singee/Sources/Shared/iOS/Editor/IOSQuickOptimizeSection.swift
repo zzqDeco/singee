@@ -34,13 +34,10 @@ struct IOSQuickOptimizeSection: View {
                         .background(SingeeColor.brand.opacity(SingeeOpacity.subtle), in: Circle())
                         .accessibilityHidden(true)
 
-                    VStack(alignment: .leading, spacing: SingeeSpacing.xxs) {
-                        Text(L10n.tr("editor.optimize.title"))
-                            .singeeTextStyle(.bodyEmphasized)
-                        Text(L10n.tr("ios.editor.smart_optimize.subtitle"))
-                            .singeeTextStyle(.caption)
-                            .foregroundStyle(.secondary)
-                    }
+                    Text(L10n.tr("ios.editor.smart_optimize.subtitle"))
+                        .singeeTextStyle(.caption)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
 
                     Spacer(minLength: SingeeSpacing.s)
 
@@ -55,7 +52,7 @@ struct IOSQuickOptimizeSection: View {
                         Button(L10n.tr("editor.optimize.action")) {
                             store.processAllAIForSelectedProject()
                         }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.singeePrimary)
                         .frame(minHeight: 44)
                         .disabled(store.isExporting)
                     }

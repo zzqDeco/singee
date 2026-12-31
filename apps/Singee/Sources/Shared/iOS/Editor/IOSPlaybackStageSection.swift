@@ -71,33 +71,53 @@ struct IOSPlaybackStageSection: View {
     }
 
     private func transportRow(displayedTime: Double) -> some View {
-        HStack(spacing: SingeeSpacing.s) {
-            Button {
-                store.togglePlayback()
-            } label: {
-                Image(systemName: store.isPlaying ? "pause.fill" : "play.fill")
-                    .font(.headline.weight(.bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 44, height: 44)
-                    .background(SingeeColor.brand, in: Circle())
-                    .contentShape(Circle())
+        let playButton = Button {
+            store.togglePlayback()
+        } label: {
+            Image(systemName: store.isPlaying ? "pause.fill" : "play.fill")
+                .font(.headline.weight(.bold))
+                .foregroundStyle(SingeeColor.onBrand)
+                .frame(width: 44, height: 44)
+                .background(SingeeColor.brand, in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(store.isPlaying ? L10n.tr("action.pause") : L10n.tr("ios.player.play_preview"))
+
+        let timeReadout = Text(
+            "\(IOSSessionStore.formatDuration(seconds: displayedTime)) / \(IOSSessionStore.formatDuration(seconds: store.playbackDuration))"
+        )
+        .singeeTextStyle(.stageValue)
+        .monospacedDigit()
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+        .fixedSize(horizontal: true, vertical: false)
+
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: SingeeSpacing.s) {
+                playButton
+                timeReadout
+                Spacer(minLength: SingeeSpacing.xs)
+                trimToggleButton
+                if store.polishConfig.enabled && project.hasPolishedVocal {
+                    compareDryButton
+                }
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(store.isPlaying ? L10n.tr("action.pause") : L10n.tr("ios.player.play_preview"))
 
-            Text(
-                "\(IOSSessionStore.formatDuration(seconds: displayedTime)) / \(IOSSessionStore.formatDuration(seconds: store.playbackDuration))"
-            )
-            .singeeTextStyle(.stageValue)
-            .monospacedDigit()
-            .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: SingeeSpacing.xs) {
+                HStack(spacing: SingeeSpacing.s) {
+                    playButton
+                    timeReadout
+                    Spacer(minLength: 0)
+                }
 
-            Spacer(minLength: SingeeSpacing.xs)
-
-            trimToggleButton
-
-            if store.polishConfig.enabled && project.hasPolishedVocal {
-                compareDryButton
+                HStack(spacing: SingeeSpacing.s) {
+                    trimToggleButton
+                    if store.polishConfig.enabled && project.hasPolishedVocal {
+                        compareDryButton
+                    }
+                    Spacer(minLength: 0)
+                }
             }
         }
     }
@@ -124,7 +144,7 @@ struct IOSPlaybackStageSection: View {
             }
             .foregroundStyle(
                 active
-                    ? Color.black
+                    ? SingeeColor.onWarning
                     : (hasTrim ? Color.primary : Color.secondary)
             )
             .padding(.horizontal, SingeeSpacing.s)
@@ -164,7 +184,7 @@ struct IOSPlaybackStageSection: View {
                     .singeeTextStyle(.captionEmphasized)
                     .lineLimit(1)
             }
-            .foregroundStyle(comparing ? Color.black : Color.primary)
+            .foregroundStyle(comparing ? SingeeColor.onWarning : Color.primary)
             .padding(.horizontal, SingeeSpacing.s)
             .padding(.vertical, SingeeSpacing.s)
             .background(

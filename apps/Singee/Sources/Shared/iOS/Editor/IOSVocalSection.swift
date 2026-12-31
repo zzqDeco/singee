@@ -80,17 +80,23 @@ struct IOSVocalSection: View {
                 HStack(spacing: SingeeSpacing.xs) {
                     Text(cfg.keyManual ? currentKeyLabel : L10n.fmt("editor.key.auto_chip", currentKeyLabel))
                         .singeeTextStyle(.captionEmphasized)
+                        .foregroundStyle(.primary)
                     Image(systemName: "chevron.down")
                         .font(.caption2.weight(.bold))
+                        .foregroundStyle(SingeeColor.brand)
                         .accessibilityHidden(true)
                 }
-                .foregroundStyle(.secondary)
                 .padding(.horizontal, SingeeSpacing.s)
                 .padding(.vertical, SingeeSpacing.xs)
                 .background(SingeeColor.stageInset, in: Capsule())
+                .overlay(
+                    Capsule()
+                        .strokeBorder(SingeeColor.stageBorder, lineWidth: 1)
+                )
                 .frame(minHeight: 44)
                 .contentShape(Capsule())
             }
+            .buttonStyle(.plain)
         }
     }
 
@@ -130,7 +136,7 @@ struct IOSVocalSection: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.85)
                         .frame(maxWidth: .infinity, minHeight: 44)
-                        .foregroundStyle(isSelected ? Color.white : Color.primary)
+                        .foregroundStyle(isSelected ? SingeeColor.onBrand : Color.primary)
                         .background(
                             isSelected ? SingeeColor.brand : SingeeColor.stageInset,
                             in: RoundedRectangle(cornerRadius: SingeeRadius.medium, style: .continuous)
@@ -177,7 +183,7 @@ struct IOSVocalSection: View {
                 } label: {
                     Text(verbatim: "S")
                         .singeeTextStyle(.captionEmphasized)
-                        .foregroundStyle(isSolo ? Color.black : Color.primary)
+                        .foregroundStyle(isSolo ? SingeeColor.onWarning : Color.primary)
                         .frame(width: 28, height: 28)
                         .background(
                             isSolo ? SingeeColor.warning : SingeeColor.stageSurface,
