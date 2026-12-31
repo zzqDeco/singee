@@ -380,6 +380,7 @@
 "mac.err.stem_file_load_failed_reason" = "AI 去原唱完成，但載入純伴奏失敗：{0}";
 "mac.err.stop_recording_before_monitor_off" = "請先停止錄製，再關閉監聽。";
 "mac.err.tap_target_locked_while_recording" = "錄音中無法更換伴奏來源，請先停止錄製。";
+"mac.err.tap_target_missing" = "所選伴奏應用目前未執行或暫無音訊流，請重新開啟該應用或手動更換伴奏來源。";
 "mac.export.notice_summary" = "匯出完成 · {0} · {1} · {2} kHz · 峰值 {3}";
 "mac.info.auto_balance_done" = "已智能配平音量：人聲 {0}，伴奏 {1}。";
 "mac.info.calibration_cancelled" = "已取消本機聲學取樣。";

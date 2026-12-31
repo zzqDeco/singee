@@ -106,14 +106,14 @@ struct MacProjectListColumn: View {
             } else {
                 ScrollView {
                     LazyVStack(spacing: SingeeSpacing.xxs) {
-                        ForEach(filteredProjects, id: \.projectId) { project in
+                        ForEach(filteredProjects, id: \.instanceKey) { project in
                             MacProjectRow(
                                 store: store,
                                 project: project,
-                                isHovered: hoveredProjectID == project.projectId,
+                                isHovered: hoveredProjectID == project.instanceKey,
                                 onSelect: {
-                                    if project.projectId != store.selectedProjectID {
-                                        store.selectProject(id: project.projectId, reloadPlayer: true)
+                                    if !store.isProjectSelected(project) {
+                                        store.selectProject(id: project.instanceKey, reloadPlayer: true)
                                     }
                                 },
                                 onRename: { onRename(project) },
@@ -121,8 +121,8 @@ struct MacProjectListColumn: View {
                             )
                             .onHover { hovering in
                                 if hovering {
-                                    hoveredProjectID = project.projectId
-                                } else if hoveredProjectID == project.projectId {
+                                    hoveredProjectID = project.instanceKey
+                                } else if hoveredProjectID == project.instanceKey {
                                     hoveredProjectID = nil
                                 }
                             }

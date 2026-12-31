@@ -292,5 +292,181 @@ final class SingeeMacStoreTests: XCTestCase {
         XCTAssertTrue(gate.shouldEmit(progress: 0.996))
         XCTAssertFalse(gate.shouldEmit(progress: 1.0))
     }
+
+    // MARK: - P1 Reliability Regression Tests (SG-001, SG-003, SG-004, SG-007)
+
+    func testSG001ShutdownPreservesActiveAndInFlightRecordingAcrossDoubleShutdown() throws {
+        let fm = FileManager.default
+        let workDir = fm.temporaryDirectory.appendingPathComponent("singee-sg001-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: workDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: workDir) }
+
+        // 1. Active recording when window closes / app terminates (including double shutdown).
+        let recorder1 = try SingeeCore.TakeRecorder.start(
+            parentDir: workDir.path(percentEncoded: false),
+            projectId: "sg001_active_01",
+            createdAt: "2026-12-31T12:00:00Z",
+            mode: .filePlayback,
+            hasBgm: true
+        )
+        let sink1 = AppleRecorderPcmSink(recorder: recorder1)
+        sink1.onVocalPcm([Float](repeating: 0.15, count: 48_000))
+        sink1.onBgmPcm([Float](repeating: 0.08, count: 96_000))
+
+        let store = SingeeSessionStore()
+        store.attachActiveRecordingForTesting(sink: sink1)
+        store.shutdown()
+        // Consecutive second shutdown (e.g. window close immediately followed by willTerminate) is idempotent.
+        store.shutdown()
+
+        let bundle1 = workDir.appendingPathComponent("sg001_active_01.singee", isDirectory: true)
+        XCTAssertTrue(fm.fileExists(atPath: bundle1.appendingPathComponent("vocal_raw.wav").path))
+        let loaded1 = try SingeeCore.loadProject(bundlePath: bundle1.path(percentEncoded: false))
+        XCTAssertEqual(loaded1.vocalDurationMs, 1_000)
+        XCTAssertEqual(loaded1.bgmDurationMs, 1_000)
+
+        // 2. Shutdown racing mid-save (inFlightRecordingFinalize) waits and preserves encapsulated take.
+        let recorder2 = try SingeeCore.TakeRecorder.start(
+            parentDir: workDir.path(percentEncoded: false),
+            projectId: "sg001_inflight_02",
+            createdAt: "2026-12-31T12:01:00Z",
+            mode: .filePlayback,
+            hasBgm: true
+        )
+        let sink2 = AppleRecorderPcmSink(recorder: recorder2)
+        sink2.onVocalPcm([Float](repeating: 0.2, count: 24_000))
+        sink2.onBgmPcm([Float](repeating: 0.1, count: 48_000))
+        store.attachInFlightFinalizeForTesting(sink: sink2, offsetMs: -15.0)
+        store.shutdown()
+
+        let bundle2 = workDir.appendingPathComponent("sg001_inflight_02.singee", isDirectory: true)
+        let loaded2 = try SingeeCore.loadProject(bundlePath: bundle2.path(percentEncoded: false))
+        XCTAssertEqual(loaded2.vocalDurationMs, 500)
+        XCTAssertEqual(loaded2.alignmentOffsetMs, -15.0, accuracy: 1e-6)
+    }
+
+    func testSG003StoreM4AExportReplacesLongFilenameAtomicallyAndKeepsOldOnError() async throws {
+        let fm = FileManager.default
+        let workDir = fm.temporaryDirectory.appendingPathComponent("singee-sg003-store-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: workDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: workDir) }
+
+        let rec = try SingeeCore.TakeRecorder.start(
+            parentDir: workDir.path(percentEncoded: false),
+            projectId: "sg003_take_01",
+            createdAt: "2026-12-31T12:02:00Z",
+            mode: .filePlayback,
+            hasBgm: true
+        )
+        try rec.appendVocalPcm(samples: [Float](repeating: 0.12, count: 24_000))
+        try rec.appendBgmPcm(interleavedStereo: [Float](repeating: 0.08, count: 48_000))
+        let summary = try rec.finish(alignmentOffsetMs: 0.0)
+
+        let store = SingeeSessionStore()
+        store.projects = [summary]
+        store.selectProject(id: summary.instanceKey, reloadPlayer: false)
+
+        // 225-'a' + .m4a target pre-populated with sentinel bytes must be replaced cleanly.
+        let longTarget = workDir.appendingPathComponent(String(repeating: "a", count: 225) + ".m4a")
+        let sentinel = Data("EXISTING_PREVIOUS_M4A".utf8)
+        try sentinel.write(to: longTarget)
+
+        await store.exportSelectedProject(format: .m4a, destinationURL: longTarget)
+        XCTAssertEqual(store.lastExportedURL, longTarget)
+        let exportedBytes = try Data(contentsOf: longTarget)
+        XCTAssertNotEqual(exportedBytes, sentinel)
+        XCTAssertGreaterThan(exportedBytes.count, 100)
+
+        // Exporting into a read-only/unwritable failure target (e.g. a directory path) must not destroy it.
+        let dirTarget = workDir.appendingPathComponent("cannot_overwrite_dir.m4a", isDirectory: true)
+        try fm.createDirectory(at: dirTarget, withIntermediateDirectories: true)
+        let innerFile = dirTarget.appendingPathComponent("keep.txt")
+        try sentinel.write(to: innerFile)
+        await store.exportSelectedProject(format: .m4a, destinationURL: dirTarget)
+        XCTAssertEqual(try Data(contentsOf: innerFile), sentinel)
+    }
+
+    func testSG004SpecificAppMissingNeverWidensTapTargetToAllSystemAudio() {
+        let store = SingeeSessionStore()
+        let spotify = RunningAudioAppInfo(
+            id: 4242,
+            pid: 99999,
+            name: "Spotify",
+            bundleID: "com.spotify.client"
+        )
+        var simulatedApps: [RunningAudioAppInfo] = [spotify]
+        store.runningAppsProvider = { simulatedApps }
+        store.selectedMode = .systemPassthrough
+        store.refreshRunningApps()
+        store.tapTarget = .specificApp(spotify.id)
+        store.refreshRunningApps()
+        XCTAssertEqual(store.tapTarget, .specificApp(spotify.id))
+        XCTAssertFalse(store.isSelectedTapTargetMissing)
+        XCTAssertEqual(store.selectedSpecificAppName, "Spotify")
+
+        // Transient empty process list must NOT widen tapTarget to .allSystemExcludingSelf.
+        simulatedApps = []
+        store.refreshRunningApps()
+        XCTAssertEqual(store.tapTarget, .specificApp(spotify.id))
+        XCTAssertTrue(store.isSelectedTapTargetMissing)
+        XCTAssertEqual(store.selectedSpecificAppName, "Spotify")
+        XCTAssertTrue(store.feedback.issues.contains(where: { $0.id == "tap_target_missing" }))
+
+        // When target app reappears, selection remains intact and warning auto-resolves.
+        simulatedApps = [spotify]
+        store.refreshRunningApps()
+        XCTAssertEqual(store.tapTarget, .specificApp(spotify.id))
+        XCTAssertFalse(store.isSelectedTapTargetMissing)
+        XCTAssertFalse(store.feedback.issues.contains(where: { $0.id == "tap_target_missing" }))
+
+        // Explicit user switch to All Computer Audio clears the specific-app target.
+        store.switchTapTargetByAppID(nil)
+        XCTAssertEqual(store.tapTarget, .allSystemExcludingSelf)
+        XCTAssertFalse(store.isSelectedTapTargetMissing)
+    }
+
+    func testSG007DuplicatedBundlesWithIdenticalProjectIdSelectRenameAndOperateIndependently() throws {
+        let fm = FileManager.default
+        let workDir = fm.temporaryDirectory.appendingPathComponent("singee-sg007-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: workDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: workDir) }
+
+        let rec = try SingeeCore.TakeRecorder.start(
+            parentDir: workDir.path(percentEncoded: false),
+            projectId: "dup_shared_id",
+            createdAt: "2026-12-31T12:05:00Z",
+            mode: .filePlayback,
+            hasBgm: true
+        )
+        try rec.appendVocalPcm(samples: [Float](repeating: 0.15, count: 24_000))
+        try rec.appendBgmPcm(interleavedStereo: [Float](repeating: 0.10, count: 48_000))
+        let firstSummary = try rec.finish(alignmentOffsetMs: 0.0)
+
+        let firstURL = URL(fileURLWithPath: firstSummary.bundlePath, isDirectory: true)
+        let copyURL = workDir.appendingPathComponent("dup_shared_id_copy.singee", isDirectory: true)
+        try fm.copyItem(at: firstURL, to: copyURL)
+
+        let loaded = try SingeeCore.listProjects(parentDir: workDir.path(percentEncoded: false))
+        XCTAssertEqual(loaded.count, 2)
+        XCTAssertEqual(loaded[0].projectId, "dup_shared_id")
+        XCTAssertEqual(loaded[1].projectId, "dup_shared_id")
+        XCTAssertNotEqual(loaded[0].instanceKey, loaded[1].instanceKey)
+
+        let store = SingeeSessionStore()
+        store.projects = loaded
+
+        // Select the SECOND row by its unique instanceKey and verify only row 2 is selected.
+        store.selectProject(id: loaded[1].instanceKey, reloadPlayer: false)
+        XCTAssertEqual(store.selectedProject?.bundlePath, loaded[1].bundlePath)
+        XCTAssertFalse(store.isProjectSelected(loaded[0]))
+        XCTAssertTrue(store.isProjectSelected(loaded[1]))
+
+        // Renaming the second row must modify ONLY the second bundle's manifest.
+        XCTAssertTrue(store.renameProject(id: loaded[1].instanceKey, newName: "Second Copy Title"))
+        let reloadedFirst = try SingeeCore.loadProject(bundlePath: loaded[0].bundlePath)
+        let reloadedSecond = try SingeeCore.loadProject(bundlePath: loaded[1].bundlePath)
+        XCTAssertNil(reloadedFirst.displayName)
+        XCTAssertEqual(reloadedSecond.displayName, "Second Copy Title")
+    }
 }
 #endif

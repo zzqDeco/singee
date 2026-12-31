@@ -29,10 +29,10 @@ struct MacVocalSection: View {
     }
 
     var body: some View {
-        let isEcho = store.isCancellingEcho(projectID: project.projectId)
-        let isExportingThis = store.exportingProjectID == project.projectId
+        let isEcho = store.isCancellingEcho(projectID: project.instanceKey)
+        let isExportingThis = store.exportingProjectID == project.instanceKey
         let isDisabled = isEcho || isExportingThis
-        let isPolishing = store.isPolishing(projectID: project.projectId)
+        let isPolishing = store.isPolishing(projectID: project.instanceKey)
         let cfg = store.polishConfig
 
         VStack(alignment: .leading, spacing: SingeeSpacing.m) {
@@ -474,8 +474,8 @@ struct MacVocalSection: View {
             get: { min(max(store.mixAlignmentOffsetMs, alignmentRange.lowerBound), alignmentRange.upperBound) },
             set: { store.updateMixAlignmentOffsetMs($0) }
         )
-        let isProcessingThis = store.isProcessing(projectID: project.projectId)
-        let isExportingThis = store.exportingProjectID == project.projectId
+        let isProcessingThis = store.isProcessing(projectID: project.instanceKey)
+        let isExportingThis = store.exportingProjectID == project.instanceKey
 
         return VStack(alignment: .leading, spacing: SingeeSpacing.m) {
             if project.hasCleanVocal {

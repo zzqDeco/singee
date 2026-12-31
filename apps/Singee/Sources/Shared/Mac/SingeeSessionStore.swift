@@ -223,6 +223,8 @@ final class SingeeSessionStore {
     @ObservationIgnored private var userExplicitlyChoseBluetoothInput = false
     @ObservationIgnored private var trimSaveDebounceTask: Task<Void, Never>?
     @ObservationIgnored private var vinylExportTask: Task<Void, Never>?
+    @ObservationIgnored private var inFlightRecordingFinalize: (sink: AppleRecorderPcmSink, offsetMs: Double)?
+    @ObservationIgnored var runningAppsProvider: (() -> [RunningAudioAppInfo])?
 
     // MARK: - Navigation & Status
 
@@ -237,6 +239,7 @@ final class SingeeSessionStore {
         static let micPermission = "mic_permission_denied"
         static let audioDevice = "audio_device_issue"
         static let modeSwitch = "mode_switch_failed"
+        static let tapTargetMissing = "tap_target_missing"
         static let modelPackMissing = "model_pack_missing"
         static let exportFailed = "export_failed"
         static let recordingSaveFailed = "recording_save_failed"
@@ -270,6 +273,7 @@ final class SingeeSessionStore {
     var selectedOutputID: AudioObjectID?
     var runningApps: [RunningAudioAppInfo] = []
     var tapTarget: TapTargetSelection = .allSystemExcludingSelf
+    private(set) var selectedSpecificAppName: String?
     var health: HardwareHealthSnapshot
     var telemetry: LiveTelemetrySnapshot {
         didSet {
@@ -493,9 +497,32 @@ final class SingeeSessionStore {
         }
     }
 
+    var isSelectedTapTargetMissing: Bool {
+        guard case let .specificApp(objectID) = tapTarget else { return false }
+        return !runningApps.contains(where: { $0.id == objectID })
+    }
+
+    func resolveProject(matching keyOrID: String?) -> SingeeCore.ProjectSummary? {
+        guard let keyOrID else { return nil }
+        if let exact = projects.first(where: { $0.instanceKey == keyOrID }) {
+            return exact
+        }
+        return projects.first(where: { $0.projectId == keyOrID })
+    }
+
+    func isProjectSelected(_ project: SingeeCore.ProjectSummary) -> Bool {
+        guard let selectedProjectID else { return false }
+        if selectedProjectID == project.instanceKey {
+            return true
+        }
+        if selectedProjectID == project.projectId {
+            return projects.first(where: { $0.projectId == project.projectId })?.instanceKey == project.instanceKey
+        }
+        return false
+    }
+
     var selectedProject: SingeeCore.ProjectSummary? {
-        guard let selectedProjectID else { return nil }
-        return projects.first { $0.projectId == selectedProjectID }
+        resolveProject(matching: selectedProjectID)
     }
 
     var hasUnsavedMixChanges: Bool {
@@ -524,11 +551,13 @@ final class SingeeSessionStore {
     }
 
     var isPolishingSelectedProject: Bool {
-        selectedProjectID != nil && polishingProjectID == selectedProjectID
+        guard let key = selectedProject?.instanceKey else { return false }
+        return polishingProjectID == key || polishingProjectID == selectedProject?.projectId
     }
 
     var selectedProjectPolishResult: SingeeCore.VocalPolishResult? {
-        selectedProjectID.flatMap { lastPolishResults[$0] }
+        guard let project = selectedProject else { return nil }
+        return lastPolishResults[project.instanceKey] ?? lastPolishResults[project.projectId]
     }
 
     var canUndoNoteEdit: Bool {
@@ -564,42 +593,55 @@ final class SingeeSessionStore {
         return health.inputDevice?.name ?? L10n.tr("mac.device.default_mic")
     }
 
+    private func matchesProjectKey(_ storedKey: String?, against projectIDOrKey: String) -> Bool {
+        guard let storedKey else { return false }
+        if storedKey == projectIDOrKey { return true }
+        if let resolved = resolveProject(matching: projectIDOrKey) {
+            return storedKey == resolved.instanceKey || storedKey == resolved.projectId
+        }
+        return false
+    }
+
     func isSeparating(projectID: String) -> Bool {
-        separatingProjectID == projectID
+        matchesProjectKey(separatingProjectID, against: projectID)
     }
 
     func isCancellingEcho(projectID: String) -> Bool {
-        echoProjectID == projectID
+        matchesProjectKey(echoProjectID, against: projectID)
     }
 
     func isPolishing(projectID: String) -> Bool {
-        polishingProjectID == projectID
+        matchesProjectKey(polishingProjectID, against: projectID)
     }
 
     func isProcessing(projectID: String) -> Bool {
-        separatingProjectID == projectID
-            || echoProjectID == projectID
-            || polishingProjectID == projectID
-            || exportingProjectID == projectID
-            || vinylExportingProjectID == projectID
+        isSeparating(projectID: projectID)
+            || isCancellingEcho(projectID: projectID)
+            || isPolishing(projectID: projectID)
+            || matchesProjectKey(exportingProjectID, against: projectID)
+            || matchesProjectKey(vinylExportingProjectID, against: projectID)
     }
 
     var isAnyAIBusyForSelectedProject: Bool {
-        selectedProjectID.map {
-            separatingProjectID == $0 || echoProjectID == $0 || polishingProjectID == $0
-        } ?? false
+        guard let project = selectedProject else { return false }
+        return isSeparating(projectID: project.instanceKey)
+            || isCancellingEcho(projectID: project.instanceKey)
+            || isPolishing(projectID: project.instanceKey)
     }
 
     var selectedProjectEchoResult: EchoCancellationResult? {
-        selectedProjectID.flatMap { lastEchoResults[$0] }
+        guard let project = selectedProject else { return nil }
+        return lastEchoResults[project.instanceKey] ?? lastEchoResults[project.projectId]
     }
 
     var selectedProjectEchoUsedAI: Bool {
-        selectedProjectID.flatMap { lastEchoUsedAI[$0] } ?? false
+        guard let project = selectedProject else { return false }
+        return lastEchoUsedAI[project.instanceKey] ?? lastEchoUsedAI[project.projectId] ?? false
     }
 
     var selectedProjectEchoUsedDFNet3: Bool {
-        selectedProjectID.flatMap { lastEchoUsedDFNet3[$0] } ?? false
+        guard let project = selectedProject else { return false }
+        return lastEchoUsedDFNet3[project.instanceKey] ?? lastEchoUsedDFNet3[project.projectId] ?? false
     }
 
     func state(for packID: String) -> ModelPackInstallState {
@@ -835,16 +877,39 @@ final class SingeeSessionStore {
         mixPlayer.unload()
         isPlaying = false
 
+        // SG-001: Preserve active or in-flight recordings on window close / app quit.
+        // Never call sink.cancel() on shutdown; finalize synchronously or wait for in-flight finish.
         if let sink = activeRecorderSink {
-            _ = engine.stopRecording()
-            sink.cancel()
             activeRecorderSink = nil
+            let timing = engine.stopRecording()
+            let inputs = SingeeCore.AlignmentInputs(
+                mode: timing.mode.coreMode,
+                inputLatencyMs: timing.inputLatencyMs,
+                outputLatencyMs: timing.outputLatencyMs,
+                tapToMixLatencyMs: timing.tapToMixLatencyMs,
+                streamStartDeltaMs: timing.streamStartDeltaMs
+            )
+            let offsetMs = SingeeCore.computeAlignmentOffsetMs(inputs: inputs)
+            _ = try? sink.finish(alignmentOffsetMs: offsetMs)
+        } else if let pending = inFlightRecordingFinalize {
+            inFlightRecordingFinalize = nil
+            _ = try? pending.sink.finish(alignmentOffsetMs: pending.offsetMs)
         }
 
         if engine.telemetry().isMonitoring {
             engine.stopMonitoring()
         }
         telemetry = engine.telemetry()
+    }
+
+    /// Test hook allowing unit tests to attach an active recording sink without opening hardware audio units.
+    func attachActiveRecordingForTesting(sink: AppleRecorderPcmSink) {
+        activeRecorderSink = sink
+    }
+
+    /// Test hook allowing unit tests to attach an in-flight finalizing recording sink (mid-save shutdown test).
+    func attachInFlightFinalizeForTesting(sink: AppleRecorderPcmSink, offsetMs: Double = 0.0) {
+        inFlightRecordingFinalize = (sink: sink, offsetMs: offsetMs)
     }
 
     func selectTab(_ tab: MacWorkspaceTab) {
@@ -1025,16 +1090,38 @@ final class SingeeSessionStore {
 
     func refreshRunningApps() {
         let myPID = ProcessInfo.processInfo.processIdentifier
-        runningApps = engine.listRunningAudioApps().filter { $0.pid != myPID }
+        let rawApps = runningAppsProvider?() ?? engine.listRunningAudioApps()
+        runningApps = rawApps.filter { $0.pid != myPID }
 
-        if case let .specificApp(objectID) = tapTarget,
-           !isRecording,
-           !runningApps.contains(where: { $0.id == objectID })
-        {
-            tapTarget = .allSystemExcludingSelf
-            if selectedMode == .systemPassthrough || selectedMode == .systemManagedMix {
-                try? engine.setMode(selectedMode, target: .allSystemExcludingSelf)
+        if case let .specificApp(objectID) = tapTarget {
+            if let matched = runningApps.first(where: { $0.id == objectID }) {
+                selectedSpecificAppName = matched.name
+                feedback.resolve(issueID: FeedbackIssueID.tapTargetMissing)
+                if !isRecording && isMonitoring
+                    && (selectedMode == .systemPassthrough || selectedMode == .systemManagedMix)
+                {
+                    try? engine.setMode(selectedMode, target: .specificApp(objectID))
+                }
+            } else if !isRecording {
+                // SG-004: Keep the user's `.specificApp` selection; NEVER silently widen to all system audio.
+                if selectedMode == .systemPassthrough || selectedMode == .systemManagedMix {
+                    if isMonitoring {
+                        engine.stopMonitoring()
+                        stopTelemetryLoop()
+                        telemetry = engine.telemetry()
+                    }
+                    feedback.raise(
+                        SingeeIssue(
+                            id: FeedbackIssueID.tapTargetMissing,
+                            severity: .warning,
+                            title: L10n.tr("mac.err.tap_target_missing")
+                        )
+                    )
+                }
             }
+        } else {
+            selectedSpecificAppName = nil
+            feedback.resolve(issueID: FeedbackIssueID.tapTargetMissing)
         }
     }
 
@@ -1141,10 +1228,16 @@ final class SingeeSessionStore {
     }
 
     func switchTapTargetByAppID(_ appID: AudioObjectID?) {
-        let target: TapTargetSelection = if let appID {
-            .specificApp(appID)
+        let target: TapTargetSelection
+        if let appID {
+            target = .specificApp(appID)
+            if let matched = runningApps.first(where: { $0.id == appID }) {
+                selectedSpecificAppName = matched.name
+            }
         } else {
-            .allSystemExcludingSelf
+            target = .allSystemExcludingSelf
+            selectedSpecificAppName = nil
+            feedback.resolve(issueID: FeedbackIssueID.tapTargetMissing)
         }
         switchTapTarget(target)
     }
@@ -1171,6 +1264,15 @@ final class SingeeSessionStore {
             try engine.setMode(mode, target: target)
             selectedMode = mode
             tapTarget = target
+            if case let .specificApp(appID) = target,
+               let matched = runningApps.first(where: { $0.id == appID })
+            {
+                selectedSpecificAppName = matched.name
+                feedback.resolve(issueID: FeedbackIssueID.tapTargetMissing)
+            } else if case .allSystemExcludingSelf = target {
+                selectedSpecificAppName = nil
+                feedback.resolve(issueID: FeedbackIssueID.tapTargetMissing)
+            }
             applyHealthSnapshot(engine.healthSnapshot())
             telemetry = engine.telemetry()
             feedback.resolve(issueID: FeedbackIssueID.modeSwitch)
@@ -1179,6 +1281,15 @@ final class SingeeSessionStore {
         {
             selectedMode = mode
             tapTarget = target
+            if case let .specificApp(appID) = target,
+               let matched = runningApps.first(where: { $0.id == appID })
+            {
+                selectedSpecificAppName = matched.name
+                feedback.resolve(issueID: FeedbackIssueID.tapTargetMissing)
+            } else if case .allSystemExcludingSelf = target {
+                selectedSpecificAppName = nil
+                feedback.resolve(issueID: FeedbackIssueID.tapTargetMissing)
+            }
             setInfo(L10n.tr("mac.info.managed_mix_deferred"))
         } catch {
             let recovery: SingeeRecoveryAction = if case .tapSafety(.permissionDeniedOrSilent) = error {
@@ -1434,6 +1545,21 @@ final class SingeeSessionStore {
             setError(L10n.tr("mac.err.record_needs_file"))
             return
         }
+        if (selectedMode == .systemPassthrough || selectedMode == .systemManagedMix),
+           case .specificApp = tapTarget
+        {
+            refreshRunningApps()
+            if isSelectedTapTargetMissing {
+                feedback.raise(
+                    SingeeIssue(
+                        id: FeedbackIssueID.tapTargetMissing,
+                        severity: .warning,
+                        title: L10n.tr("mac.err.tap_target_missing")
+                    )
+                )
+                return
+            }
+        }
 
         isTransitioningAudio = true
         defer { isTransitioningAudio = false }
@@ -1536,12 +1662,15 @@ final class SingeeSessionStore {
         )
         let offsetMs = SingeeCore.computeAlignmentOffsetMs(inputs: inputs)
 
+        inFlightRecordingFinalize = (sink: sink, offsetMs: offsetMs)
+        defer { inFlightRecordingFinalize = nil }
+
         do {
             let summary = try await Task.detached(priority: .userInitiated) {
                 try sink.finish(alignmentOffsetMs: offsetMs)
             }.value
 
-            reloadProjects(selecting: summary.projectId)
+            reloadProjects(selecting: summary.instanceKey)
             activeTab = .projects
             if sink.hadWriteError {
                 feedback.presentFatal(
@@ -1656,14 +1785,17 @@ final class SingeeSessionStore {
                 if lhs.createdAt != rhs.createdAt {
                     return lhs.createdAt > rhs.createdAt
                 }
-                return lhs.projectId > rhs.projectId
+                if lhs.projectId != rhs.projectId {
+                    return lhs.projectId > rhs.projectId
+                }
+                return lhs.bundlePath < rhs.bundlePath
             }
 
             let targetID = preferredID ?? selectedProjectID
-            if let targetID, projects.contains(where: { $0.projectId == targetID }) {
-                selectProject(id: targetID, reloadPlayer: true)
+            if let resolved = resolveProject(matching: targetID) {
+                selectProject(id: resolved.instanceKey, reloadPlayer: true)
             } else if let first = projects.first {
-                selectProject(id: first.projectId, reloadPlayer: true)
+                selectProject(id: first.instanceKey, reloadPlayer: true)
             } else {
                 selectedProjectID = nil
                 stopPlayback()
@@ -1680,8 +1812,10 @@ final class SingeeSessionStore {
     }
 
     func selectProject(id: String?, reloadPlayer: Bool = true) {
-        if !reloadPlayer && id == selectedProjectID { return }
-        if id != selectedProjectID {
+        let resolvedTarget = resolveProject(matching: id)
+        let normalizedID = resolvedTarget?.instanceKey ?? id
+        if !reloadPlayer && normalizedID == selectedProjectID { return }
+        if normalizedID != selectedProjectID {
             flushPendingMixSaveIfNeeded()
         }
         alignmentDebounceTask?.cancel()
@@ -1698,7 +1832,7 @@ final class SingeeSessionStore {
         showNoteTuningSheet = false
         noteEditUndoStack.removeAll()
         noteEditRedoStack.removeAll()
-        selectedProjectID = id
+        selectedProjectID = normalizedID
         lastExportRecord = nil
         lastExportedURL = nil
         lastExportedVinylURL = nil
@@ -1974,7 +2108,7 @@ final class SingeeSessionStore {
                 originalVocalMix: originalVocalMix,
                 useCleanVocal: useCleanVocal
             )
-            if let index = projects.firstIndex(where: { $0.projectId == updated.projectId }) {
+            if let index = projects.firstIndex(where: { $0.instanceKey == updated.instanceKey }) {
                 projects[index] = updated
             }
             mixVocalGainDb = updated.vocalGainDb
@@ -2061,7 +2195,7 @@ final class SingeeSessionStore {
                 trimStartMs: startMs,
                 trimEndMs: endMs
             )
-            if let idx = projects.firstIndex(where: { $0.projectId == updated.projectId }) {
+            if let idx = projects.firstIndex(where: { $0.instanceKey == updated.instanceKey }) {
                 projects[idx] = updated
             }
             mixTrimStartSec = max(0, updated.trimStartMs / 1_000.0)
@@ -2171,29 +2305,41 @@ final class SingeeSessionStore {
         }
     }
 
-    func exportSelectedProject(format: MacExportFormat) async {
+    func exportSelectedProject(format: MacExportFormat, destinationURL overrideURL: URL? = nil) async {
         guard let project = selectedProject,
-              !isProcessing(projectID: project.projectId),
+              !isProcessing(projectID: project.instanceKey),
               !isExporting
         else { return }
 
         flushPendingMixSaveIfNeeded()
 
-        let panel = NSSavePanel()
-        panel.title = L10n.tr("action.export")
-        panel.canCreateDirectories = true
-        panel.isExtensionHidden = false
-        let fileStem = Self.safeExportFileStem(Self.projectTitle(project), fallback: project.projectId)
-        panel.nameFieldStringValue = "\(fileStem).\(format.fileExtension)"
-        panel.allowedContentTypes = [format.contentType]
+        let destinationURL: URL
+        if let overrideURL {
+            destinationURL = overrideURL
+        } else {
+            let panel = NSSavePanel()
+            panel.title = L10n.tr("action.export")
+            panel.canCreateDirectories = true
+            panel.isExtensionHidden = false
+            let fileStem = Self.safeExportFileStem(Self.projectTitle(project), fallback: project.projectId)
+            panel.nameFieldStringValue = "\(fileStem).\(format.fileExtension)"
+            panel.allowedContentTypes = [format.contentType]
 
-        guard panel.runModal() == .OK, let destinationURL = panel.url else { return }
+            guard panel.runModal() == .OK, let pickedURL = panel.url else { return }
+            destinationURL = pickedURL
+        }
 
-        exportingProjectID = project.projectId
+        if AppleAudioExporter.isInsideSingeeBundle(destinationURL) {
+            setError(L10n.fmt("feedback.issue.export_failed_detail", Self.describeBridgeError(.InvalidArgument)))
+            return
+        }
+
+        let projectKey = project.instanceKey
+        exportingProjectID = projectKey
         lastExportRecord = nil
         lastExportedURL = nil
         defer {
-            if exportingProjectID == project.projectId {
+            if exportingProjectID == projectKey {
                 exportingProjectID = nil
             }
         }
@@ -2245,9 +2391,8 @@ final class SingeeSessionStore {
                         outputWavPath: tempWavURL.path(percentEncoded: false),
                         request: request
                     )
-                    if fileManager.fileExists(atPath: destinationURL.path(percentEncoded: false)) {
-                        try? fileManager.removeItem(at: destinationURL)
-                    }
+                    // SG-003: Never delete an existing destination M4A before transcoding succeeds;
+                    // MacAudioExporter writes to a compact unique temp file, fsyncs, and renames atomically.
                     try MacAudioExporter.transcodeWavToM4A(
                         wavURL: tempWavURL,
                         outputURL: destinationURL,
@@ -2305,7 +2450,7 @@ final class SingeeSessionStore {
 
     func exportVinylVideoForSelectedProject(coverImageData: Data?, promptForDestination: Bool = true) async -> URL? {
         guard let project = selectedProject,
-              !isProcessing(projectID: project.projectId),
+              !isProcessing(projectID: project.instanceKey),
               !isExporting,
               !isExportingVinylVideo
         else { return nil }
@@ -2334,8 +2479,13 @@ final class SingeeSessionStore {
             destinationURL = exportsDir.appendingPathComponent("\(fileStem)-vinyl.mp4")
         }
 
+        if AppleAudioExporter.isInsideSingeeBundle(destinationURL) {
+            setError(L10n.tr("shared.vinyl.export_failed"))
+            return nil
+        }
+
         isExportingVinylVideo = true
-        vinylExportingProjectID = project.projectId
+        vinylExportingProjectID = project.instanceKey
         vinylExportProgress = 0.01
         lastExportedVinylURL = nil
         defer {
@@ -2437,13 +2587,14 @@ final class SingeeSessionStore {
     }
 
     func deleteProject(id: String) {
-        guard !isProcessing(projectID: id) else {
+        guard let project = resolveProject(matching: id) else { return }
+        let projectKey = project.instanceKey
+        guard !isProcessing(projectID: projectKey) else {
             setError(L10n.tr("mac.projects.header.delete_busy_help"))
             return
         }
-        guard let project = projects.first(where: { $0.projectId == id }) else { return }
 
-        let wasSelected = (selectedProjectID == id)
+        let wasSelected = isProjectSelected(project)
         let nextPreferredID: String?
         if wasSelected {
             alignmentDebounceTask?.cancel()
@@ -2452,11 +2603,11 @@ final class SingeeSessionStore {
             mixSaveDebounceTask = nil
             stopPlayback()
             mixPlayer.unload()
-            if let index = projects.firstIndex(where: { $0.projectId == id }) {
+            if let index = projects.firstIndex(where: { $0.instanceKey == projectKey }) {
                 if index + 1 < projects.count {
-                    nextPreferredID = projects[index + 1].projectId
+                    nextPreferredID = projects[index + 1].instanceKey
                 } else if index > 0 {
-                    nextPreferredID = projects[index - 1].projectId
+                    nextPreferredID = projects[index - 1].instanceKey
                 } else {
                     nextPreferredID = nil
                 }
@@ -2473,23 +2624,23 @@ final class SingeeSessionStore {
         let bundleURL = URL(fileURLWithPath: project.bundlePath, isDirectory: true)
         do {
             try FileManager.default.trashItem(at: bundleURL, resultingItemURL: nil)
-            lastEchoResults.removeValue(forKey: id)
-            lastPolishResults.removeValue(forKey: id)
-            musicAnalysisCache.removeValue(forKey: id)
-            musicAnalysisSourceTag.removeValue(forKey: id)
-            pendingAutoPolishProjectIDs.remove(id)
-            lastEchoUsedAI.removeValue(forKey: id)
-            lastEchoUsedDFNet3.removeValue(forKey: id)
+            lastEchoResults.removeValue(forKey: projectKey)
+            lastPolishResults.removeValue(forKey: projectKey)
+            musicAnalysisCache.removeValue(forKey: projectKey)
+            musicAnalysisSourceTag.removeValue(forKey: projectKey)
+            pendingAutoPolishProjectIDs.remove(projectKey)
+            lastEchoUsedAI.removeValue(forKey: projectKey)
+            lastEchoUsedDFNet3.removeValue(forKey: projectKey)
             if wasSelected {
                 reloadProjects(selecting: nextPreferredID)
             } else {
-                projects.removeAll { $0.projectId == id }
+                projects.removeAll { $0.instanceKey == projectKey }
                 refreshStorageUsage()
             }
             setInfo(L10n.tr("mac.info.project_trashed"))
         } catch {
             if wasSelected {
-                reloadProjects(selecting: id)
+                reloadProjects(selecting: projectKey)
             }
             setError(L10n.tr("mac.err.project_trash_failed"))
         }
@@ -2497,8 +2648,9 @@ final class SingeeSessionStore {
 
     @discardableResult
     func renameProject(id: String, newName: String) -> Bool {
-        guard let project = projects.first(where: { $0.projectId == id }) else { return false }
-        guard exportingProjectID != id else {
+        guard let project = resolveProject(matching: id) else { return false }
+        let projectKey = project.instanceKey
+        guard exportingProjectID != projectKey && exportingProjectID != project.projectId else {
             setError(L10n.tr("mac.err.rename_blocked_while_exporting"))
             return false
         }
@@ -2512,7 +2664,7 @@ final class SingeeSessionStore {
                 bundlePath: project.bundlePath,
                 displayName: trimmed
             )
-            if let index = projects.firstIndex(where: { $0.projectId == id }) {
+            if let index = projects.firstIndex(where: { $0.instanceKey == projectKey }) {
                 projects[index] = updated
             }
             setInfo(L10n.tr("feedback.toast.project_renamed"))
@@ -2527,7 +2679,7 @@ final class SingeeSessionStore {
     }
 
     func revealProjectInFinder(id: String) {
-        guard let project = projects.first(where: { $0.projectId == id }) else { return }
+        guard let project = resolveProject(matching: id) else { return }
         let url = URL(fileURLWithPath: project.bundlePath, isDirectory: true)
         NSWorkspace.shared.activateFileViewerSelecting([url])
     }
@@ -3102,7 +3254,7 @@ final class SingeeSessionStore {
             } else {
                 updated = try SingeeCore.loadProject(bundlePath: bundlePath)
             }
-            if let index = projects.firstIndex(where: { $0.projectId == updated.projectId }) {
+            if let index = projects.firstIndex(where: { $0.instanceKey == updated.instanceKey }) {
                 projects[index] = updated
             }
             loadSelectedProjectIntoPlayer()
@@ -3693,7 +3845,7 @@ final class SingeeSessionStore {
             } else {
                 updated = try SingeeCore.loadProject(bundlePath: bundlePath)
             }
-            if let index = projects.firstIndex(where: { $0.projectId == updated.projectId }) {
+            if let index = projects.firstIndex(where: { $0.instanceKey == updated.instanceKey }) {
                 projects[index] = updated
             }
             loadSelectedProjectIntoPlayer()
@@ -3951,7 +4103,7 @@ final class SingeeSessionStore {
                 bundlePath: project.bundlePath,
                 config: next
             )
-            if let index = projects.firstIndex(where: { $0.projectId == updated.projectId }) {
+            if let index = projects.firstIndex(where: { $0.instanceKey == updated.instanceKey }) {
                 projects[index] = updated
             }
             polishConfig = updated.polishConfig

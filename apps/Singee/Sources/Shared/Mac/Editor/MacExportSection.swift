@@ -18,8 +18,8 @@ struct MacExportSection: View {
     }
 
     var body: some View {
-        let isProcessing = store.isProcessing(projectID: project.projectId)
-        let isExportingThis = store.exportingProjectID == project.projectId
+        let isProcessing = store.isProcessing(projectID: project.instanceKey)
+        let isExportingThis = store.exportingProjectID == project.instanceKey
 
         VStack(alignment: .leading, spacing: SingeeSpacing.m) {
             SingeeSectionHeader(SingeeEditorSection.export.title)

@@ -22,7 +22,7 @@ struct MacProjectRow: View {
     }
 
     private var isSelected: Bool {
-        store.selectedProjectID == project.projectId
+        store.isProjectSelected(project)
     }
 
     private var statusBadge: (label: String, kind: SingeeStatusBadge.Kind)? {
@@ -40,7 +40,7 @@ struct MacProjectRow: View {
 
     var body: some View {
         let totalMs = max(project.vocalDurationMs, project.bgmDurationMs)
-        let processing = store.isProcessing(projectID: project.projectId)
+        let processing = store.isProcessing(projectID: project.instanceKey)
 
         HStack(alignment: .center, spacing: SingeeSpacing.xs) {
             Capsule()
@@ -142,10 +142,10 @@ struct MacProjectRowMenuItems: View {
         Button(L10n.tr("mac.projects.action.rename")) {
             onRename()
         }
-        .disabled(store.exportingProjectID == project.projectId)
+        .disabled(store.exportingProjectID == project.instanceKey)
 
         Button(L10n.tr("mac.projects.action.reveal_in_finder")) {
-            store.revealProjectInFinder(id: project.projectId)
+            store.revealProjectInFinder(id: project.instanceKey)
         }
 
         Divider()
@@ -153,7 +153,7 @@ struct MacProjectRowMenuItems: View {
         Button(L10n.tr("mac.projects.action.move_to_trash"), role: .destructive) {
             onDelete()
         }
-        .disabled(store.isProcessing(projectID: project.projectId))
+        .disabled(store.isProcessing(projectID: project.instanceKey))
     }
 }
 #endif

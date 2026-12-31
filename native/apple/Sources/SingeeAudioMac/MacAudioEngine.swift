@@ -767,8 +767,7 @@ public final class MacAudioEngine: @unchecked Sendable {
             throw .noInputDevice
         }
 
-        singee_rt_ctx_set_recording_active(rtCtx, false)
-        singee_rt_ctx_set_file_playback_active(rtCtx, false, 0)
+        singee_rt_ctx_end_recording(rtCtx, true)
         waitForAllCaptureCallbacksQuiescence()
         singee_rt_ctx_reset_recording_state(rtCtx)
 
@@ -782,10 +781,7 @@ public final class MacAudioEngine: @unchecked Sendable {
             timebaseDenom: timebase.denom
         )
 
-        if activeMode == .filePlayback && fileBgmFrameCount > 0 {
-            singee_rt_ctx_set_file_playback_active(rtCtx, true, 0)
-        }
-        singee_rt_ctx_set_recording_active(rtCtx, true)
+        singee_rt_ctx_begin_recording(rtCtx, activeMode == .filePlayback && fileBgmFrameCount > 0, 0)
         isRecording = true
     }
 
@@ -796,8 +792,7 @@ public final class MacAudioEngine: @unchecked Sendable {
         let inID = activeInputID ?? selectedInputID
         let outID = activeOutputID ?? selectedOutputID
         isRecording = false
-        singee_rt_ctx_set_recording_active(rtCtx, false)
-        singee_rt_ctx_set_file_playback_active(rtCtx, false, 0)
+        singee_rt_ctx_end_recording(rtCtx, true)
         stateLock.unlock()
 
         let drainSummary: PCMDrainCoordinator.DrainRecordingSummary

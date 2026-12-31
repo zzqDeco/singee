@@ -356,6 +356,126 @@ final class SingeeRTEngineTests: XCTestCase {
         }
     }
 
+    func testSG008BeginRecordingArmsPlaybackAndCaptureOnExactSameBlockBoundary() {
+        for blockFrames in [64, 128, 256] {
+            let h = RTTestHarness()
+            let totalFrames = 256
+            var samples = Array(repeating: Float(0), count: totalFrames * 2)
+            for i in 0..<totalFrames {
+                let amp: Float = i < 128 ? 0.125 : 0.25
+                samples[i * 2] = amp
+                samples[i * 2 + 1] = amp
+            }
+
+            samples.withUnsafeBufferPointer { buf in
+                singee_rt_ctx_set_file_bgm(h.ctx, buf.baseAddress, UInt64(totalFrames))
+                singee_rt_ctx_set_bgm_monitor_gain(h.ctx, 1.0)
+                singee_rt_ctx_snap_gains(h.ctx)
+
+                // Interleaving output callback BEFORE begin_recording must neither advance cursor nor capture.
+                var preOut = Array(repeating: Float(0), count: blockFrames * 2)
+                singee_rt_process_output_block_with_host_time(h.ctx, &preOut, UInt32(blockFrames), 1_000)
+                XCTAssertEqual(preOut.first ?? -1, 0.0, accuracy: 1e-6)
+                XCTAssertEqual(singee_rt_ctx_recorded_bgm_frames(h.ctx), 0)
+                XCTAssertEqual(singee_rt_ctx_first_bgm_host_time(h.ctx), 0)
+
+                // Single atomic start activates file playback + recording simultaneously on the very next block.
+                singee_rt_ctx_begin_recording(h.ctx, true, 0)
+                singee_rt_ctx_snap_gains(h.ctx)
+
+                var capturedAll: [Float] = []
+                var hostTime: UInt64 = 2_000
+                var remaining = totalFrames
+                while remaining > 0 {
+                    var out = Array(repeating: Float(0), count: blockFrames * 2)
+                    singee_rt_process_output_block_with_host_time(h.ctx, &out, UInt32(blockFrames), hostTime)
+                    hostTime += 1_000
+                    remaining -= blockFrames
+                }
+
+                XCTAssertEqual(singee_rt_ctx_first_bgm_host_time(h.ctx), 2_000)
+                XCTAssertEqual(singee_rt_ctx_recorded_bgm_frames(h.ctx), UInt64(totalFrames))
+                capturedAll = Array(repeating: Float(0), count: totalFrames * 2)
+                let popped = singee_rt_ctx_pop_bgm_capture(h.ctx, &capturedAll, UInt32(capturedAll.count))
+                XCTAssertEqual(popped, UInt32(totalFrames * 2))
+                XCTAssertEqual(capturedAll[0], 0.125, accuracy: 1e-6)
+                XCTAssertEqual(capturedAll[128 * 2], 0.25, accuracy: 1e-6)
+                XCTAssertEqual(capturedAll, samples)
+
+                singee_rt_ctx_end_recording(h.ctx, true)
+                singee_rt_ctx_set_file_bgm(h.ctx, nil, 0)
+            }
+        }
+    }
+
+    func testSG003M4AExportReplacesLongFilenameAtomicallyAndPreservesExistingOnFailure() throws {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("singee-sg003-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: dir) }
+
+        // Build a valid 0.25s 48 kHz stereo float32 WAV input.
+        let wavURL = dir.appendingPathComponent("input.wav")
+        let frames = 12_000
+        let sampleRate: UInt32 = 48_000
+        let dataBytes = UInt32(frames * 2 * 4)
+        var wavData = Data()
+        wavData.append(contentsOf: "RIFF".utf8)
+        var riffSize = (dataBytes + 36).littleEndian
+        wavData.append(Data(bytes: &riffSize, count: 4))
+        wavData.append(contentsOf: "WAVEfmt ".utf8)
+        var fmtSize = UInt32(16).littleEndian
+        var audioFmt = UInt16(3).littleEndian
+        var channels = UInt16(2).littleEndian
+        var sr = sampleRate.littleEndian
+        var byteRate = (sampleRate * 8).littleEndian
+        var blockAlign = UInt16(8).littleEndian
+        var bits = UInt16(32).littleEndian
+        wavData.append(Data(bytes: &fmtSize, count: 4))
+        wavData.append(Data(bytes: &audioFmt, count: 2))
+        wavData.append(Data(bytes: &channels, count: 2))
+        wavData.append(Data(bytes: &sr, count: 4))
+        wavData.append(Data(bytes: &byteRate, count: 4))
+        wavData.append(Data(bytes: &blockAlign, count: 2))
+        wavData.append(Data(bytes: &bits, count: 2))
+        wavData.append(contentsOf: "data".utf8)
+        var dSize = dataBytes.littleEndian
+        wavData.append(Data(bytes: &dSize, count: 4))
+        for i in 0..<frames {
+            var s = Float(sin(Double(i) * 0.05) * 0.25).bitPattern.littleEndian
+            wavData.append(Data(bytes: &s, count: 4))
+            wavData.append(Data(bytes: &s, count: 4))
+        }
+        try wavData.write(to: wavURL)
+
+        // 1. Replacing an existing 225-'a' + .m4a target succeeds atomically and leaves no temp files.
+        let longName = String(repeating: "a", count: 225) + ".m4a"
+        let longTarget = dir.appendingPathComponent(longName)
+        let oldSentinel = Data("PREVIOUS_M4A_SENTINEL".utf8)
+        try oldSentinel.write(to: longTarget)
+
+        try MacAudioExporter.transcodeWavToM4A(wavURL: wavURL, outputURL: longTarget)
+        let replacedData = try Data(contentsOf: longTarget)
+        XCTAssertNotEqual(replacedData, oldSentinel)
+        XCTAssertGreaterThan(replacedData.count, 100)
+        let leftoverTmps = try fm.contentsOfDirectory(atPath: dir.path).filter { $0.hasPrefix(".singee-m4a-") }
+        XCTAssertTrue(leftoverTmps.isEmpty, "Unexpected leftover M4A temp files: \(leftoverTmps)")
+
+        // 2. When transcoding fails (missing/corrupt source WAV), existing target bytes stay intact.
+        let protectedTarget = dir.appendingPathComponent("existing_keep.m4a")
+        try oldSentinel.write(to: protectedTarget)
+        let missingWav = dir.appendingPathComponent("does_not_exist.wav")
+        XCTAssertThrowsError(try MacAudioExporter.transcodeWavToM4A(wavURL: missingWav, outputURL: protectedTarget))
+        XCTAssertEqual(try Data(contentsOf: protectedTarget), oldSentinel)
+
+        // 3. Exporting into a .singee bundle is rejected without creating/overwriting anything.
+        let fakeBundle = dir.appendingPathComponent("sample.singee", isDirectory: true)
+        try fm.createDirectory(at: fakeBundle, withIntermediateDirectories: true)
+        let inBundleTarget = fakeBundle.appendingPathComponent("vocal_raw.m4a")
+        XCTAssertThrowsError(try MacAudioExporter.transcodeWavToM4A(wavURL: wavURL, outputURL: inBundleTarget))
+        XCTAssertFalse(fm.fileExists(atPath: inBundleTarget.path))
+    }
+
     func testActiveTapRegistryRoundTrip() {
         singee_rt_register_active_tap(111, 222)
         var tapID: UInt32 = 0

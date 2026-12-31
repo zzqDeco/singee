@@ -20,8 +20,8 @@ struct MacPlaybackStageSection: View {
         let vocalAudible = (store.soloTrack == .none) ? !store.mixVocalMuted : (store.soloTrack == .vocal)
         let bgmAudible = project.hasBgm
             && ((store.soloTrack == .none) ? !store.mixBgmMuted : (store.soloTrack == .bgm))
-        let isEcho = store.isCancellingEcho(projectID: project.projectId)
-        let isExportingThis = store.exportingProjectID == project.projectId
+        let isEcho = store.isCancellingEcho(projectID: project.instanceKey)
+        let isExportingThis = store.exportingProjectID == project.instanceKey
         let abEnabled = !(isEcho || isExportingThis) && store.polishConfig.enabled && project.hasPolishedVocal
 
         VStack(alignment: .leading, spacing: SingeeSpacing.m) {

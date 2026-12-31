@@ -4,6 +4,14 @@ import Foundation
 import SingeeApple
 import SingeeCore
 
+extension SingeeCore.ProjectSummary {
+    /// Stable bundle-unique identifier distinguishing duplicated `.singee` folders
+    /// that share the same internal `project.json` `projectId`.
+    var instanceKey: String {
+        bundlePath.isEmpty ? projectId : bundlePath
+    }
+}
+
 /// Canonical `.singee` bundle file paths and active playback track resolution shared by macOS and iOS.
 enum AppleStudioBundlePaths: Sendable {
     static let vocalRawFileName = "vocal_raw.wav"
@@ -126,6 +134,8 @@ final class AppleRecorderPcmSink: @unchecked Sendable {
     private let recorder: SingeeCore.TakeRecorder
     private let lock = NSLock()
     private var isClosed = false
+    private var isCanceled = false
+    private var finishedSummary: SingeeCore.ProjectSummary?
     private var writeErrorOccurred = false
 
     init(recorder: SingeeCore.TakeRecorder) {
@@ -140,7 +150,7 @@ final class AppleRecorderPcmSink: @unchecked Sendable {
         guard !samples.isEmpty else { return }
         let pcmBytes = samples.withUnsafeBytes { Data($0) }
         lock.withLock {
-            guard !isClosed else { return }
+            guard !isClosed && !isCanceled else { return }
             do {
                 try recorder.appendVocalPcmLeBytes(pcmF32Le: pcmBytes)
             } catch {
@@ -153,7 +163,7 @@ final class AppleRecorderPcmSink: @unchecked Sendable {
         guard !interleavedStereo.isEmpty else { return }
         let pcmBytes = interleavedStereo.withUnsafeBytes { Data($0) }
         lock.withLock {
-            guard !isClosed else { return }
+            guard !isClosed && !isCanceled else { return }
             do {
                 try recorder.appendBgmPcmLeBytes(pcmF32Le: pcmBytes)
             } catch {
@@ -162,16 +172,30 @@ final class AppleRecorderPcmSink: @unchecked Sendable {
         }
     }
 
+    /// Finalizes the recording synchronously under lock.
+    ///
+    /// Idempotent after success: if another thread already finished (e.g. `stopRecording`
+    /// racing with `shutdown`), waits for that finish to complete and returns the cached summary.
+    /// If `recorder.finish` fails, keeps the sink retryable without deleting raw tracks.
     func finish(alignmentOffsetMs: Double) throws -> SingeeCore.ProjectSummary {
         try lock.withLock {
+            if let existing = finishedSummary {
+                return existing
+            }
+            guard !isCanceled else {
+                throw SingeeCore.BridgeError.InvalidState
+            }
+            let summary = try recorder.finish(alignmentOffsetMs: alignmentOffsetMs)
             isClosed = true
-            return try recorder.finish(alignmentOffsetMs: alignmentOffsetMs)
+            finishedSummary = summary
+            return summary
         }
     }
 
     func cancel() {
         lock.withLock {
-            guard !isClosed else { return }
+            guard !isClosed && !isCanceled else { return }
+            isCanceled = true
             isClosed = true
             recorder.cancel()
         }

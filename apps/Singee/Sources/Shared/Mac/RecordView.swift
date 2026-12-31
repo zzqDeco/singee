@@ -252,10 +252,11 @@ struct RecordView: View {
     }
 
     private var currentTapTargetName: String {
-        if let appID = store.tapTargetAppID,
-           let app = store.runningApps.first(where: { $0.id == appID })
-        {
-            return app.name
+        if let appID = store.tapTargetAppID {
+            if let app = store.runningApps.first(where: { $0.id == appID }) {
+                return app.name
+            }
+            return store.selectedSpecificAppName ?? "App #\(appID)"
         }
         return L10n.tr("mac.record.tap.all_system")
     }

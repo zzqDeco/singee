@@ -773,6 +773,15 @@
     "fr": "Impossible de changer la source d'accompagnement pendant l'enregistrement. Arrêtez d'abord l'enregistrement.",
     "de": "Die Begleitungsquelle kann während der Aufnahme nicht geändert werden. Stoppen Sie zuerst die Aufnahme."
   },
+  "mac.err.tap_target_missing": {
+    "zh-Hans": "所选伴奏应用当前未运行或暂无音频流，请重新打开该应用或手动更换伴奏来源。",
+    "zh-Hant": "所選伴奏應用目前未執行或暫無音訊流，請重新開啟該應用或手動更換伴奏來源。",
+    "en": "Selected backing app is not currently active. Reopen it or manually choose another backing source.",
+    "ja": "選択した伴奏アプリは現在アクティブではありません。再度開くか、別の伴奏ソースを手動で選択してください。",
+    "ko": "선택한 반주 앱이 현재 활성 상태가 아닙니다. 앱을 다시 열거나 다른 반주 소스를 수동으로 선택해 주세요.",
+    "fr": "L'application d'accompagnement sélectionnée n'est pas active. Rouvrez-la ou choisissez manuellement une autre source.",
+    "de": "Die gewählte Begleitungs-App ist derzeit nicht aktiv. Öffnen Sie sie erneut oder wählen Sie manuell eine andere Quelle."
+  },
   "mac.export.notice_summary": {
     "zh-Hans": "导出完成 · {0} · {1} · {2} kHz · 峰值 {3}",
     "zh-Hant": "匯出完成 · {0} · {1} · {2} kHz · 峰值 {3}",

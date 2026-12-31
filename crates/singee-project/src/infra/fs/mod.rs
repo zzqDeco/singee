@@ -1,11 +1,12 @@
 //! Atomic, non-destructive filesystem persistence and streaming WAV mixdown export.
 
-use std::fs::{self, File};
+use std::collections::{HashMap, HashSet};
+use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Instant;
+use std::sync::{Arc, LazyLock, Mutex};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use singee_core_shared::limits::{
@@ -24,11 +25,12 @@ use crate::domain::{
 };
 use crate::infra::wav::{
     WavFloatReader, WavFloatWriter, frames_to_duration_ms, inspect_wav_duration_ms,
+    repair_unfinalized_f32_wav_header,
 };
 
 const MANIFEST_FILE: &str = "project.json";
-#[cfg(test)]
 const MANIFEST_TMP_FILE: &str = "project.json.tmp";
+const RECOVERY_META_FILE: &str = ".recovery_meta.json";
 const VOCAL_RAW_FILE: &str = "vocal_raw.wav";
 const BGM_RAW_FILE: &str = "bgm_raw.wav";
 /// Relative bundle path for the optional disposable 48 kHz stereo separated instrumental WAV.
@@ -319,15 +321,57 @@ fn map_io_err(err: io::Error) -> ProjectError {
 }
 
 static TMP_WRITE_SEQ: AtomicU64 = AtomicU64::new(1);
+static BUNDLE_MANIFEST_LOCKS: LazyLock<Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+static ACTIVE_RECORDING_BUNDLES: LazyLock<Mutex<HashSet<PathBuf>>> =
+    LazyLock::new(|| Mutex::new(HashSet::new()));
 
-fn unique_tmp_path(target: &Path) -> Result<PathBuf, ProjectError> {
+fn normalize_bundle_key(bundle_path: &Path) -> PathBuf {
+    fs::canonicalize(bundle_path).unwrap_or_else(|_| bundle_path.to_path_buf())
+}
+
+fn with_bundle_manifest_lock<T>(
+    bundle_path: &Path,
+    f: impl FnOnce() -> Result<T, ProjectError>,
+) -> Result<T, ProjectError> {
+    let key = normalize_bundle_key(bundle_path);
+    let bundle_lock = {
+        let mut table = BUNDLE_MANIFEST_LOCKS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        Arc::clone(
+            table
+                .entry(key)
+                .or_insert_with(|| Arc::new(Mutex::new(()))),
+        )
+    };
+    let _guard = bundle_lock
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    f()
+}
+
+fn create_unique_tmp_file(target: &Path) -> Result<(PathBuf, File), ProjectError> {
     let file_name = target
         .file_name()
         .and_then(|name| name.to_str())
         .filter(|name| !name.is_empty())
         .ok_or(ProjectError::InvalidArgument)?;
-    let seq = TMP_WRITE_SEQ.fetch_add(1, Ordering::Relaxed);
-    Ok(target.with_file_name(format!(".{file_name}.{}.{seq}.tmp", std::process::id())))
+    let pid = std::process::id();
+    for _ in 0..64 {
+        let seq = TMP_WRITE_SEQ.fetch_add(1, Ordering::Relaxed);
+        let candidate = target.with_file_name(format!(".{file_name}.{pid}.{seq}.tmp"));
+        match OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&candidate)
+        {
+            Ok(file) => return Ok((candidate, file)),
+            Err(err) if err.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(err) => return Err(map_io_err(err)),
+        }
+    }
+    Err(ProjectError::IoFailure)
 }
 
 #[cfg(unix)]
@@ -347,8 +391,8 @@ fn sync_parent_dir(target: &Path) {
 #[cfg(not(unix))]
 fn sync_parent_dir(_target: &Path) {}
 
-/// Atomically writes `bytes` to `path` via a unique PID+sequence `.tmp` file, `sync_all`,
-/// `rename`, and best-effort parent directory sync.
+/// Atomically writes `bytes` to `path` via an exclusively created unique `.tmp` file,
+/// `sync_all`, `rename`, and best-effort parent directory sync.
 ///
 /// Creates missing parent directories when needed.
 pub fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> Result<(), ProjectError> {
@@ -362,14 +406,14 @@ pub fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> Result<(), ProjectError>
         fs::create_dir_all(parent).map_err(map_io_err)?;
     }
 
-    let tmp_path = unique_tmp_path(path)?;
+    let (tmp_path, mut file) = create_unique_tmp_file(path)?;
 
     let write_res = (|| -> io::Result<()> {
-        let mut file = File::create(&tmp_path)?;
         file.write_all(bytes)?;
         file.sync_all()?;
         Ok(())
     })();
+    drop(file);
 
     if let Err(err) = write_res {
         let _ = fs::remove_file(&tmp_path);
@@ -386,6 +430,9 @@ pub fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> Result<(), ProjectError>
 }
 
 fn write_manifest_atomic(bundle_dir: &Path, manifest: &ProjectManifestV1) -> Result<(), ProjectError> {
+    if bundle_dir.join(MANIFEST_TMP_FILE).is_dir() {
+        return Err(ProjectError::IoFailure);
+    }
     let mut bytes = serde_json::to_vec_pretty(manifest).map_err(|_| ProjectError::InvalidArgument)?;
     bytes.push(b'\n');
     write_bytes_atomic(&bundle_dir.join(MANIFEST_FILE), &bytes)
@@ -587,23 +634,260 @@ fn build_record(
     }
 }
 
-fn same_target_file(candidate: &Path, protected: &Path) -> bool {
-    if candidate == protected {
-        return true;
+fn path_has_singee_bundle_component(path: &Path) -> bool {
+    path.components().any(|comp| {
+        Path::new(comp.as_os_str())
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("singee"))
+    })
+}
+
+fn validate_safe_export_destination(
+    bundle_path: &Path,
+    output_wav_path: &Path,
+) -> Result<(), ProjectError> {
+    if output_wav_path.as_os_str().is_empty() || output_wav_path.file_name().is_none() {
+        return Err(ProjectError::InvalidArgument);
     }
-    let (Some(cand_name), Some(prot_name)) = (candidate.file_name(), protected.file_name()) else {
-        return false;
-    };
-    if cand_name != prot_name {
-        return false;
+
+    // Reject any path that explicitly targets inside any `.singee` bundle (case-insensitive).
+    if path_has_singee_bundle_component(output_wav_path) {
+        return Err(ProjectError::InvalidArgument);
     }
-    let (Some(cand_parent), Some(prot_parent)) = (candidate.parent(), protected.parent()) else {
-        return false;
-    };
-    match (fs::canonicalize(cand_parent), fs::canonicalize(prot_parent)) {
-        (Ok(a), Ok(b)) => a == b,
-        _ => false,
+
+    // Reject symlinks or canonicalized ancestors resolving inside any `.singee` bundle.
+    for ancestor in output_wav_path.ancestors() {
+        if ancestor.as_os_str().is_empty() {
+            break;
+        }
+        if ancestor.exists() {
+            if let Ok(canon) = fs::canonicalize(ancestor)
+                && path_has_singee_bundle_component(&canon)
+            {
+                return Err(ProjectError::InvalidArgument);
+            }
+            break;
+        }
     }
+
+    if let Ok(canon_out) = fs::canonicalize(output_wav_path)
+        && path_has_singee_bundle_component(&canon_out)
+    {
+        return Err(ProjectError::InvalidArgument);
+    }
+
+    // On Unix, also reject hardlinks (or aliases) pointing to any protected file in the source
+    // bundle or sibling `.singee` bundles.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if let Ok(out_meta) = fs::metadata(output_wav_path) {
+            let out_id = (out_meta.dev(), out_meta.ino());
+            let protected_rel = [
+                VOCAL_RAW_FILE,
+                BGM_RAW_FILE,
+                MANIFEST_FILE,
+                BGM_INST_CACHE_FILE,
+                BGM_RAW_GLUED_CACHE_FILE,
+                BGM_INST_GLUED_CACHE_FILE,
+                VOCAL_CLEAN_CACHE_FILE,
+                VOCAL_POLISHED_CACHE_FILE,
+                PITCH_F0_CACHE_FILE,
+                PITCH_REF_F0_CACHE_FILE,
+            ];
+            for rel in protected_rel {
+                if let Ok(pmeta) = fs::metadata(bundle_path.join(rel))
+                    && (pmeta.dev(), pmeta.ino()) == out_id
+                {
+                    return Err(ProjectError::InvalidArgument);
+                }
+            }
+            if out_meta.nlink() > 1
+                && let Some(parent_dir) = bundle_path.parent()
+                && let Ok(entries) = fs::read_dir(parent_dir)
+            {
+                for entry in entries.flatten() {
+                    let path = entry.path();
+                    if path.is_dir()
+                        && path
+                            .extension()
+                            .and_then(|e| e.to_str())
+                            .is_some_and(|e| e.eq_ignore_ascii_case("singee"))
+                    {
+                        for rel in protected_rel {
+                            if let Ok(pmeta) = fs::metadata(path.join(rel))
+                                && (pmeta.dev(), pmeta.ino()) == out_id
+                            {
+                                return Err(ProjectError::InvalidArgument);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Ok(())
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RecoveryMetaV1 {
+    project_id: String,
+    created_at: String,
+    accompaniment_mode: String,
+    has_bgm: bool,
+}
+
+fn format_utc_rfc3339(time: SystemTime) -> String {
+    let secs = time
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    let days = secs.div_euclid(86_400);
+    let rem = secs.rem_euclid(86_400);
+    let hour = rem / 3_600;
+    let minute = (rem % 3_600) / 60;
+    let second = rem % 60;
+    // Civil date from days since 1970-01-01 (Howard Hinnant algorithm).
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe as i64 + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = y + i64::from(m <= 2);
+    format!("{year:04}-{m:02}-{d:02}T{hour:02}:{minute:02}:{second:02}Z")
+}
+
+fn recover_unfinished_bundle_if_needed(bundle_path: &Path) {
+    if bundle_path.join(MANIFEST_FILE).exists() {
+        return;
+    }
+    let norm_key = normalize_bundle_key(bundle_path);
+    {
+        let active = ACTIVE_RECORDING_BUNDLES
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if active.contains(&norm_key) {
+            return;
+        }
+    }
+
+    let vocal_path = bundle_path.join(VOCAL_RAW_FILE);
+    if !vocal_path.is_file() {
+        return;
+    }
+
+    let _ = with_bundle_manifest_lock(bundle_path, || {
+        if bundle_path.join(MANIFEST_FILE).exists() {
+            return Ok(());
+        }
+        let _ = repair_unfinalized_f32_wav_header(&vocal_path, 1, INTERNAL_SAMPLE_RATE_HZ);
+        let vocal_reader = match WavFloatReader::open(&vocal_path) {
+            Ok(r) => r,
+            Err(_) => return Ok(()),
+        };
+        let vocal_meta = vocal_reader.metadata();
+        if vocal_meta.channels != 1 || vocal_meta.sample_rate_hz != INTERNAL_SAMPLE_RATE_HZ {
+            return Ok(());
+        }
+        let meta_path = bundle_path.join(RECOVERY_META_FILE);
+        let recovery_meta: Option<RecoveryMetaV1> = fs::read(&meta_path)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok());
+        // Require either a valid recovery metadata marker or non-empty vocal PCM so arbitrary
+        // empty/corrupt test bundles without a manifest are not spuriously promoted.
+        if recovery_meta.is_none() && vocal_meta.total_frames == 0 {
+            return Ok(());
+        }
+
+        let bgm_path = bundle_path.join(BGM_RAW_FILE);
+        let has_bgm = if bgm_path.is_file() {
+            let _ = repair_unfinalized_f32_wav_header(&bgm_path, 2, INTERNAL_SAMPLE_RATE_HZ);
+            WavFloatReader::open(&bgm_path)
+                .ok()
+                .is_some_and(|r| {
+                    let m = r.metadata();
+                    m.channels == 2 && m.sample_rate_hz == INTERNAL_SAMPLE_RATE_HZ
+                })
+        } else {
+            false
+        };
+
+        let project_id = recovery_meta
+            .as_ref()
+            .and_then(|m| ProjectId::parse(&m.project_id).ok())
+            .or_else(|| {
+                bundle_path
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .and_then(|s| ProjectId::parse(s).ok())
+            });
+        let Some(project_id) = project_id else {
+            return Ok(());
+        };
+
+        let created_at = recovery_meta
+            .as_ref()
+            .map(|m| m.created_at.clone())
+            .filter(|s| !s.is_empty() && s.len() <= 128)
+            .unwrap_or_else(|| {
+                let mtime = fs::metadata(&vocal_path)
+                    .and_then(|m| m.modified())
+                    .unwrap_or_else(|_| SystemTime::now());
+                format_utc_rfc3339(mtime)
+            });
+
+        let mode = recovery_meta
+            .as_ref()
+            .and_then(|m| AccompanimentModeKind::parse(&m.accompaniment_mode).ok())
+            .unwrap_or(if has_bgm {
+                AccompanimentModeKind::FilePlayback
+            } else {
+                AccompanimentModeKind::ExternalMixVocalOnly
+            });
+
+        let manifest = ProjectManifestV1 {
+            schema_version: PROJECT_SCHEMA_V1,
+            project_id: project_id.as_str().to_owned(),
+            display_name: None,
+            created_at,
+            sample_rate_hz: INTERNAL_SAMPLE_RATE_HZ,
+            accompaniment_mode: Some(mode.as_str().to_owned()),
+            alignment_offset_ms: Some(0.0),
+            tracks: TracksManifestV1 {
+                vocal_raw: VOCAL_RAW_FILE.to_owned(),
+                bgm_raw: has_bgm.then(|| BGM_RAW_FILE.to_owned()),
+            },
+            mix: MixManifestV1 {
+                vocal_gain_db: 0.0,
+                bgm_gain_db: 0.0,
+                original_vocal_mix: None,
+                use_clean_vocal: None,
+                use_polished_vocal: false,
+                trim_start_ms: None,
+                trim_end_ms: None,
+            },
+            polish: None,
+        };
+
+        if write_manifest_atomic(bundle_path, &manifest).is_ok() {
+            let _ = fs::remove_file(&meta_path);
+            log_event(
+                LogLevel::Info,
+                "singee-project",
+                "take_recovered",
+                "ok",
+                0,
+            );
+        }
+        Ok(())
+    });
 }
 
 struct ActiveTake {
@@ -615,10 +899,35 @@ struct ActiveTake {
     bgm_writer: Option<WavFloatWriter>,
 }
 
+enum RecorderLifecycle {
+    Recording(ActiveTake),
+    WavesFinalized {
+        bundle_dir: PathBuf,
+        project_id: String,
+        created_at: String,
+        mode: AccompanimentModeKind,
+        vocal_frames: u64,
+        has_bgm: bool,
+        bgm_frames: u64,
+    },
+    Completed,
+    Canceled,
+}
+
 /// Non-RT writer producing a new split-track `.singee` bundle on disk.
 pub struct FsTakeRecorder {
     bundle_path: PathBuf,
-    state: Mutex<Option<ActiveTake>>,
+    active_bundle_key: PathBuf,
+    state: Mutex<RecorderLifecycle>,
+}
+
+impl Drop for FsTakeRecorder {
+    fn drop(&mut self) {
+        let mut active = ACTIVE_RECORDING_BUNDLES
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        active.remove(&self.active_bundle_key);
+    }
 }
 
 impl FsTakeRecorder {
@@ -682,6 +991,24 @@ impl FsTakeRecorder {
             None
         };
 
+        let recovery_meta = RecoveryMetaV1 {
+            project_id: project_id.as_str().to_owned(),
+            created_at: created_at.to_owned(),
+            accompaniment_mode: mode.as_str().to_owned(),
+            has_bgm,
+        };
+        if let Ok(meta_bytes) = serde_json::to_vec(&recovery_meta) {
+            let _ = write_bytes_atomic(&bundle_dir.join(RECOVERY_META_FILE), &meta_bytes);
+        }
+
+        let active_bundle_key = normalize_bundle_key(&bundle_dir);
+        {
+            let mut active_set = ACTIVE_RECORDING_BUNDLES
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            active_set.insert(active_bundle_key.clone());
+        }
+
         let active = ActiveTake {
             bundle_dir: bundle_dir.clone(),
             project_id: project_id.as_str().to_owned(),
@@ -693,7 +1020,8 @@ impl FsTakeRecorder {
 
         Ok(Self {
             bundle_path: bundle_dir,
-            state: Mutex::new(Some(active)),
+            active_bundle_key,
+            state: Mutex::new(RecorderLifecycle::Recording(active)),
         })
     }
 
@@ -705,7 +1033,9 @@ impl FsTakeRecorder {
     /// Appends mono 48 kHz dry vocal PCM samples (non-RT thread only).
     pub fn append_vocal(&self, samples: &[f32]) -> Result<(), ProjectError> {
         let mut guard = self.state.lock().map_err(|_| ProjectError::InvalidState)?;
-        let active = guard.as_mut().ok_or(ProjectError::InvalidState)?;
+        let RecorderLifecycle::Recording(active) = &mut *guard else {
+            return Err(ProjectError::InvalidState);
+        };
         active.vocal_writer.write_samples(samples).map_err(map_io_err)
     }
 
@@ -715,7 +1045,9 @@ impl FsTakeRecorder {
             return Err(ProjectError::InvalidArgument);
         }
         let mut guard = self.state.lock().map_err(|_| ProjectError::InvalidState)?;
-        let active = guard.as_mut().ok_or(ProjectError::InvalidState)?;
+        let RecorderLifecycle::Recording(active) = &mut *guard else {
+            return Err(ProjectError::InvalidState);
+        };
         let writer = active.bgm_writer.as_mut().ok_or(ProjectError::InvalidState)?;
         writer.write_samples(interleaved_stereo).map_err(map_io_err)
     }
@@ -726,7 +1058,9 @@ impl FsTakeRecorder {
             return Err(ProjectError::InvalidArgument);
         }
         let mut guard = self.state.lock().map_err(|_| ProjectError::InvalidState)?;
-        let active = guard.as_mut().ok_or(ProjectError::InvalidState)?;
+        let RecorderLifecycle::Recording(active) = &mut *guard else {
+            return Err(ProjectError::InvalidState);
+        };
         active
             .vocal_writer
             .write_f32_le_bytes(pcm_f32_le)
@@ -739,7 +1073,9 @@ impl FsTakeRecorder {
             return Err(ProjectError::InvalidArgument);
         }
         let mut guard = self.state.lock().map_err(|_| ProjectError::InvalidState)?;
-        let active = guard.as_mut().ok_or(ProjectError::InvalidState)?;
+        let RecorderLifecycle::Recording(active) = &mut *guard else {
+            return Err(ProjectError::InvalidState);
+        };
         let writer = active.bgm_writer.as_mut().ok_or(ProjectError::InvalidState)?;
         writer
             .write_f32_le_bytes(pcm_f32_le)
@@ -747,28 +1083,81 @@ impl FsTakeRecorder {
     }
 
     /// Finalizes and syncs raw WAV files, then atomically writes `project.json`.
+    ///
+    /// If writing `project.json` fails, finalized WAV metadata stays retained so a subsequent
+    /// retry of `finish` (or restart recovery via `list_project_bundles`) can complete safely
+    /// without losing or modifying the captured raw tracks.
     pub fn finish(&self, alignment_offset_ms: f64) -> Result<ProjectRecord, ProjectError> {
         let offset = validate_offset(alignment_offset_ms)?;
         let started = Instant::now();
 
-        let active = {
-            let mut guard = self.state.lock().map_err(|_| ProjectError::InvalidState)?;
-            guard.take().ok_or(ProjectError::InvalidState)?
-        };
+        let mut guard = self.state.lock().map_err(|_| ProjectError::InvalidState)?;
 
-        let vocal_frames = active.vocal_writer.finish().map_err(map_io_err)?;
-        let (has_bgm, bgm_frames) = match active.bgm_writer {
-            Some(writer) => (true, writer.finish().map_err(map_io_err)?),
-            None => (false, 0),
-        };
+        if matches!(&*guard, RecorderLifecycle::Recording(_)) {
+            let prev = std::mem::replace(&mut *guard, RecorderLifecycle::Completed);
+            if let RecorderLifecycle::Recording(active) = prev {
+                let vocal_frames = match active.vocal_writer.finish() {
+                    Ok(frames) => frames,
+                    Err(err) => {
+                        *guard = RecorderLifecycle::Canceled;
+                        return Err(map_io_err(err));
+                    }
+                };
+                let (has_bgm, bgm_frames) = match active.bgm_writer {
+                    Some(writer) => match writer.finish() {
+                        Ok(frames) => (true, frames),
+                        Err(err) => {
+                            *guard = RecorderLifecycle::Canceled;
+                            return Err(map_io_err(err));
+                        }
+                    },
+                    None => (false, 0),
+                };
+                *guard = RecorderLifecycle::WavesFinalized {
+                    bundle_dir: active.bundle_dir,
+                    project_id: active.project_id,
+                    created_at: active.created_at,
+                    mode: active.mode,
+                    vocal_frames,
+                    has_bgm,
+                    bgm_frames,
+                };
+            }
+        }
+
+        let (bundle_dir, project_id, created_at, mode, vocal_frames, has_bgm, bgm_frames) =
+            match &*guard {
+                RecorderLifecycle::WavesFinalized {
+                    bundle_dir,
+                    project_id,
+                    created_at,
+                    mode,
+                    vocal_frames,
+                    has_bgm,
+                    bgm_frames,
+                } => (
+                    bundle_dir.clone(),
+                    project_id.clone(),
+                    created_at.clone(),
+                    *mode,
+                    *vocal_frames,
+                    *has_bgm,
+                    *bgm_frames,
+                ),
+                RecorderLifecycle::Recording(_)
+                | RecorderLifecycle::Completed
+                | RecorderLifecycle::Canceled => {
+                    return Err(ProjectError::InvalidState);
+                }
+            };
 
         let manifest = ProjectManifestV1 {
             schema_version: PROJECT_SCHEMA_V1,
-            project_id: active.project_id,
+            project_id,
             display_name: None,
-            created_at: active.created_at,
+            created_at,
             sample_rate_hz: INTERNAL_SAMPLE_RATE_HZ,
-            accompaniment_mode: Some(active.mode.as_str().to_owned()),
+            accompaniment_mode: Some(mode.as_str().to_owned()),
             alignment_offset_ms: Some(offset),
             tracks: TracksManifestV1 {
                 vocal_raw: VOCAL_RAW_FILE.to_owned(),
@@ -786,7 +1175,16 @@ impl FsTakeRecorder {
             polish: None,
         };
 
-        write_manifest_atomic(&active.bundle_dir, &manifest)?;
+        with_bundle_manifest_lock(&bundle_dir, || write_manifest_atomic(&bundle_dir, &manifest))?;
+
+        let _ = fs::remove_file(bundle_dir.join(RECOVERY_META_FILE));
+        *guard = RecorderLifecycle::Completed;
+        {
+            let mut active_set = ACTIVE_RECORDING_BUNDLES
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            active_set.remove(&self.active_bundle_key);
+        }
 
         let duration_ns = started.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64;
         log_event(LogLevel::Info, "singee-project", "take_finished", "ok", duration_ns);
@@ -795,7 +1193,7 @@ impl FsTakeRecorder {
         let bgm_duration_ms = frames_to_duration_ms(bgm_frames, INTERNAL_SAMPLE_RATE_HZ);
         Ok(build_record(
             &manifest,
-            active.mode,
+            mode,
             has_bgm,
             vocal_duration_ms,
             bgm_duration_ms,
@@ -805,15 +1203,35 @@ impl FsTakeRecorder {
 
     /// Closes open handles and removes the incomplete bundle directory if not finished.
     pub fn cancel(&self) {
-        let taken = self
-            .state
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .take();
-        if let Some(active) = taken {
-            drop(active.vocal_writer);
-            drop(active.bgm_writer);
-            let _ = fs::remove_dir_all(&active.bundle_dir);
+        let prev = {
+            let mut guard = self
+                .state
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            match &*guard {
+                RecorderLifecycle::Completed | RecorderLifecycle::Canceled => return,
+                RecorderLifecycle::Recording(_) | RecorderLifecycle::WavesFinalized { .. } => {
+                    std::mem::replace(&mut *guard, RecorderLifecycle::Canceled)
+                }
+            }
+        };
+        let bundle_dir = match prev {
+            RecorderLifecycle::Recording(active) => {
+                drop(active.vocal_writer);
+                drop(active.bgm_writer);
+                Some(active.bundle_dir)
+            }
+            RecorderLifecycle::WavesFinalized { bundle_dir, .. } => Some(bundle_dir),
+            RecorderLifecycle::Completed | RecorderLifecycle::Canceled => None,
+        };
+        {
+            let mut active_set = ACTIVE_RECORDING_BUNDLES
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            active_set.remove(&self.active_bundle_key);
+        }
+        if let Some(dir) = bundle_dir {
+            let _ = fs::remove_dir_all(&dir);
             log_event(LogLevel::Info, "singee-project", "take_canceled", "ok", 0);
         }
     }
@@ -821,6 +1239,9 @@ impl FsTakeRecorder {
 
 /// Loads and validates a `.singee` bundle manifest, raw track durations, and derived cache availability.
 pub fn load_project_bundle(bundle_path: &Path) -> Result<(String, ProjectRecord), ProjectError> {
+    if !bundle_path.join(MANIFEST_FILE).exists() {
+        recover_unfinished_bundle_if_needed(bundle_path);
+    }
     let (manifest, mode, has_bgm) = parse_and_validate_manifest(bundle_path)?;
     let (vocal_duration_ms, bgm_duration_ms) = inspect_bundle_durations(bundle_path, has_bgm)?;
     let caches = inspect_derived_caches(bundle_path);
@@ -852,34 +1273,36 @@ pub fn save_project_mix(
     let vocal_mix = validate_original_vocal_mix(original_vocal_mix)?;
     let started = Instant::now();
 
-    let (mut manifest, mode, has_bgm) = parse_and_validate_manifest(bundle_path)?;
-    let (vocal_duration_ms, bgm_duration_ms) = inspect_bundle_durations(bundle_path, has_bgm)?;
-    let caches = inspect_derived_caches(bundle_path);
+    with_bundle_manifest_lock(bundle_path, || {
+        let (mut manifest, mode, has_bgm) = parse_and_validate_manifest(bundle_path)?;
+        let (vocal_duration_ms, bgm_duration_ms) = inspect_bundle_durations(bundle_path, has_bgm)?;
+        let caches = inspect_derived_caches(bundle_path);
 
-    manifest.mix.vocal_gain_db = vocal_gain;
-    manifest.mix.bgm_gain_db = bgm_gain;
-    manifest.mix.original_vocal_mix =
-        if (vocal_mix - DEFAULT_ORIGINAL_VOCAL_MIX).abs() < ORIGINAL_VOCAL_MIX_DEFAULT_EPS {
-            None
-        } else {
-            Some(vocal_mix)
-        };
-    manifest.mix.use_clean_vocal = use_clean_vocal.then_some(true);
-    manifest.alignment_offset_ms = Some(offset);
+        manifest.mix.vocal_gain_db = vocal_gain;
+        manifest.mix.bgm_gain_db = bgm_gain;
+        manifest.mix.original_vocal_mix =
+            if (vocal_mix - DEFAULT_ORIGINAL_VOCAL_MIX).abs() < ORIGINAL_VOCAL_MIX_DEFAULT_EPS {
+                None
+            } else {
+                Some(vocal_mix)
+            };
+        manifest.mix.use_clean_vocal = use_clean_vocal.then_some(true);
+        manifest.alignment_offset_ms = Some(offset);
 
-    write_manifest_atomic(bundle_path, &manifest)?;
+        write_manifest_atomic(bundle_path, &manifest)?;
 
-    let duration_ns = started.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64;
-    log_event(LogLevel::Info, "singee-project", "mix_saved", "ok", duration_ns);
+        let duration_ns = started.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64;
+        log_event(LogLevel::Info, "singee-project", "mix_saved", "ok", duration_ns);
 
-    Ok(build_record(
-        &manifest,
-        mode,
-        has_bgm,
-        vocal_duration_ms,
-        bgm_duration_ms,
-        caches,
-    ))
+        Ok(build_record(
+            &manifest,
+            mode,
+            has_bgm,
+            vocal_duration_ms,
+            bgm_duration_ms,
+            caches,
+        ))
+    })
 }
 
 /// Atomically updates `displayName` in `project.json` without renaming the `.singee` bundle.
@@ -889,24 +1312,26 @@ pub fn rename_project(bundle_path: &Path, display_name: &str) -> Result<ProjectR
     let cleaned = validate_display_name(display_name)?;
     let started = Instant::now();
 
-    let (mut manifest, mode, has_bgm) = parse_and_validate_manifest(bundle_path)?;
-    let (vocal_duration_ms, bgm_duration_ms) = inspect_bundle_durations(bundle_path, has_bgm)?;
-    let caches = inspect_derived_caches(bundle_path);
+    with_bundle_manifest_lock(bundle_path, || {
+        let (mut manifest, mode, has_bgm) = parse_and_validate_manifest(bundle_path)?;
+        let (vocal_duration_ms, bgm_duration_ms) = inspect_bundle_durations(bundle_path, has_bgm)?;
+        let caches = inspect_derived_caches(bundle_path);
 
-    manifest.display_name = Some(cleaned);
-    write_manifest_atomic(bundle_path, &manifest)?;
+        manifest.display_name = Some(cleaned);
+        write_manifest_atomic(bundle_path, &manifest)?;
 
-    let duration_ns = started.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64;
-    log_event(LogLevel::Info, "singee-project", "project_renamed", "ok", duration_ns);
+        let duration_ns = started.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64;
+        log_event(LogLevel::Info, "singee-project", "project_renamed", "ok", duration_ns);
 
-    Ok(build_record(
-        &manifest,
-        mode,
-        has_bgm,
-        vocal_duration_ms,
-        bgm_duration_ms,
-        caches,
-    ))
+        Ok(build_record(
+            &manifest,
+            mode,
+            has_bgm,
+            vocal_duration_ms,
+            bgm_duration_ms,
+            caches,
+        ))
+    })
 }
 
 /// Atomically updates `mix.usePolishedVocal` and non-destructive `polish` settings in `project.json`.
@@ -921,30 +1346,32 @@ pub fn save_project_polish(
     validate_polish_settings(polish)?;
     let started = Instant::now();
 
-    let (mut manifest, mode, has_bgm) = parse_and_validate_manifest(bundle_path)?;
-    let (vocal_duration_ms, bgm_duration_ms) = inspect_bundle_durations(bundle_path, has_bgm)?;
-    let caches = inspect_derived_caches(bundle_path);
+    with_bundle_manifest_lock(bundle_path, || {
+        let (mut manifest, mode, has_bgm) = parse_and_validate_manifest(bundle_path)?;
+        let (vocal_duration_ms, bgm_duration_ms) = inspect_bundle_durations(bundle_path, has_bgm)?;
+        let caches = inspect_derived_caches(bundle_path);
 
-    manifest.mix.use_polished_vocal = use_polished_vocal;
-    manifest.polish = if !use_polished_vocal && *polish == VocalPolishSettings::default() {
-        None
-    } else {
-        Some(PolishManifest::from_domain(polish))
-    };
+        manifest.mix.use_polished_vocal = use_polished_vocal;
+        manifest.polish = if !use_polished_vocal && *polish == VocalPolishSettings::default() {
+            None
+        } else {
+            Some(PolishManifest::from_domain(polish))
+        };
 
-    write_manifest_atomic(bundle_path, &manifest)?;
+        write_manifest_atomic(bundle_path, &manifest)?;
 
-    let duration_ns = started.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64;
-    log_event(LogLevel::Info, "singee-project", "polish_saved", "ok", duration_ns);
+        let duration_ns = started.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64;
+        log_event(LogLevel::Info, "singee-project", "polish_saved", "ok", duration_ns);
 
-    Ok(build_record(
-        &manifest,
-        mode,
-        has_bgm,
-        vocal_duration_ms,
-        bgm_duration_ms,
-        caches,
-    ))
+        Ok(build_record(
+            &manifest,
+            mode,
+            has_bgm,
+            vocal_duration_ms,
+            bgm_duration_ms,
+            caches,
+        ))
+    })
 }
 
 /// Atomically updates non-destructive `mix.trimStartMs` and `mix.trimEndMs` in `project.json`.
@@ -959,29 +1386,31 @@ pub fn save_project_trim(
     let (start, end) = validate_trim_bounds(trim_start_ms, trim_end_ms)?;
     let started = Instant::now();
 
-    let (mut manifest, mode, has_bgm) = parse_and_validate_manifest(bundle_path)?;
-    let (vocal_duration_ms, bgm_duration_ms) = inspect_bundle_durations(bundle_path, has_bgm)?;
-    let caches = inspect_derived_caches(bundle_path);
+    with_bundle_manifest_lock(bundle_path, || {
+        let (mut manifest, mode, has_bgm) = parse_and_validate_manifest(bundle_path)?;
+        let (vocal_duration_ms, bgm_duration_ms) = inspect_bundle_durations(bundle_path, has_bgm)?;
+        let caches = inspect_derived_caches(bundle_path);
 
-    manifest.mix.trim_start_ms = if start <= 0.5 { None } else { Some(start) };
-    manifest.mix.trim_end_ms = end;
+        manifest.mix.trim_start_ms = if start <= 0.5 { None } else { Some(start) };
+        manifest.mix.trim_end_ms = end;
 
-    write_manifest_atomic(bundle_path, &manifest)?;
+        write_manifest_atomic(bundle_path, &manifest)?;
 
-    let duration_ns = started.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64;
-    log_event(LogLevel::Info, "singee-project", "trim_saved", "ok", duration_ns);
+        let duration_ns = started.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64;
+        log_event(LogLevel::Info, "singee-project", "trim_saved", "ok", duration_ns);
 
-    Ok(build_record(
-        &manifest,
-        mode,
-        has_bgm,
-        vocal_duration_ms,
-        bgm_duration_ms,
-        caches,
-    ))
+        Ok(build_record(
+            &manifest,
+            mode,
+            has_bgm,
+            vocal_duration_ms,
+            bgm_duration_ms,
+            caches,
+        ))
+    })
 }
 
-/// Lists valid `.singee` bundles under `parent_dir`, sorted descending by `created_at` then `project_id`.
+/// Lists valid `.singee` bundles under `parent_dir`, sorted descending by `created_at`, `project_id`, then bundle path.
 pub fn list_project_bundles(parent_dir: &Path) -> Result<Vec<(String, ProjectRecord)>, ProjectError> {
     let entries = match fs::read_dir(parent_dir) {
         Ok(iter) => iter,
@@ -993,7 +1422,10 @@ pub fn list_project_bundles(parent_dir: &Path) -> Result<Vec<(String, ProjectRec
     for entry in entries.flatten() {
         let path = entry.path();
         let is_singee_dir = path.is_dir()
-            && path.extension().and_then(|ext| ext.to_str()) == Some("singee");
+            && path
+                .extension()
+                .and_then(|ext| ext.to_str())
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("singee"));
         if !is_singee_dir {
             continue;
         }
@@ -1015,6 +1447,7 @@ pub fn list_project_bundles(parent_dir: &Path) -> Result<Vec<(String, ProjectRec
         b.1.created_at
             .cmp(&a.1.created_at)
             .then_with(|| b.1.project_id.cmp(&a.1.project_id))
+            .then_with(|| a.0.cmp(&b.0))
     });
 
     Ok(bundles)
@@ -1044,31 +1477,12 @@ pub fn export_mix_wav(
         return Err(ProjectError::InvalidArgument);
     }
 
-    if output_wav_path.as_os_str().is_empty() || output_wav_path.file_name().is_none() {
-        return Err(ProjectError::InvalidArgument);
-    }
+    validate_safe_export_destination(bundle_path, output_wav_path)?;
 
     if let Some(parent) = output_wav_path.parent()
         && !parent.as_os_str().is_empty()
     {
         fs::create_dir_all(parent).map_err(map_io_err)?;
-    }
-
-    for protected in [
-        VOCAL_RAW_FILE,
-        BGM_RAW_FILE,
-        MANIFEST_FILE,
-        BGM_INST_CACHE_FILE,
-        BGM_RAW_GLUED_CACHE_FILE,
-        BGM_INST_GLUED_CACHE_FILE,
-        VOCAL_CLEAN_CACHE_FILE,
-        VOCAL_POLISHED_CACHE_FILE,
-        PITCH_F0_CACHE_FILE,
-        PITCH_REF_F0_CACHE_FILE,
-    ] {
-        if same_target_file(output_wav_path, &bundle_path.join(protected)) {
-            return Err(ProjectError::InvalidArgument);
-        }
     }
 
     let started = Instant::now();
@@ -1184,10 +1598,15 @@ pub fn export_mix_wav(
     let vocal_lin = db_to_linear(vocal_gain);
     let bgm_lin = db_to_linear(bgm_gain);
 
-    let tmp_path = unique_tmp_path(output_wav_path)?;
+    let (tmp_path, tmp_file) = create_unique_tmp_file(output_wav_path)?;
 
-    let mut writer =
-        WavFloatWriter::create(&tmp_path, 2, INTERNAL_SAMPLE_RATE_HZ).map_err(map_io_err)?;
+    let mut writer = match WavFloatWriter::from_file(tmp_file, 2, INTERNAL_SAMPLE_RATE_HZ) {
+        Ok(w) => w,
+        Err(err) => {
+            let _ = fs::remove_file(&tmp_path);
+            return Err(map_io_err(err));
+        }
+    };
 
     let mut vocal_block = vec![0.0_f32; EXPORT_BLOCK_FRAMES * vocal_channels];
     let mut vocal_read = Vec::with_capacity(EXPORT_BLOCK_FRAMES * vocal_channels);
@@ -3454,5 +3873,284 @@ mod tests {
         // Raw WAV files remain byte-for-byte untouched.
         assert_eq!(raw_vocal_before, fs::read(bundle.join(VOCAL_RAW_FILE)).unwrap());
         assert_eq!(raw_bgm_before, fs::read(bundle.join(BGM_RAW_FILE)).unwrap());
+    }
+
+    #[test]
+    fn sg002_export_rejects_cross_bundle_case_variant_symlink_and_hardlink_targets() {
+        let dir = TempDir::new("sg002");
+        let id_a = ProjectId::parse("sg002_take_a").unwrap();
+        let id_b = ProjectId::parse("sg002_take_b").unwrap();
+
+        let rec_a = FsTakeRecorder::start(
+            dir.path(),
+            &id_a,
+            "2026-12-31T10:00:00Z",
+            AccompanimentModeKind::FilePlayback,
+            true,
+        )
+        .unwrap();
+        rec_a.append_vocal(&vec![0.25_f32; 48_000]).unwrap();
+        rec_a.append_bgm(&vec![0.10_f32; 96_000]).unwrap();
+        rec_a.finish(0.0).unwrap();
+
+        let rec_b = FsTakeRecorder::start(
+            dir.path(),
+            &id_b,
+            "2026-12-31T10:01:00Z",
+            AccompanimentModeKind::FilePlayback,
+            true,
+        )
+        .unwrap();
+        rec_b.append_vocal(&vec![0.35_f32; 48_000]).unwrap();
+        rec_b.append_bgm(&vec![0.15_f32; 96_000]).unwrap();
+        rec_b.finish(0.0).unwrap();
+
+        let bundle_a = rec_a.bundle_path();
+        let bundle_b = rec_b.bundle_path();
+        let vocal_a_before = fs::read(bundle_a.join(VOCAL_RAW_FILE)).unwrap();
+        let vocal_b_before = fs::read(bundle_b.join(VOCAL_RAW_FILE)).unwrap();
+        let cfg = ExportConfig {
+            vocal_gain_db: 0.0,
+            bgm_gain_db: 0.0,
+            alignment_offset_ms: 0.0,
+            include_bgm: true,
+            original_vocal_mix: 1.0,
+            use_clean_vocal: false,
+            use_polished_vocal: false,
+            trim_start_ms: 0.0,
+            trim_end_ms: None,
+        };
+
+        // 1. Cross-bundle raw track overwrite rejected.
+        assert_eq!(
+            export_mix_wav(bundle_a, &bundle_b.join(VOCAL_RAW_FILE), cfg),
+            Err(ProjectError::InvalidArgument)
+        );
+        // 2. Case-variant raw track overwrite rejected.
+        assert_eq!(
+            export_mix_wav(bundle_a, &bundle_a.join("VOCAL_RAW.WAV"), cfg),
+            Err(ProjectError::InvalidArgument)
+        );
+        // 3. Any arbitrary file inside a sibling `.SINGEE` bundle rejected.
+        assert_eq!(
+            export_mix_wav(bundle_a, &bundle_b.join("sub/out.wav"), cfg),
+            Err(ProjectError::InvalidArgument)
+        );
+        assert!(!bundle_b.join("sub").exists());
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::symlink;
+            // 4. Symlink pointing into bundle B rejected.
+            let link_path = dir.path().join("alias_to_b.wav");
+            symlink(bundle_b.join(VOCAL_RAW_FILE), &link_path).unwrap();
+            assert_eq!(
+                export_mix_wav(bundle_a, &link_path, cfg),
+                Err(ProjectError::InvalidArgument)
+            );
+            // 5. Hardlink pointing to bundle B raw track rejected.
+            let hard_path = dir.path().join("hardlink_to_b.wav");
+            fs::hard_link(bundle_b.join(VOCAL_RAW_FILE), &hard_path).unwrap();
+            assert_eq!(
+                export_mix_wav(bundle_a, &hard_path, cfg),
+                Err(ProjectError::InvalidArgument)
+            );
+        }
+
+        // Normal external export succeeds.
+        let safe_out = dir.path().join("safe_export.wav");
+        assert!(export_mix_wav(bundle_a, &safe_out, cfg).is_ok());
+
+        // Both bundles remain byte-for-byte intact and readable.
+        assert_eq!(vocal_a_before, fs::read(bundle_a.join(VOCAL_RAW_FILE)).unwrap());
+        assert_eq!(vocal_b_before, fs::read(bundle_b.join(VOCAL_RAW_FILE)).unwrap());
+        assert!(load_project_bundle(bundle_a).is_ok());
+        assert!(load_project_bundle(bundle_b).is_ok());
+    }
+
+    #[test]
+    fn sg005_finish_manifest_failure_supports_retry_and_restart_recovery() {
+        let dir = TempDir::new("sg005");
+        let id = ProjectId::parse("sg005_retry_01").unwrap();
+        let rec = FsTakeRecorder::start(
+            dir.path(),
+            &id,
+            "2026-12-31T10:10:00Z",
+            AccompanimentModeKind::FilePlayback,
+            true,
+        )
+        .unwrap();
+        rec.append_vocal(&vec![0.2_f32; 48_000]).unwrap();
+        rec.append_bgm(&vec![0.1_f32; 96_000]).unwrap();
+
+        let bundle = rec.bundle_path().to_path_buf();
+        let blocker = bundle.join(MANIFEST_TMP_FILE);
+        fs::create_dir(&blocker).unwrap();
+
+        // First finish fails because blocker obstructs manifest write.
+        assert_eq!(rec.finish(-12.0), Err(ProjectError::IoFailure));
+        let vocal_bytes_after_fail = fs::read(bundle.join(VOCAL_RAW_FILE)).unwrap();
+        assert_eq!(vocal_bytes_after_fail.len(), 44 + 48_000 * 4);
+
+        // Removing blocker and retrying finish on the same recorder succeeds cleanly.
+        fs::remove_dir(&blocker).unwrap();
+        let summary = rec.finish(-12.0).unwrap();
+        assert_eq!(summary.project_id, "sg005_retry_01");
+        assert_eq!(summary.vocal_duration_ms, 1000);
+        assert_eq!(summary.bgm_duration_ms, 1000);
+        assert_eq!(vocal_bytes_after_fail, fs::read(bundle.join(VOCAL_RAW_FILE)).unwrap());
+
+        let listed = list_project_bundles(dir.path()).unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].1.project_id, "sg005_retry_01");
+
+        // Second scenario: recorder dropped abruptly without finish() or cancel() recovers on list().
+        let id2 = ProjectId::parse("sg005_crash_02").unwrap();
+        let bundle2 = {
+            let rec2 = FsTakeRecorder::start(
+                dir.path(),
+                &id2,
+                "2026-12-31T10:11:00Z",
+                AccompanimentModeKind::FilePlayback,
+                true,
+            )
+            .unwrap();
+            rec2.append_vocal(&vec![0.3_f32; 24_000]).unwrap();
+            rec2.append_bgm(&vec![0.15_f32; 48_000]).unwrap();
+            rec2.bundle_path().to_path_buf()
+            // Dropped without finish or cancel!
+        };
+        assert!(!bundle2.join(MANIFEST_FILE).exists());
+        let listed_after_crash = list_project_bundles(dir.path()).unwrap();
+        assert_eq!(listed_after_crash.len(), 2);
+        let recovered = listed_after_crash
+            .iter()
+            .find(|(_, r)| r.project_id == "sg005_crash_02")
+            .expect("expected crashed draft to recover");
+        assert_eq!(recovered.1.vocal_duration_ms, 500);
+        assert_eq!(recovered.1.bgm_duration_ms, 500);
+        assert!(bundle2.join(MANIFEST_FILE).exists());
+    }
+
+    #[test]
+    fn sg006_concurrent_manifest_updates_serialize_without_corruption_or_lost_fields() {
+        let dir = TempDir::new("sg006");
+        let id = ProjectId::parse("sg006_conc_01").unwrap();
+        let rec = FsTakeRecorder::start(
+            dir.path(),
+            &id,
+            "2026-12-31T10:20:00Z",
+            AccompanimentModeKind::FilePlayback,
+            true,
+        )
+        .unwrap();
+        rec.append_vocal(&vec![0.2_f32; 48_000]).unwrap();
+        rec.append_bgm(&vec![0.1_f32; 96_000]).unwrap();
+        rec.finish(0.0).unwrap();
+
+        let bundle = rec.bundle_path().to_path_buf();
+        let vocal_before = fs::read(bundle.join(VOCAL_RAW_FILE)).unwrap();
+
+        std::thread::scope(|scope| {
+            let mut handles = Vec::new();
+            for i in 0..8 {
+                let b = bundle.clone();
+                handles.push(scope.spawn(move || {
+                    for round in 0..6 {
+                        let gain = if (i + round) % 2 == 0 { -14.5 } else { 2.0 };
+                        save_project_mix(&b, gain, -1.5, -10.0, 0.75, false).unwrap();
+                    }
+                }));
+            }
+            {
+                let b = bundle.clone();
+                handles.push(scope.spawn(move || {
+                    for _ in 0..6 {
+                        rename_project(&b, "Concurrent Chorus").unwrap();
+                    }
+                }));
+            }
+            {
+                let b = bundle.clone();
+                handles.push(scope.spawn(move || {
+                    let polish = VocalPolishSettings::default();
+                    for _ in 0..6 {
+                        save_project_polish(&b, true, &polish).unwrap();
+                    }
+                }));
+            }
+            {
+                let b = bundle.clone();
+                handles.push(scope.spawn(move || {
+                    for _ in 0..6 {
+                        save_project_trim(&b, 100.0, Some(900.0)).unwrap();
+                    }
+                }));
+            }
+            for h in handles {
+                h.join().unwrap();
+            }
+        });
+
+        let (_, loaded) = load_project_bundle(&bundle).unwrap();
+        assert_eq!(loaded.display_name.as_deref(), Some("Concurrent Chorus"));
+        assert!(loaded.use_polished_vocal);
+        assert_eq!(loaded.trim_start_ms, 100.0);
+        assert_eq!(loaded.trim_end_ms, Some(900.0));
+        assert!((loaded.bgm_gain_db - (-1.5)).abs() < 1e-6);
+        assert_eq!(vocal_before, fs::read(bundle.join(VOCAL_RAW_FILE)).unwrap());
+    }
+
+    #[test]
+    fn sg009_wav_export_preserves_preexisting_sidecar_tmp_file() {
+        let dir = TempDir::new("sg009");
+        let id = ProjectId::parse("sg009_tmp_01").unwrap();
+        let rec = FsTakeRecorder::start(
+            dir.path(),
+            &id,
+            "2026-12-31T10:30:00Z",
+            AccompanimentModeKind::FilePlayback,
+            true,
+        )
+        .unwrap();
+        rec.append_vocal(&vec![0.2_f32; 24_000]).unwrap();
+        rec.append_bgm(&vec![0.1_f32; 48_000]).unwrap();
+        rec.finish(0.0).unwrap();
+
+        let export_dir = dir.path().join("exports");
+        fs::create_dir_all(&export_dir).unwrap();
+        let target_wav = export_dir.join("output.wav");
+        let user_sidecar = export_dir.join("output.wav.tmp");
+        let sentinel = b"USER_OWNED_SIDECAR_TMP_DO_NOT_TOUCH";
+        fs::write(&user_sidecar, sentinel).unwrap();
+
+        let cfg = ExportConfig {
+            vocal_gain_db: 0.0,
+            bgm_gain_db: 0.0,
+            alignment_offset_ms: 0.0,
+            include_bgm: true,
+            original_vocal_mix: 1.0,
+            use_clean_vocal: false,
+            use_polished_vocal: false,
+            trim_start_ms: 0.0,
+            trim_end_ms: None,
+        };
+        export_mix_wav(rec.bundle_path(), &target_wav, cfg).unwrap();
+        assert!(target_wav.is_file());
+        assert_eq!(fs::read(&user_sidecar).unwrap(), sentinel);
+
+        // Concurrent exports also preserve the sidecar and leave no stray hidden tmp files.
+        let out_a = export_dir.join("conc_a.wav");
+        let out_b = export_dir.join("conc_b.wav");
+        let bundle = rec.bundle_path().to_path_buf();
+        std::thread::scope(|s| {
+            let b1 = bundle.clone();
+            let b2 = bundle.clone();
+            let h1 = s.spawn(move || export_mix_wav(&b1, &out_a, cfg).unwrap());
+            let h2 = s.spawn(move || export_mix_wav(&b2, &out_b, cfg).unwrap());
+            h1.join().unwrap();
+            h2.join().unwrap();
+        });
+        assert_eq!(fs::read(&user_sidecar).unwrap(), sentinel);
     }
 }

@@ -1,6 +1,6 @@
 //! Zero-dependency streaming IEEE-754 float32 WAV (format tag 3) reader and writer.
 
-use std::fs::File;
+use std::fs::{File, OpenOptions};
 use std::io::{self, BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::Path;
 
@@ -46,6 +46,13 @@ impl WavFloatWriter {
         channels: u16,
         sample_rate_hz: u32,
     ) -> io::Result<Self> {
+        let file = File::create(path)?;
+        Self::from_file(file, channels, sample_rate_hz)
+    }
+
+    /// Wraps an already-opened writable `File` (e.g. exclusively created via `create_new(true)`)
+    /// and writes a placeholder 44-byte IEEE-754 float32 WAV header.
+    pub fn from_file(file: File, channels: u16, sample_rate_hz: u32) -> io::Result<Self> {
         if !(channels == 1 || channels == 2) || sample_rate_hz == 0 {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
@@ -57,7 +64,6 @@ impl WavFloatWriter {
             .checked_mul(u32::from(block_align))
             .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "WAV byte rate overflow"))?;
 
-        let file = File::create(path)?;
         let mut writer = BufWriter::with_capacity(WRITER_BUF_CAPACITY, file);
 
         let mut header = [0u8; 44];
@@ -389,6 +395,72 @@ pub fn inspect_wav_duration_ms<P: AsRef<Path>>(path: P) -> io::Result<u64> {
     let reader = WavFloatReader::open(path)?;
     let meta = reader.metadata();
     Ok(frames_to_duration_ms(meta.total_frames, meta.sample_rate_hz))
+}
+
+/// Repairs a standard 44-byte Singee float32 WAV header left unpatched after an abrupt crash
+/// (when the placeholder `data` chunk size is still `0` while PCM payload bytes exist after byte 44).
+///
+/// Never modifies PCM sample bytes; only patches bytes `4..8` (RIFF size) and `40..44` (`data` size).
+/// Returns `Ok(true)` if the header was repaired, or `Ok(false)` if no repair was needed/applicable.
+pub fn repair_unfinalized_f32_wav_header<P: AsRef<Path>>(
+    path: P,
+    expected_channels: u16,
+    expected_sample_rate_hz: u32,
+) -> io::Result<bool> {
+    let mut file = OpenOptions::new().read(true).write(true).open(path)?;
+    let file_len = file.metadata()?.len();
+    if file_len <= 44 {
+        return Ok(false);
+    }
+
+    let mut header = [0u8; 44];
+    file.read_exact(&mut header)?;
+    if &header[0..4] != b"RIFF"
+        || &header[8..12] != b"WAVE"
+        || &header[12..16] != b"fmt "
+        || &header[36..40] != b"data"
+    {
+        return Ok(false);
+    }
+
+    let fmt_size = u32::from_le_bytes([header[16], header[17], header[18], header[19]]);
+    let audio_format = u16::from_le_bytes([header[20], header[21]]);
+    let channels = u16::from_le_bytes([header[22], header[23]]);
+    let sample_rate_hz = u32::from_le_bytes([header[24], header[25], header[26], header[27]]);
+    let block_align = u16::from_le_bytes([header[32], header[33]]);
+    let bits_per_sample = u16::from_le_bytes([header[34], header[35]]);
+    let recorded_data_size = u32::from_le_bytes([header[40], header[41], header[42], header[43]]);
+
+    if fmt_size != 16
+        || audio_format != WAVE_FORMAT_IEEE_FLOAT
+        || bits_per_sample != BITS_PER_SAMPLE_F32
+        || channels != expected_channels
+        || sample_rate_hz != expected_sample_rate_hz
+        || block_align != expected_channels * BYTES_PER_SAMPLE_F32
+        || recorded_data_size != 0
+    {
+        return Ok(false);
+    }
+
+    let payload_bytes = file_len - 44;
+    let align_u64 = u64::from(block_align);
+    let aligned_bytes = (payload_bytes / align_u64) * align_u64;
+    if aligned_bytes == 0 || aligned_bytes > MAX_WAV_DATA_BYTES {
+        return Ok(false);
+    }
+    let data_bytes = u32::try_from(aligned_bytes).map_err(|_| {
+        io::Error::new(io::ErrorKind::InvalidData, "WAV data size exceeds u32")
+    })?;
+    let riff_size = data_bytes.checked_add(36).ok_or_else(|| {
+        io::Error::new(io::ErrorKind::InvalidData, "WAV RIFF size exceeds u32")
+    })?;
+
+    file.seek(SeekFrom::Start(4))?;
+    file.write_all(&riff_size.to_le_bytes())?;
+    file.seek(SeekFrom::Start(40))?;
+    file.write_all(&data_bytes.to_le_bytes())?;
+    file.sync_all()?;
+    Ok(true)
 }
 
 #[cfg(test)]
