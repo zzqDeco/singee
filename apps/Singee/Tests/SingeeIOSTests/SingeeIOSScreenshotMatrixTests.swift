@@ -247,6 +247,8 @@ final class SingeeIOSScreenshotMatrixTests: XCTestCase {
                     built.store.refreshLocalizedIdleStrings()
 
                     for dt in Self.dynamicTypes {
+                        host.traitOverrides.preferredContentSizeCategory =
+                            (dt.value == .accessibility3 ? .accessibilityExtraExtraExtraLarge : .large)
                         state.scheme = scheme.value
                         state.dynamicType = dt.value
                         state.token &+= 1

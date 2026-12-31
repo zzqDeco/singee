@@ -66,9 +66,9 @@ struct IOSProjectsView: View {
             }
             .navigationTitle(L10n.tr("nav.projects"))
             .navigationBarTitleDisplayMode(.inline)
-            .searchable(
+            .conditionalProjectsSearchable(
+                enabled: !store.projects.isEmpty,
                 text: $librarySearchQuery,
-                placement: .navigationBarDrawer(displayMode: .automatic),
                 prompt: L10n.tr("editor.projects.search_prompt")
             )
             .navigationDestination(for: String.self) { projectID in
@@ -181,6 +181,25 @@ struct IOSProjectsView: View {
             .frame(minHeight: 44)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func conditionalProjectsSearchable(
+        enabled: Bool,
+        text: Binding<String>,
+        prompt: String
+    ) -> some View {
+        if enabled {
+            self.searchable(
+                text: text,
+                placement: .navigationBarDrawer(displayMode: .automatic),
+                prompt: prompt
+            )
+        } else {
+            self
+        }
     }
 }
 #endif

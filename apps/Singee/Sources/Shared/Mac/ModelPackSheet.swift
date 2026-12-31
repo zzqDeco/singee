@@ -194,7 +194,7 @@ struct MacOfflineModelsManagerView: View {
         let sizeText = SingeeDiskUsage.formatBytes(sizeBytes)
         let licenseTag = entry.descriptor.nonCommercialOnly
             ? L10n.tr("models.license.non_commercial")
-            : L10n.tr("mac.model.license.permissive")
+            : L10n.tr("models.license.permissive")
 
         return VStack(alignment: .leading, spacing: SingeeSpacing.s) {
             HStack(alignment: .center, spacing: SingeeSpacing.m) {
@@ -262,7 +262,7 @@ struct MacOfflineModelsManagerView: View {
         switch state {
         case .notInstalled, .failed:
             if entry.downloadURL != nil {
-                Button(L10n.tr("ios.model_pack.download_button")) {
+                Button(L10n.tr("models.action.download")) {
                     store.downloadModelPacks(ids: [entry.id])
                 }
                 .buttonStyle(.singeePrimary)
@@ -419,7 +419,7 @@ struct MacOfflineModelsManagerView: View {
                     .controlSize(.small)
                     .disabled(store.isImportingModelPack)
                 } else if voxGlueMissingExists {
-                    Button(L10n.tr("ios.model_pack.download_button")) {
+                    Button(L10n.tr("models.action.download")) {
                         store.downloadVoxGlueBundle()
                     }
                     .buttonStyle(.singeePrimary)
@@ -527,7 +527,7 @@ struct MacOfflineModelsManagerView: View {
                         }
 
                         if state.isInstalled, let meta {
-                            Text("\(L10n.tr("mac.model.meta.sha256")): \(meta.sha256)")
+                            Text("\(L10n.tr("models.meta.sha256")): \(meta.sha256)")
                                 .font(.caption2.monospaced())
                                 .foregroundStyle(.tertiary)
                                 .textSelection(.enabled)
@@ -640,7 +640,7 @@ private struct MacModelLicenseReviewSheet: View {
                                         SingeeStatusBadge(
                                             entry.descriptor.nonCommercialOnly
                                                 ? L10n.tr("models.license.non_commercial")
-                                                : L10n.tr("mac.model.license.permissive"),
+                                                : L10n.tr("models.license.permissive"),
                                             kind: entry.descriptor.nonCommercialOnly ? .warning : .success
                                         )
                                     }

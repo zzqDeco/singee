@@ -352,7 +352,7 @@ struct IOSOfflineModelsContentView: View {
         let sizeText = SingeeDiskUsage.formatBytes(meta?.sizeBytes ?? entry.descriptor.sizeBytes)
         let licenseTag = entry.descriptor.nonCommercialOnly
             ? L10n.tr("models.license.non_commercial")
-            : L10n.tr("mac.model.license.permissive")
+            : L10n.tr("models.license.permissive")
 
         return VStack(alignment: .leading, spacing: SingeeSpacing.s) {
             HStack(alignment: .top, spacing: SingeeSpacing.s) {
@@ -433,7 +433,7 @@ struct IOSOfflineModelsContentView: View {
                     Button {
                         store.downloadModelPack(packID: entry.id)
                     } label: {
-                        Label(L10n.tr("ios.model_pack.download_button"), systemImage: "icloud.and.arrow.down")
+                        Label(L10n.tr("models.action.download"), systemImage: "icloud.and.arrow.down")
                             .frame(maxWidth: .infinity, minHeight: SingeeSpacing.xxl + SingeeSpacing.m)
                     }
                     .buttonStyle(.singeePrimary)
@@ -659,7 +659,7 @@ struct IOSOfflineModelsContentView: View {
                 Button {
                     store.downloadVoxGlueBundle()
                 } label: {
-                    Label(L10n.tr("ios.model_pack.download_button"), systemImage: "icloud.and.arrow.down")
+                    Label(L10n.tr("models.action.download"), systemImage: "icloud.and.arrow.down")
                         .frame(maxWidth: .infinity, minHeight: SingeeSpacing.xxl + SingeeSpacing.m)
                 }
                 .buttonStyle(.singeePrimary)
@@ -834,7 +834,7 @@ struct IOSOfflineModelsContentView: View {
                                 }
                             }
                             if state.isInstalled, let meta {
-                                Text("\(L10n.tr("mac.model.meta.sha256")): \(meta.sha256)")
+                                Text("\(L10n.tr("models.meta.sha256")): \(meta.sha256)")
                                     .font(.caption2.monospaced())
                                     .foregroundStyle(.tertiary)
                                     .textSelection(.enabled)

@@ -294,7 +294,7 @@ struct MultiTrackWaveformTimeline: View {
                         let tickColor = Color.primary.opacity(scheme == .dark ? 0.22 : 0.18)
                         let gridColor = Color.primary.opacity(scheme == .dark ? 0.045 : 0.04)
                         let labelColor = Color.secondary.opacity(0.85)
-                        let labelFont = Font.system(size: 9, weight: .medium, design: .monospaced)
+                        let labelFont = Font.system(size: 9, weight: .medium, design: .monospaced) // ds-allow: canvas timeline ruler tick label
 
                         var t = 0.0
                         while t <= safeDuration + 0.0001 {

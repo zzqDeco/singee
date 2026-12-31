@@ -2484,6 +2484,7 @@ final class SingeeSessionStore {
                 reloadProjects(selecting: nextPreferredID)
             } else {
                 projects.removeAll { $0.projectId == id }
+                refreshStorageUsage()
             }
             setInfo(L10n.tr("mac.info.project_trashed"))
         } catch {

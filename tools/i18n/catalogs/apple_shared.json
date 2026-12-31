@@ -460,15 +460,6 @@
     "fr": "Volume de l'accompagnement",
     "de": "Begleitspur-Lautstärke"
   },
-  "editor.mix.title": {
-    "zh-Hans": "音量与对齐",
-    "zh-Hant": "音量與對齊",
-    "en": "Levels & Alignment",
-    "ja": "音量とアライメント",
-    "ko": "음량 및 정렬",
-    "fr": "Niveaux et alignement",
-    "de": "Pegel & Ausrichtung"
-  },
   "editor.note_editing.action": {
     "zh-Hans": "微调音符",
     "zh-Hant": "微調音符",
@@ -649,6 +640,15 @@
     "fr": "Options voix et alignement",
     "de": "Gesang & Ausrichtung"
   },
+  "editor.vocal.source": {
+    "zh-Hans": "人声音源",
+    "zh-Hant": "人聲音源",
+    "en": "Vocal Source",
+    "ja": "ボーカルソース",
+    "ko": "보컬 소스",
+    "fr": "Source vocale",
+    "de": "Stimmquelle"
+  },
   "feedback.alert.ok": {
     "zh-Hans": "好",
     "zh-Hant": "好",
@@ -666,15 +666,6 @@
     "ko": "현재 플랫폼에서 지원하지 않는 기능입니다.",
     "fr": "Cette fonctionnalité n'est pas prise en charge sur cette plateforme.",
     "de": "Diese Funktion wird auf der aktuellen Plattform nicht unterstützt."
-  },
-  "feedback.fatal.recording_interrupted_detail": {
-    "zh-Hans": "录音意外中断，已捕获的音频已保存。",
-    "zh-Hant": "錄音意外中斷，已擷取的音訊已儲存。",
-    "en": "Recording was stopped unexpectedly. Any captured audio has been saved.",
-    "ja": "録音が予期せず停止しました。収録済みの音声は保存されています。",
-    "ko": "녹음이 예기치 않게 중지되었습니다. 지금까지 녹음된 오디오는 저장되었습니다.",
-    "fr": "L’enregistrement s’est arrêté de façon inattendue. L’audio capturé a été enregistré.",
-    "de": "Die Aufnahme wurde unerwartet gestoppt. Bereits erfasstes Audio wurde gespeichert."
   },
   "feedback.fatal.recording_save_failed_detail": {
     "zh-Hans": "请检查可用存储空间后重试保存。",
@@ -955,15 +946,6 @@
     "fr": "Passage à l'instrumental IA en cache.",
     "de": "Auf zwischengespeichertes KI-Instrumental umgestellt."
   },
-  "models.action.accept_license": {
-    "zh-Hans": "同意许可并启用",
-    "zh-Hant": "同意許可並啟用",
-    "en": "Accept License & Enable",
-    "ja": "ライセンスに同意して有効化",
-    "ko": "라이선스 동의 및 활성화",
-    "fr": "Accepter la licence et activer",
-    "de": "Lizenz akzeptieren & aktivieren"
-  },
   "models.action.cancel_download": {
     "zh-Hans": "取消下载",
     "zh-Hant": "取消下載",
@@ -973,14 +955,14 @@
     "fr": "Annuler le téléchargement",
     "de": "Download abbrechen"
   },
-  "models.action.importing": {
-    "zh-Hans": "正在导入…",
-    "zh-Hant": "正在匯入…",
-    "en": "Importing…",
-    "ja": "読み込み中…",
-    "ko": "가져오는 중…",
-    "fr": "Importation…",
-    "de": "Wird importiert…"
+  "models.action.download": {
+    "zh-Hans": "下载",
+    "zh-Hant": "下載",
+    "en": "Download",
+    "ja": "ダウンロード",
+    "ko": "다운로드",
+    "fr": "Télécharger",
+    "de": "Laden"
   },
   "models.action.remove": {
     "zh-Hans": "移除模型包",
@@ -1171,6 +1153,15 @@
     "fr": "Usage non commercial uniquement",
     "de": "Nur nicht-kommerzielle Nutzung"
   },
+  "models.license.permissive": {
+    "zh-Hans": "开源宽松许可（可商用）",
+    "zh-Hant": "開源寬松許可（可商用）",
+    "en": "Permissive Open Source",
+    "ja": "許容的オープンソース（商用可）",
+    "ko": "허용적 오픈소스 (상업 이용 가능)",
+    "fr": "Licence open source permissive",
+    "de": "Freizügige Open-Source-Lizenz"
+  },
   "models.license.weights": {
     "zh-Hans": "权重协议",
     "zh-Hant": "權重協議",
@@ -1180,14 +1171,14 @@
     "fr": "Licence des poids",
     "de": "Gewichtslizenz"
   },
-  "models.meta.size": {
-    "zh-Hans": "模型大小",
-    "zh-Hant": "模型大小",
-    "en": "Model Size",
-    "ja": "モデルサイズ",
-    "ko": "모델 크기",
-    "fr": "Taille du modèle",
-    "de": "Modellgröße"
+  "models.meta.sha256": {
+    "zh-Hans": "规范 SHA-256",
+    "zh-Hant": "規範 SHA-256",
+    "en": "Canonical SHA-256",
+    "ja": "正規 SHA-256",
+    "ko": "표준 SHA-256",
+    "fr": "SHA-256 canonique",
+    "de": "Kanonische SHA-256"
   },
   "models.pack.denoise_dfnet3.name": {
     "zh-Hans": "DeepFilterNet3 全频带人声净噪（48 kHz）",
@@ -1297,15 +1288,6 @@
     "fr": "Environ 32 Mo (FP16). Sépare hors ligne un accompagnement haute qualité depuis le morceau original, accéléré par Apple CoreAI.",
     "de": "Ca. 32 MB (FP16). Trennt offline eine hochwertige Begleitung vom Originaltitel, beschleunigt durch Apple CoreAI."
   },
-  "models.sheet_title": {
-    "zh-Hans": "离线 AI 模型管理",
-    "zh-Hant": "離線 AI 模型管理",
-    "en": "Manage Offline AI Models",
-    "ja": "オフライン AI モデル管理",
-    "ko": "오프라인 AI 모델 관리",
-    "fr": "Gérer les modèles IA hors ligne",
-    "de": "Offline-KI-Modelle verwalten"
-  },
   "models.status.downloading": {
     "zh-Hans": "下载中",
     "zh-Hant": "下載中",
@@ -1323,15 +1305,6 @@
     "ko": "오류",
     "fr": "Erreur",
     "de": "Fehler"
-  },
-  "models.status.importing": {
-    "zh-Hans": "导入中",
-    "zh-Hant": "匯入中",
-    "en": "Importing",
-    "ja": "インポート中",
-    "ko": "가져오는 중",
-    "fr": "Importation",
-    "de": "Wird importiert"
   },
   "models.status.not_installed": {
     "zh-Hans": "未安装",
@@ -1522,14 +1495,14 @@
     "fr": "Forme d'onde audio en direct",
     "de": "Live-Audio-Wellenform"
   },
-  "root.badge.phase0_stub": {
-    "zh-Hans": "Phase 0 占位",
-    "zh-Hant": "Phase 0 佔位",
-    "en": "Phase 0 Stub",
-    "ja": "Phase 0 スタブ",
-    "ko": "Phase 0 스텁",
-    "fr": "Stub Phase 0",
-    "de": "Phase-0-Stub"
+  "record.waveform_accessibility": {
+    "zh-Hans": "双轨实时波形",
+    "zh-Hant": "雙軌實時波形",
+    "en": "Dual-track live waveform",
+    "ja": "2トラックリアルタイム波形",
+    "ko": "듀얼 트랙 실시간 파형",
+    "fr": "Forme d'onde double piste en direct",
+    "de": "Zweispur-Live-Wellenform"
   },
   "root.badge.requires_model_packs": {
     "zh-Hans": "需要模型包",
@@ -1621,6 +1594,15 @@
     "fr": "Format interne",
     "de": "Internes Format"
   },
+  "root.label.ios_internal_capture": {
+    "zh-Hans": "伴奏内录方案",
+    "zh-Hant": "伴奏內錄方案",
+    "en": "Backing Capture Engine",
+    "ja": "伴奏内部録音方式",
+    "ko": "반주 내부 녹음 방식",
+    "fr": "Capture de l'accompagnement",
+    "de": "Begleitaufnahme-Engine"
+  },
   "root.label.platform": {
     "zh-Hans": "平台",
     "zh-Hant": "平台",
@@ -1657,24 +1639,6 @@
     "fr": "Pack de modèles facultatif",
     "de": "Optionales Modellpaket"
   },
-  "root.ml.readiness.device_only": {
-    "zh-Hans": "仅限真机",
-    "zh-Hant": "僅限真機",
-    "en": "Device Only",
-    "ja": "実機のみ",
-    "ko": "실제 기기 전용",
-    "fr": "Appareil uniquement",
-    "de": "Nur auf Gerät"
-  },
-  "root.ml.readiness.planned": {
-    "zh-Hans": "规划中",
-    "zh-Hant": "規劃中",
-    "en": "Planned",
-    "ja": "予定",
-    "ko": "예정",
-    "fr": "Prévu",
-    "de": "Geplant"
-  },
   "root.ml.readiness.sdk_linked": {
     "zh-Hans": "SDK 已链接",
     "zh-Hant": "SDK 已連結",
@@ -1683,15 +1647,6 @@
     "ko": "SDK 연결됨",
     "fr": "SDK lié",
     "de": "SDK verknüpft"
-  },
-  "root.ml.role.bnns_graph_rt": {
-    "zh-Hans": "确定性 CPU 音频线程机器学习图",
-    "zh-Hant": "確定性 CPU 音訊線程機器學習圖",
-    "en": "Deterministic CPU audio-thread ML graphs",
-    "ja": "決定論的 CPU オーディオスレッド ML グラフ",
-    "ko": "결정론적 CPU 오디오 스레드 ML 그래프",
-    "fr": "Graphes ML déterministes sur thread audio CPU",
-    "de": "Deterministische CPU-Audiothread-ML-Graphen"
   },
   "root.ml.role.core_ai_offline": {
     "zh-Hans": "离线神经网络推理与 MDX-Net 伴奏分离（.aimodel / .aimodelc）",
@@ -1702,15 +1657,6 @@
     "fr": "Inférence neuronale hors ligne et séparation vocale MDX-Net (.aimodel / .aimodelc)",
     "de": "Offline-Neural-Inferenz und MDX-Net-Gesangsentfernung (.aimodel / .aimodelc)"
   },
-  "root.ml.role.foundation_models_presets": {
-    "zh-Hans": "可选自然语言预设助手",
-    "zh-Hant": "可選自然語言預設助手",
-    "en": "Optional natural-language preset assistant",
-    "ja": "オプションの自然言語プリセットアシスタント",
-    "ko": "선택적 자연어 프리셋 어시스턴트",
-    "fr": "Assistant facultatif de préréglages en langage naturel",
-    "de": "Optionaler Assistent für Voreinstellungen in natürlicher Sprache"
-  },
   "root.ml.role.music_understanding": {
     "zh-Hans": "调性、响度、结构、节奏与人声活动分析",
     "zh-Hant": "調性、響度、結構、節奏與人聲活動分析",
@@ -1719,24 +1665,6 @@
     "ko": "조성, 라우드니스, 곡 구조, 리듬 및 보컬 구간 분석",
     "fr": "Analyse de tonalité, intensité sonore, structure, rythme et activité vocale",
     "de": "Analyse von Tonart, Lautheit, Struktur, Rhythmus und Stimmaktivität"
-  },
-  "root.ml.role.speech_lyrics": {
-    "zh-Hans": "可选端侧歌词识别与叠层",
-    "zh-Hant": "可選端側歌詞識別與疊層",
-    "en": "Optional on-device lyric overlay",
-    "ja": "オプションのオンデバイス歌詞オーバーレイ",
-    "ko": "선택적 온디바이스 가사 오버레이",
-    "fr": "Incrustation facultative des paroles sur l'appareil",
-    "de": "Optionale geräteinterne Liedtext-Einblendung"
-  },
-  "root.ml.target_phase_footnote": {
-    "zh-Hans": "目标阶段：Phase {0} · {1}",
-    "zh-Hant": "目標階段：Phase {0} · {1}",
-    "en": "Target: Phase {0} · {1}",
-    "ja": "対象：Phase {0} · {1}",
-    "ko": "대상: Phase {0} · {1}",
-    "fr": "Cible : Phase {0} · {1}",
-    "de": "Ziel: Phase {0} · {1}"
   },
   "root.section.accompaniment_modes": {
     "zh-Hans": "伴奏采集模式",
@@ -1837,15 +1765,6 @@
     "fr": "Langue",
     "de": "Sprache"
   },
-  "settings.preferences.title": {
-    "zh-Hans": "外观与默认偏好",
-    "zh-Hant": "外觀與預設偏好",
-    "en": "Appearance & Defaults",
-    "ja": "外観とデフォルト設定",
-    "ko": "화면 및 기본 설정",
-    "fr": "Apparence et préférences par défaut",
-    "de": "Darstellung & Standardwerte"
-  },
   "settings.section.about": {
     "zh-Hans": "关于",
     "zh-Hant": "關於",
@@ -1872,15 +1791,6 @@
     "ko": "오프라인 AI",
     "fr": "IA hors ligne",
     "de": "Offline-KI"
-  },
-  "settings.section.storage_about": {
-    "zh-Hans": "存储与关于",
-    "zh-Hant": "儲存與關於",
-    "en": "Storage & About",
-    "ja": "ストレージと情報",
-    "ko": "저장 공간 및 정보",
-    "fr": "Stockage et à propos",
-    "de": "Speicher & Über"
   },
   "settings.section.studio_audio": {
     "zh-Hans": "录音室与音频",
@@ -2008,33 +1918,6 @@
     "fr": "Correction & mix",
     "de": "Korrektur & Mix"
   },
-  "shared.meter.clip_help": {
-    "zh-Hans": "信号削波（爆音）",
-    "zh-Hant": "信號削波（爆音）",
-    "en": "Signal clipped (distortion)",
-    "ja": "信号クリッピング（音割れ）",
-    "ko": "신호 클리핑(음 깨짐)",
-    "fr": "Écrêtage du signal (saturation)",
-    "de": "Signal übersteuert (Clipping)"
-  },
-  "shared.meter.normal_help": {
-    "zh-Hans": "电平正常",
-    "zh-Hant": "電平正常",
-    "en": "Level normal",
-    "ja": "レベル正常",
-    "ko": "레벨 정상",
-    "fr": "Niveau normal",
-    "de": "Pegel normal"
-  },
-  "shared.meter.silent": {
-    "zh-Hans": "静音",
-    "zh-Hant": "靜音",
-    "en": "Silent",
-    "ja": "無音",
-    "ko": "무음",
-    "fr": "Silencieux",
-    "de": "Stumm"
-  },
   "shared.models.action.accept_all_enable": {
     "zh-Hans": "同意许可并启用",
     "zh-Hant": "同意授權並啟用",
@@ -2115,15 +1998,6 @@
     "ko": "모델 라이선스 및 출처 확인",
     "fr": "Licence et attribution des modèles",
     "de": "Modelllizenz & Namensnennung"
-  },
-  "shared.models.summary.pending_license": {
-    "zh-Hans": "{0} 项待确认许可",
-    "zh-Hant": "{0} 項待確認授權",
-    "en": "{0} pending license",
-    "ja": "{0} 件のライセンス確認待ち",
-    "ko": "{0}개 라이선스 확인 대기",
-    "fr": "{0} licence(s) en attente",
-    "de": "{0} Lizenz(en) ausstehend"
   },
   "shared.models.summary.ready_with_size": {
     "zh-Hans": "已就绪 {0}/{1} · {2}",
@@ -2232,15 +2106,6 @@
     "ko": "기본 보정·내보내기·오디오 경로",
     "fr": "Réglages par défaut et routage",
     "de": "Standardwerte, Export & Route"
-  },
-  "shared.settings.section.storage_about": {
-    "zh-Hans": "存储、支持与关于",
-    "zh-Hant": "儲存、支援與關於",
-    "en": "Storage, Support & About",
-    "ja": "ストレージ・サポート・情報",
-    "ko": "저장 공간, 지원 및 정보",
-    "fr": "Stockage, assistance et à propos",
-    "de": "Speicher, Support & Über"
   },
   "shared.settings.storage.breakdown": {
     "zh-Hans": "工程 {0} · 模型 {1}",
@@ -2565,33 +2430,6 @@
     "ko": "순수 반주 캐시 저장 중…",
     "fr": "Écriture du cache instrumental…",
     "de": "Instrumental-Cache wird geschrieben…"
-  },
-  "stage.meter.a11y_label": {
-    "zh-Hans": "电平表",
-    "zh-Hant": "電平表",
-    "en": "Level meter",
-    "ja": "レベルメーター",
-    "ko": "레벨 미터",
-    "fr": "Indicateur de niveau",
-    "de": "Pegelanzeige"
-  },
-  "stage.meter.clipped": {
-    "zh-Hans": "削波",
-    "zh-Hant": "削波",
-    "en": "Clipped",
-    "ja": "クリッピング",
-    "ko": "클리핑",
-    "fr": "Écrêtage",
-    "de": "Übersteuert"
-  },
-  "stage.meter.db_value": {
-    "zh-Hans": "{0} dB",
-    "zh-Hant": "{0} dB",
-    "en": "{0} dB",
-    "ja": "{0} dB",
-    "ko": "{0} dB",
-    "fr": "{0} dB",
-    "de": "{0} dB"
   },
   "stage.notes.analyzing": {
     "zh-Hans": "正在分析音高与音符分段…",

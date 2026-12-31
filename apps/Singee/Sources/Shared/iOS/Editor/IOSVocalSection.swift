@@ -169,7 +169,7 @@ struct IOSVocalSection: View {
                         .contentShape(RoundedRectangle(cornerRadius: SingeeRadius.medium, style: .continuous))
                 }
                 .buttonStyle(.plain)
-                .disabled(store.isExporting)
+                .disabled(store.isExporting || store.isAutoAligning)
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
@@ -214,6 +214,7 @@ struct IOSVocalSection: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .disabled(store.isExporting || store.isAutoAligning)
                 .accessibilityLabel(store.mixVocalMuted ? L10n.tr("ios.mix.unmute_vocal_a11y") : L10n.tr("ios.mix.mute_vocal_a11y"))
                 .accessibilityAddTraits(store.mixVocalMuted ? .isSelected : [])
 
@@ -236,6 +237,7 @@ struct IOSVocalSection: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .disabled(store.isExporting || store.isAutoAligning)
                 .accessibilityLabel(
                     isSolo
                         ? L10n.fmt("editor.ios.unsolo_track_a11y", vocalName)
@@ -253,7 +255,7 @@ struct IOSVocalSection: View {
                 defaultMark: 0.0,
                 snapEpsilon: 0.5,
                 tint: SingeeColor.vocal,
-                isEnabled: !store.mixVocalMuted,
+                isEnabled: !store.mixVocalMuted && !store.isExporting && !store.isAutoAligning,
                 accessibilityId: "ios-slider-vocal-gain",
                 accessibilityTitle: L10n.tr("ios.mix.vocal_gain_a11y")
             )
@@ -339,9 +341,9 @@ struct IOSVocalSection: View {
             }
 
             if project.hasCleanVocal {
-                SingeeParameterRow(L10n.tr("mac.tracks.vocal_source")) {
+                SingeeParameterRow(L10n.tr("editor.vocal.source")) {
                     Picker(
-                        L10n.tr("mac.tracks.vocal_source"),
+                        L10n.tr("editor.vocal.source"),
                         selection: Binding(
                             get: { store.mixUseCleanVocal },
                             set: { store.updateMixUseCleanVocal($0) }

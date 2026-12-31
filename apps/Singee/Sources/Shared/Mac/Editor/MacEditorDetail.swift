@@ -41,6 +41,7 @@ struct MacEditorDetail: View {
             .padding(.vertical, SingeeSpacing.l)
             .frame(maxWidth: .infinity, alignment: .center)
         }
+        .id(store.selectedProjectID ?? "empty")
         .background(SingeeColor.stageCanvas)
     }
 

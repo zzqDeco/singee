@@ -43,7 +43,10 @@ struct NoteTuningSheet: View {
     }
 
     private var keyScale: SingeeCore.MusicalScale {
-        store.selectedProjectPolishResult?.detectedScale ?? store.polishConfig.scale
+        if store.polishConfig.keyManual {
+            return store.polishConfig.scale
+        }
+        return store.selectedProjectPolishResult?.detectedScale ?? store.polishConfig.scale
     }
 
     private var hasReferenceMelody: Bool {
@@ -98,6 +101,9 @@ struct NoteTuningSheet: View {
         .onExitCommand {
             store.showNoteTuningSheet = false
             dismiss()
+        }
+        .onChange(of: notes.map(\.noteId)) { _, validIDs in
+            selectedNoteIDs.formIntersection(Set(validIDs))
         }
         .singeeToastHost(store.feedback)
         .onDisappear {

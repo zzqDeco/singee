@@ -140,7 +140,7 @@ struct MacSettingsView: View {
         .sheet(isPresented: $showStatusSheet) {
             SingeeSheetScaffold(title: L10n.tr("shared.settings.diagnostics.title")) {
                 VStack(spacing: 0) {
-                    RootView()
+                    RootView(embedsInNavigationStack: false)
                     Divider()
                     HStack(spacing: SingeeSpacing.s) {
                         Text(L10n.fmt("mac.main.core_version", store.coreVersionText))

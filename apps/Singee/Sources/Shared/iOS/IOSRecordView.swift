@@ -404,7 +404,7 @@ struct IOSRecordView: View {
             .accessibilityElement(children: .contain)
             .accessibilityLabel(
                 hasBgmCaptureLane
-                    ? L10n.tr("mac.record.waveform_accessibility")
+                    ? L10n.tr("record.waveform_accessibility")
                     : L10n.tr("record.waveform.a11y_label")
             )
         }

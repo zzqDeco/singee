@@ -480,7 +480,7 @@ struct MacVocalSection: View {
         return VStack(alignment: .leading, spacing: SingeeSpacing.m) {
             if project.hasCleanVocal {
                 HStack(spacing: SingeeSpacing.s) {
-                    Text(L10n.tr("mac.tracks.vocal_source"))
+                    Text(L10n.tr("editor.vocal.source"))
                         .singeeTextStyle(.stageLabel)
                         .foregroundStyle(.secondary)
                     Spacer(minLength: SingeeSpacing.xs)

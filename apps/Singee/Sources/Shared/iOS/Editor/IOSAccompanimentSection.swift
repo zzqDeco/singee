@@ -54,11 +54,26 @@ struct IOSAccompanimentSection: View {
                 } label: {
                     Image(systemName: store.mixBgmMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(store.mixBgmMuted ? SingeeColor.danger : .primary)
+                        .foregroundStyle(store.mixBgmMuted ? SingeeColor.dangerText : Color.primary)
+                        .frame(width: 28, height: 28)
+                        .background(
+                            store.mixBgmMuted
+                                ? SingeeColor.danger.opacity(SingeeOpacity.muted)
+                                : SingeeColor.stageSurface,
+                            in: RoundedRectangle(cornerRadius: SingeeRadius.small, style: .continuous)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: SingeeRadius.small, style: .continuous)
+                                .strokeBorder(
+                                    store.mixBgmMuted ? SingeeColor.dangerText : SingeeColor.stageBorder,
+                                    lineWidth: 1
+                                )
+                        )
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .disabled(store.isExporting || store.isAutoAligning)
                 .accessibilityLabel(store.mixBgmMuted ? L10n.tr("ios.mix.unmute_bgm_a11y") : L10n.tr("ios.mix.mute_bgm_a11y"))
                 .accessibilityAddTraits(store.mixBgmMuted ? .isSelected : [])
 
@@ -81,6 +96,7 @@ struct IOSAccompanimentSection: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .disabled(store.isExporting || store.isAutoAligning)
                 .accessibilityLabel(
                     isSolo
                         ? L10n.fmt("editor.ios.unsolo_track_a11y", bgmName)
@@ -98,7 +114,7 @@ struct IOSAccompanimentSection: View {
                 defaultMark: 0.0,
                 snapEpsilon: 0.5,
                 tint: SingeeColor.bgm,
-                isEnabled: !store.mixBgmMuted,
+                isEnabled: !store.mixBgmMuted && !store.isExporting && !store.isAutoAligning,
                 accessibilityId: "ios-slider-bgm-gain",
                 accessibilityTitle: L10n.tr("editor.mix.bgm_volume_a11y")
             )
@@ -167,7 +183,7 @@ struct IOSAccompanimentSection: View {
                         defaultMark: 0.0,
                         snapEpsilon: 3.0,
                         tint: SingeeColor.brand,
-                        isEnabled: true,
+                        isEnabled: !(store.isExporting || store.isAutoAligning),
                         accessibilityId: "ios-slider-alignment",
                         accessibilityTitle: L10n.tr("ios.mix.alignment_slider_a11y"),
                         onEditingEnded: { finalMs in
@@ -176,25 +192,34 @@ struct IOSAccompanimentSection: View {
                     )
 
                     HStack(spacing: SingeeSpacing.s) {
-                        Button("-10 ms") {
+                        Button {
                             store.updateMixAlignmentOffsetMs(store.mixAlignmentOffsetMs - 10, immediate: true)
+                        } label: {
+                            Text("-10 ms")
+                                .monospacedDigit()
+                                .frame(maxWidth: .infinity, minHeight: 44)
                         }
-                        .monospacedDigit()
-                        .frame(maxWidth: .infinity, minHeight: 44)
                         .buttonStyle(.bordered)
+                        .disabled(store.isExporting || store.isAutoAligning)
 
-                        Button(L10n.tr("action.reset")) {
+                        Button {
                             store.updateMixAlignmentOffsetMs(0, immediate: true)
+                        } label: {
+                            Text(L10n.tr("action.reset"))
+                                .frame(maxWidth: .infinity, minHeight: 44)
                         }
-                        .frame(maxWidth: .infinity, minHeight: 44)
                         .buttonStyle(.bordered)
+                        .disabled(store.isExporting || store.isAutoAligning)
 
-                        Button("+10 ms") {
+                        Button {
                             store.updateMixAlignmentOffsetMs(store.mixAlignmentOffsetMs + 10, immediate: true)
+                        } label: {
+                            Text("+10 ms")
+                                .monospacedDigit()
+                                .frame(maxWidth: .infinity, minHeight: 44)
                         }
-                        .monospacedDigit()
-                        .frame(maxWidth: .infinity, minHeight: 44)
                         .buttonStyle(.bordered)
+                        .disabled(store.isExporting || store.isAutoAligning)
                     }
                 }
             }
@@ -213,7 +238,7 @@ struct IOSAccompanimentSection: View {
                         defaultMark: 0.0,
                         snapEpsilon: 0.03,
                         tint: SingeeColor.brand,
-                        isEnabled: true,
+                        isEnabled: !(store.isExporting || store.isAutoAligning),
                         accessibilityId: "ios-slider-original-vocal-mix",
                         accessibilityTitle: L10n.tr("ios.mix.original_vocal_ratio_a11y")
                     )

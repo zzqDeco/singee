@@ -624,7 +624,7 @@ struct RecordView: View {
             )
             .frame(maxWidth: .infinity, minHeight: 136, maxHeight: .infinity)
             .accessibilityElement(children: .contain)
-            .accessibilityLabel(L10n.tr("mac.record.waveform_accessibility"))
+            .accessibilityLabel(L10n.tr("record.waveform_accessibility"))
             .accessibilityIdentifier("waveform-dual")
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

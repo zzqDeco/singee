@@ -47,13 +47,13 @@ struct SpinningVinylPreviewView: View {
                     .fill(
                         AngularGradient(
                             gradient: Gradient(stops: [
-                                .init(color: .white.opacity(0.0), location: 0.00),
-                                .init(color: .white.opacity(0.14), location: 0.11),
-                                .init(color: .white.opacity(0.0), location: 0.24),
-                                .init(color: .white.opacity(0.0), location: 0.50),
-                                .init(color: .white.opacity(0.11), location: 0.62),
-                                .init(color: .white.opacity(0.0), location: 0.76),
-                                .init(color: .white.opacity(0.0), location: 1.00),
+                                .init(color: .white.opacity(0.0), location: 0.00), // ds-allow: vinyl disc specular reflection stop
+                                .init(color: .white.opacity(0.14), location: 0.11), // ds-allow: vinyl disc specular reflection stop
+                                .init(color: .white.opacity(0.0), location: 0.24), // ds-allow: vinyl disc specular reflection stop
+                                .init(color: .white.opacity(0.0), location: 0.50), // ds-allow: vinyl disc specular reflection stop
+                                .init(color: .white.opacity(0.11), location: 0.62), // ds-allow: vinyl disc specular reflection stop
+                                .init(color: .white.opacity(0.0), location: 0.76), // ds-allow: vinyl disc specular reflection stop
+                                .init(color: .white.opacity(0.0), location: 1.00), // ds-allow: vinyl disc specular reflection stop
                             ]),
                             center: .center
                         )
@@ -73,10 +73,10 @@ struct SpinningVinylPreviewView: View {
                         Spacer()
                         Text(title)
                             .font(.system(size: max(10, size * 0.056), weight: .semibold)) // ds-allow: miniature MP4 video frame caption scales proportionally with preview size
-                            .foregroundStyle(.white.opacity(0.94))
+                            .foregroundStyle(.white.opacity(0.94)) // ds-allow: exported MP4 dark video frame title foreground
                             .lineLimit(1)
                             .truncationMode(.middle)
-                            .shadow(color: .black.opacity(0.6), radius: 3, y: 1)
+                            .shadow(color: .black.opacity(0.6), radius: 3, y: 1) // ds-allow: exported MP4 video title legibility shadow
                             .padding(.horizontal, size * 0.08)
                             .padding(.bottom, size * 0.06)
                     }
@@ -131,10 +131,10 @@ struct SpinningVinylPreviewView: View {
                 .fill(
                     RadialGradient(
                         colors: [
-                            Color(white: 0.16),
-                            Color(white: 0.08),
-                            Color(white: 0.05),
-                            Color(white: 0.11),
+                            Color(white: 0.16), // ds-allow: physical vinyl disc dark surface pigment
+                            Color(white: 0.08), // ds-allow: physical vinyl disc dark surface pigment
+                            Color(white: 0.05), // ds-allow: physical vinyl disc dark surface pigment
+                            Color(white: 0.11), // ds-allow: physical vinyl disc dark surface pigment
                         ],
                         center: .center,
                         startRadius: discSize * 0.12,
@@ -169,7 +169,7 @@ struct SpinningVinylPreviewView: View {
                     .overlay(
                         Image(systemName: "music.note")
                             .font(.system(size: coverSize * 0.34, weight: .bold)) // ds-allow: center album artwork glyph scales proportionally with disc size
-                            .foregroundStyle(.white.opacity(0.92))
+                            .foregroundStyle(.white.opacity(0.92)) // ds-allow: default album artwork glyph on vinyl center label
                     )
                 }
             }
@@ -179,7 +179,7 @@ struct SpinningVinylPreviewView: View {
 
             // Center spindle hole
             Circle()
-                .fill(Color(white: 0.14))
+                .fill(Color(white: 0.14)) // ds-allow: physical vinyl center spindle metallic surface
                 .frame(width: discSize * 0.075, height: discSize * 0.075)
                 .overlay(Circle().stroke(Color.white.opacity(SingeeOpacity.medium), lineWidth: 1)) // ds-allow: vinyl spindle hole rim highlight
         }
@@ -202,7 +202,7 @@ struct SpinningVinylPreviewView: View {
             )
             ctx.stroke(
                 arm,
-                with: .color(Color(white: 0.86)),
+                with: .color(Color(white: 0.86)), // ds-allow: turntable tonearm brushed metal finish
                 style: StrokeStyle(lineWidth: sz.width * 0.017, lineCap: .round, lineJoin: .round)
             )
 
@@ -213,17 +213,17 @@ struct SpinningVinylPreviewView: View {
                 width: sz.width * 0.044,
                 height: sz.width * 0.030
             )
-            ctx.fill(Path(roundedRect: headRect, cornerRadius: sz.width * 0.012), with: .color(Color(white: 0.20)))
+            ctx.fill(Path(roundedRect: headRect, cornerRadius: sz.width * 0.012), with: .color(Color(white: 0.20))) // ds-allow: turntable headshell dark finish
 
             // Pivot base
             let baseR = sz.width * 0.052
             let baseRect = CGRect(x: pivot.x - baseR, y: pivot.y - baseR, width: baseR * 2, height: baseR * 2)
-            ctx.fill(Path(ellipseIn: baseRect), with: .color(Color(white: 0.24)))
+            ctx.fill(Path(ellipseIn: baseRect), with: .color(Color(white: 0.24))) // ds-allow: turntable pivot base dark finish
             ctx.stroke(Path(ellipseIn: baseRect), with: .color(Color.white.opacity(SingeeOpacity.medium)), lineWidth: 1) // ds-allow: tonearm pivot metallic rim highlight
             let innerR = baseR * 0.45
             ctx.fill(
                 Path(ellipseIn: CGRect(x: pivot.x - innerR, y: pivot.y - innerR, width: innerR * 2, height: innerR * 2)),
-                with: .color(Color(white: 0.75))
+                with: .color(Color(white: 0.75)) // ds-allow: turntable pivot screw metallic highlight
             )
         }
     }

@@ -175,6 +175,7 @@ struct MixExportView: View {
         showBgmDetails = false
         showPolishDetails = false
         isTrimMode = false
+        showVinylExportSheet = false
         pendingDeleteProject = nil
         pendingRenameProject = nil
         if let project {
