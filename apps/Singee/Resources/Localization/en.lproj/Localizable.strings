@@ -600,6 +600,9 @@
 "mac.notes.title" = "Manual Note Tuning";
 "mac.notes.tooltip.base" = "{0} · {1} · Offset {2}¢";
 "mac.notes.tooltip.with_ref" = "{0} · {1} · Offset {2}¢ · Ref {3}";
+/* ui/stage */
+"mac.notes.a11y.cycle_mode" = "Cycle note mode";
+"mac.notes.a11y.note_label" = "Note {0}, {1}";
 "mac.panel.choose_accompaniment" = "Choose Local Backing Track";
 "mac.panel.import_model_pack" = "Import Local .aimodel Pack";
 "mac.playback.scrubber_label" = "Playback position";

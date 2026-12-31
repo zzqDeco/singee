@@ -600,6 +600,9 @@
 "mac.notes.title" = "手動ノート編集";
 "mac.notes.tooltip.base" = "{0} · {1} · 偏差 {2}¢";
 "mac.notes.tooltip.with_ref" = "{0} · {1} · 偏差 {2}¢ · 原曲参考 {3}";
+/* ui/stage */
+"mac.notes.a11y.cycle_mode" = "ノートモードを切替";
+"mac.notes.a11y.note_label" = "ノート {0}、{1}";
 "mac.panel.choose_accompaniment" = "ローカル伴奏ファイルを選択";
 "mac.panel.import_model_pack" = "ローカル .aimodel モデルパックを読み込む";
 "mac.playback.scrubber_label" = "再生位置";

@@ -600,6 +600,9 @@
 "mac.notes.title" = "Ajustement manuel des notes";
 "mac.notes.tooltip.base" = "{0} · {1} · Écart {2}¢";
 "mac.notes.tooltip.with_ref" = "{0} · {1} · Écart {2}¢ · Réf. {3}";
+/* ui/stage */
+"mac.notes.a11y.cycle_mode" = "Changer le mode de note";
+"mac.notes.a11y.note_label" = "Note {0}, {1}";
 "mac.panel.choose_accompaniment" = "Choisir un fichier d'accompagnement";
 "mac.panel.import_model_pack" = "Importer un pack .aimodel local";
 "mac.playback.scrubber_label" = "Position de lecture";

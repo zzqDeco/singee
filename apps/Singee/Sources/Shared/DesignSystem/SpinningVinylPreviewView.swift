@@ -16,12 +16,14 @@ struct SpinningVinylPreviewView: View {
     var isSpinning: Bool = true
     var size: CGFloat = 216
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var startDate = Date()
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isSpinning)) { timeline in
+        let shouldSpin = isSpinning && !reduceMotion
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !shouldSpin)) { timeline in
             let elapsed = max(0, timeline.date.timeIntervalSince(startDate))
-            let angleDeg = isSpinning ? (elapsed * 200.0).truncatingRemainder(dividingBy: 360.0) : 0.0
+            let angleDeg = shouldSpin ? (elapsed * 200.0).truncatingRemainder(dividingBy: 360.0) : 0.0
 
             ZStack {
                 backdropLayer
@@ -29,7 +31,7 @@ struct SpinningVinylPreviewView: View {
 
                 // Soft turntable shadow
                 Circle()
-                    .fill(Color.black.opacity(0.50))
+                    .fill(Color.black.opacity(SingeeOpacity.strong)) // ds-allow: vinyl turntable drop shadow matching dark MP4 export frame
                     .frame(width: size * 0.70, height: size * 0.70)
                     .blur(radius: size * 0.03)
                     .offset(y: size * 0.015)
@@ -70,7 +72,7 @@ struct SpinningVinylPreviewView: View {
                     VStack {
                         Spacer()
                         Text(title)
-                            .font(.system(size: max(10, size * 0.056), weight: .semibold))
+                            .font(.system(size: max(10, size * 0.056), weight: .semibold)) // ds-allow: miniature MP4 video frame caption scales proportionally with preview size
                             .foregroundStyle(.white.opacity(0.94))
                             .lineLimit(1)
                             .truncationMode(.middle)
@@ -85,7 +87,7 @@ struct SpinningVinylPreviewView: View {
             .clipShape(RoundedRectangle(cornerRadius: size * 0.08, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: size * 0.08, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
+                    .strokeBorder(Color.white.opacity(SingeeOpacity.muted), lineWidth: 1) // ds-allow: dark vinyl preview frame inner rim highlight
             )
         }
     }
@@ -99,13 +101,13 @@ struct SpinningVinylPreviewView: View {
                     .scaledToFill()
                     .blur(radius: size * 0.09)
                     .scaleEffect(1.18)
-                    .overlay(Color.black.opacity(0.46))
+                    .overlay(Color.black.opacity(SingeeOpacity.strong)) // ds-allow: dark vinyl backdrop scrim matching MP4 export
             } else {
                 LinearGradient(
                     colors: [
-                        Color(red: 0.14, green: 0.07, blue: 0.12),
-                        Color(red: 0.07, green: 0.07, blue: 0.10),
-                        Color(red: 0.04, green: 0.05, blue: 0.08),
+                        Color(red: 0.14, green: 0.07, blue: 0.12), // ds-allow: exported MP4 vinyl backdrop dark gradient stop
+                        Color(red: 0.07, green: 0.07, blue: 0.10), // ds-allow: exported MP4 vinyl backdrop dark gradient stop
+                        Color(red: 0.04, green: 0.05, blue: 0.08), // ds-allow: exported MP4 vinyl backdrop dark gradient stop
                     ],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
@@ -113,7 +115,7 @@ struct SpinningVinylPreviewView: View {
             }
 
             RadialGradient(
-                colors: [Color.clear, Color.black.opacity(0.42)],
+                colors: [Color.clear, Color.black.opacity(SingeeOpacity.medium)], // ds-allow: exported MP4 vinyl radial vignette
                 center: .center,
                 startRadius: size * 0.18,
                 endRadius: size * 0.65
@@ -144,13 +146,13 @@ struct SpinningVinylPreviewView: View {
             ForEach(0..<9, id: \.self) { idx in
                 let ratio = 0.57 + CGFloat(idx) * 0.045
                 Circle()
-                    .stroke(Color.white.opacity(idx % 2 == 0 ? 0.07 : 0.04), lineWidth: 0.7)
+                    .stroke(Color.white.opacity(idx % 2 == 0 ? 0.07 : 0.04), lineWidth: 0.7) // ds-allow: vinyl disc micro-groove ring reflection
                     .frame(width: discSize * ratio, height: discSize * ratio)
             }
 
             // Outer rim highlight
             Circle()
-                .stroke(Color.white.opacity(0.18), lineWidth: 1)
+                .stroke(Color.white.opacity(SingeeOpacity.muted), lineWidth: 1) // ds-allow: vinyl disc outer rim highlight
 
             // Center album cover artwork
             Group {
@@ -160,26 +162,26 @@ struct SpinningVinylPreviewView: View {
                         .scaledToFill()
                 } else {
                     LinearGradient(
-                        colors: [SingeePalette.vocalAccent, Color(red: 0.45, green: 0.10, blue: 0.28)],
+                        colors: [SingeeColor.vocal, Color(red: 0.45, green: 0.10, blue: 0.28)], // ds-allow: default album art vinyl center label gradient stop
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     )
                     .overlay(
                         Image(systemName: "music.note")
-                            .font(.system(size: coverSize * 0.34, weight: .bold))
+                            .font(.system(size: coverSize * 0.34, weight: .bold)) // ds-allow: center album artwork glyph scales proportionally with disc size
                             .foregroundStyle(.white.opacity(0.92))
                     )
                 }
             }
             .frame(width: coverSize, height: coverSize)
             .clipShape(Circle())
-            .overlay(Circle().stroke(Color.black.opacity(0.55), lineWidth: 1.5))
+            .overlay(Circle().stroke(Color.black.opacity(SingeeOpacity.strong), lineWidth: 1.5)) // ds-allow: vinyl center label border ring
 
             // Center spindle hole
             Circle()
                 .fill(Color(white: 0.14))
                 .frame(width: discSize * 0.075, height: discSize * 0.075)
-                .overlay(Circle().stroke(Color.white.opacity(0.32), lineWidth: 1))
+                .overlay(Circle().stroke(Color.white.opacity(SingeeOpacity.medium), lineWidth: 1)) // ds-allow: vinyl spindle hole rim highlight
         }
     }
 
@@ -195,7 +197,7 @@ struct SpinningVinylPreviewView: View {
             arm.addLine(to: head)
             ctx.stroke(
                 arm,
-                with: .color(Color.black.opacity(0.38)),
+                with: .color(Color.black.opacity(SingeeOpacity.medium)), // ds-allow: tonearm cast shadow on turntable canvas
                 style: StrokeStyle(lineWidth: sz.width * 0.026, lineCap: .round, lineJoin: .round)
             )
             ctx.stroke(
@@ -211,13 +213,13 @@ struct SpinningVinylPreviewView: View {
                 width: sz.width * 0.044,
                 height: sz.width * 0.030
             )
-            ctx.fill(Path(roundedRect: headRect, cornerRadius: 3), with: .color(Color(white: 0.20)))
+            ctx.fill(Path(roundedRect: headRect, cornerRadius: sz.width * 0.012), with: .color(Color(white: 0.20)))
 
             // Pivot base
             let baseR = sz.width * 0.052
             let baseRect = CGRect(x: pivot.x - baseR, y: pivot.y - baseR, width: baseR * 2, height: baseR * 2)
             ctx.fill(Path(ellipseIn: baseRect), with: .color(Color(white: 0.24)))
-            ctx.stroke(Path(ellipseIn: baseRect), with: .color(Color.white.opacity(0.35)), lineWidth: 1)
+            ctx.stroke(Path(ellipseIn: baseRect), with: .color(Color.white.opacity(SingeeOpacity.medium)), lineWidth: 1) // ds-allow: tonearm pivot metallic rim highlight
             let innerR = baseR * 0.45
             ctx.fill(
                 Path(ellipseIn: CGRect(x: pivot.x - innerR, y: pivot.y - innerR, width: innerR * 2, height: innerR * 2)),
