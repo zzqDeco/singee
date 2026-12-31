@@ -281,6 +281,14 @@
 "ios.projects.rename.title" = "Renommer le projet";
 "ios.projects.renamed" = "Projet renommé.";
 "ios.projects.search_prompt" = "Rechercher des projets…";
+/* ui/editor-ios */
+"editor.ios.accompaniment_advanced" = "Alignement et mixage avancés";
+"editor.ios.export_summary" = "Prêt à exporter en {0} ou vidéo vinyle";
+"editor.ios.solo_track_a11y" = "Mettre {0} en solo";
+"editor.ios.unsolo_track_a11y" = "Quitter le solo de {0}";
+"editor.ios.vocal_advanced" = "Paramètres vocaux avancés";
+"editor.ios.vocal_source_cleaned" = "Nettoyée par IA";
+"editor.ios.vocal_source_raw" = "Prise brute";
 "ios.record.bgm_loaded" = "Accompagnement « {0} » chargé ({1}).";
 "ios.record.bgm_playback_volume_subtitle" = "Règle uniquement le volume d'écoute ; l'accompagnement enregistré conserve son niveau d'origine";
 "ios.record.bgm_playback_volume_title" = "Volume de lecture de l'accompagnement";

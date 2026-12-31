@@ -281,6 +281,14 @@
 "ios.projects.rename.title" = "프로젝트 이름 변경";
 "ios.projects.renamed" = "프로젝트 이름이 변경되었습니다.";
 "ios.projects.search_prompt" = "프로젝트 검색…";
+/* ui/editor-ios */
+"editor.ios.accompaniment_advanced" = "고급 정렬 및 믹스";
+"editor.ios.export_summary" = "{0} 또는 바이닐 영상으로 내보낼 수 있습니다";
+"editor.ios.solo_track_a11y" = "{0} 솔로";
+"editor.ios.unsolo_track_a11y" = "{0} 솔로 해제";
+"editor.ios.vocal_advanced" = "고급 보컬 매개변수";
+"editor.ios.vocal_source_cleaned" = "AI 정리본";
+"editor.ios.vocal_source_raw" = "원본 녹음";
 "ios.record.bgm_loaded" = "반주 \"{0}\"({1})을(를) 불러왔습니다.";
 "ios.record.bgm_playback_volume_subtitle" = "노래할 때 들리는 반주 크기만 조절하며 녹음된 반주 레벨은 원본 그대로 유지됩니다";
 "ios.record.bgm_playback_volume_title" = "반주 재생 음량";

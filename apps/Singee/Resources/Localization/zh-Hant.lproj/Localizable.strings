@@ -281,6 +281,14 @@
 "ios.projects.rename.title" = "重命名作品";
 "ios.projects.renamed" = "作品已重命名。";
 "ios.projects.search_prompt" = "搜索作品…";
+/* ui/editor-ios */
+"editor.ios.accompaniment_advanced" = "進階對齊與混音";
+"editor.ios.export_summary" = "可匯出為 {0} 或黑膠影片";
+"editor.ios.solo_track_a11y" = "獨奏{0}";
+"editor.ios.unsolo_track_a11y" = "取消獨奏{0}";
+"editor.ios.vocal_advanced" = "進階人聲參數";
+"editor.ios.vocal_source_cleaned" = "AI 淨化乾聲";
+"editor.ios.vocal_source_raw" = "原始錄音";
 "ios.record.bgm_loaded" = "已載入伴奏「{0}」（{1}）。";
 "ios.record.bgm_playback_volume_subtitle" = "僅調節跟唱時的伴奏聽感，落盤伴奏保持原電平";
 "ios.record.bgm_playback_volume_title" = "伴奏播放音量";

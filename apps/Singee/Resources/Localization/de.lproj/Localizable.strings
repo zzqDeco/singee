@@ -281,6 +281,14 @@
 "ios.projects.rename.title" = "Projekt umbenennen";
 "ios.projects.renamed" = "Projekt umbenannt.";
 "ios.projects.search_prompt" = "Projekte durchsuchen…";
+/* ui/editor-ios */
+"editor.ios.accompaniment_advanced" = "Erweiterte Ausrichtung & Mix";
+"editor.ios.export_summary" = "Bereit für Export als {0} oder Vinyl-Video";
+"editor.ios.solo_track_a11y" = "{0} solo schalten";
+"editor.ios.unsolo_track_a11y" = "{0}-Solo aufheben";
+"editor.ios.vocal_advanced" = "Erweiterte Gesangsparameter";
+"editor.ios.vocal_source_cleaned" = "KI-bereinigt";
+"editor.ios.vocal_source_raw" = "Rohaufnahme";
 "ios.record.bgm_loaded" = "Begleitung „{0}“ ({1}) geladen.";
 "ios.record.bgm_playback_volume_subtitle" = "Passt nur die Hörlautstärke beim Singen an; die aufgenommene Begleitung bleibt unverändert";
 "ios.record.bgm_playback_volume_title" = "Wiedergabelautstärke der Begleitung";
