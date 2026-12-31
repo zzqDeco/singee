@@ -769,6 +769,9 @@
 "mac.record.transport.stop_mic_test" = "Arrêter le test";
 "mac.record.transport.stop_recording" = "Arrêter";
 "mac.record.waveform_accessibility" = "Forme d'onde double piste en direct";
+/* ui/record */
+"record.timer.a11y_label" = "Temps d'enregistrement écoulé";
+"record.waveform.a11y_label" = "Forme d'onde audio en direct";
 "mac.settings.about.capabilities" = "Plateforme et capacités…";
 "mac.settings.about.section" = "À propos et diagnostic";
 "mac.settings.audio.input_mic" = "Micro d'entrée";

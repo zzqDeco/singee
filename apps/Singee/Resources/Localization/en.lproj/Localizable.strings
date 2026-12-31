@@ -769,6 +769,9 @@
 "mac.record.transport.stop_mic_test" = "Stop Check";
 "mac.record.transport.stop_recording" = "Stop Recording";
 "mac.record.waveform_accessibility" = "Dual-track live waveform";
+/* ui/record */
+"record.timer.a11y_label" = "Elapsed recording time";
+"record.waveform.a11y_label" = "Live audio waveform";
 "mac.settings.about.capabilities" = "Platform & Capabilities…";
 "mac.settings.about.section" = "About & Diagnostics";
 "mac.settings.audio.input_mic" = "Input Microphone";
