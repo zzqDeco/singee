@@ -247,11 +247,11 @@ final class SingeeIOSScreenshotMatrixTests: XCTestCase {
                 store.refreshLocalizedIdleStrings()
                 return (store, AnyView(IOSMainView(store: store)))
             }),
-            ("project_editor", "Project Editor (All 5 Sections)", CGSize(width: 402, height: 1380), {
+            ("project_editor", "Project Editor (Pinned Stage + 3 Cards)", CGSize(width: 402, height: 1080), {
                 let store = makeConfiguredEditorStore()
                 return (store, AnyView(IOSProjectsView(store: store)))
             }),
-            ("project_editor_expanded", "Project Editor (Expanded Drawers & Trim)", CGSize(width: 402, height: 2420), {
+            ("project_editor_expanded", "Project Editor (Expanded Drawers & Trim)", CGSize(width: 402, height: 2180), {
                 let store = makeConfiguredEditorStore()
                 return (
                     store,

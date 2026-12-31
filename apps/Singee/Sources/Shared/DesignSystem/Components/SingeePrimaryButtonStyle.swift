@@ -76,11 +76,11 @@ struct SingeePrimaryButtonStyle: ButtonStyle {
         let fillOpacity: Double = !isEnabled
             ? SingeeOpacity.disabled
             : (configuration.isPressed ? 0.85 : 1.0)
-        let shape = RoundedRectangle(cornerRadius: SingeeRadius.medium, style: .continuous)
-
         #if os(macOS)
+        let shape = RoundedRectangle(cornerRadius: SingeeRadius.medium, style: .continuous)
         let lineLimit = 1
         #else
+        let shape = Capsule()
         let lineLimit = dynamicTypeSize.isAccessibilitySize ? 2 : 1
         #endif
 
@@ -94,6 +94,14 @@ struct SingeePrimaryButtonStyle: ButtonStyle {
             .padding(.vertical, SingeeButtonGeometry.verticalPadding(for: controlSize))
             .frame(minHeight: SingeeButtonGeometry.minHeight(for: controlSize))
             .background(SingeeColor.brand.opacity(fillOpacity), in: shape)
+            #if os(iOS)
+            .overlay(
+                shape.strokeBorder(
+                    Color.white.opacity(isEnabled ? 0.22 : 0.08),
+                    lineWidth: 0.75
+                )
+            )
+            #endif
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1.0)
             .contentShape(shape)
             .animation(reduceMotion ? .none : .easeOut(duration: 0.12), value: configuration.isPressed)
@@ -115,8 +123,17 @@ private struct SingeeSecondaryButtonBody<Label: View>: View {
     @State private var isHovered = false
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: SingeeRadius.medium, style: .continuous)
         let resolvedActiveFg = activeForeground ?? tint
+        let fgColor: Color = if isActive {
+            resolvedActiveFg.opacity(isEnabled ? 1.0 : SingeeOpacity.disabled)
+        } else if isDestructive {
+            SingeeColor.dangerText.opacity(isEnabled ? 1.0 : SingeeOpacity.disabled)
+        } else {
+            Color.primary.opacity(isEnabled ? 1.0 : SingeeOpacity.disabled)
+        }
+
+        #if os(macOS)
+        let shape = RoundedRectangle(cornerRadius: SingeeRadius.medium, style: .continuous)
         let fillColor: Color = if isActive {
             tint.opacity(isPressed ? SingeeOpacity.medium : SingeeOpacity.muted)
         } else if isPressed {
@@ -131,17 +148,18 @@ private struct SingeeSecondaryButtonBody<Label: View>: View {
         } else {
             SingeeColor.stageBorder
         }
-        let fgColor: Color = if isActive {
-            resolvedActiveFg.opacity(isEnabled ? 1.0 : SingeeOpacity.disabled)
-        } else if isDestructive {
-            SingeeColor.dangerText.opacity(isEnabled ? 1.0 : SingeeOpacity.disabled)
-        } else {
-            Color.primary.opacity(isEnabled ? 1.0 : SingeeOpacity.disabled)
-        }
-
-        #if os(macOS)
         let lineLimit = 1
         #else
+        let shape = Capsule()
+        let fillColor: Color = if isActive {
+            tint.opacity(isPressed ? SingeeOpacity.medium : SingeeOpacity.muted)
+        } else if isDestructive {
+            SingeeColor.danger.opacity(isPressed ? SingeeOpacity.muted : SingeeOpacity.subtle)
+        } else if isPressed {
+            Color.primary.opacity(SingeeOpacity.muted)
+        } else {
+            SingeeColor.iosPillFill
+        }
         let lineLimit = dynamicTypeSize.isAccessibilitySize ? 2 : 1
         #endif
 
@@ -155,7 +173,9 @@ private struct SingeeSecondaryButtonBody<Label: View>: View {
             .padding(.vertical, SingeeButtonGeometry.verticalPadding(for: controlSize))
             .frame(minHeight: SingeeButtonGeometry.minHeight(for: controlSize))
             .background(fillColor, in: shape)
+            #if os(macOS)
             .overlay(shape.strokeBorder(strokeColor, lineWidth: 1))
+            #endif
             .scaleEffect(isPressed && !reduceMotion ? 0.98 : 1.0)
             .contentShape(shape)
             .onHover { hovering in

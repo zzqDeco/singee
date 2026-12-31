@@ -26,7 +26,11 @@ private struct SingeeCappedStageTextModifier: ViewModifier {
 
     @ScaledMetric(relativeTo: .caption2) private var stageLabelSize: CGFloat = 10
     @ScaledMetric(relativeTo: .caption2) private var stageValueSize: CGFloat = 11
+    #if os(iOS)
+    @ScaledMetric(relativeTo: .largeTitle) private var heroTimerSize: CGFloat = 54
+    #else
     @ScaledMetric(relativeTo: .largeTitle) private var heroTimerSize: CGFloat = 46
+    #endif
 
     func body(content: Content) -> some View {
         switch role {

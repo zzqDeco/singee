@@ -31,8 +31,9 @@ struct IOSAccompanimentSection: View {
 
             bgmTrackControlRow
 
-            Divider()
-                .overlay(SingeeColor.stageDivider)
+            Rectangle()
+                .fill(SingeeColor.iosSeparator.opacity(0.3))
+                .frame(height: 0.5)
 
             smartAlignRow
 
@@ -43,13 +44,29 @@ struct IOSAccompanimentSection: View {
                 advancedAccompanimentControls
             }
         }
-        .singeeStageSurface(.card, padding: SingeeSpacing.m)
+        .singeeStageSurface(.card)
     }
 
     @ViewBuilder
     private var accompanimentHeader: some View {
         let showInst = project.hasBgmInstrumental && store.mixOriginalVocalMix <= 0.05
         let showOffset = abs(store.mixAlignmentOffsetMs) >= 0.5
+        let hasBadges = showInst || showOffset
+
+        let badges = HStack(alignment: .center, spacing: SingeeSpacing.xs) {
+            if showInst {
+                SingeeStatusBadge(L10n.tr("record.badge.instrumental"), kind: .success)
+                    .fixedSize()
+            }
+            if showOffset {
+                SingeeStatusBadge(
+                    IOSSessionStore.formatSignedMs(store.mixAlignmentOffsetMs),
+                    kind: .neutral,
+                    systemImage: "arrow.left.and.right"
+                )
+                .fixedSize()
+            }
+        }
 
         if dynamicTypeSize.isAccessibilitySize {
             VStack(alignment: .leading, spacing: SingeeSpacing.xs) {
@@ -65,23 +82,27 @@ struct IOSAccompanimentSection: View {
                     )
                 }
             }
-        } else {
-            SingeeSectionHeader(SingeeEditorSection.accompaniment.title) {
-                HStack(alignment: .center, spacing: SingeeSpacing.xs) {
-                    if showInst {
-                        SingeeStatusBadge(L10n.tr("record.badge.instrumental"), kind: .success)
-                            .fixedSize()
-                    }
-                    if showOffset {
-                        SingeeStatusBadge(
-                            IOSSessionStore.formatSignedMs(store.mixAlignmentOffsetMs),
-                            kind: .neutral,
-                            systemImage: "arrow.left.and.right"
-                        )
-                        .fixedSize()
-                    }
+        } else if hasBadges {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .center, spacing: SingeeSpacing.s) {
+                    Text(SingeeEditorSection.accompaniment.title)
+                        .singeeTextStyle(.sectionTitle)
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: SingeeSpacing.s)
+                    badges
                 }
+
+                VStack(alignment: .leading, spacing: SingeeSpacing.xs) {
+                    SingeeSectionHeader(SingeeEditorSection.accompaniment.title)
+                    badges
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
+        } else {
+            SingeeSectionHeader(SingeeEditorSection.accompaniment.title)
         }
     }
 
@@ -90,7 +111,6 @@ struct IOSAccompanimentSection: View {
         let isMuted = store.mixBgmMuted
         let isAudible = (store.soloTrack == .none) ? !isMuted : isSolo
         let bgmName = L10n.tr("track.bgm")
-        let pillShape = RoundedRectangle(cornerRadius: SingeeRadius.small, style: .continuous)
 
         let dbReadout = Text(isMuted ? L10n.tr("ios.mix.muted") : IOSSessionStore.formatSignedDb(store.mixBgmGainDb))
             .singeeTextStyle(.stageValue)
@@ -106,18 +126,12 @@ struct IOSAccompanimentSection: View {
             Image(systemName: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(isMuted ? SingeeColor.dangerText : Color.primary)
-                .frame(width: SingeeSpacing.xxl + SingeeSpacing.xs, height: SingeeSpacing.xxl)
+                .frame(width: SingeeSpacing.xxl + SingeeSpacing.s, height: SingeeSpacing.xxl)
                 .background(
                     isMuted
                         ? SingeeColor.danger.opacity(SingeeOpacity.muted)
-                        : SingeeColor.stageInset,
-                    in: pillShape
-                )
-                .overlay(
-                    pillShape.strokeBorder(
-                        isMuted ? SingeeColor.danger.opacity(SingeeOpacity.medium) : SingeeColor.stageBorder,
-                        lineWidth: 1
-                    )
+                        : SingeeColor.iosPillFill,
+                    in: Capsule()
                 )
                 .frame(minWidth: Self.minTouchTarget, minHeight: Self.minTouchTarget)
                 .contentShape(Rectangle())
@@ -134,19 +148,13 @@ struct IOSAccompanimentSection: View {
                 .singeeTextStyle(.captionEmphasized)
                 .lineLimit(1)
                 .foregroundStyle(isSolo ? SingeeColor.warningText : Color.secondary)
-                .padding(.horizontal, SingeeSpacing.s)
+                .padding(.horizontal, SingeeSpacing.m)
                 .frame(minWidth: Self.minTouchTarget, minHeight: SingeeSpacing.xxl)
                 .background(
                     isSolo
                         ? SingeeColor.warning.opacity(SingeeOpacity.muted)
-                        : SingeeColor.stageInset,
-                    in: pillShape
-                )
-                .overlay(
-                    pillShape.strokeBorder(
-                        isSolo ? SingeeColor.warning.opacity(SingeeOpacity.medium) : SingeeColor.stageBorder,
-                        lineWidth: 1
-                    )
+                        : SingeeColor.iosPillFill,
+                    in: Capsule()
                 )
                 .frame(minHeight: Self.minTouchTarget)
                 .contentShape(Rectangle())

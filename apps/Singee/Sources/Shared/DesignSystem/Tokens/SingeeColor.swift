@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
 /// Semantic color tokens backed by Asset Catalog colorsets and system semantic colors.
 enum SingeeColor {
@@ -27,4 +30,14 @@ enum SingeeColor {
     static let stageInset = Color("StageInset")
     static let stageBorder = Color("StageBorder")
     static let stageDivider = Color("StageDivider")
+
+    #if os(iOS)
+    // Native iOS 27 grouped surfaces and soft fills (match Settings / Projects system chrome).
+    static let iosGroupedCanvas = Color(uiColor: .systemGroupedBackground)
+    static let iosGroupedCard = Color(uiColor: .secondarySystemGroupedBackground)
+    static let iosGroupedInset = Color(uiColor: .tertiarySystemGroupedBackground)
+    static let iosPillFill = Color(uiColor: .tertiarySystemFill)
+    static let iosSubtleFill = Color(uiColor: .quaternarySystemFill)
+    static let iosSeparator = Color(uiColor: .separator)
+    #endif
 }

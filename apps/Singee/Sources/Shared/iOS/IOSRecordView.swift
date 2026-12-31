@@ -24,8 +24,8 @@ struct IOSRecordView: View {
     @State private var bgmWaveHistory: [Float] = Array(repeating: 0, count: 64)
 
     private static let minTouchTarget: CGFloat = SingeeSpacing.xxl + SingeeSpacing.m // 44pt
-    private static let transportCircleSize: CGFloat = SingeeSpacing.xxl * 2 // 64pt (matches SingeeRecordButtonStyle on iOS)
-    private static let sideCircleSize: CGFloat = SingeeSpacing.xxl + SingeeSpacing.l // 48pt
+    private static let transportCircleSize: CGFloat = 68 // matches SingeeRecordButtonStyle on iOS
+    private static let sideCircleSize: CGFloat = 52
 
     private var hasBgmCaptureLane: Bool {
         store.selectedMode == .filePlayback || store.selectedMode == .replaykitBroadcast
@@ -44,18 +44,16 @@ struct IOSRecordView: View {
             GeometryReader { geo in
                 ScrollView {
                     VStack(spacing: 0) {
-                        topContextBar
-                            .padding(.horizontal, SingeeSpacing.l)
-                            .padding(.top, SingeeSpacing.s)
-
-                        modeContextStrip
-                            .padding(.horizontal, SingeeSpacing.l)
-                            .padding(.top, SingeeSpacing.s)
-
                         Spacer(minLength: SingeeSpacing.l)
 
                         heroTimerAndWaveform
                             .padding(.horizontal, SingeeSpacing.l)
+
+                        if store.selectedMode != .replaykitBroadcast {
+                            modeContextStrip
+                                .padding(.horizontal, SingeeSpacing.l)
+                                .padding(.top, SingeeSpacing.l)
+                        }
 
                         Spacer(minLength: SingeeSpacing.l)
 
@@ -67,9 +65,21 @@ struct IOSRecordView: View {
                 }
                 .scrollBounceBehavior(.basedOnSize)
             }
-            .background(SingeeColor.stageCanvas)
+            .background(SingeeColor.iosGroupedCanvas)
             .navigationTitle(L10n.tr("record.title"))
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar(store.isRecording ? .hidden : .visible, for: .tabBar)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    routeToolbarBadge
+                }
+
+                if store.availableModes.count > 1 {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        modeSelectorMenu
+                    }
+                }
+            }
             .fileImporter(
                 isPresented: $showAccompanimentImporter,
                 allowedContentTypes: [.audio, .movie, .mpeg4Movie, .quickTimeMovie]
@@ -119,62 +129,25 @@ struct IOSRecordView: View {
         }
     }
 
-    // MARK: - Minimal Top Bar (Audio Output Pill + Tucked Mode Menu)
+    // MARK: - Native iOS 27 Liquid Glass Toolbar Items
 
-    private var topContextBar: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: SingeeSpacing.s) {
-                routeStatusBadge
-                    .fixedSize()
+    private var routeToolbarBadge: some View {
+        HStack(spacing: SingeeSpacing.xs) {
+            Image(systemName: routeSystemImage)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(routeIconColor)
+                .accessibilityHidden(true)
 
-                if store.telemetry.vocalClipped && (store.isRecording || store.isMonitoring) {
-                    clippingStatusBadge
-                        .fixedSize()
-                }
-
-                Spacer(minLength: SingeeSpacing.s)
-
-                if store.availableModes.count > 1 {
-                    modeSelectorMenu
-                        .fixedSize()
-                }
-            }
-
-            VStack(alignment: .leading, spacing: SingeeSpacing.xs) {
-                HStack(spacing: SingeeSpacing.s) {
-                    routeStatusBadge
-                    if store.telemetry.vocalClipped && (store.isRecording || store.isMonitoring) {
-                        clippingStatusBadge
-                    }
-                    Spacer(minLength: 0)
-                }
-
-                if store.availableModes.count > 1 {
-                    modeSelectorMenu
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            Text(cleanRouteName)
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(routeTextColor)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
         }
-    }
-
-    private var routeStatusBadge: some View {
-        SingeeStatusBadge(
-            cleanRouteName,
-            kind: routeBadgeKind,
-            systemImage: routeSystemImage
-        )
-        .lineLimit(1)
-        .frame(minHeight: Self.minTouchTarget)
-    }
-
-    private var clippingStatusBadge: some View {
-        SingeeStatusBadge(
-            L10n.tr("ios.record.volume_clipping"),
-            kind: .danger,
-            systemImage: "exclamationmark.octagon.fill"
-        )
-        .lineLimit(1)
-        .frame(minHeight: Self.minTouchTarget)
+        .padding(.horizontal, SingeeSpacing.xs)
+        .fixedSize(horizontal: true, vertical: false)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        .accessibilityElement(children: .combine)
     }
 
     private var modeSelectorMenu: some View {
@@ -204,42 +177,25 @@ struct IOSRecordView: View {
         } label: {
             HStack(spacing: SingeeSpacing.xs) {
                 Image(systemName: modeIcon)
-                    .font(.caption2.weight(.semibold))
+                    .font(.caption.weight(.semibold))
                     .foregroundStyle(isDefaultMode ? Color.secondary : SingeeColor.brand)
                     .accessibilityHidden(true)
 
                 Text(chipTitle)
-                    .singeeTextStyle(.captionEmphasized)
+                    .font(.subheadline.weight(.medium))
                     .foregroundStyle(isDefaultMode ? Color.primary : SingeeColor.brand)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.8)
 
                 Image(systemName: "chevron.up.chevron.down")
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
             }
-            .padding(.horizontal, SingeeSpacing.m)
-            .padding(.vertical, SingeeSpacing.xs)
-            .frame(minHeight: SingeeSpacing.xxl)
-            .background(
-                isDefaultMode
-                    ? SingeeColor.stageSurface
-                    : SingeeColor.brand.opacity(SingeeOpacity.subtle),
-                in: Capsule()
-            )
-            .overlay(
-                Capsule()
-                    .strokeBorder(
-                        isDefaultMode
-                            ? SingeeColor.stageBorder
-                            : SingeeColor.brand.opacity(SingeeOpacity.muted),
-                        lineWidth: 1
-                    )
-            )
-            .frame(minHeight: Self.minTouchTarget)
-            .contentShape(Rectangle())
+            .padding(.horizontal, SingeeSpacing.xs)
+            .fixedSize(horizontal: true, vertical: false)
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         }
-        .buttonStyle(.plain)
         .disabled(store.isRecording || store.isLoadingAccompaniment)
         .opacity((store.isRecording || store.isLoadingAccompaniment) ? SingeeOpacity.disabled : 1.0)
         .accessibilityIdentifier("ios-mode-menu")
@@ -354,7 +310,7 @@ struct IOSRecordView: View {
                         }
                     }
                 }
-                .singeeStageSurface(.card, padding: SingeeSpacing.m)
+                .singeeStageSurface(.card)
 
                 if store.isSeparatingLoadedFile {
                     HStack(spacing: SingeeSpacing.s) {
@@ -369,7 +325,7 @@ struct IOSRecordView: View {
                         .frame(minHeight: Self.minTouchTarget)
                         .contentShape(Rectangle())
                     }
-                    .singeeStageSurface(.inset, padding: SingeeSpacing.s)
+                    .singeeStageSurface(.inset)
                 }
             } else {
                 VStack(spacing: SingeeSpacing.s) {
@@ -402,7 +358,7 @@ struct IOSRecordView: View {
                     .disabled(store.isRecording || store.isLoadingAccompaniment)
                     .accessibilityIdentifier("ios-btn-try-demo-bgm")
                 }
-                .singeeStageSurface(.card, padding: SingeeSpacing.m)
+                .singeeStageSurface(.card)
             }
         }
     }
@@ -412,22 +368,34 @@ struct IOSRecordView: View {
     private var heroTimerAndWaveform: some View {
         VStack(spacing: SingeeSpacing.l) {
             VStack(spacing: SingeeSpacing.s) {
-                if store.isRecording {
-                    SingeeStatusBadge(
-                        L10n.tr("ios.record.status_recording"),
-                        kind: .danger,
-                        systemImage: "record.circle.fill"
-                    )
-                } else if store.isMonitoring {
-                    SingeeStatusBadge(
-                        L10n.tr("ios.record.status_mic_check"),
-                        kind: .success,
-                        systemImage: "mic.fill"
-                    )
-                } else {
-                    Text(" ")
-                        .singeeTextStyle(.caption)
-                        .accessibilityHidden(true)
+                HStack(spacing: SingeeSpacing.s) {
+                    if store.isRecording {
+                        SingeeStatusBadge(
+                            L10n.tr("ios.record.status_recording"),
+                            kind: .danger,
+                            systemImage: "record.circle.fill"
+                        )
+                    } else if store.isMonitoring {
+                        SingeeStatusBadge(
+                            L10n.tr("ios.record.status_mic_check"),
+                            kind: .success,
+                            systemImage: "mic.fill"
+                        )
+                    }
+
+                    if store.telemetry.vocalClipped && (store.isRecording || store.isMonitoring) {
+                        SingeeStatusBadge(
+                            L10n.tr("ios.record.volume_clipping"),
+                            kind: .danger,
+                            systemImage: "exclamationmark.octagon.fill"
+                        )
+                    }
+
+                    if !store.isRecording && !store.isMonitoring {
+                        Text(" ")
+                            .singeeTextStyle(.caption)
+                            .accessibilityHidden(true)
+                    }
                 }
 
                 Text(displayedDurationText)
@@ -446,7 +414,7 @@ struct IOSRecordView: View {
                 isRecording: store.isRecording,
                 showBgmLane: hasBgmCaptureLane
             )
-            .frame(height: hasBgmCaptureLane ? 172 : 120)
+            .frame(height: hasBgmCaptureLane ? 184 : 128)
             .accessibilityElement(children: .contain)
             .accessibilityLabel(
                 hasBgmCaptureLane
@@ -456,61 +424,63 @@ struct IOSRecordView: View {
         }
     }
 
-    // MARK: - Balanced Studio Transport Cluster
+    // MARK: - Balanced Studio Transport Cluster (iOS 27 Liquid Glass)
 
     private var bottomTransportBar: some View {
         let sideSlotWidth: CGFloat = dynamicTypeSize.isAccessibilitySize ? 104 : 84
         let clusterSpacing: CGFloat = dynamicTypeSize.isAccessibilitySize ? SingeeSpacing.m : SingeeSpacing.xl
 
         return VStack(spacing: SingeeSpacing.xs) {
-            HStack(alignment: .center, spacing: clusterSpacing) {
-                // Left: Mic level preview
-                iosTransportSideButton(
-                    systemImage: store.isMonitoring ? "mic.fill" : "mic",
-                    isActive: store.isMonitoring,
-                    activeTint: SingeeColor.successText,
-                    activeFill: SingeeColor.success.opacity(SingeeOpacity.muted),
-                    isDisabled: !store.canToggleAudio || store.isRecording,
-                    accessibilityId: "ios-btn-mic-check",
-                    accessibilityLabel: store.isMonitoring
-                        ? L10n.tr("ios.record.mic_check_active")
-                        : L10n.tr("record.mic_check")
-                ) {
-                    Task { await store.toggleMonitoring() }
-                }
-                .frame(width: sideSlotWidth, height: Self.transportCircleSize)
+            GlassEffectContainer(spacing: clusterSpacing) {
+                HStack(alignment: .center, spacing: clusterSpacing) {
+                    // Left: Mic level preview
+                    iosTransportSideButton(
+                        systemImage: store.isMonitoring ? "mic.fill" : "mic",
+                        isActive: store.isMonitoring,
+                        activeTint: SingeeColor.successText,
+                        activeGlassTint: SingeeColor.success.opacity(SingeeOpacity.muted),
+                        isDisabled: !store.canToggleAudio || store.isRecording,
+                        accessibilityId: "ios-btn-mic-check",
+                        accessibilityLabel: store.isMonitoring
+                            ? L10n.tr("ios.record.mic_check_active")
+                            : L10n.tr("record.mic_check")
+                    ) {
+                        Task { await store.toggleMonitoring() }
+                    }
+                    .frame(width: sideSlotWidth, height: Self.transportCircleSize)
 
-                // Center: Hardware Record / Stop button (directly initiates capture in broadcast mode)
-                Button {
-                    Task { await store.toggleRecording() }
-                } label: {
-                    Text(
+                    // Center: Hardware Record / Stop button (directly initiates capture in broadcast mode)
+                    Button {
+                        Task { await store.toggleRecording() }
+                    } label: {
+                        Text(
+                            store.isRecording
+                                ? L10n.tr("ios.record.stop_recording_a11y")
+                                : L10n.tr("ios.record.start_recording_a11y")
+                        )
+                    }
+                    .buttonStyle(.singeeRecord(isRecording: store.isRecording))
+                    .overlay {
+                        if store.isFinishingRecording {
+                            ProgressView()
+                                .tint(.white)
+                                .allowsHitTesting(false)
+                        }
+                    }
+                    .disabled(!store.canToggleAudio)
+                    .accessibilityIdentifier("ios-btn-record-toggle")
+                    .accessibilityLabel(
                         store.isRecording
                             ? L10n.tr("ios.record.stop_recording_a11y")
                             : L10n.tr("ios.record.start_recording_a11y")
                     )
-                }
-                .buttonStyle(.singeeRecord(isRecording: store.isRecording))
-                .overlay {
-                    if store.isFinishingRecording {
-                        ProgressView()
-                            .tint(.white)
-                            .allowsHitTesting(false)
-                    }
-                }
-                .disabled(!store.canToggleAudio)
-                .accessibilityIdentifier("ios-btn-record-toggle")
-                .accessibilityLabel(
-                    store.isRecording
-                        ? L10n.tr("ios.record.stop_recording_a11y")
-                        : L10n.tr("ios.record.start_recording_a11y")
-                )
 
-                // Right: Contextual control (symmetric spacer in system capture & vocal-only modes)
-                rightTransportControl
-                    .frame(width: sideSlotWidth, height: Self.transportCircleSize)
+                    // Right: Contextual control (symmetric spacer in system capture & vocal-only modes)
+                    rightTransportControl
+                        .frame(width: sideSlotWidth, height: Self.transportCircleSize)
+                }
+                .frame(maxWidth: .infinity, alignment: .center)
             }
-            .frame(maxWidth: .infinity, alignment: .center)
 
             HStack(alignment: .top, spacing: clusterSpacing) {
                 Text(store.isMonitoring ? L10n.tr("ios.record.mic_check_active") : L10n.tr("record.mic_check"))
@@ -547,7 +517,7 @@ struct IOSRecordView: View {
         systemImage: String,
         isActive: Bool,
         activeTint: Color,
-        activeFill: Color,
+        activeGlassTint: Color,
         idleTint: Color = .primary,
         isDisabled: Bool = false,
         accessibilityId: String,
@@ -556,26 +526,22 @@ struct IOSRecordView: View {
     ) -> some View {
         Button(action: action) {
             Image(systemName: systemImage)
-                .font(.body.weight(.semibold))
+                .font(.title3.weight(.semibold))
+                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                 .foregroundStyle(
                     (isActive ? activeTint : idleTint)
                         .opacity(isDisabled ? SingeeOpacity.disabled : 1.0)
                 )
                 .frame(width: Self.sideCircleSize, height: Self.sideCircleSize)
-                .background(
-                    isActive ? activeFill : SingeeColor.stageSurface,
-                    in: Circle()
-                )
-                .overlay(
-                    Circle()
-                        .strokeBorder(
-                            isActive ? activeTint : SingeeColor.stageBorder,
-                            lineWidth: 1
-                        )
-                )
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
+        .glassEffect(
+            isActive
+                ? .regular.tint(activeGlassTint).interactive(!isDisabled)
+                : .regular.interactive(!isDisabled),
+            in: Circle()
+        )
         .disabled(isDisabled)
         .accessibilityIdentifier(accessibilityId)
         .accessibilityLabel(accessibilityLabel)
@@ -590,7 +556,7 @@ struct IOSRecordView: View {
                 systemImage: "speaker.wave.2.fill",
                 isActive: false,
                 activeTint: SingeeColor.bgm,
-                activeFill: SingeeColor.bgm.opacity(SingeeOpacity.subtle),
+                activeGlassTint: SingeeColor.bgm.opacity(SingeeOpacity.subtle),
                 idleTint: SingeeColor.bgm,
                 accessibilityId: "ios-btn-bgm-volume",
                 accessibilityLabel: L10n.tr("ios.record.bgm_volume_a11y")
@@ -632,11 +598,19 @@ struct IOSRecordView: View {
         }
     }
 
-    private var routeBadgeKind: SingeeStatusBadge.Kind {
+    private var routeIconColor: Color {
         switch store.health.routeKind {
-        case .wiredHeadphones: .success
-        case .bluetooth: .warning
-        case .builtInSpeaker: .neutral
+        case .wiredHeadphones: SingeeColor.successText
+        case .bluetooth: SingeeColor.warningText
+        case .builtInSpeaker: .secondary
+        }
+    }
+
+    private var routeTextColor: Color {
+        switch store.health.routeKind {
+        case .wiredHeadphones: SingeeColor.successText
+        case .bluetooth: SingeeColor.warningText
+        case .builtInSpeaker: .primary
         }
     }
 
@@ -645,8 +619,8 @@ struct IOSRecordView: View {
     }
 }
 
-/// Calm, minimalist iOS live waveform on the studio stage surface with icon+text
-/// `SingeeTrackLabel` track identity.
+/// Calm, minimalist iOS 27 live waveform on a borderless 24pt grouped card with
+/// icon+text `SingeeTrackLabel` track identity.
 private struct IOSCleanLiveWaveformView: View {
     let vocalSamples: [Float]
     let bgmSamples: [Float]
@@ -657,7 +631,7 @@ private struct IOSCleanLiveWaveformView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: SingeeRadius.large, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: SingeeRadius.iosCard, style: .continuous)
 
         VStack(spacing: 0) {
             waveformLane(
@@ -667,9 +641,9 @@ private struct IOSCleanLiveWaveformView: View {
 
             if showBgmLane {
                 Rectangle()
-                    .fill(SingeeColor.stageDivider)
-                    .frame(height: 1)
-                    .padding(.horizontal, SingeeSpacing.m)
+                    .fill(SingeeColor.iosSeparator.opacity(0.3))
+                    .frame(height: 0.5)
+                    .padding(.horizontal, SingeeSpacing.l)
 
                 waveformLane(
                     track: .bgm,

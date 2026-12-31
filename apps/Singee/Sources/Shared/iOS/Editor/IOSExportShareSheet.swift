@@ -17,6 +17,7 @@ struct IOSExportShareSheet: View {
     let store: IOSSessionStore
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @AppStorage(SingeeAppearanceMode.storageKey)
     private var appearanceRaw: String = SingeeAppearanceMode.system.rawValue
 
@@ -67,6 +68,7 @@ struct IOSExportShareSheet: View {
                     }
                     .padding(SingeeSpacing.l)
                 }
+                .background(SingeeColor.iosGroupedCanvas)
             },
             primary: SingeeSheetAction(L10n.tr("action.done")) {
                 if store.isExportingVinylVideo {
@@ -98,9 +100,17 @@ struct IOSExportShareSheet: View {
 
     private var audioExportContent: some View {
         VStack(alignment: .leading, spacing: SingeeSpacing.l) {
-            HStack(spacing: SingeeSpacing.m) {
-                formatTile(format: .m4a, subtitle: L10n.tr("ios.export.m4a_subtitle"))
-                formatTile(format: .wav, subtitle: L10n.tr("ios.export.wav_subtitle"))
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(spacing: SingeeSpacing.m) {
+                    formatTile(format: .m4a, subtitle: L10n.tr("ios.export.m4a_subtitle"))
+                    formatTile(format: .wav, subtitle: L10n.tr("ios.export.wav_subtitle"))
+                }
+            } else {
+                HStack(spacing: SingeeSpacing.m) {
+                    formatTile(format: .m4a, subtitle: L10n.tr("ios.export.m4a_subtitle"))
+                    formatTile(format: .wav, subtitle: L10n.tr("ios.export.wav_subtitle"))
+                }
+                .fixedSize(horizontal: false, vertical: true)
             }
 
             Button {
@@ -225,7 +235,7 @@ struct IOSExportShareSheet: View {
 
     private func formatTile(format: IOSExportFormat, subtitle: String) -> some View {
         let isSelected = store.selectedExportFormat == format
-        let shape = RoundedRectangle(cornerRadius: SingeeRadius.large, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: SingeeRadius.iosCard, style: .continuous)
         return Button {
             store.selectedExportFormat = format
         } label: {
@@ -244,18 +254,20 @@ struct IOSExportShareSheet: View {
                     .singeeTextStyle(.caption)
                     .foregroundStyle(.secondary)
             }
-            .frame(maxWidth: .infinity, minHeight: SingeeSpacing.xxl + SingeeSpacing.m, alignment: .leading)
-            .padding(SingeeSpacing.m)
-            .background(
-                isSelected
-                    ? SingeeColor.brand.opacity(SingeeOpacity.subtle)
-                    : SingeeColor.stageSurface,
-                in: shape
-            )
+            .frame(maxWidth: .infinity, minHeight: SingeeSpacing.xxl + SingeeSpacing.m, maxHeight: .infinity, alignment: .topLeading)
+            .padding(SingeeSpacing.l)
+            .background {
+                ZStack {
+                    shape.fill(SingeeColor.iosGroupedCard)
+                    if isSelected {
+                        shape.fill(SingeeColor.brand.opacity(SingeeOpacity.subtle))
+                    }
+                }
+            }
             .overlay(
                 shape.strokeBorder(
-                    isSelected ? SingeeColor.brand : SingeeColor.stageBorder,
-                    lineWidth: isSelected ? 1.5 : 1
+                    isSelected ? SingeeColor.brand : Color.clear,
+                    lineWidth: isSelected ? 1.5 : 0
                 )
             )
             .contentShape(shape)

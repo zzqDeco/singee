@@ -28,14 +28,15 @@ struct IOSPlaybackStageSection: View {
             || ((store.soloTrack == .none) ? store.mixBgmMuted : (store.soloTrack != .bgm))
 
         VStack(alignment: .leading, spacing: SingeeSpacing.m) {
-            SingeeSectionHeader(SingeeEditorSection.playbackStage.title) {
-                if store.hasActiveTrim && !isTrimMode {
+            if store.hasActiveTrim && !isTrimMode {
+                HStack {
                     let clipDur = max(0, store.effectiveTrimEndSec - store.mixTrimStartSec)
                     SingeeStatusBadge(
                         L10n.fmt("shared.trim.badge_active", IOSSessionStore.formatDuration(seconds: clipDur)),
                         kind: .warning,
                         systemImage: "scissors"
                     )
+                    Spacer(minLength: 0)
                 }
             }
 
@@ -86,6 +87,7 @@ struct IOSPlaybackStageSection: View {
         } label: {
             Image(systemName: store.isPlaying ? "pause.fill" : "play.fill")
                 .font(.headline.weight(.bold))
+                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                 .foregroundStyle(SingeeColor.onBrand)
                 .frame(width: Self.minTouchTarget, height: Self.minTouchTarget)
                 .background(SingeeColor.brand, in: Circle())
@@ -102,23 +104,27 @@ struct IOSPlaybackStageSection: View {
         } label: {
             Image(systemName: "stop.fill")
                 .font(.caption.weight(.semibold))
+                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                 .foregroundStyle(
                     stopDisabled
                         ? Color.secondary.opacity(SingeeOpacity.disabled)
                         : Color.primary
                 )
                 .frame(width: SingeeSpacing.xxl + SingeeSpacing.xs, height: SingeeSpacing.xxl + SingeeSpacing.xs)
-                .background(SingeeColor.stageInset, in: Circle())
-                .overlay(
-                    Circle()
-                        .strokeBorder(SingeeColor.stageBorder, lineWidth: 1)
-                )
+                .glassEffect(.regular.interactive(!stopDisabled), in: Circle())
                 .frame(width: Self.minTouchTarget, height: Self.minTouchTarget)
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .disabled(stopDisabled)
         .accessibilityLabel(L10n.tr("action.stop"))
+
+        let transportButtons = GlassEffectContainer(spacing: SingeeSpacing.s) {
+            HStack(spacing: SingeeSpacing.s) {
+                playButton
+                stopButton
+            }
+        }
 
         let timeReadout = Text(
             "\(IOSSessionStore.formatDuration(seconds: displayedTime)) / \(IOSSessionStore.formatDuration(seconds: store.playbackDuration))"
@@ -131,8 +137,7 @@ struct IOSPlaybackStageSection: View {
 
         return ViewThatFits(in: .horizontal) {
             HStack(spacing: SingeeSpacing.s) {
-                playButton
-                stopButton
+                transportButtons
                 timeReadout
                 Spacer(minLength: SingeeSpacing.xs)
                 trimToggleButton(fullWidth: false)
@@ -143,8 +148,7 @@ struct IOSPlaybackStageSection: View {
 
             VStack(alignment: .leading, spacing: SingeeSpacing.s) {
                 HStack(spacing: SingeeSpacing.s) {
-                    playButton
-                    stopButton
+                    transportButtons
                     timeReadout
                     Spacer(minLength: 0)
                 }
@@ -340,7 +344,7 @@ struct IOSPlaybackStageSection: View {
                 }
             }
         }
-        .singeeStageSurface(.inset, padding: SingeeSpacing.s)
+        .singeeStageSurface(.inset, padding: SingeeSpacing.m)
     }
 
     private func activeBgmTrackURL(for project: SingeeCore.ProjectSummary) -> URL? {

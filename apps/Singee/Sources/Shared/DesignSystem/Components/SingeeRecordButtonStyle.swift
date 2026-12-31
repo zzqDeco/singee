@@ -19,10 +19,10 @@ struct SingeeRecordButtonStyle: ButtonStyle {
     private static let activeInnerSide: CGFloat = SingeeSpacing.xl // 24pt
     private static let ringLineWidth: CGFloat = SingeeSpacing.xxs
     #else
-    private static let outerDiameter: CGFloat = SingeeSpacing.xxl * 2 // 64pt hardware shutter
-    private static let idleInnerDiameter: CGFloat = 50
+    private static let outerDiameter: CGFloat = 68 // iOS 27 hardware shutter
+    private static let idleInnerDiameter: CGFloat = 54
     private static let activeInnerSide: CGFloat = 26
-    private static let ringLineWidth: CGFloat = 3
+    private static let ringLineWidth: CGFloat = 3.5
     #endif
     private static let pressScale: CGFloat = 0.94
 
@@ -36,11 +36,19 @@ struct SingeeRecordButtonStyle: ButtonStyle {
                 .frame(width: 0, height: 0)
                 .opacity(0)
 
+            #if os(macOS)
             Circle()
                 .strokeBorder(
                     SingeeColor.record.opacity(isEnabled ? SingeeOpacity.strong : SingeeOpacity.disabled),
                     lineWidth: Self.ringLineWidth
                 )
+            #else
+            Circle()
+                .strokeBorder(
+                    SingeeColor.record.opacity(isEnabled ? SingeeOpacity.medium : SingeeOpacity.disabled),
+                    lineWidth: Self.ringLineWidth
+                )
+            #endif
 
             shape
                 .fill(SingeeColor.record.opacity(isEnabled ? 1.0 : SingeeOpacity.disabled))

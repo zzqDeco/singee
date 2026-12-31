@@ -37,13 +37,15 @@ struct IOSVocalSection: View {
 
         VStack(alignment: .leading, spacing: SingeeSpacing.m) {
             sectionHeader(cfg: cfg, keyMenuTitle: keyMenuTitle)
-            presetGrid(cfg: cfg)
-            actionButtonsRow(cfg: cfg)
+            presetStrip(cfg: cfg)
 
-            Divider()
-                .overlay(SingeeColor.stageDivider)
+            Rectangle()
+                .fill(SingeeColor.iosSeparator.opacity(0.28))
+                .frame(height: 0.5)
 
             vocalTrackControlRow
+
+            actionButtonsRow(cfg: cfg)
 
             SingeeDisclosureDrawer(
                 L10n.tr("editor.ios.vocal_advanced"),
@@ -52,7 +54,7 @@ struct IOSVocalSection: View {
                 advancedVocalControls(cfg: cfg)
             }
         }
-        .singeeStageSurface(.card, padding: SingeeSpacing.m)
+        .singeeStageSurface(.card)
     }
 
     private func sectionHeader(cfg: SingeeCore.VocalPolishConfig, keyMenuTitle: String) -> some View {
@@ -93,11 +95,7 @@ struct IOSVocalSection: View {
             .padding(.horizontal, SingeeSpacing.m)
             .padding(.vertical, SingeeSpacing.xs)
             .frame(minHeight: SingeeSpacing.xxl)
-            .background(SingeeColor.stageInset, in: Capsule())
-            .overlay(
-                Capsule()
-                    .strokeBorder(SingeeColor.stageBorder, lineWidth: 1)
-            )
+            .background(SingeeColor.iosPillFill, in: Capsule())
             .frame(minHeight: Self.minTouchTarget)
             .contentShape(Rectangle())
         }
@@ -169,7 +167,7 @@ struct IOSVocalSection: View {
         }
     }
 
-    private func presetGrid(cfg: SingeeCore.VocalPolishConfig) -> some View {
+    private func presetStrip(cfg: SingeeCore.VocalPolishConfig) -> some View {
         let presets: [(id: String, title: String, preset: SingeeCore.VocalPolishPreset?)] = [
             ("original", L10n.tr("preset.original"), nil),
             ("natural", L10n.tr("preset.natural"), .natural),
@@ -179,49 +177,58 @@ struct IOSVocalSection: View {
             ("light_electro", L10n.tr("preset.light_electro"), .lightElectro),
         ]
 
-        let columnCount = dynamicTypeSize.isAccessibilitySize ? 2 : 3
-        let columns = Array(repeating: GridItem(.flexible(), spacing: SingeeSpacing.s), count: columnCount)
-        let shape = RoundedRectangle(cornerRadius: SingeeRadius.medium, style: .continuous)
+        let selectedPresetID: String = if cfg.enabled {
+            presets.first(where: { $0.preset == cfg.preset })?.id ?? "original"
+        } else {
+            "original"
+        }
 
-        return LazyVGrid(
-            columns: columns,
-            spacing: SingeeSpacing.s
-        ) {
-            ForEach(presets, id: \.id) { item in
-                let isSelected: Bool = if let preset = item.preset {
-                    cfg.enabled && cfg.preset == preset
-                } else {
-                    !cfg.enabled
-                }
-                Button {
-                    if let preset = item.preset {
-                        store.applyPolishPreset(preset)
-                    } else {
-                        store.setPolishDisabled()
+        return ScrollViewReader { scrollProxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: SingeeSpacing.s) {
+                    ForEach(presets, id: \.id) { item in
+                        let isSelected = (item.id == selectedPresetID)
+                        Button {
+                            if let preset = item.preset {
+                                store.applyPolishPreset(preset)
+                            } else {
+                                store.setPolishDisabled()
+                            }
+                        } label: {
+                            Text(item.title)
+                                .singeeTextStyle(.captionEmphasized)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                                .padding(.horizontal, SingeeSpacing.l)
+                                .frame(minHeight: 38)
+                                .foregroundStyle(isSelected ? SingeeColor.onBrand : Color.primary)
+                                .background(
+                                    isSelected ? SingeeColor.brand : SingeeColor.iosPillFill,
+                                    in: Capsule()
+                                )
+                                .frame(minHeight: Self.minTouchTarget)
+                                .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(store.isExporting || store.isAutoAligning)
+                        .accessibilityAddTraits(isSelected ? .isSelected : [])
+                        .id(item.id)
                     }
-                } label: {
-                    Text(item.title)
-                        .singeeTextStyle(.captionEmphasized)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
-                        .padding(.horizontal, SingeeSpacing.xs)
-                        .frame(maxWidth: .infinity, minHeight: Self.minTouchTarget)
-                        .foregroundStyle(isSelected ? SingeeColor.onBrand : Color.primary)
-                        .background(
-                            isSelected ? SingeeColor.brand : SingeeColor.stageInset,
-                            in: shape
-                        )
-                        .overlay(
-                            shape.strokeBorder(
-                                isSelected ? Color.clear : SingeeColor.stageBorder,
-                                lineWidth: 1
-                            )
-                        )
-                        .contentShape(shape)
                 }
-                .buttonStyle(.plain)
-                .disabled(store.isExporting || store.isAutoAligning)
-                .accessibilityAddTraits(isSelected ? .isSelected : [])
+            }
+            .contentMargins(.horizontal, SingeeSpacing.l, for: .scrollContent)
+            .padding(.horizontal, -SingeeSpacing.l)
+            .onAppear {
+                scrollProxy.scrollTo(selectedPresetID, anchor: .center)
+            }
+            .task(id: selectedPresetID) {
+                await Task.yield()
+                scrollProxy.scrollTo(selectedPresetID, anchor: .center)
+            }
+            .onChange(of: selectedPresetID) { _, newID in
+                withAnimation(.snappy(duration: 0.2)) {
+                    scrollProxy.scrollTo(newID, anchor: .center)
+                }
             }
         }
     }
@@ -270,7 +277,6 @@ struct IOSVocalSection: View {
         let isMuted = store.mixVocalMuted
         let isAudible = (store.soloTrack == .none) ? !isMuted : isSolo
         let vocalName = L10n.tr("track.vocal")
-        let pillShape = RoundedRectangle(cornerRadius: SingeeRadius.small, style: .continuous)
 
         let dbReadout = Text(isMuted ? L10n.tr("ios.mix.muted") : IOSSessionStore.formatSignedDb(store.mixVocalGainDb))
             .singeeTextStyle(.stageValue)
@@ -286,18 +292,12 @@ struct IOSVocalSection: View {
             Image(systemName: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(isMuted ? SingeeColor.dangerText : Color.primary)
-                .frame(width: SingeeSpacing.xxl + SingeeSpacing.xs, height: SingeeSpacing.xxl)
+                .frame(width: SingeeSpacing.xxl + SingeeSpacing.s, height: SingeeSpacing.xxl)
                 .background(
                     isMuted
                         ? SingeeColor.danger.opacity(SingeeOpacity.muted)
-                        : SingeeColor.stageInset,
-                    in: pillShape
-                )
-                .overlay(
-                    pillShape.strokeBorder(
-                        isMuted ? SingeeColor.danger.opacity(SingeeOpacity.medium) : SingeeColor.stageBorder,
-                        lineWidth: 1
-                    )
+                        : SingeeColor.iosPillFill,
+                    in: Capsule()
                 )
                 .frame(minWidth: Self.minTouchTarget, minHeight: Self.minTouchTarget)
                 .contentShape(Rectangle())
@@ -314,19 +314,13 @@ struct IOSVocalSection: View {
                 .singeeTextStyle(.captionEmphasized)
                 .lineLimit(1)
                 .foregroundStyle(isSolo ? SingeeColor.warningText : Color.secondary)
-                .padding(.horizontal, SingeeSpacing.s)
+                .padding(.horizontal, SingeeSpacing.m)
                 .frame(minWidth: Self.minTouchTarget, minHeight: SingeeSpacing.xxl)
                 .background(
                     isSolo
                         ? SingeeColor.warning.opacity(SingeeOpacity.muted)
-                        : SingeeColor.stageInset,
-                    in: pillShape
-                )
-                .overlay(
-                    pillShape.strokeBorder(
-                        isSolo ? SingeeColor.warning.opacity(SingeeOpacity.medium) : SingeeColor.stageBorder,
-                        lineWidth: 1
-                    )
+                        : SingeeColor.iosPillFill,
+                    in: Capsule()
                 )
                 .frame(minHeight: Self.minTouchTarget)
                 .contentShape(Rectangle())

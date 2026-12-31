@@ -26,7 +26,7 @@ struct IOSQuickOptimizeSection: View {
                         onCancel: { store.cancelAllAIForSelectedProject() }
                     )
                 }
-                .singeeStageSurface(.card, padding: SingeeSpacing.m)
+                .singeeStageSurface(.card)
             } else if store.polishingProjectID == project.projectId {
                 HStack(spacing: SingeeSpacing.m) {
                     ProgressView()
@@ -46,7 +46,7 @@ struct IOSQuickOptimizeSection: View {
                     .contentShape(Rectangle())
                     .accessibilityIdentifier("ios-ai-cancel")
                 }
-                .singeeStageSurface(.card, padding: SingeeSpacing.m)
+                .singeeStageSurface(.card)
             } else {
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .center, spacing: SingeeSpacing.m) {
@@ -59,7 +59,7 @@ struct IOSQuickOptimizeSection: View {
                         optimizeActionButton(alreadyProcessed: alreadyProcessed, fullWidth: true)
                     }
                 }
-                .singeeStageSurface(.card, padding: SingeeSpacing.m)
+                .singeeStageSurface(.card)
             }
         }
     }

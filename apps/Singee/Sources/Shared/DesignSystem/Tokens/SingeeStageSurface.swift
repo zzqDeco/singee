@@ -14,31 +14,53 @@ private struct SingeeStageSurfaceModifier: ViewModifier {
     let paddingOverride: CGFloat?
 
     private var cornerRadius: CGFloat {
+        #if os(macOS)
         switch style {
         case .card: SingeeRadius.large
         case .inset: SingeeRadius.medium
         }
+        #else
+        switch style {
+        case .card: SingeeRadius.iosCard
+        case .inset: SingeeRadius.iosInset
+        }
+        #endif
     }
 
     private var resolvedPadding: CGFloat {
         if let paddingOverride {
             return paddingOverride
         }
+        #if os(macOS)
         switch style {
         case .card: return SingeeSpacing.m
         case .inset: return SingeeSpacing.s
         }
+        #else
+        switch style {
+        case .card: return SingeeSpacing.l
+        case .inset: return SingeeSpacing.m
+        }
+        #endif
     }
 
     private var fillColor: Color {
+        #if os(macOS)
         switch style {
         case .card: SingeeColor.stageSurface
         case .inset: SingeeColor.stageInset
         }
+        #else
+        switch style {
+        case .card: SingeeColor.iosGroupedCard
+        case .inset: SingeeColor.iosSubtleFill
+        }
+        #endif
     }
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        #if os(macOS)
         content
             .padding(resolvedPadding)
             .background(fillColor, in: shape)
@@ -53,6 +75,11 @@ private struct SingeeStageSurfaceModifier: ViewModifier {
                 x: 0,
                 y: style == .card && colorScheme == .light ? 2 : 0
             )
+        #else
+        content
+            .padding(resolvedPadding)
+            .background(fillColor, in: shape)
+        #endif
     }
 }
 
