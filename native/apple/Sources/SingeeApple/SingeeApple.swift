@@ -12,5 +12,5 @@
 
 /// Metadata for the Apple 27 native adapter umbrella module.
 public enum SingeeAppleAdapterInfo: Sendable {
-    public static let version = "0.7.0"
+    public static let version = "0.7.1"
 }
