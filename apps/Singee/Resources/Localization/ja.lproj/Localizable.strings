@@ -994,3 +994,21 @@
 "shared.waveform.playback_progress" = "再生位置";
 "shared.waveform.vocal" = "ボーカル";
 "shared.waveform.vocal_muted" = "ボーカル（ミュート）";
+
+/* ui/foundation */
+"action.disclosure.collapsed" = "折りたたみ中";
+"action.disclosure.expanded" = "展開中";
+"action.dismiss" = "閉じる";
+"editor.section.accompaniment" = "伴奏";
+"editor.section.export" = "書き出し";
+"editor.section.playbackStage" = "再生ステージ";
+"editor.section.quickOptimize" = "ワンタップ最適化";
+"editor.section.vocal" = "ボーカル";
+"feedback.alert.ok" = "OK";
+"feedback.recovery.download_model_pack" = "モデルをダウンロード";
+"feedback.recovery.open_privacy_audio_capture" = "音声キャプチャのプライバシーを開く";
+"feedback.recovery.open_privacy_microphone" = "マイクのプライバシーを開く";
+"feedback.recovery.open_privacy_screen_capture" = "画面収録のプライバシーを開く";
+"feedback.recovery.open_settings" = "設定を開く";
+"feedback.recovery.reconnect_audio_device" = "オーディオデバイスを再接続";
+"feedback.recovery.retry" = "再試行";

@@ -994,3 +994,21 @@
 "shared.waveform.playback_progress" = "播放進度";
 "shared.waveform.vocal" = "人聲";
 "shared.waveform.vocal_muted" = "人聲（靜音）";
+
+/* ui/foundation */
+"action.disclosure.collapsed" = "已收合";
+"action.disclosure.expanded" = "已展開";
+"action.dismiss" = "忽略";
+"editor.section.accompaniment" = "伴奏";
+"editor.section.export" = "匯出";
+"editor.section.playbackStage" = "回放舞台";
+"editor.section.quickOptimize" = "一鍵最佳化";
+"editor.section.vocal" = "人聲";
+"feedback.alert.ok" = "好";
+"feedback.recovery.download_model_pack" = "下載模型";
+"feedback.recovery.open_privacy_audio_capture" = "打開音訊擷取隱私";
+"feedback.recovery.open_privacy_microphone" = "打開麥克風隱私";
+"feedback.recovery.open_privacy_screen_capture" = "打開螢幕錄製隱私";
+"feedback.recovery.open_settings" = "打開設定";
+"feedback.recovery.reconnect_audio_device" = "重新連接音訊裝置";
+"feedback.recovery.retry" = "重試";

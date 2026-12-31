@@ -994,3 +994,21 @@
 "shared.waveform.playback_progress" = "재생 위치";
 "shared.waveform.vocal" = "보컬";
 "shared.waveform.vocal_muted" = "보컬(음소거)";
+
+/* ui/foundation */
+"action.disclosure.collapsed" = "접힘";
+"action.disclosure.expanded" = "펼쳐짐";
+"action.dismiss" = "닫기";
+"editor.section.accompaniment" = "반주";
+"editor.section.export" = "내보내기";
+"editor.section.playbackStage" = "재생 스테이지";
+"editor.section.quickOptimize" = "원탭 최적화";
+"editor.section.vocal" = "보컬";
+"feedback.alert.ok" = "확인";
+"feedback.recovery.download_model_pack" = "모델 다운로드";
+"feedback.recovery.open_privacy_audio_capture" = "오디오 캡처 개인 정보 열기";
+"feedback.recovery.open_privacy_microphone" = "마이크 개인 정보 열기";
+"feedback.recovery.open_privacy_screen_capture" = "화면 기록 개인 정보 열기";
+"feedback.recovery.open_settings" = "설정 열기";
+"feedback.recovery.reconnect_audio_device" = "오디오 장치 다시 연결";
+"feedback.recovery.retry" = "다시 시도";

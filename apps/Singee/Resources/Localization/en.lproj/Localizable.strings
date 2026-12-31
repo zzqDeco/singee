@@ -994,3 +994,21 @@
 "shared.waveform.playback_progress" = "Playback progress";
 "shared.waveform.vocal" = "Vocal";
 "shared.waveform.vocal_muted" = "Vocal (Muted)";
+
+/* ui/foundation */
+"action.disclosure.collapsed" = "Collapsed";
+"action.disclosure.expanded" = "Expanded";
+"action.dismiss" = "Dismiss";
+"editor.section.accompaniment" = "Backing Track";
+"editor.section.export" = "Export";
+"editor.section.playbackStage" = "Playback Stage";
+"editor.section.quickOptimize" = "Quick Optimize";
+"editor.section.vocal" = "Vocal";
+"feedback.alert.ok" = "OK";
+"feedback.recovery.download_model_pack" = "Download Model";
+"feedback.recovery.open_privacy_audio_capture" = "Open Audio Capture Privacy";
+"feedback.recovery.open_privacy_microphone" = "Open Microphone Privacy";
+"feedback.recovery.open_privacy_screen_capture" = "Open Screen Recording Privacy";
+"feedback.recovery.open_settings" = "Open Settings";
+"feedback.recovery.reconnect_audio_device" = "Reconnect Audio Device";
+"feedback.recovery.retry" = "Retry";
