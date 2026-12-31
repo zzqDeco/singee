@@ -10,7 +10,8 @@ import SwiftUI
 struct MacMainView: View {
     let store: SingeeSessionStore
 
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.openSettings) private var openSettings
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(SingeeAppearanceMode.storageKey)
     private var appearanceRaw: String = SingeeAppearanceMode.system.rawValue
 
@@ -26,7 +27,30 @@ struct MacMainView: View {
             sidebarContent
                 .navigationSplitViewColumnWidth(min: 196, ideal: 212, max: 240)
         } detail: {
-            ZStack(alignment: .top) {
+            VStack(spacing: 0) {
+                if !store.feedback.issues.isEmpty {
+                    VStack(spacing: SingeeSpacing.s) {
+                        ForEach(store.feedback.issues) { issue in
+                            SingeeInlineIssue(
+                                issue,
+                                onAction: { action in
+                                    if case .openSettings = action {
+                                        openSettings()
+                                    } else {
+                                        store.handleRecoveryAction(action)
+                                    }
+                                },
+                                onDismiss: {
+                                    store.feedback.resolve(issueID: issue.id)
+                                }
+                            )
+                        }
+                    }
+                    .padding(.horizontal, SingeeSpacing.l)
+                    .padding(.top, SingeeSpacing.s)
+                    .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+                }
+
                 Group {
                     switch store.activeTab {
                     case .record:
@@ -36,20 +60,14 @@ struct MacMainView: View {
                     }
                 }
                 .id(store.activeTab)
-
-                if let message = store.bannerMessage {
-                    MacToastBannerView(
-                        message: message,
-                        isError: store.bannerIsError,
-                        onDismiss: { store.dismissBanner() }
-                    )
-                    .padding(.horizontal, 20)
-                    .padding(.top, 6)
-                    .zIndex(100)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .animation(.snappy(duration: 0.22), value: store.bannerMessage)
+            .animation(
+                reduceMotion ? .easeInOut(duration: 0.15) : .snappy(duration: 0.22),
+                value: store.feedback.issues
+            )
+            .singeeToastHost(store.feedback)
+            .singeeFatalAlertHost(store.feedback)
         }
         .navigationSplitViewStyle(.balanced)
         .frame(minWidth: 960, minHeight: 720)
@@ -104,10 +122,10 @@ struct MacMainView: View {
     // MARK: - Sidebar
 
     private var sidebarContent: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: SingeeSpacing.m) {
             brandHeader
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: SingeeSpacing.xs) {
                 ForEach(MacWorkspaceTab.allCases, id: \.self) { tab in
                     sidebarButton(for: tab)
                 }
@@ -117,58 +135,45 @@ struct MacMainView: View {
 
             sidebarFooter
         }
-        .padding(.horizontal, 10)
-        .padding(.top, 10)
-        .padding(.bottom, 12)
+        .padding(.horizontal, SingeeSpacing.s)
+        .padding(.top, SingeeSpacing.s)
+        .padding(.bottom, SingeeSpacing.m)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
     private var brandHeader: some View {
-        HStack(spacing: 9) {
+        HStack(spacing: SingeeSpacing.s) {
             ZStack {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [
-                                SingeePalette.vocalAccent,
-                                SingeePalette.bgmAccent,
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
+                RoundedRectangle(cornerRadius: SingeeRadius.medium, style: .continuous)
+                    .fill(SingeeColor.brand)
                     .frame(width: 28, height: 28)
 
                 Image(systemName: "waveform")
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.footnote.weight(.bold))
                     .foregroundStyle(.white)
             }
             .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: SingeeSpacing.xxs) {
                 Text("Singee")
-                    .font(.subheadline.weight(.bold))
+                    .singeeTextStyle(.bodyEmphasized)
                     .foregroundStyle(.primary)
 
                 Text(L10n.tr("mac.main.brand_subtitle"))
-                    .font(.caption2)
+                    .singeeTextStyle(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
 
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 6)
+        .padding(.horizontal, SingeeSpacing.xs)
+        .padding(.vertical, SingeeSpacing.xs)
     }
 
     private func sidebarButton(for tab: MacWorkspaceTab) -> some View {
         let isSelected = store.activeTab == tab
         let isHovered = hoveredTab == tab
-        let accent: Color = switch tab {
-        case .record: SingeePalette.vocalAccent
-        case .projects: SingeePalette.bgmAccent
-        }
         let shortcutKey: KeyEquivalent = switch tab {
         case .record: KeyEquivalent("1")
         case .projects: KeyEquivalent("2")
@@ -177,9 +182,9 @@ struct MacMainView: View {
         return Button {
             store.selectTab(tab)
         } label: {
-            HStack(spacing: 8) {
-                RoundedRectangle(cornerRadius: 2, style: .continuous)
-                    .fill(isSelected ? accent : Color.clear)
+            HStack(spacing: SingeeSpacing.s) {
+                RoundedRectangle(cornerRadius: SingeeRadius.small, style: .continuous)
+                    .fill(isSelected ? SingeeColor.brand : Color.clear)
                     .frame(width: 3, height: 16)
                     .accessibilityHidden(true)
 
@@ -187,39 +192,42 @@ struct MacMainView: View {
                     .font(.body.weight(isSelected ? .semibold : .regular))
                     .lineLimit(1)
 
-                Spacer(minLength: 4)
+                Spacer(minLength: SingeeSpacing.xs)
 
                 if tab == .record && store.isRecording {
                     Circle()
-                        .fill(SingeePalette.dangerRed)
+                        .fill(SingeeColor.record)
                         .frame(width: 7, height: 7)
                         .accessibilityHidden(true)
                 }
 
                 if tab == .projects && !store.projects.isEmpty {
                     Text("\(store.projects.count)")
-                        .font(.caption2.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(isSelected ? accent : Color.secondary)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 2)
+                        .singeeTextStyle(.captionEmphasized)
+                        .monospacedDigit()
+                        .foregroundStyle(isSelected ? SingeeColor.brand : Color.secondary)
+                        .padding(.horizontal, SingeeSpacing.s)
+                        .padding(.vertical, SingeeSpacing.xxs)
                         .background(
-                            isSelected ? accent.opacity(0.16) : Color.primary.opacity(0.08),
+                            isSelected
+                                ? SingeeColor.brand.opacity(SingeeOpacity.muted)
+                                : Color.primary.opacity(SingeeOpacity.subtle),
                             in: Capsule()
                         )
                         .accessibilityHidden(true)
                 }
             }
-            .foregroundStyle(isSelected ? accent : Color.primary)
-            .padding(.leading, 6)
-            .padding(.trailing, 10)
-            .padding(.vertical, 7)
+            .foregroundStyle(isSelected ? SingeeColor.brand : Color.primary)
+            .padding(.leading, SingeeSpacing.xs)
+            .padding(.trailing, SingeeSpacing.m)
+            .padding(.vertical, SingeeSpacing.s)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                RoundedRectangle(cornerRadius: SingeeRadius.medium, style: .continuous)
                     .fill(
                         isSelected
-                            ? accent.opacity(colorScheme == .dark ? 0.18 : 0.12)
-                            : (isHovered ? Color.primary.opacity(0.06) : Color.clear)
+                            ? SingeeColor.brand.opacity(SingeeOpacity.muted)
+                            : (isHovered ? Color.primary.opacity(SingeeOpacity.subtle) : Color.clear)
                     )
             )
             .contentShape(Rectangle())
@@ -245,108 +253,60 @@ struct MacMainView: View {
         let (dotColor, latencyText): (Color, String) = if ms <= 0 {
             (.secondary, L10n.tr("mac.latency.pending"))
         } else if isBluetooth {
-            (SingeePalette.warnAmber, L10n.fmt("mac.sidebar.latency.bluetooth", msText))
+            (SingeeColor.warning, L10n.fmt("mac.sidebar.latency.bluetooth", msText))
         } else if ms <= 12 {
-            (SingeePalette.okGreen, L10n.fmt("mac.sidebar.latency.ultra_low", msText))
+            (SingeeColor.success, L10n.fmt("mac.sidebar.latency.ultra_low", msText))
         } else if ms <= 25 {
-            (SingeePalette.bgmAccent, L10n.fmt("mac.sidebar.latency.good", msText))
+            (SingeeColor.brand, L10n.fmt("mac.sidebar.latency.good", msText))
         } else {
-            (SingeePalette.warnAmber, L10n.fmt("mac.sidebar.latency.high", msText))
+            (SingeeColor.warning, L10n.fmt("mac.sidebar.latency.high", msText))
         }
 
-        return HStack(spacing: 6) {
-            HStack(spacing: 6) {
+        return HStack(spacing: SingeeSpacing.s) {
+            HStack(spacing: SingeeSpacing.xs) {
                 Circle()
                     .fill(dotColor)
                     .frame(width: 7, height: 7)
+                    .accessibilityHidden(true)
                 Text(latencyText)
-                    .font(.caption2.weight(.medium).monospacedDigit())
+                    .singeeTextStyle(.caption)
+                    .monospacedDigit()
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                 Spacer(minLength: 0)
             }
-            .studioInset(cornerRadius: 10, padding: 9)
+            .padding(SingeeSpacing.s)
+            .background(
+                Color.primary.opacity(SingeeOpacity.subtle),
+                in: RoundedRectangle(cornerRadius: SingeeRadius.medium, style: .continuous)
+            )
 
             SettingsLink {
                 ZStack(alignment: .topTrailing) {
                     Image(systemName: "gearshape")
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.footnote.weight(.medium))
                         .foregroundStyle(.secondary)
                         .frame(width: 18, height: 18)
 
                     if store.pendingLicensePackCount > 0 {
                         Circle()
-                            .fill(SingeePalette.warnAmber)
+                            .fill(SingeeColor.warning)
                             .frame(width: 6, height: 6)
                             .offset(x: 3, y: -2)
+                            .accessibilityHidden(true)
                     }
                 }
-                .studioInset(cornerRadius: 10, padding: 8)
+                .padding(SingeeSpacing.s)
+                .background(
+                    Color.primary.opacity(SingeeOpacity.subtle),
+                    in: RoundedRectangle(cornerRadius: SingeeRadius.medium, style: .continuous)
+                )
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help(L10n.tr("mac.tab.settings"))
             .accessibilityLabel(L10n.tr("mac.tab.settings"))
             .accessibilityIdentifier("btn-open-settings")
-        }
-    }
-}
-
-/// Studio-styled floating status toast overlaying the detail workspace so banners never shift layout.
-private struct MacToastBannerView: View {
-    let message: String
-    let isError: Bool
-    let onDismiss: () -> Void
-
-    @Environment(\.colorScheme) private var colorScheme
-
-    private var statusColor: Color {
-        isError ? SingeePalette.dangerRed : SingeePalette.okGreen
-    }
-
-    var body: some View {
-        HStack(alignment: .center, spacing: 10) {
-            Image(systemName: isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
-                .foregroundStyle(statusColor)
-                .font(.subheadline.weight(.semibold))
-
-            Text(message)
-                .font(.callout.weight(.medium))
-                .foregroundStyle(.primary)
-                .lineLimit(2)
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-            Button(action: onDismiss) {
-                Image(systemName: "xmark")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 26, height: 26)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help(L10n.tr("mac.toast.dismiss"))
-            .accessibilityLabel(L10n.tr("mac.toast.dismiss"))
-        }
-        .padding(.leading, 14)
-        .padding(.trailing, 8)
-        .padding(.vertical, 6)
-        .frame(maxWidth: 460)
-        .background(
-            SingeePalette.cardBackground(colorScheme),
-            in: Capsule()
-        )
-        .overlay(
-            Capsule()
-                .strokeBorder(statusColor.opacity(colorScheme == .dark ? 0.55 : 0.36), lineWidth: 1)
-        )
-        .shadow(
-            color: Color.black.opacity(colorScheme == .dark ? 0.42 : 0.12),
-            radius: 10,
-            y: 4
-        )
-        .contentShape(Capsule())
-        .onTapGesture {
-            onDismiss()
         }
     }
 }

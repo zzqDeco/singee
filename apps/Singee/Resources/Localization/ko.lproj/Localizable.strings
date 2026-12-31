@@ -469,6 +469,10 @@
 "mac.err.stem_file_load_failed_reason" = "AI 원곡 보컬 제거는 완료되었으나 순수 반주 로드에 실패했습니다: {0}";
 "mac.err.stop_recording_before_monitor_off" = "모니터링을 끄기 전에 먼저 녹음을 중지하세요.";
 "mac.err.tap_target_locked_while_recording" = "녹음 중에는 반주 소스를 변경할 수 없습니다. 먼저 녹음을 중지하세요.";
+/* ui/feedback-nav */
+"feedback.fatal.recording_interrupted_detail" = "녹음이 예기치 않게 중지되었습니다. 지금까지 녹음된 오디오는 저장되었습니다.";
+"feedback.fatal.recording_save_failed_detail" = "저장 공간을 확인한 뒤 다시 저장해 보세요.";
+"feedback.fatal.recording_write_error_detail" = "일부 오디오 데이터를 디스크에 쓰지 못했습니다. 저장된 테이크를 확인하세요.";
 "mac.export.format.m4a" = "M4A (AAC · 공유 권장)";
 "mac.export.format.wav" = "WAV (48 kHz 무손실)";
 "mac.export.notice_summary" = "내보내기 완료 · {0} · {1} · {2} kHz · 피크 {3}";

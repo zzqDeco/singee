@@ -7,6 +7,7 @@ import Foundation
 import Observation
 import SingeeApple
 import SingeeCore
+import UIKit
 import UniformTypeIdentifiers
 
 /// Top-level iOS 27 navigation tabs.
@@ -141,7 +142,7 @@ final class IOSSessionStore {
     @ObservationIgnored private var alignmentDebounceTask: Task<Void, Never>?
     @ObservationIgnored private var alignmentPolishRefreshTask: Task<Void, Never>?
     @ObservationIgnored private var mixSaveDebounceTask: Task<Void, Never>?
-    @ObservationIgnored private var bannerAutoDismissTask: Task<Void, Never>?
+    @ObservationIgnored private var recoveryRetryHandlers: [String: () -> Void] = [:]
     @ObservationIgnored private var stemTask: Task<Void, Never>?
     @ObservationIgnored private var echoTask: Task<Void, Never>?
     @ObservationIgnored private var polishDebounceTask: Task<Void, Never>?
@@ -169,11 +170,30 @@ final class IOSSessionStore {
 
     // MARK: - Navigation & Banners
 
+    private enum FeedbackIssueID {
+        static let micPermission = "mic_permission_denied"
+        static let screenCapturePermission = "screen_capture_permission_denied"
+        static let audioDevice = "audio_device_issue"
+        static let modelPackMissing = "model_pack_missing"
+        static let exportFailed = "export_failed"
+        static let recordingSaveFailed = "recording_save_failed"
+        static let generalError = "general_error"
+    }
+
     var activeTab: IOSWorkspaceTab = .record
     var projectEditorPath: [String] = []
     var isAutoAligning = false
-    var bannerMessage: String?
-    var bannerIsError = false
+    let feedback = SingeeFeedbackCenter()
+
+    @available(*, deprecated, message: "Use feedback.toast / feedback.issues / feedback.fatal")
+    var bannerMessage: String? {
+        feedback.issues.last?.title ?? feedback.toast?.message
+    }
+
+    @available(*, deprecated, message: "Use feedback.toast / feedback.issues / feedback.fatal")
+    var bannerIsError: Bool {
+        !feedback.issues.isEmpty
+    }
     var isFinishingRecording = false
     var isLoadingAccompaniment = false
     var lastExportNotice: String?
@@ -647,11 +667,38 @@ final class IOSSessionStore {
         }
     }
 
+    @available(*, deprecated, message: "Use feedback.resolve(issueID:) or feedback.show(_:)")
     func dismissBanner() {
-        bannerAutoDismissTask?.cancel()
-        bannerAutoDismissTask = nil
-        bannerMessage = nil
-        bannerIsError = false
+        for issue in feedback.issues {
+            feedback.resolve(issueID: issue.id)
+        }
+    }
+
+    func handleRecoveryAction(_ action: SingeeRecoveryAction) {
+        switch action {
+        case .openSettings:
+            selectTab(.settings)
+        case .openSystemPrivacy:
+            if let url = URL(string: UIApplication.openSettingsURLString) {
+                UIApplication.shared.open(url)
+            }
+        case .downloadModelPack:
+            feedback.resolve(issueID: FeedbackIssueID.modelPackMissing)
+            openModelPackSheet()
+        case let .retry(token):
+            let handler = recoveryRetryHandlers.removeValue(forKey: token)
+            handler?()
+        case .reconnectAudioDevice:
+            feedback.resolve(issueID: FeedbackIssueID.audioDevice)
+            refreshHealth()
+            telemetry = engine.telemetry()
+        }
+    }
+
+    private func registerRetryHandler(_ handler: @escaping () -> Void) -> String {
+        let token = UUID().uuidString
+        recoveryRetryHandlers[token] = handler
+        return token
     }
 
     /// Re-localizes stored idle UI messages immediately when the user switches display language.
@@ -750,7 +797,14 @@ final class IOSSessionStore {
                         await self.stopRecording()
                         self.setInfo(L10n.tr("ios.broadcast.stopped_saved"))
                     } else if let errorMessage, !errorMessage.isEmpty {
-                        self.setError(L10n.tr("ios.broadcast.failed_or_disconnected"))
+                        self.feedback.raise(
+                            SingeeIssue(
+                                id: FeedbackIssueID.screenCapturePermission,
+                                severity: .error,
+                                title: L10n.tr("ios.broadcast.failed_or_disconnected"),
+                                recovery: .openSystemPrivacy(.screenCapture)
+                            )
+                        )
                     } else if wasActive {
                         self.setInfo(L10n.tr("ios.broadcast.stopped"))
                     }
@@ -763,7 +817,13 @@ final class IOSSessionStore {
                     guard let self else { return }
                     if self.isRecording {
                         await self.stopRecording()
-                        self.setInfo(L10n.tr("ios.record.interrupted_saved"))
+                        self.feedback.presentFatal(
+                            SingeeFatalAlert(
+                                id: "recording_interrupted",
+                                title: L10n.tr("ios.record.interrupted_saved"),
+                                message: L10n.tr("feedback.fatal.recording_interrupted_detail")
+                            )
+                        )
                     } else {
                         self.stopTelemetryLoop()
                         self.telemetry = self.engine.telemetry()
@@ -817,9 +877,16 @@ final class IOSSessionStore {
             isSystemBroadcastActive = engine.isSystemBroadcastActive()
             refreshHealth()
             telemetry = engine.telemetry()
-            dismissBanner()
+            feedback.resolve(issueID: FeedbackIssueID.audioDevice)
         } catch {
-            setError(Self.describeEngineError(error))
+            feedback.raise(
+                SingeeIssue(
+                    id: FeedbackIssueID.audioDevice,
+                    severity: .error,
+                    title: Self.describeEngineError(error),
+                    recovery: .reconnectAudioDevice
+                )
+            )
         }
     }
 
@@ -834,9 +901,16 @@ final class IOSSessionStore {
         guard selectedMode == .replaykitBroadcast else { return }
         do {
             try engine.presentSystemBroadcastPicker()
-            dismissBanner()
+            feedback.resolve(issueID: FeedbackIssueID.screenCapturePermission)
         } catch {
-            setError(Self.describeEngineError(error))
+            feedback.raise(
+                SingeeIssue(
+                    id: FeedbackIssueID.screenCapturePermission,
+                    severity: .error,
+                    title: Self.describeEngineError(error),
+                    recovery: .openSystemPrivacy(.screenCapture)
+                )
+            )
         }
     }
 
@@ -895,7 +969,7 @@ final class IOSSessionStore {
             if selectedMode != .filePlayback && availableModes.contains(.filePlayback) {
                 switchMode(.filePlayback)
             }
-            if !bannerIsError {
+            if feedback.issues.isEmpty {
                 setInfo(L10n.fmt("ios.record.bgm_loaded", url.lastPathComponent, Self.formatDuration(seconds: durationSec)))
             }
         } catch let error as IOSAudioEngineError {
@@ -937,7 +1011,7 @@ final class IOSSessionStore {
             if selectedMode != .filePlayback && availableModes.contains(.filePlayback) {
                 switchMode(.filePlayback)
             }
-            if !bannerIsError {
+            if feedback.issues.isEmpty {
                 setInfo(L10n.fmt("ios.info.demo_loaded", Self.formatDuration(seconds: durationSec)))
             }
         } catch let error as IOSAudioEngineError {
@@ -1021,7 +1095,14 @@ final class IOSSessionStore {
 
         let granted = await engine.requestMicrophoneAccess()
         guard granted else {
-            setError(L10n.tr("ios.error.mic_permission_denied"))
+            feedback.raise(
+                SingeeIssue(
+                    id: FeedbackIssueID.micPermission,
+                    severity: .error,
+                    title: L10n.tr("ios.error.mic_permission_denied"),
+                    recovery: .openSystemPrivacy(.microphone)
+                )
+            )
             return
         }
 
@@ -1033,7 +1114,8 @@ final class IOSSessionStore {
             telemetry = engine.telemetry()
             isSystemBroadcastActive = telemetry.isSystemBroadcastActive
             startTelemetryLoop()
-            dismissBanner()
+            feedback.resolve(issueID: FeedbackIssueID.micPermission)
+            feedback.resolve(issueID: FeedbackIssueID.audioDevice)
         } catch {
             setError(Self.describeEngineError(error))
         }
@@ -1064,16 +1146,31 @@ final class IOSSessionStore {
             }
             let granted = await engine.requestMicrophoneAccess()
             guard granted else {
-                setError(L10n.tr("ios.error.mic_permission_denied"))
+                feedback.raise(
+                    SingeeIssue(
+                        id: FeedbackIssueID.micPermission,
+                        severity: .error,
+                        title: L10n.tr("ios.error.mic_permission_denied"),
+                        recovery: .openSystemPrivacy(.microphone)
+                    )
+                )
                 return
             }
             pendingStartRecordingAfterBroadcast = true
             do {
                 try engine.presentSystemBroadcastPicker()
-                dismissBanner()
+                feedback.resolve(issueID: FeedbackIssueID.micPermission)
+                feedback.resolve(issueID: FeedbackIssueID.screenCapturePermission)
             } catch {
                 pendingStartRecordingAfterBroadcast = false
-                setError(Self.describeEngineError(error))
+                feedback.raise(
+                    SingeeIssue(
+                        id: FeedbackIssueID.screenCapturePermission,
+                        severity: .error,
+                        title: Self.describeEngineError(error),
+                        recovery: .openSystemPrivacy(.screenCapture)
+                    )
+                )
             }
             return
         }
@@ -1087,7 +1184,14 @@ final class IOSSessionStore {
 
         let granted = await engine.requestMicrophoneAccess()
         guard granted else {
-            setError(L10n.tr("ios.error.mic_permission_denied"))
+            feedback.raise(
+                SingeeIssue(
+                    id: FeedbackIssueID.micPermission,
+                    severity: .error,
+                    title: L10n.tr("ios.error.mic_permission_denied"),
+                    recovery: .openSystemPrivacy(.microphone)
+                )
+            )
             return
         }
 
@@ -1141,7 +1245,8 @@ final class IOSSessionStore {
             activeRecorderSink = sink
             telemetry = engine.telemetry()
             startTelemetryLoop()
-            dismissBanner()
+            feedback.resolve(issueID: FeedbackIssueID.micPermission)
+            feedback.resolve(issueID: FeedbackIssueID.audioDevice)
         } catch {
             sink.cancel()
             if startedMonitoringNow { engine.stopMonitoring() }
@@ -1176,16 +1281,34 @@ final class IOSSessionStore {
             activeTab = .projects
             projectEditorPath = [summary.projectId]
             if sink.hadWriteError {
-                setError(L10n.tr("ios.record.saved_with_write_warning"))
+                feedback.presentFatal(
+                    SingeeFatalAlert(
+                        id: "recording_write_error",
+                        title: L10n.tr("ios.record.saved_with_write_warning"),
+                        message: L10n.tr("feedback.fatal.recording_write_error_detail")
+                    )
+                )
             } else if !metrics.hasBgm {
-                setInfo(L10n.tr("ios.record.saved_dry_vocal"))
+                setInfo(L10n.tr("ios.record.saved_dry_vocal"), kind: .success)
             } else {
-                setInfo(L10n.fmt("ios.record.saved_split_track", Self.formatSignedMs(summary.alignmentOffsetMs)))
+                setInfo(L10n.fmt("ios.record.saved_split_track", Self.formatSignedMs(summary.alignmentOffsetMs)), kind: .success)
             }
         } catch let error as SingeeCore.BridgeError {
-            setError(L10n.fmt("ios.error.save_recording_detail", Self.describeBridgeError(error)))
+            feedback.presentFatal(
+                SingeeFatalAlert(
+                    id: FeedbackIssueID.recordingSaveFailed,
+                    title: L10n.fmt("ios.error.save_recording_detail", Self.describeBridgeError(error)),
+                    message: L10n.tr("feedback.fatal.recording_save_failed_detail")
+                )
+            )
         } catch {
-            setError(L10n.tr("ios.error.save_recording_failed"))
+            feedback.presentFatal(
+                SingeeFatalAlert(
+                    id: FeedbackIssueID.recordingSaveFailed,
+                    title: L10n.tr("ios.error.save_recording_failed"),
+                    message: L10n.tr("feedback.fatal.recording_save_failed_detail")
+                )
+            )
         }
     }
 
@@ -2048,11 +2171,36 @@ final class IOSSessionStore {
                 peakLinear: result.peakLinear
             )
             lastExportedFileURL = destinationURL
-            setInfo(L10n.tr("ios.export.completed_banner"))
+            feedback.resolve(issueID: FeedbackIssueID.exportFailed)
+            setInfo(L10n.tr("ios.export.completed_banner"), kind: .success)
         } catch let error as SingeeCore.BridgeError {
-            setError(L10n.fmt("ios.error.export_detail", Self.describeBridgeError(error)))
+            let token = registerRetryHandler { [weak self] in
+                Task { @MainActor [weak self] in
+                    await self?.exportSelectedProject(format: format)
+                }
+            }
+            feedback.raise(
+                SingeeIssue(
+                    id: FeedbackIssueID.exportFailed,
+                    severity: .error,
+                    title: L10n.fmt("ios.error.export_detail", Self.describeBridgeError(error)),
+                    recovery: .retry(token: token)
+                )
+            )
         } catch {
-            setError(L10n.tr("ios.error.export_failed"))
+            let token = registerRetryHandler { [weak self] in
+                Task { @MainActor [weak self] in
+                    await self?.exportSelectedProject(format: format)
+                }
+            }
+            feedback.raise(
+                SingeeIssue(
+                    id: FeedbackIssueID.exportFailed,
+                    severity: .error,
+                    title: L10n.tr("ios.error.export_failed"),
+                    recovery: .retry(token: token)
+                )
+            )
         }
     }
 
@@ -2280,6 +2428,7 @@ final class IOSSessionStore {
     }
 
     func openModelPackSheet(pendingAction: IOSPendingAIAction? = nil) {
+        feedback.resolve(issueID: FeedbackIssueID.modelPackMissing)
         refreshModelPackState()
         self.pendingAIAction = pendingAction
         modelPackErrorMessage = nil
@@ -3737,28 +3886,18 @@ final class IOSSessionStore {
         return formatter.string(from: Date())
     }
 
-    private func setInfo(_ message: String) {
-        bannerAutoDismissTask?.cancel()
-        bannerMessage = message
-        bannerIsError = false
-        scheduleBannerAutoDismiss(delayMs: 3_200)
+    private func setInfo(_ message: String, kind: SingeeToast.Kind = .info) {
+        feedback.show(SingeeToast(message: message, kind: kind))
     }
 
     private func setError(_ message: String) {
-        bannerAutoDismissTask?.cancel()
-        bannerMessage = message
-        bannerIsError = true
-        scheduleBannerAutoDismiss(delayMs: 5_500)
-    }
-
-    private func scheduleBannerAutoDismiss(delayMs: Int) {
-        bannerAutoDismissTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .milliseconds(delayMs))
-            guard !Task.isCancelled, let self else { return }
-            self.bannerAutoDismissTask = nil
-            self.bannerMessage = nil
-            self.bannerIsError = false
-        }
+        feedback.raise(
+            SingeeIssue(
+                id: FeedbackIssueID.generalError,
+                severity: .error,
+                title: message
+            )
+        )
     }
 
     private static func clamp(_ value: Double, min lower: Double, max upper: Double) -> Double {

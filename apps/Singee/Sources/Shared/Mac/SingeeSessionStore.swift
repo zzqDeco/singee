@@ -192,7 +192,7 @@ final class SingeeSessionStore {
     @ObservationIgnored private var alignmentDebounceTask: Task<Void, Never>?
     @ObservationIgnored private var alignmentPolishRefreshTask: Task<Void, Never>?
     @ObservationIgnored private var mixSaveDebounceTask: Task<Void, Never>?
-    @ObservationIgnored private var bannerAutoDismissTask: Task<Void, Never>?
+    @ObservationIgnored private var recoveryRetryHandlers: [String: () -> Void] = [:]
     @ObservationIgnored private var stemTask: Task<Void, Never>?
     @ObservationIgnored private var echoTask: Task<Void, Never>?
     @ObservationIgnored private var polishDebounceTask: Task<Void, Never>?
@@ -231,9 +231,28 @@ final class SingeeSessionStore {
         let peakLinear: Float
     }
 
+    private enum FeedbackIssueID {
+        static let micPermission = "mic_permission_denied"
+        static let audioDevice = "audio_device_issue"
+        static let modeSwitch = "mode_switch_failed"
+        static let modelPackMissing = "model_pack_missing"
+        static let exportFailed = "export_failed"
+        static let recordingSaveFailed = "recording_save_failed"
+        static let generalError = "general_error"
+    }
+
     var activeTab: MacWorkspaceTab = .record
-    var bannerMessage: String?
-    var bannerIsError = false
+    let feedback = SingeeFeedbackCenter()
+
+    @available(*, deprecated, message: "Use feedback.toast / feedback.issues / feedback.fatal")
+    var bannerMessage: String? {
+        feedback.issues.last?.title ?? feedback.toast?.message
+    }
+
+    @available(*, deprecated, message: "Use feedback.toast / feedback.issues / feedback.fatal")
+    var bannerIsError: Bool {
+        !feedback.issues.isEmpty
+    }
     var isFinishingRecording = false
     private var lastExportRecord: LastExportRecord?
     var lastExportedURL: URL?
@@ -871,11 +890,50 @@ final class SingeeSessionStore {
         }
     }
 
+    @available(*, deprecated, message: "Use feedback.resolve(issueID:) or feedback.show(_:)")
     func dismissBanner() {
-        bannerAutoDismissTask?.cancel()
-        bannerAutoDismissTask = nil
-        bannerMessage = nil
-        bannerIsError = false
+        clearActiveIssues()
+    }
+
+    func handleRecoveryAction(_ action: SingeeRecoveryAction) {
+        switch action {
+        case .openSettings:
+            break
+        case let .openSystemPrivacy(pane):
+            let urlString: String = switch pane {
+            case .microphone:
+                "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone"
+            case .screenCapture:
+                "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
+            case .audioCapture:
+                "x-apple.systempreferences:com.apple.preference.security?Privacy_AudioCapture"
+            }
+            if let url = URL(string: urlString) {
+                NSWorkspace.shared.open(url)
+            }
+        case let .downloadModelPack(id):
+            feedback.resolve(issueID: FeedbackIssueID.modelPackMissing)
+            openModelPackSheet(packID: id)
+        case let .retry(token):
+            let handler = recoveryRetryHandlers.removeValue(forKey: token)
+            handler?()
+        case .reconnectAudioDevice:
+            feedback.resolve(issueID: FeedbackIssueID.audioDevice)
+            refreshDevices()
+            applyHealthSnapshot(engine.healthSnapshot())
+        }
+    }
+
+    private func registerRetryHandler(_ handler: @escaping () -> Void) -> String {
+        let token = UUID().uuidString
+        recoveryRetryHandlers[token] = handler
+        return token
+    }
+
+    private func clearActiveIssues() {
+        for issue in feedback.issues {
+            feedback.resolve(issueID: issue.id)
+        }
     }
 
     func refreshLocalizedIdleStrings() {
@@ -888,8 +946,8 @@ final class SingeeSessionStore {
         if !isCalibratingSpeaker {
             speakerCalibrationStatusText = ""
         }
-        if bannerMessage != nil {
-            dismissBanner()
+        if !feedback.issues.isEmpty {
+            clearActiveIssues()
         }
     }
 
@@ -1006,9 +1064,16 @@ final class SingeeSessionStore {
             applyHealthSnapshot(engine.healthSnapshot())
             telemetry = engine.telemetry()
             refreshActiveAcousticProfile()
-            dismissBanner()
+            feedback.resolve(issueID: FeedbackIssueID.audioDevice)
         } catch {
-            setError(Self.describeEngineError(error))
+            feedback.raise(
+                SingeeIssue(
+                    id: FeedbackIssueID.audioDevice,
+                    severity: .error,
+                    title: Self.describeEngineError(error),
+                    recovery: .reconnectAudioDevice
+                )
+            )
         }
     }
 
@@ -1034,9 +1099,16 @@ final class SingeeSessionStore {
             applyHealthSnapshot(engine.healthSnapshot())
             telemetry = engine.telemetry()
             refreshActiveAcousticProfile()
-            dismissBanner()
+            feedback.resolve(issueID: FeedbackIssueID.audioDevice)
         } catch {
-            setError(Self.describeEngineError(error))
+            feedback.raise(
+                SingeeIssue(
+                    id: FeedbackIssueID.audioDevice,
+                    severity: .error,
+                    title: Self.describeEngineError(error),
+                    recovery: .reconnectAudioDevice
+                )
+            )
         }
     }
 
@@ -1096,7 +1168,7 @@ final class SingeeSessionStore {
             tapTarget = target
             applyHealthSnapshot(engine.healthSnapshot())
             telemetry = engine.telemetry()
-            dismissBanner()
+            feedback.resolve(issueID: FeedbackIssueID.modeSwitch)
         } catch where !isMonitoring && mode == .systemManagedMix
             && error == .tapSafety(.selfProcessObjectUnavailable)
         {
@@ -1104,7 +1176,19 @@ final class SingeeSessionStore {
             tapTarget = target
             setInfo(L10n.tr("mac.info.managed_mix_deferred"))
         } catch {
-            setError(Self.describeEngineError(error))
+            let recovery: SingeeRecoveryAction = if case .tapSafety(.permissionDeniedOrSilent) = error {
+                .openSystemPrivacy(.audioCapture)
+            } else {
+                .reconnectAudioDevice
+            }
+            feedback.raise(
+                SingeeIssue(
+                    id: FeedbackIssueID.modeSwitch,
+                    severity: .error,
+                    title: Self.describeEngineError(error),
+                    recovery: recovery
+                )
+            )
         }
     }
 
@@ -1142,7 +1226,7 @@ final class SingeeSessionStore {
             loadedFileName = url.lastPathComponent
             loadedFileDurationSec = durationSec
             applyModeAndTarget(mode: .filePlayback, target: tapTarget)
-            if !bannerIsError {
+            if feedback.issues.isEmpty {
                 setInfo(L10n.fmt("mac.info.file_loaded", Self.formatDuration(seconds: durationSec)))
             }
         } catch {
@@ -1182,7 +1266,7 @@ final class SingeeSessionStore {
                 self.loadedFileName = DemoAccompanimentGenerator.displayName
                 self.loadedFileDurationSec = durationSec
                 self.applyModeAndTarget(mode: .filePlayback, target: self.tapTarget)
-                if !self.bannerIsError {
+                if self.feedback.issues.isEmpty {
                     self.setInfo(L10n.fmt("mac.info.demo_loaded", Self.formatDuration(seconds: durationSec)))
                 }
             } catch is CancellationError {
@@ -1300,7 +1384,14 @@ final class SingeeSessionStore {
 
         let granted = await engine.requestMicrophoneAccess()
         guard granted else {
-            setError(L10n.tr("mac.err.mic_permission_denied"))
+            feedback.raise(
+                SingeeIssue(
+                    id: FeedbackIssueID.micPermission,
+                    severity: .error,
+                    title: L10n.tr("mac.err.mic_permission_denied"),
+                    recovery: .openSystemPrivacy(.microphone)
+                )
+            )
             return
         }
 
@@ -1313,7 +1404,8 @@ final class SingeeSessionStore {
             applyMonitorSettingsToEngine()
             telemetry = engine.telemetry()
             startTelemetryLoop()
-            dismissBanner()
+            feedback.resolve(issueID: FeedbackIssueID.micPermission)
+            feedback.resolve(issueID: FeedbackIssueID.audioDevice)
         } catch {
             setError(Self.describeEngineError(error))
         }
@@ -1347,7 +1439,14 @@ final class SingeeSessionStore {
 
         let granted = await engine.requestMicrophoneAccess()
         guard granted else {
-            setError(L10n.tr("mac.err.mic_permission_denied"))
+            feedback.raise(
+                SingeeIssue(
+                    id: FeedbackIssueID.micPermission,
+                    severity: .error,
+                    title: L10n.tr("mac.err.mic_permission_denied"),
+                    recovery: .openSystemPrivacy(.microphone)
+                )
+            )
             return
         }
 
@@ -1400,7 +1499,8 @@ final class SingeeSessionStore {
             telemetry = engine.telemetry()
             resetWaveforms()
             startTelemetryLoop()
-            dismissBanner()
+            feedback.resolve(issueID: FeedbackIssueID.micPermission)
+            feedback.resolve(issueID: FeedbackIssueID.audioDevice)
         } catch {
             sink.cancel()
             if startedMonitoringNow { engine.stopMonitoring() }
@@ -1439,16 +1539,34 @@ final class SingeeSessionStore {
             reloadProjects(selecting: summary.projectId)
             activeTab = .projects
             if sink.hadWriteError {
-                setError(L10n.tr("mac.err.recording_saved_with_write_error"))
+                feedback.presentFatal(
+                    SingeeFatalAlert(
+                        id: "recording_write_error",
+                        title: L10n.tr("mac.err.recording_saved_with_write_error"),
+                        message: L10n.tr("feedback.fatal.recording_write_error_detail")
+                    )
+                )
             } else if !timing.hasBgm {
-                setInfo(L10n.tr("mac.info.recording_saved_vocal_only"))
+                setInfo(L10n.tr("mac.info.recording_saved_vocal_only"), kind: .success)
             } else {
-                setInfo(L10n.fmt("mac.info.recording_saved_aligned", Self.formatSignedMs(summary.alignmentOffsetMs)))
+                setInfo(L10n.fmt("mac.info.recording_saved_aligned", Self.formatSignedMs(summary.alignmentOffsetMs)), kind: .success)
             }
         } catch let error as SingeeCore.BridgeError {
-            setError(L10n.fmt("mac.err.recording_save_failed_reason", Self.describeBridgeError(error)))
+            feedback.presentFatal(
+                SingeeFatalAlert(
+                    id: FeedbackIssueID.recordingSaveFailed,
+                    title: L10n.fmt("mac.err.recording_save_failed_reason", Self.describeBridgeError(error)),
+                    message: L10n.tr("feedback.fatal.recording_save_failed_detail")
+                )
+            )
         } catch {
-            setError(L10n.tr("mac.err.recording_save_failed"))
+            feedback.presentFatal(
+                SingeeFatalAlert(
+                    id: FeedbackIssueID.recordingSaveFailed,
+                    title: L10n.tr("mac.err.recording_save_failed"),
+                    message: L10n.tr("feedback.fatal.recording_save_failed_detail")
+                )
+            )
         }
     }
 
@@ -2141,11 +2259,36 @@ final class SingeeSessionStore {
                 peakLinear: result.peakLinear
             )
             lastExportedURL = destinationURL
-            setInfo(L10n.tr("mac.info.export_success"))
+            feedback.resolve(issueID: FeedbackIssueID.exportFailed)
+            setInfo(L10n.tr("mac.info.export_success"), kind: .success)
         } catch let error as SingeeCore.BridgeError {
-            setError(L10n.fmt("mac.err.export_failed_reason", Self.describeBridgeError(error)))
+            let token = registerRetryHandler { [weak self] in
+                Task { @MainActor [weak self] in
+                    await self?.exportSelectedProject(format: format)
+                }
+            }
+            feedback.raise(
+                SingeeIssue(
+                    id: FeedbackIssueID.exportFailed,
+                    severity: .error,
+                    title: L10n.fmt("mac.err.export_failed_reason", Self.describeBridgeError(error)),
+                    recovery: .retry(token: token)
+                )
+            )
         } catch {
-            setError(L10n.tr("mac.err.export_failed"))
+            let token = registerRetryHandler { [weak self] in
+                Task { @MainActor [weak self] in
+                    await self?.exportSelectedProject(format: format)
+                }
+            }
+            feedback.raise(
+                SingeeIssue(
+                    id: FeedbackIssueID.exportFailed,
+                    severity: .error,
+                    title: L10n.tr("mac.err.export_failed"),
+                    recovery: .retry(token: token)
+                )
+            )
         }
     }
 
@@ -2395,6 +2538,7 @@ final class SingeeSessionStore {
     }
 
     func openModelPackSheet(packID: String? = nil, pendingAction: PendingAIAction? = nil) {
+        feedback.resolve(issueID: FeedbackIssueID.modelPackMissing)
         refreshModelPackState()
         if let packID {
             activeModelSheetPackID = packID
@@ -4251,24 +4395,18 @@ final class SingeeSessionStore {
         return formatter.string(from: Date())
     }
 
-    private func setInfo(_ message: String) {
-        bannerAutoDismissTask?.cancel()
-        bannerMessage = message
-        bannerIsError = false
-        bannerAutoDismissTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .milliseconds(4_000))
-            guard !Task.isCancelled, let self else { return }
-            self.bannerAutoDismissTask = nil
-            self.bannerMessage = nil
-            self.bannerIsError = false
-        }
+    private func setInfo(_ message: String, kind: SingeeToast.Kind = .info) {
+        feedback.show(SingeeToast(message: message, kind: kind))
     }
 
     private func setError(_ message: String) {
-        bannerAutoDismissTask?.cancel()
-        bannerAutoDismissTask = nil
-        bannerMessage = message
-        bannerIsError = true
+        feedback.raise(
+            SingeeIssue(
+                id: FeedbackIssueID.generalError,
+                severity: .error,
+                title: message
+            )
+        )
     }
 
     private static func clamp(_ value: Double, min lower: Double, max upper: Double) -> Double {

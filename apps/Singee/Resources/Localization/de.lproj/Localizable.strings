@@ -469,6 +469,10 @@
 "mac.err.stem_file_load_failed_reason" = "KI-Gesangsentfernung abgeschlossen, aber das Laden des Instrumentals schlug fehl: {0}";
 "mac.err.stop_recording_before_monitor_off" = "Stoppen Sie die Aufnahme, bevor Sie das Monitoring beenden.";
 "mac.err.tap_target_locked_while_recording" = "Die Begleitungsquelle kann während der Aufnahme nicht geändert werden. Stoppen Sie zuerst die Aufnahme.";
+/* ui/feedback-nav */
+"feedback.fatal.recording_interrupted_detail" = "Die Aufnahme wurde unerwartet gestoppt. Bereits erfasstes Audio wurde gespeichert.";
+"feedback.fatal.recording_save_failed_detail" = "Prüfen Sie den freien Speicherplatz und versuchen Sie erneut zu speichern.";
+"feedback.fatal.recording_write_error_detail" = "Einige Audiodaten konnten nicht geschrieben werden. Prüfen Sie die gespeicherte Aufnahme.";
 "mac.export.format.m4a" = "M4A (AAC · Teilen)";
 "mac.export.format.wav" = "WAV (48 kHz Lossless)";
 "mac.export.notice_summary" = "Exportiert · {0} · {1} · {2} kHz · Peak {3}";

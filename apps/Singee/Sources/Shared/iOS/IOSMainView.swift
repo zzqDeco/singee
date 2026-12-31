@@ -7,10 +7,11 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// Root touch-first iOS 27 workspace with native tabs for recording and project studio,
-/// system/light/studio-dark appearance support, top status toast, and modal sheets.
+/// system/light/studio-dark appearance support, D9 feedback hosts, and modal sheets.
 struct IOSMainView: View {
     @State private var store = IOSSessionStore()
     @State private var localeController = SingeeLocaleController.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(SingeeAppearanceMode.storageKey)
     private var appearanceRaw: String = SingeeAppearanceMode.system.rawValue
 
@@ -26,36 +27,47 @@ struct IOSMainView: View {
     }
 
     var body: some View {
-        ZStack(alignment: .top) {
-            TabView(selection: activeTabBinding) {
-                Tab(IOSWorkspaceTab.record.title, systemImage: IOSWorkspaceTab.record.systemImage, value: IOSWorkspaceTab.record) {
-                    IOSRecordView(store: store)
-                }
-
-                Tab(IOSWorkspaceTab.projects.title, systemImage: IOSWorkspaceTab.projects.systemImage, value: IOSWorkspaceTab.projects) {
-                    IOSProjectsView(store: store)
-                }
-
-                Tab(IOSWorkspaceTab.settings.title, systemImage: IOSWorkspaceTab.settings.systemImage, value: IOSWorkspaceTab.settings) {
-                    IOSSettingsView(store: store)
-                }
-                .badge(store.pendingLicensePackCount)
+        TabView(selection: activeTabBinding) {
+            Tab(IOSWorkspaceTab.record.title, systemImage: IOSWorkspaceTab.record.systemImage, value: IOSWorkspaceTab.record) {
+                IOSRecordView(store: store)
             }
-            .tint(SingeePalette.vocalAccent)
 
-            if let message = store.bannerMessage {
-                IOSToastBannerView(
-                    message: message,
-                    isError: store.bannerIsError,
-                    onDismiss: { store.dismissBanner() }
-                )
-                .padding(.horizontal, 14)
-                .padding(.top, 52)
-                .zIndex(100)
-                .transition(.move(edge: .top).combined(with: .opacity))
+            Tab(IOSWorkspaceTab.projects.title, systemImage: IOSWorkspaceTab.projects.systemImage, value: IOSWorkspaceTab.projects) {
+                IOSProjectsView(store: store)
+            }
+
+            Tab(IOSWorkspaceTab.settings.title, systemImage: IOSWorkspaceTab.settings.systemImage, value: IOSWorkspaceTab.settings) {
+                IOSSettingsView(store: store)
+            }
+            .badge(store.pendingLicensePackCount)
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if !store.feedback.issues.isEmpty {
+                VStack(spacing: SingeeSpacing.s) {
+                    ForEach(store.feedback.issues) { issue in
+                        SingeeInlineIssue(
+                            issue,
+                            onAction: { action in
+                                store.handleRecoveryAction(action)
+                            },
+                            onDismiss: {
+                                store.feedback.resolve(issueID: issue.id)
+                            }
+                        )
+                    }
+                }
+                .padding(.horizontal, SingeeSpacing.m)
+                .padding(.vertical, SingeeSpacing.xs)
+                .background(.bar)
+                .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
             }
         }
-        .animation(.snappy(duration: 0.22), value: store.bannerMessage)
+        .animation(
+            reduceMotion ? .easeInOut(duration: 0.15) : .snappy(duration: 0.22),
+            value: store.feedback.issues
+        )
+        .singeeToastHost(store.feedback)
+        .singeeFatalAlertHost(store.feedback)
         .preferredColorScheme(appearanceMode.preferredColorScheme)
         .sheet(
             isPresented: Binding(
@@ -85,86 +97,15 @@ struct IOSMainView: View {
     }
 }
 
-/// Studio-styled floating status toast inheriting the resolved Light / Studio Dark color scheme.
-/// Clears the inline navigation bar and supports tap, 44x44 close button, and swipe-up dismissal.
-private struct IOSToastBannerView: View {
-    let message: String
-    let isError: Bool
-    let onDismiss: () -> Void
-
-    @Environment(\.colorScheme) private var colorScheme
-
-    private var statusColor: Color {
-        isError ? SingeePalette.dangerRed : SingeePalette.okGreen
-    }
-
-    var body: some View {
-        HStack(alignment: .center, spacing: 10) {
-            Image(systemName: isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
-                .foregroundStyle(statusColor)
-                .font(.subheadline.weight(.semibold))
-
-            Text(message)
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(.primary)
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-            Button(action: onDismiss) {
-                Image(systemName: "xmark")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(L10n.tr("ios.toast.dismiss"))
-        }
-        .padding(.leading, 14)
-        .padding(.trailing, 4)
-        .padding(.vertical, 4)
-        .background(
-            SingeePalette.cardBackground(colorScheme),
-            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(statusColor.opacity(colorScheme == .dark ? 0.55 : 0.38), lineWidth: 1)
-        )
-        .shadow(
-            color: Color.black.opacity(colorScheme == .dark ? 0.42 : 0.12),
-            radius: 10,
-            y: 4
-        )
-        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .onTapGesture {
-            onDismiss()
-        }
-        .gesture(
-            DragGesture(minimumDistance: 10)
-                .onEnded { value in
-                    if value.translation.height < -8 {
-                        onDismiss()
-                    }
-                }
-        )
-    }
-}
-
 private struct IOSLicenseReviewRequest: Identifiable {
     let id = UUID()
     let entries: [ModelPackCatalogEntry]
 }
 
-/// Shared touch-first Offline Studio AI manager (Decision 2A: 3 capabilities with unified
-/// VoxGlue v4 Smart Mix + expandable sub-weights, single license confirmation sheet, and
-/// top-right overflow menu for advanced local file import & pre-staged folder scanning).
+/// Shared touch-first Offline Studio AI manager rendered with native grouped Form sections.
 struct IOSOfflineModelsContentView: View {
     let store: IOSSessionStore
     let isModalSheet: Bool
-
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.colorScheme) private var colorScheme
 
     @State private var importTargetPackID: String?
     @State private var showFileImporter = false
@@ -190,99 +131,71 @@ struct IOSOfflineModelsContentView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                summaryBannerCard
+        Form {
+            summarySection
 
-                if let errorMessage = store.modelPackErrorMessage {
-                    errorBanner(errorMessage)
+            if let errorMessage = store.modelPackErrorMessage {
+                Section {
+                    SingeeInlineIssue(
+                        SingeeIssue(
+                            id: "model_pack_error",
+                            severity: .error,
+                            title: errorMessage
+                        ),
+                        onAction: { action in
+                            store.handleRecoveryAction(action)
+                        }
+                    )
+                    .listRowInsets(EdgeInsets(
+                        top: SingeeSpacing.xs,
+                        leading: SingeeSpacing.m,
+                        bottom: SingeeSpacing.xs,
+                        trailing: SingeeSpacing.m
+                    ))
+                    .listRowBackground(Color.clear)
                 }
+            }
 
-                singleCapabilityCard(
+            Section {
+                singleCapabilityRow(
                     entry: store.stemPackEntry,
                     state: store.stemPackState,
                     meta: store.stemPackMetadata,
-                    iconName: "waveform.path.ecg.rectangle",
-                    iconTint: SingeePalette.vocalAccent
+                    iconName: "waveform.path.ecg.rectangle"
                 )
 
-                singleCapabilityCard(
+                singleCapabilityRow(
                     entry: store.denoisePackEntry,
                     state: store.denoisePackState,
                     meta: store.denoisePackMetadata,
-                    iconName: "ear.and.waveform",
-                    iconTint: SingeePalette.bgmAccent
+                    iconName: "ear.and.waveform"
                 )
 
-                singleCapabilityCard(
+                singleCapabilityRow(
                     entry: store.fcpePackEntry,
                     state: store.fcpePackState,
                     meta: store.fcpePackMetadata,
-                    iconName: "tuningfork",
-                    iconTint: SingeePalette.okGreen
+                    iconName: "tuningfork"
                 )
 
-                singleCapabilityCard(
+                singleCapabilityRow(
                     entry: store.voxtunePackEntry,
                     state: store.voxtunePackState,
                     meta: store.voxtunePackMetadata,
-                    iconName: "waveform.path.ecg",
-                    iconTint: SingeePalette.vocalAccent
+                    iconName: "waveform.path.ecg"
                 )
 
-                voxGlueBundleCard
-
-                advancedDisclosureCard
+                voxGlueBundleRow
             }
-            .padding(16)
+
+            advancedDisclosureSection
         }
-        .background(SingeePalette.canvasBackground(colorScheme))
+        .formStyle(.grouped)
         .navigationTitle(L10n.tr("shared.settings.section.offline_ai"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                Menu {
-                    Button {
-                        isScanning = true
-                        Task {
-                            await store.scanPreStagedModelPacks()
-                            isScanning = false
-                        }
-                    } label: {
-                        Label(
-                            isScanning ? L10n.tr("ios.model_pack.scanning") : L10n.tr("ios.model_pack.scan_button"),
-                            systemImage: "folder.badge.gearshape"
-                        )
-                    }
-                    .disabled(isScanning || store.isImportingModelPack)
-
-                    Divider()
-
-                    ForEach(ModelPackCatalog.all) { entry in
-                        Button {
-                            importTargetPackID = entry.id
-                            showFileImporter = true
-                        } label: {
-                            Label(
-                                L10n.fmt("ios.model_pack.import_pack_item", entry.displayName),
-                                systemImage: "square.and.arrow.down"
-                            )
-                        }
-                        .disabled(store.isImportingModelPack)
-                    }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
-                        .accessibilityLabel(L10n.tr("ios.model_pack.advanced_menu"))
-                }
-
-                if isModalSheet {
-                    Button(L10n.tr("ios.common.done")) {
-                        store.dismissModelPackSheet()
-                        dismiss()
-                    }
-                    .fontWeight(.semibold)
-                    .disabled(store.isImportingModelPack)
-                }
+            ToolbarItem(placement: isModalSheet ? .topBarLeading : .topBarTrailing) {
+                advancedMenu
             }
         }
         .fileImporter(
@@ -312,144 +225,157 @@ struct IOSOfflineModelsContentView: View {
         }
     }
 
+    private var advancedMenu: some View {
+        Menu {
+            Button {
+                isScanning = true
+                Task {
+                    await store.scanPreStagedModelPacks()
+                    isScanning = false
+                }
+            } label: {
+                Label(
+                    isScanning ? L10n.tr("ios.model_pack.scanning") : L10n.tr("ios.model_pack.scan_button"),
+                    systemImage: "folder.badge.gearshape"
+                )
+            }
+            .disabled(isScanning || store.isImportingModelPack)
+
+            Divider()
+
+            ForEach(ModelPackCatalog.all) { entry in
+                Button {
+                    importTargetPackID = entry.id
+                    showFileImporter = true
+                } label: {
+                    Label(
+                        L10n.fmt("ios.model_pack.import_pack_item", entry.displayName),
+                        systemImage: "square.and.arrow.down"
+                    )
+                }
+                .disabled(store.isImportingModelPack)
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle")
+                .accessibilityLabel(L10n.tr("ios.model_pack.advanced_menu"))
+        }
+    }
+
     // MARK: - Top Summary & Batch Actions
 
-    private var summaryBannerCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                Image(systemName: "checkmark.shield.fill")
-                    .foregroundStyle(SingeePalette.bgmAccent)
-                    .font(.title3)
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
-                        Text(L10n.tr("ios.model_pack.core_independence_title"))
-                            .font(.subheadline.weight(.semibold))
-                        Spacer(minLength: 4)
-                        statusPill(
-                            text: readySummaryText,
-                            tint: store.readyCapabilityCount == 5 ? SingeePalette.okGreen : .secondary,
-                            isNeutral: store.readyCapabilityCount != 5
-                        )
+    private var summarySection: some View {
+        Section {
+            VStack(alignment: .leading, spacing: SingeeSpacing.s) {
+                HStack(alignment: .top, spacing: SingeeSpacing.s) {
+                    Image(systemName: "checkmark.shield.fill")
+                        .foregroundStyle(SingeeColor.brand)
+                        .font(.title3)
+                        .accessibilityHidden(true)
+
+                    VStack(alignment: .leading, spacing: SingeeSpacing.xxs) {
+                        HStack(spacing: SingeeSpacing.s) {
+                            Text(L10n.tr("ios.model_pack.core_independence_title"))
+                                .singeeTextStyle(.bodyEmphasized)
+                            Spacer(minLength: SingeeSpacing.xs)
+                            SingeeStatusBadge(
+                                readySummaryText,
+                                kind: store.readyCapabilityCount == 5 ? .success : .neutral
+                            )
+                        }
+                        Text(L10n.tr("shared.models.core_independent_short"))
+                            .singeeTextStyle(.caption)
+                            .foregroundStyle(.secondary)
                     }
-                    Text(L10n.tr("shared.models.core_independent_short"))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                }
+
+                if store.isImportingModelPack {
+                    Button(role: .destructive) {
+                        store.cancelModelPackDownload()
+                    } label: {
+                        Text(L10n.tr("ios.model_pack.cancel_download"))
+                            .frame(maxWidth: .infinity, minHeight: SingeeSpacing.xxl + SingeeSpacing.m)
+                    }
+                    .buttonStyle(.bordered)
+                } else if !store.pendingLicensePackEntries.isEmpty {
+                    Button {
+                        licenseReviewRequest = IOSLicenseReviewRequest(entries: store.pendingLicensePackEntries)
+                    } label: {
+                        Text(L10n.tr("shared.models.action.review_all_licenses"))
+                            .frame(maxWidth: .infinity, minHeight: SingeeSpacing.xxl + SingeeSpacing.m)
+                    }
+                    .buttonStyle(.borderedProminent)
+                } else if store.hasDownloadableMissingPacks {
+                    Button {
+                        store.downloadAllMissingModelPacks()
+                    } label: {
+                        Label(L10n.tr("shared.models.action.download_all"), systemImage: "icloud.and.arrow.down")
+                            .frame(maxWidth: .infinity, minHeight: SingeeSpacing.xxl + SingeeSpacing.m)
+                    }
+                    .buttonStyle(.borderedProminent)
                 }
             }
-
-            if store.isImportingModelPack {
-                Button(role: .destructive) {
-                    store.cancelModelPackDownload()
-                } label: {
-                    Text(L10n.tr("ios.model_pack.cancel_download"))
-                        .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
-            } else if !store.pendingLicensePackEntries.isEmpty {
-                Button {
-                    licenseReviewRequest = IOSLicenseReviewRequest(entries: store.pendingLicensePackEntries)
-                } label: {
-                    Text(L10n.tr("shared.models.action.review_all_licenses"))
-                        .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(SingeePalette.warnAmber)
-            } else if store.hasDownloadableMissingPacks {
-                Button {
-                    store.downloadAllMissingModelPacks()
-                } label: {
-                    Label(L10n.tr("shared.models.action.download_all"), systemImage: "icloud.and.arrow.down")
-                        .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(SingeePalette.vocalAccent)
-            }
+            .padding(.vertical, SingeeSpacing.xs)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .studioCard(cornerRadius: 14, padding: 14)
     }
 
-    private func errorBanner(_ errorMessage: String) -> some View {
-        HStack(alignment: .top, spacing: 8) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(SingeePalette.dangerRed)
-                .padding(.top, 1)
-            Text(errorMessage)
-                .font(.footnote)
-                .foregroundStyle(.primary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(12)
-        .background(
-            SingeePalette.dangerRed.opacity(0.12),
-            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(SingeePalette.dangerRed.opacity(0.32), lineWidth: 1)
-        )
-    }
+    // MARK: - Single Capability Row
 
-    // MARK: - Single Capability Card (Stem / Denoise)
-
-    private func singleCapabilityCard(
+    private func singleCapabilityRow(
         entry: ModelPackCatalogEntry,
         state: ModelPackInstallState,
         meta: InstalledModelPackMeta?,
-        iconName: String,
-        iconTint: Color
+        iconName: String
     ) -> some View {
         let sizeText = SingeeDiskUsage.formatBytes(meta?.sizeBytes ?? entry.descriptor.sizeBytes)
         let licenseTag = entry.descriptor.nonCommercialOnly
             ? L10n.tr("ios.model_pack.non_commercial")
             : L10n.tr("mac.model.license.permissive")
 
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 10) {
+        return VStack(alignment: .leading, spacing: SingeeSpacing.s) {
+            HStack(alignment: .top, spacing: SingeeSpacing.s) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .fill(iconTint.opacity(0.14))
-                        .frame(width: 32, height: 32)
+                    RoundedRectangle(cornerRadius: SingeeRadius.medium, style: .continuous)
+                        .fill(SingeeColor.brand.opacity(SingeeOpacity.subtle))
+                        .frame(width: SingeeSpacing.xxl, height: SingeeSpacing.xxl)
                     Image(systemName: iconName)
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(iconTint)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(SingeeColor.brand)
                 }
+                .accessibilityHidden(true)
 
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 6) {
+                VStack(alignment: .leading, spacing: SingeeSpacing.xs) {
+                    HStack(spacing: SingeeSpacing.s) {
                         Text(entry.displayName)
-                            .font(.subheadline.weight(.semibold))
-                        Spacer(minLength: 4)
-                        packStatusPill(for: state)
+                            .singeeTextStyle(.bodyEmphasized)
+                        Spacer(minLength: SingeeSpacing.xs)
+                        packStatusBadge(for: state)
                     }
 
                     Text(entry.summary)
-                        .font(.caption)
+                        .singeeTextStyle(.caption)
                         .foregroundStyle(.secondary)
 
-                    HStack(spacing: 6) {
+                    HStack(spacing: SingeeSpacing.xs) {
                         Text("v\(meta?.version ?? entry.descriptor.version)")
-                            .font(.caption2.monospacedDigit())
+                            .singeeTextStyle(.footnote)
+                            .monospacedDigit()
                             .foregroundStyle(.tertiary)
-                        Text("·").font(.caption2).foregroundStyle(.tertiary)
+                        Text("·").singeeTextStyle(.footnote).foregroundStyle(.tertiary)
                         Text(sizeText)
-                            .font(.caption2.monospacedDigit())
+                            .singeeTextStyle(.footnote)
+                            .monospacedDigit()
                             .foregroundStyle(.tertiary)
-                        Text("·").font(.caption2).foregroundStyle(.tertiary)
+                        Text("·").singeeTextStyle(.footnote).foregroundStyle(.tertiary)
                         Text(licenseTag)
-                            .font(.caption2)
-                            .foregroundStyle(entry.descriptor.nonCommercialOnly ? SingeePalette.warnAmber : .secondary)
+                            .singeeTextStyle(.footnote)
+                            .foregroundStyle(entry.descriptor.nonCommercialOnly ? SingeeColor.warning : .secondary)
                     }
                 }
             }
 
             singlePackActionRow(entry: entry, state: state)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .studioCard(cornerRadius: 14, padding: 14)
+        .padding(.vertical, SingeeSpacing.xs)
     }
 
     @ViewBuilder
@@ -459,17 +385,15 @@ struct IOSOfflineModelsContentView: View {
     ) -> some View {
         switch state {
         case .notInstalled, .failed:
-            HStack(spacing: 10) {
+            HStack(spacing: SingeeSpacing.s) {
                 if entry.downloadURL != nil {
                     Button {
                         store.downloadModelPack(packID: entry.id)
                     } label: {
                         Label(L10n.tr("ios.model_pack.download_button"), systemImage: "icloud.and.arrow.down")
-                            .font(.subheadline.weight(.semibold))
-                            .frame(maxWidth: .infinity)
+                            .frame(maxWidth: .infinity, minHeight: SingeeSpacing.xxl + SingeeSpacing.m)
                     }
                     .buttonStyle(.borderedProminent)
-                    .tint(SingeePalette.vocalAccent)
                     .disabled(store.isImportingModelPack)
                 }
                 if case .failed = state {
@@ -477,35 +401,35 @@ struct IOSOfflineModelsContentView: View {
                         store.removeModelPack(packID: entry.id)
                     }
                     .buttonStyle(.bordered)
+                    .frame(minHeight: SingeeSpacing.xxl + SingeeSpacing.m)
                     .disabled(store.isBusyProcessingAudio || store.isImportingModelPack)
                 }
             }
 
         case .installedPendingLicense:
-            HStack(spacing: 10) {
+            HStack(spacing: SingeeSpacing.s) {
                 Button {
                     licenseReviewRequest = IOSLicenseReviewRequest(entries: [entry])
                 } label: {
                     Text(L10n.tr("shared.models.action.review_license"))
-                        .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity)
+                        .frame(maxWidth: .infinity, minHeight: SingeeSpacing.xxl + SingeeSpacing.m)
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(SingeePalette.warnAmber)
                 .disabled(store.isImportingModelPack)
 
                 Button(L10n.tr("ios.model_pack.remove_short"), role: .destructive) {
                     store.removeModelPack(packID: entry.id)
                 }
                 .buttonStyle(.bordered)
+                .frame(minHeight: SingeeSpacing.xxl + SingeeSpacing.m)
                 .disabled(store.isBusyProcessingAudio || store.isImportingModelPack)
             }
 
         case .ready:
             HStack {
                 Label(L10n.tr("ios.model_pack.ready_offline"), systemImage: "checkmark.circle.fill")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(SingeePalette.okGreen)
+                    .singeeTextStyle(.captionEmphasized)
+                    .foregroundStyle(SingeeColor.success)
                 Spacer()
                 Button(L10n.tr("ios.model_pack.remove_pack"), role: .destructive) {
                     store.removeModelPack(packID: entry.id)
@@ -516,17 +440,17 @@ struct IOSOfflineModelsContentView: View {
             }
 
         case let .downloading(progress):
-            HStack(spacing: 10) {
+            HStack(spacing: SingeeSpacing.s) {
                 ProgressView(value: min(max(progress, 0), 1), total: 1.0)
-                    .tint(SingeePalette.bgmAccent)
                 Text("\(Int((min(max(progress, 0), 1) * 100).rounded()))%")
-                    .font(.caption.monospacedDigit())
+                    .singeeTextStyle(.caption)
+                    .monospacedDigit()
                     .foregroundStyle(.secondary)
             }
         }
     }
 
-    // MARK: - Unified VoxGlue v4 Capability Card (Decision 2A)
+    // MARK: - Unified VoxGlue v4 Capability Row
 
     private var voxGlueCombinedSizeText: String {
         let genSize = store.voxglueGeneralPackMetadata?.sizeBytes ?? store.voxglueGeneralPackEntry.descriptor.sizeBytes
@@ -562,85 +486,86 @@ struct IOSOfflineModelsContentView: View {
 
     private var voxGlueStatusBadge: some View {
         if voxGlueDownloadingProgress != nil {
-            return statusPill(text: L10n.tr("ios.model_pack.status.downloading"), tint: SingeePalette.bgmAccent, isNeutral: false)
+            return SingeeStatusBadge(L10n.tr("ios.model_pack.status.downloading"), kind: .brand, systemImage: "arrow.down.circle.fill")
         }
         if voxGlueReadyCount == 2 {
-            return statusPill(text: L10n.tr("ios.model_pack.status.ready"), tint: SingeePalette.okGreen, isNeutral: false)
+            return SingeeStatusBadge(L10n.tr("ios.model_pack.status.ready"), kind: .success)
         }
         if !voxGluePendingEntries.isEmpty {
-            return statusPill(text: L10n.tr("ios.model_pack.status.pending_license"), tint: SingeePalette.warnAmber, isNeutral: false)
+            return SingeeStatusBadge(L10n.tr("ios.model_pack.status.pending_license"), kind: .warning)
         }
         if voxGlueReadyCount == 1 {
-            return statusPill(
-                text: L10n.fmt("shared.models.voxglue_bundle.partial_status", 1),
-                tint: SingeePalette.bgmAccent,
-                isNeutral: false
+            return SingeeStatusBadge(
+                L10n.fmt("shared.models.voxglue_bundle.partial_status", 1),
+                kind: .brand,
+                systemImage: "circle.lefthalf.filled"
             )
         }
-        return statusPill(text: L10n.tr("ios.model_pack.status.not_installed"), tint: .secondary, isNeutral: true)
+        return SingeeStatusBadge(L10n.tr("ios.model_pack.status.not_installed"), kind: .neutral)
     }
 
-    private var voxGlueBundleCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 10) {
+    private var voxGlueBundleRow: some View {
+        VStack(alignment: .leading, spacing: SingeeSpacing.s) {
+            HStack(alignment: .top, spacing: SingeeSpacing.s) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .fill(SingeePalette.okGreen.opacity(0.14))
-                        .frame(width: 32, height: 32)
+                    RoundedRectangle(cornerRadius: SingeeRadius.medium, style: .continuous)
+                        .fill(SingeeColor.brand.opacity(SingeeOpacity.subtle))
+                        .frame(width: SingeeSpacing.xxl, height: SingeeSpacing.xxl)
                     Image(systemName: "slider.horizontal.3")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(SingeePalette.okGreen)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(SingeeColor.brand)
                 }
+                .accessibilityHidden(true)
 
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 6) {
+                VStack(alignment: .leading, spacing: SingeeSpacing.xs) {
+                    HStack(spacing: SingeeSpacing.s) {
                         Text(L10n.tr("shared.models.voxglue_bundle.name"))
-                            .font(.subheadline.weight(.semibold))
-                        Spacer(minLength: 4)
+                            .singeeTextStyle(.bodyEmphasized)
+                        Spacer(minLength: SingeeSpacing.xs)
                         voxGlueStatusBadge
                     }
 
                     Text(L10n.tr("shared.models.voxglue_bundle.summary"))
-                        .font(.caption)
+                        .singeeTextStyle(.caption)
                         .foregroundStyle(.secondary)
 
-                    HStack(spacing: 6) {
+                    HStack(spacing: SingeeSpacing.xs) {
                         Text(voxGlueCombinedSizeText)
-                            .font(.caption2.monospacedDigit())
+                            .singeeTextStyle(.footnote)
+                            .monospacedDigit()
                             .foregroundStyle(.tertiary)
-                        Text("·").font(.caption2).foregroundStyle(.tertiary)
+                        Text("·").singeeTextStyle(.footnote).foregroundStyle(.tertiary)
                         Text("CC BY-NC-SA 4.0 · \(L10n.tr("ios.model_pack.non_commercial"))")
-                            .font(.caption2)
-                            .foregroundStyle(SingeePalette.warnAmber)
+                            .singeeTextStyle(.footnote)
+                            .foregroundStyle(SingeeColor.warning)
                     }
                 }
             }
 
             if let progress = voxGlueDownloadingProgress {
-                HStack(spacing: 10) {
+                HStack(spacing: SingeeSpacing.s) {
                     ProgressView(value: min(max(progress, 0), 1), total: 1.0)
-                        .tint(SingeePalette.bgmAccent)
                     Text("\(Int((min(max(progress, 0), 1) * 100).rounded()))%")
-                        .font(.caption.monospacedDigit())
+                        .singeeTextStyle(.caption)
+                        .monospacedDigit()
                         .foregroundStyle(.secondary)
                 }
             } else if !voxGluePendingEntries.isEmpty {
-                HStack(spacing: 10) {
+                HStack(spacing: SingeeSpacing.s) {
                     Button {
                         licenseReviewRequest = IOSLicenseReviewRequest(entries: voxGluePendingEntries)
                     } label: {
                         Text(L10n.tr("shared.models.action.review_license"))
-                            .font(.subheadline.weight(.semibold))
-                            .frame(maxWidth: .infinity)
+                            .frame(maxWidth: .infinity, minHeight: SingeeSpacing.xxl + SingeeSpacing.m)
                     }
                     .buttonStyle(.borderedProminent)
-                    .tint(SingeePalette.warnAmber)
                     .disabled(store.isImportingModelPack)
 
                     Button(L10n.tr("ios.model_pack.remove_short"), role: .destructive) {
                         store.removeVoxGlueBundle()
                     }
                     .buttonStyle(.bordered)
+                    .frame(minHeight: SingeeSpacing.xxl + SingeeSpacing.m)
                     .disabled(store.isBusyProcessingAudio || store.isImportingModelPack)
                 }
             } else if voxGlueMissingExists {
@@ -648,17 +573,15 @@ struct IOSOfflineModelsContentView: View {
                     store.downloadVoxGlueBundle()
                 } label: {
                     Label(L10n.tr("ios.model_pack.download_button"), systemImage: "icloud.and.arrow.down")
-                        .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity)
+                        .frame(maxWidth: .infinity, minHeight: SingeeSpacing.xxl + SingeeSpacing.m)
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(SingeePalette.vocalAccent)
                 .disabled(store.isImportingModelPack)
             } else if voxGlueAnyInstalled {
                 HStack {
                     Label(L10n.tr("ios.model_pack.ready_offline"), systemImage: "checkmark.circle.fill")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(SingeePalette.okGreen)
+                        .singeeTextStyle(.captionEmphasized)
+                        .foregroundStyle(SingeeColor.success)
                     Spacer()
                     Button(L10n.tr("ios.model_pack.remove_pack"), role: .destructive) {
                         store.removeVoxGlueBundle()
@@ -669,11 +592,11 @@ struct IOSOfflineModelsContentView: View {
                 }
             }
 
-            DisclosureGroup(
+            SingeeDisclosureDrawer(
                 L10n.tr("shared.models.voxglue_bundle.subweights"),
                 isExpanded: $showVoxGlueSubweights
             ) {
-                VStack(spacing: 6) {
+                VStack(spacing: SingeeSpacing.s) {
                     subweightRow(
                         label: L10n.tr("shared.models.voxglue_bundle.general_label"),
                         entry: store.voxglueGeneralPackEntry,
@@ -687,13 +610,9 @@ struct IOSOfflineModelsContentView: View {
                         meta: store.voxglueDfnet3PackMetadata
                     )
                 }
-                .padding(.top, 6)
             }
-            .font(.caption.weight(.medium))
-            .foregroundStyle(.secondary)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .studioCard(cornerRadius: 14, padding: 14)
+        .padding(.vertical, SingeeSpacing.xs)
     }
 
     private func subweightRow(
@@ -703,200 +622,183 @@ struct IOSOfflineModelsContentView: View {
         meta: InstalledModelPackMeta?
     ) -> some View {
         let sizeText = SingeeDiskUsage.formatBytes(meta?.sizeBytes ?? entry.descriptor.sizeBytes)
-        return HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 2) {
+        return HStack(spacing: SingeeSpacing.s) {
+            VStack(alignment: .leading, spacing: SingeeSpacing.xxs) {
                 Text(label)
-                    .font(.caption.weight(.medium))
+                    .singeeTextStyle(.captionEmphasized)
                     .foregroundStyle(.primary)
                 Text("v\(meta?.version ?? entry.descriptor.version) · \(sizeText)")
-                    .font(.caption2.monospacedDigit())
+                    .singeeTextStyle(.footnote)
+                    .monospacedDigit()
                     .foregroundStyle(.tertiary)
             }
-            Spacer(minLength: 6)
-            packStatusPill(for: state)
+            Spacer(minLength: SingeeSpacing.s)
+            packStatusBadge(for: state)
         }
-        .studioInset(cornerRadius: 8, padding: 8)
+        .padding(SingeeSpacing.s)
+        .background(
+            Color.primary.opacity(SingeeOpacity.subtle),
+            in: RoundedRectangle(cornerRadius: SingeeRadius.medium, style: .continuous)
+        )
     }
 
     // MARK: - Collapsed Advanced: Local Import, Pre-Staged Scan & Checksums
 
-    private var advancedDisclosureCard: some View {
-        DisclosureGroup(
-            L10n.tr("shared.models.action.advanced_import_checksums"),
-            isExpanded: $showAdvancedDetails
-        ) {
-            VStack(alignment: .leading, spacing: 10) {
-                Text(L10n.tr("ios.model_pack.scan_description"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+    private var advancedDisclosureSection: some View {
+        Section {
+            DisclosureGroup(
+                L10n.tr("shared.models.action.advanced_import_checksums"),
+                isExpanded: $showAdvancedDetails
+            ) {
+                VStack(alignment: .leading, spacing: SingeeSpacing.s) {
+                    Text(L10n.tr("ios.model_pack.scan_description"))
+                        .singeeTextStyle(.caption)
+                        .foregroundStyle(.secondary)
 
-                Button {
-                    isScanning = true
-                    Task {
-                        await store.scanPreStagedModelPacks()
-                        isScanning = false
-                    }
-                } label: {
-                    HStack(spacing: 6) {
-                        if isScanning {
-                            ProgressView().controlSize(.small)
-                        } else {
-                            Image(systemName: "folder.badge.gearshape")
+                    Button {
+                        isScanning = true
+                        Task {
+                            await store.scanPreStagedModelPacks()
+                            isScanning = false
                         }
-                        Text(isScanning ? L10n.tr("ios.model_pack.scanning") : L10n.tr("ios.model_pack.scan_button"))
-                    }
-                    .font(.caption.weight(.semibold))
-                    .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
-                .disabled(isScanning || store.isImportingModelPack)
-
-                ForEach(ModelPackCatalog.all) { entry in
-                    let meta = store.metadata(for: entry.id)
-                    let state = store.state(for: entry.id)
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text(entry.displayName)
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.primary)
-                                .lineLimit(1)
-                            Spacer(minLength: 6)
-                            Button(L10n.tr("ios.model_pack.import_button")) {
-                                importTargetPackID = entry.id
-                                showFileImporter = true
+                    } label: {
+                        HStack(spacing: SingeeSpacing.s) {
+                            if isScanning {
+                                ProgressView().controlSize(.small)
+                            } else {
+                                Image(systemName: "folder.badge.gearshape")
                             }
-                            .buttonStyle(.bordered)
-                            .controlSize(.mini)
-                            .disabled(store.isImportingModelPack)
+                            Text(isScanning ? L10n.tr("ios.model_pack.scanning") : L10n.tr("ios.model_pack.scan_button"))
                         }
-                        if state.isInstalled, let meta {
-                            Text("\(L10n.tr("mac.model.meta.sha256")): \(meta.sha256)")
-                                .font(.system(size: 10, design: .monospaced))
-                                .foregroundStyle(.tertiary)
-                                .textSelection(.enabled)
-                                .lineLimit(2)
-                        }
+                        .frame(maxWidth: .infinity, minHeight: SingeeSpacing.xxl + SingeeSpacing.m)
                     }
-                    .studioInset(cornerRadius: 8, padding: 8)
+                    .buttonStyle(.bordered)
+                    .disabled(isScanning || store.isImportingModelPack)
+
+                    ForEach(ModelPackCatalog.all) { entry in
+                        let meta = store.metadata(for: entry.id)
+                        let state = store.state(for: entry.id)
+                        VStack(alignment: .leading, spacing: SingeeSpacing.xs) {
+                            HStack {
+                                Text(entry.displayName)
+                                    .singeeTextStyle(.captionEmphasized)
+                                    .foregroundStyle(.primary)
+                                    .lineLimit(1)
+                                Spacer(minLength: SingeeSpacing.s)
+                                Button(L10n.tr("ios.model_pack.import_button")) {
+                                    importTargetPackID = entry.id
+                                    showFileImporter = true
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.mini)
+                                .disabled(store.isImportingModelPack)
+                            }
+                            if state.isInstalled, let meta {
+                                Text("\(L10n.tr("mac.model.meta.sha256")): \(meta.sha256)")
+                                    .font(.caption2.monospaced())
+                                    .foregroundStyle(.tertiary)
+                                    .textSelection(.enabled)
+                                    .lineLimit(2)
+                            }
+                        }
+                        .padding(SingeeSpacing.s)
+                        .background(
+                            Color.primary.opacity(SingeeOpacity.subtle),
+                            in: RoundedRectangle(cornerRadius: SingeeRadius.medium, style: .continuous)
+                        )
+                    }
                 }
+                .padding(.top, SingeeSpacing.s)
             }
-            .padding(.top, 8)
         }
-        .font(.caption.weight(.medium))
-        .foregroundStyle(.secondary)
-        .studioCard(cornerRadius: 14, padding: 14)
     }
 
-    private func packStatusPill(for state: ModelPackInstallState) -> some View {
-        let (label, tint, isNeutral): (String, Color, Bool) = switch state {
+    private func packStatusBadge(for state: ModelPackInstallState) -> some View {
+        switch state {
         case .ready:
-            (L10n.tr("ios.model_pack.status.ready"), SingeePalette.okGreen, false)
+            SingeeStatusBadge(L10n.tr("ios.model_pack.status.ready"), kind: .success)
         case .installedPendingLicense:
-            (L10n.tr("ios.model_pack.status.pending_license"), SingeePalette.warnAmber, false)
+            SingeeStatusBadge(L10n.tr("ios.model_pack.status.pending_license"), kind: .warning)
         case .notInstalled:
-            (L10n.tr("ios.model_pack.status.not_installed"), .secondary, true)
+            SingeeStatusBadge(L10n.tr("ios.model_pack.status.not_installed"), kind: .neutral)
         case .downloading:
-            (L10n.tr("ios.model_pack.status.downloading"), SingeePalette.bgmAccent, false)
+            SingeeStatusBadge(L10n.tr("ios.model_pack.status.downloading"), kind: .brand, systemImage: "arrow.down.circle.fill")
         case .failed:
-            (L10n.tr("ios.model_pack.status.failed"), SingeePalette.dangerRed, false)
+            SingeeStatusBadge(L10n.tr("ios.model_pack.status.failed"), kind: .danger)
         }
-        return statusPill(text: label, tint: tint, isNeutral: isNeutral)
-    }
-
-    private func statusPill(text: String, tint: Color, isNeutral: Bool) -> some View {
-        Text(text)
-            .font(.caption2.weight(.medium))
-            .foregroundStyle(tint)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 2)
-            .background(
-                isNeutral ? SingeePalette.insetBackground(colorScheme) : tint.opacity(0.14),
-                in: Capsule()
-            )
     }
 }
 
-/// Single clean license & attribution review sheet shown before enabling offline AI packs on iOS 27.
+/// Single clean license & attribution review sheet wrapped in `SingeeSheetScaffold`.
 private struct IOSModelLicenseReviewSheet: View {
     let store: IOSSessionStore
     let entries: [ModelPackCatalogEntry]
     let onDismiss: () -> Void
-
-    @Environment(\.colorScheme) private var colorScheme
 
     private var hasNonCommercial: Bool {
         entries.contains { $0.descriptor.nonCommercialOnly }
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text(L10n.tr("shared.models.license.sheet_intro"))
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+        SingeeSheetScaffold(
+            title: L10n.tr("shared.models.license.sheet_title"),
+            content: {
+                Form {
+                    Section {
+                        Text(L10n.tr("shared.models.license.sheet_intro"))
+                            .singeeTextStyle(.footnote)
+                            .foregroundStyle(.secondary)
 
-                    if hasNonCommercial {
-                        HStack(spacing: 8) {
-                            Image(systemName: "exclamationmark.circle.fill")
-                                .foregroundStyle(SingeePalette.warnAmber)
-                            Text(L10n.tr("shared.models.license.non_commercial_warning"))
-                                .font(.caption.weight(.medium))
+                        if hasNonCommercial {
+                            HStack(spacing: SingeeSpacing.s) {
+                                Image(systemName: "exclamationmark.circle.fill")
+                                    .foregroundStyle(SingeeColor.warning)
+                                    .accessibilityHidden(true)
+                                Text(L10n.tr("shared.models.license.non_commercial_warning"))
+                                    .singeeTextStyle(.captionEmphasized)
+                            }
                         }
-                        .padding(10)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(SingeePalette.warnAmber.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     }
 
-                    ForEach(entries) { entry in
-                        let meta = store.metadata(for: entry.id)
-                        let licenseText = (meta?.weightsLicense.isEmpty == false)
-                            ? (meta?.weightsLicense ?? entry.descriptor.weightsLicense)
-                            : entry.descriptor.weightsLicense
-                        let attributionText = (meta?.attribution.isEmpty == false)
-                            ? (meta?.attribution ?? entry.descriptor.attribution)
-                            : entry.descriptor.attribution
+                    Section {
+                        ForEach(entries) { entry in
+                            let meta = store.metadata(for: entry.id)
+                            let licenseText = (meta?.weightsLicense.isEmpty == false)
+                                ? (meta?.weightsLicense ?? entry.descriptor.weightsLicense)
+                                : entry.descriptor.weightsLicense
+                            let attributionText = (meta?.attribution.isEmpty == false)
+                                ? (meta?.attribution ?? entry.descriptor.attribution)
+                                : entry.descriptor.attribution
 
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(entry.displayName)
-                                .font(.subheadline.weight(.semibold))
-                            Text("\(L10n.tr("ios.model_pack.weights_license")): \(licenseText)")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            Text("\(L10n.tr("ios.model_pack.attribution")): \(attributionText)")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                            VStack(alignment: .leading, spacing: SingeeSpacing.xs) {
+                                Text(entry.displayName)
+                                    .singeeTextStyle(.bodyEmphasized)
+                                Text("\(L10n.tr("ios.model_pack.weights_license")): \(licenseText)")
+                                    .singeeTextStyle(.caption)
+                                    .foregroundStyle(.secondary)
+                                Text("\(L10n.tr("ios.model_pack.attribution")): \(attributionText)")
+                                    .singeeTextStyle(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .padding(.vertical, SingeeSpacing.xs)
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .studioCard(cornerRadius: 12, padding: 12)
                     }
                 }
-                .padding(16)
-            }
-            .background(SingeePalette.canvasBackground(colorScheme))
-            .navigationTitle(L10n.tr("shared.models.license.sheet_title"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.tr("ios.common.cancel")) {
-                        onDismiss()
-                    }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.tr("shared.models.action.accept_all_enable")) {
-                        store.acceptModelPackLicenses(ids: entries.map(\.id))
-                        onDismiss()
-                    }
-                    .fontWeight(.semibold)
-                }
-            }
-        }
+                .formStyle(.grouped)
+            },
+            primary: SingeeSheetAction(L10n.tr("shared.models.action.accept_all_enable")) {
+                store.acceptModelPackLicenses(ids: entries.map(\.id))
+                onDismiss()
+            },
+            onCancel: onDismiss
+        )
     }
 }
 
 /// Modal sheet wrapper presented when Record or Projects triggers an offline AI pack check on iOS 27.
 struct IOSModelPackSheet: View {
     let store: IOSSessionStore
+    @Environment(\.dismiss) private var dismiss
     @AppStorage(SingeeAppearanceMode.storageKey)
     private var appearanceRaw: String = SingeeAppearanceMode.system.rawValue
 
@@ -905,9 +807,19 @@ struct IOSModelPackSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
-            IOSOfflineModelsContentView(store: store, isModalSheet: true)
-        }
+        SingeeSheetScaffold(
+            title: L10n.tr("shared.settings.section.offline_ai"),
+            content: {
+                IOSOfflineModelsContentView(store: store, isModalSheet: true)
+            },
+            primary: SingeeSheetAction(
+                L10n.tr("ios.common.done"),
+                isEnabled: !store.isImportingModelPack
+            ) {
+                store.dismissModelPackSheet()
+                dismiss()
+            }
+        )
         .preferredColorScheme(appearanceMode.preferredColorScheme)
         .interactiveDismissDisabled(store.isImportingModelPack)
     }
