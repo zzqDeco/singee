@@ -11,6 +11,8 @@ struct IOSProjectRow: View {
     let isBusy: Bool
     let onOpen: () -> Void
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     private var displayTitle: String {
         SingeeProjectTitleFormatter.displayTitle(IOSSessionStore.projectTitle(project))
     }
@@ -32,38 +34,68 @@ struct IOSProjectRow: View {
     var body: some View {
         Button(action: onOpen) {
             VStack(alignment: .leading, spacing: SingeeSpacing.xs) {
-                HStack(spacing: SingeeSpacing.s) {
-                    Text(displayTitle)
-                        .singeeTextStyle(.bodyEmphasized)
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
+                if dynamicTypeSize.isAccessibilitySize {
+                    HStack(alignment: .top, spacing: SingeeSpacing.s) {
+                        Text(displayTitle)
+                            .singeeTextStyle(.bodyEmphasized)
+                            .foregroundStyle(.primary)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
 
-                    Spacer(minLength: SingeeSpacing.s)
+                        Spacer(minLength: SingeeSpacing.xs)
 
-                    Text(durationText)
-                        .singeeTextStyle(.footnote)
+                        Image(systemName: "chevron.right")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.tertiary)
+                            .accessibilityHidden(true)
+                    }
+
+                    Text("\(durationText) · \(IOSSessionStore.formatCreatedAt(project.createdAt)) · \(project.accompanimentMode.iosShortLabel)")
+                        .singeeTextStyle(.caption)
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
-
-                    Image(systemName: "chevron.right")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.tertiary)
-                        .accessibilityHidden(true)
-                }
-
-                HStack(spacing: SingeeSpacing.s) {
-                    Text("\(IOSSessionStore.formatCreatedAt(project.createdAt)) · \(project.accompanimentMode.iosShortLabel)")
-                        .singeeTextStyle(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-
-                    Spacer(minLength: SingeeSpacing.xs)
+                        .lineLimit(2)
 
                     if isBusy {
                         ProgressView()
                             .controlSize(.mini)
                     } else if let badge = statusBadge {
                         SingeeStatusBadge(badge.title, kind: badge.kind, systemImage: badge.symbol)
+                    }
+                } else {
+                    HStack(spacing: SingeeSpacing.s) {
+                        Text(displayTitle)
+                            .singeeTextStyle(.bodyEmphasized)
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+
+                        Spacer(minLength: SingeeSpacing.s)
+
+                        Text(durationText)
+                            .singeeTextStyle(.footnote)
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+
+                        Image(systemName: "chevron.right")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.tertiary)
+                            .accessibilityHidden(true)
+                    }
+
+                    HStack(spacing: SingeeSpacing.s) {
+                        Text("\(IOSSessionStore.formatCreatedAt(project.createdAt)) · \(project.accompanimentMode.iosShortLabel)")
+                            .singeeTextStyle(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+
+                        Spacer(minLength: SingeeSpacing.xs)
+
+                        if isBusy {
+                            ProgressView()
+                                .controlSize(.mini)
+                        } else if let badge = statusBadge {
+                            SingeeStatusBadge(badge.title, kind: badge.kind, systemImage: badge.symbol)
+                        }
                     }
                 }
             }

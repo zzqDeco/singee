@@ -25,6 +25,10 @@ struct SingeeRecordButtonStyle: ButtonStyle {
         let shape = RoundedRectangle(cornerRadius: innerCornerRadius, style: .continuous)
 
         ZStack {
+            configuration.label
+                .frame(width: 0, height: 0)
+                .opacity(0)
+
             Circle()
                 .strokeBorder(
                     SingeeColor.record.opacity(isEnabled ? SingeeOpacity.strong : SingeeOpacity.disabled),

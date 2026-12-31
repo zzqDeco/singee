@@ -220,14 +220,16 @@ struct IOSAccompanimentSection: View {
                 }
             }
 
-            Button {
-                store.separateSelectedProjectBgm()
-            } label: {
-                Label(L10n.tr("ios.editor.menu.separate_bgm"), systemImage: "waveform.badge.minus")
-                    .frame(maxWidth: .infinity, minHeight: 44)
+            if store.supportsCoreAI {
+                Button {
+                    store.separateSelectedProjectBgm()
+                } label: {
+                    Label(L10n.tr("ios.editor.menu.separate_bgm"), systemImage: "waveform.badge.minus")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+                .disabled(store.isSeparatingStem || store.isExporting || store.isExportingVinylVideo || store.isRecording)
             }
-            .buttonStyle(.bordered)
-            .disabled(store.isSeparatingStem || store.isExporting)
         }
     }
 }

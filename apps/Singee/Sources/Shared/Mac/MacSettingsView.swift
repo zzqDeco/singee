@@ -162,6 +162,9 @@ struct MacSettingsView: View {
             .frame(minWidth: 520, idealWidth: 560, minHeight: 460, idealHeight: 520)
             .preferredColorScheme(appearanceMode.preferredColorScheme)
             .environment(\.locale, localeController.activeLocale)
+            .onExitCommand {
+                showStatusSheet = false
+            }
         }
     }
 

@@ -474,6 +474,7 @@ private struct IOSSettingsIcon: View {
     var body: some View {
         Image(systemName: systemName)
             .singeeTextStyle(.bodyEmphasized)
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
             .foregroundStyle(tint)
             .frame(width: SingeeSpacing.xl, height: SingeeSpacing.xl)
             .accessibilityHidden(true)

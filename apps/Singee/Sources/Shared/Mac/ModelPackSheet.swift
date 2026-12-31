@@ -116,6 +116,12 @@ struct MacOfflineModelsManagerView: View {
                 entries: request.entries,
                 onDismiss: { licenseReviewRequest = nil }
             )
+            .preferredColorScheme(
+                (SingeeAppearanceMode(
+                    rawValue: UserDefaults.standard.string(forKey: SingeeAppearanceMode.storageKey) ?? ""
+                ) ?? .system).preferredColorScheme
+            )
+            .environment(\.locale, SingeeLocaleController.shared.activeLocale)
         }
     }
 
@@ -203,14 +209,14 @@ struct MacOfflineModelsManagerView: View {
                     HStack(spacing: SingeeSpacing.s) {
                         Text(entry.displayName)
                             .singeeTextStyle(.bodyEmphasized)
-                            .lineLimit(1)
+                            .lineLimit(2)
                         packStatusBadge(state)
                     }
 
                     Text(entry.summary)
                         .singeeTextStyle(.caption)
                         .foregroundStyle(.secondary)
-                        .lineLimit(2)
+                        .lineLimit(3)
                         .fixedSize(horizontal: false, vertical: true)
 
                     HStack(spacing: SingeeSpacing.s) {
@@ -224,7 +230,7 @@ struct MacOfflineModelsManagerView: View {
                             .accessibilityHidden(true)
                         Text(licenseTag)
                             .singeeTextStyle(.footnote)
-                            .foregroundStyle(entry.descriptor.nonCommercialOnly ? SingeeColor.warning : .secondary)
+                            .foregroundStyle(entry.descriptor.nonCommercialOnly ? SingeeColor.warningText : .secondary)
                     }
                 }
 
@@ -394,7 +400,7 @@ struct MacOfflineModelsManagerView: View {
                             .accessibilityHidden(true)
                         Text("CC BY-NC-SA 4.0 · \(L10n.tr("models.license.non_commercial"))")
                             .singeeTextStyle(.footnote)
-                            .foregroundStyle(SingeeColor.warning)
+                            .foregroundStyle(SingeeColor.warningText)
                     }
                 }
 
@@ -675,10 +681,10 @@ struct ModelPackSheet: View {
     let store: SingeeSessionStore
 
     var body: some View {
-        SingeeSheetScaffold(title: L10n.tr("settings.section.offline_ai")) {
+        SingeeSheetScaffold(title: "") {
             VStack(spacing: 0) {
                 MacOfflineModelsManagerView(store: store, isEmbeddedInSettings: false)
-                    .frame(minHeight: 420, idealHeight: 500, maxHeight: 540)
+                    .frame(minHeight: 540, idealHeight: 620, maxHeight: 680)
 
                 Divider()
 
@@ -699,9 +705,14 @@ struct ModelPackSheet: View {
                 .padding(.vertical, SingeeSpacing.m)
             }
         }
-        .frame(width: 600)
+        .frame(minWidth: 620, idealWidth: 640)
         .singeeToastHost(store.feedback)
         .interactiveDismissDisabled(store.isImportingModelPack)
+        .onExitCommand {
+            if !store.isImportingModelPack {
+                store.dismissModelPackSheet()
+            }
+        }
     }
 }
 #endif

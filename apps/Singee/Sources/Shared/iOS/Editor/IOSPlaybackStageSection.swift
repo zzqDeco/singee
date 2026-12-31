@@ -229,39 +229,55 @@ struct IOSPlaybackStageSection: View {
                 Text("\(L10n.tr("shared.trim.duration_label")) \(IOSSessionStore.formatDuration(seconds: clipDur))")
                     .singeeTextStyle(.stageValue)
                     .monospacedDigit()
-                    .foregroundStyle(SingeeColor.warning)
+                    .foregroundStyle(SingeeColor.warningText)
             }
 
             HStack(spacing: SingeeSpacing.s) {
-                Button(L10n.tr("shared.trim.set_start")) {
+                Button {
                     let newStart = min(displayedTime, max(0, effectiveEnd - 0.25))
                     store.updateTrimRange(startSec: newStart, endSec: store.mixTrimEndSec, commit: true)
+                } label: {
+                    Text(L10n.tr("shared.trim.set_start"))
+                        .singeeTextStyle(.captionEmphasized)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .buttonStyle(.bordered)
-                .controlSize(.small)
-                .frame(maxWidth: .infinity, minHeight: 44)
 
-                Button(L10n.tr("shared.trim.set_end")) {
+                Button {
                     let newEnd = max(displayedTime, min(total, store.mixTrimStartSec + 0.25))
                     store.updateTrimRange(startSec: store.mixTrimStartSec, endSec: newEnd, commit: true)
+                } label: {
+                    Text(L10n.tr("shared.trim.set_end"))
+                        .singeeTextStyle(.captionEmphasized)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .buttonStyle(.bordered)
-                .controlSize(.small)
-                .frame(maxWidth: .infinity, minHeight: 44)
 
-                Button(L10n.tr("shared.trim.preview")) {
+                Button {
                     store.previewTrimRange()
+                } label: {
+                    Text(L10n.tr("shared.trim.preview"))
+                        .singeeTextStyle(.captionEmphasized)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .frame(minHeight: 44)
                 }
                 .buttonStyle(.bordered)
-                .controlSize(.small)
-                .frame(minHeight: 44)
 
-                Button(L10n.tr("action.reset")) {
+                Button {
                     store.resetTrimRange()
+                } label: {
+                    Text(L10n.tr("action.reset"))
+                        .singeeTextStyle(.captionEmphasized)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .frame(minHeight: 44)
                 }
                 .buttonStyle(.bordered)
-                .controlSize(.small)
-                .frame(minHeight: 44)
                 .disabled(!store.hasActiveTrim)
             }
         }

@@ -11,6 +11,7 @@ struct IOSVocalSection: View {
     let store: IOSSessionStore
     let project: SingeeCore.ProjectSummary
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Binding var showFineTunePolish: Bool
 
     var body: some View {
@@ -60,55 +61,68 @@ struct IOSVocalSection: View {
     }
 
     private func styleHeader(cfg: SingeeCore.VocalPolishConfig, keyMenuTitle: String) -> some View {
-        HStack(spacing: SingeeSpacing.s) {
-            Text(L10n.tr("editor.pitch_correction.title"))
-                .singeeTextStyle(.bodyEmphasized)
-
-            Spacer(minLength: SingeeSpacing.xs)
-
-            Menu {
-                Button(L10n.tr("editor.key.auto_detect")) {
-                    store.updatePolishKey(root: nil, scale: .major, manual: false)
-                }
-                Button(L10n.tr("editor.key.chromatic_any")) {
-                    store.updatePolishKey(root: nil, scale: .chromatic, manual: true)
-                }
-                Divider()
-                Menu(L10n.tr("editor.scale.major")) {
-                    ForEach(0..<12, id: \.self) { root in
-                        Button(L10n.fmt("editor.key.major_item", IOSSessionStore.pitchClassNames[root])) {
-                            store.updatePolishKey(root: UInt8(root), scale: .major, manual: true)
-                        }
-                    }
-                }
-                Menu(L10n.tr("editor.scale.minor")) {
-                    ForEach(0..<12, id: \.self) { root in
-                        Button(L10n.fmt("editor.key.minor_item", IOSSessionStore.pitchClassNames[root])) {
-                            store.updatePolishKey(root: UInt8(root), scale: .minor, manual: true)
-                        }
-                    }
-                }
-            } label: {
-                HStack(spacing: SingeeSpacing.xs) {
-                    Text(keyMenuTitle)
-                        .singeeTextStyle(.captionEmphasized)
-                        .foregroundStyle(.primary)
-                    Image(systemName: "chevron.down")
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(SingeeColor.brand)
-                        .accessibilityHidden(true)
-                }
-                .padding(.horizontal, SingeeSpacing.s)
-                .padding(.vertical, SingeeSpacing.xs)
-                .background(SingeeColor.stageInset, in: Capsule())
-                .overlay(
-                    Capsule()
-                        .strokeBorder(SingeeColor.stageBorder, lineWidth: 1)
-                )
-                .frame(minHeight: 44)
-                .contentShape(Capsule())
+        let keyMenu = Menu {
+            Button(L10n.tr("editor.key.auto_detect")) {
+                store.updatePolishKey(root: nil, scale: .major, manual: false)
             }
-            .buttonStyle(.plain)
+            Button(L10n.tr("editor.key.chromatic_any")) {
+                store.updatePolishKey(root: nil, scale: .chromatic, manual: true)
+            }
+            Divider()
+            Menu(L10n.tr("editor.scale.major")) {
+                ForEach(0..<12, id: \.self) { root in
+                    Button(L10n.fmt("editor.key.major_item", IOSSessionStore.pitchClassNames[root])) {
+                        store.updatePolishKey(root: UInt8(root), scale: .major, manual: true)
+                    }
+                }
+            }
+            Menu(L10n.tr("editor.scale.minor")) {
+                ForEach(0..<12, id: \.self) { root in
+                    Button(L10n.fmt("editor.key.minor_item", IOSSessionStore.pitchClassNames[root])) {
+                        store.updatePolishKey(root: UInt8(root), scale: .minor, manual: true)
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: SingeeSpacing.xs) {
+                Text(keyMenuTitle)
+                    .singeeTextStyle(.captionEmphasized)
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                Image(systemName: "chevron.down")
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(SingeeColor.brand)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, SingeeSpacing.s)
+            .padding(.vertical, SingeeSpacing.xs)
+            .background(SingeeColor.stageInset, in: Capsule())
+            .overlay(
+                Capsule()
+                    .strokeBorder(SingeeColor.stageBorder, lineWidth: 1)
+            )
+            .frame(minHeight: 44)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: SingeeSpacing.s) {
+                Text(L10n.tr("editor.pitch_correction.title"))
+                    .singeeTextStyle(.bodyEmphasized)
+                    .fixedSize(horizontal: true, vertical: false)
+
+                Spacer(minLength: SingeeSpacing.xs)
+
+                keyMenu
+            }
+
+            VStack(alignment: .leading, spacing: SingeeSpacing.xs) {
+                Text(L10n.tr("editor.pitch_correction.title"))
+                    .singeeTextStyle(.bodyEmphasized)
+                keyMenu
+            }
         }
     }
 
@@ -122,12 +136,11 @@ struct IOSVocalSection: View {
             ("light_electro", L10n.tr("preset.light_electro"), .lightElectro),
         ]
 
+        let columnCount = dynamicTypeSize.isAccessibilitySize ? 2 : 3
+        let columns = Array(repeating: GridItem(.flexible(), spacing: SingeeSpacing.s), count: columnCount)
+
         return LazyVGrid(
-            columns: [
-                GridItem(.flexible(), spacing: SingeeSpacing.s),
-                GridItem(.flexible(), spacing: SingeeSpacing.s),
-                GridItem(.flexible(), spacing: SingeeSpacing.s),
-            ],
+            columns: columns,
             spacing: SingeeSpacing.s
         ) {
             ForEach(presets, id: \.id) { item in
@@ -180,9 +193,23 @@ struct IOSVocalSection: View {
                 Button {
                     store.toggleVocalMute()
                 } label: {
-                    Image(systemName: store.mixVocalMuted ? "mic.slash.fill" : "mic.fill")
+                    Image(systemName: store.mixVocalMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(store.mixVocalMuted ? SingeeColor.danger : .primary)
+                        .foregroundStyle(store.mixVocalMuted ? SingeeColor.dangerText : Color.primary)
+                        .frame(width: 28, height: 28)
+                        .background(
+                            store.mixVocalMuted
+                                ? SingeeColor.danger.opacity(SingeeOpacity.muted)
+                                : SingeeColor.stageSurface,
+                            in: RoundedRectangle(cornerRadius: SingeeRadius.small, style: .continuous)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: SingeeRadius.small, style: .continuous)
+                                .strokeBorder(
+                                    store.mixVocalMuted ? SingeeColor.dangerText : SingeeColor.stageBorder,
+                                    lineWidth: 1
+                                )
+                        )
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
@@ -328,14 +355,16 @@ struct IOSVocalSection: View {
                 }
             }
 
-            Button {
-                store.extractCleanVocalForSelectedProject()
-            } label: {
-                Label(L10n.tr("ios.editor.menu.extract_clean_vocal"), systemImage: "sparkles")
-                    .frame(maxWidth: .infinity, minHeight: 44)
+            if project.hasBgm || store.supportsCoreAI {
+                Button {
+                    store.extractCleanVocalForSelectedProject()
+                } label: {
+                    Label(L10n.tr("ios.editor.menu.extract_clean_vocal"), systemImage: "sparkles")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+                .disabled(store.isCancellingEcho || store.isExporting || store.isExportingVinylVideo || store.isRecording)
             }
-            .buttonStyle(.bordered)
-            .disabled(store.isCancellingEcho || store.isExporting)
         }
     }
 

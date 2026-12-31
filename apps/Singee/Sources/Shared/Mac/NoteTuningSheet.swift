@@ -26,7 +26,7 @@ struct NoteTuningSheet: View {
 
     private let rowHeight: CGFloat = 19
     private let rulerHeight: CGFloat = 26
-    private let keyboardWidth: CGFloat = 66
+    private let keyboardWidth: CGFloat = 78
 
     private var notes: [SingeeCore.DetectedVocalNote] {
         store.selectedProjectPolishResult?.notes ?? []
@@ -80,7 +80,7 @@ struct NoteTuningSheet: View {
 
     var body: some View {
         SingeeSheetScaffold(
-            title: L10n.tr("stage.notes.title"),
+            title: "",
             content: {
                 VStack(spacing: 0) {
                     headerBar
@@ -93,15 +93,12 @@ struct NoteTuningSheet: View {
                 }
                 .frame(minWidth: 840, idealWidth: 980, minHeight: 520, idealHeight: 600)
                 .background(SingeeColor.stageCanvas)
-            },
-            primary: SingeeSheetAction(
-                L10n.tr("action.done"),
-                accessibilityIdentifier: "btn-close-note-sheet"
-            ) {
-                store.showNoteTuningSheet = false
-                dismiss()
             }
         )
+        .onExitCommand {
+            store.showNoteTuningSheet = false
+            dismiss()
+        }
         .singeeToastHost(store.feedback)
         .onDisappear {
             draggingNoteID = nil
@@ -191,6 +188,7 @@ struct NoteTuningSheet: View {
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
+            .keyboardShortcut(.space, modifiers: [])
             .accessibilityIdentifier("btn-note-sheet-play")
 
             Divider()
@@ -260,6 +258,7 @@ struct NoteTuningSheet: View {
             .buttonStyle(.bordered)
             .controlSize(.small)
             .disabled(!store.canUndoNoteEdit)
+            .keyboardShortcut("z", modifiers: .command)
             .help(L10n.tr("action.undo"))
             .accessibilityIdentifier("btn-notes-undo")
 
@@ -271,6 +270,7 @@ struct NoteTuningSheet: View {
             .buttonStyle(.bordered)
             .controlSize(.small)
             .disabled(!store.canRedoNoteEdit)
+            .keyboardShortcut("z", modifiers: [.command, .shift])
             .help(L10n.tr("action.redo"))
             .accessibilityIdentifier("btn-notes-redo")
 
@@ -306,22 +306,26 @@ struct NoteTuningSheet: View {
             let range = midiRange
             let rowCount = Int(range.upperBound - range.lowerBound + 1)
             let gridHeight = CGFloat(rowCount) * rowHeight
-            let canvasWidth = max(CGFloat(totalDurationSec) * pixelsPerSecond, 760)
 
-            ScrollView(.vertical) {
-                HStack(alignment: .top, spacing: 0) {
-                    pitchAxisColumn(range: range)
-                        .frame(width: keyboardWidth, height: rulerHeight + gridHeight)
+            GeometryReader { geo in
+                let viewportWidth = max(760, geo.size.width - keyboardWidth - 1)
+                let canvasWidth = max(CGFloat(totalDurationSec) * pixelsPerSecond, viewportWidth)
 
-                    Divider()
+                ScrollView(.vertical) {
+                    HStack(alignment: .top, spacing: 0) {
+                        pitchAxisColumn(range: range)
+                            .frame(width: keyboardWidth, height: rulerHeight + gridHeight)
 
-                    ScrollView(.horizontal) {
-                        VStack(alignment: .leading, spacing: 0) {
-                            timeRuler(width: canvasWidth)
-                                .frame(width: canvasWidth, height: rulerHeight)
+                        Divider()
 
-                            pitchCanvas(range: range, width: canvasWidth, height: gridHeight)
-                                .frame(width: canvasWidth, height: gridHeight)
+                        ScrollView(.horizontal) {
+                            VStack(alignment: .leading, spacing: 0) {
+                                timeRuler(width: canvasWidth)
+                                    .frame(width: canvasWidth, height: rulerHeight)
+
+                                pitchCanvas(range: range, width: canvasWidth, height: gridHeight)
+                                    .frame(width: canvasWidth, height: gridHeight)
+                            }
                         }
                     }
                 }
@@ -689,12 +693,8 @@ struct NoteTuningSheet: View {
                     .allowsHitTesting(false)
             }
 
-            // Note capsules
-            ForEach(notes, id: \.noteId) { note in
-                noteCapsule(note, range: range)
-            }
-
             // Layers 2 & 3: Raw sung pitch curve (dashed amber) + post-tuned actual pitch curve (solid rose)
+            // Rendered underneath note capsules so pitch lines never strike through capsule labels.
             Canvas { ctx, _ in
                 let rawSegments = contourSegments(in: range) { point in
                     guard point.voiced, point.rawMidi.isFinite, point.rawMidi > 0 else { return nil }
@@ -738,6 +738,11 @@ struct NoteTuningSheet: View {
             }
             .allowsHitTesting(false)
 
+            // Note capsules rendered cleanly above contour curves
+            ForEach(notes, id: \.noteId) { note in
+                noteCapsule(note, range: range)
+            }
+
             // Playhead
             Rectangle()
                 .fill(SingeeColor.danger.opacity(0.9))
@@ -761,27 +766,31 @@ struct NoteTuningSheet: View {
 
         return ZStack {
             RoundedRectangle(cornerRadius: SingeeRadius.small, style: .continuous)
-                .fill(fill.opacity(isSelected ? 0.90 : 0.72))
+                .fill(SingeeColor.stageSurface)
+                .overlay(
+                    RoundedRectangle(cornerRadius: SingeeRadius.small, style: .continuous)
+                        .fill(fill.opacity(isSelected ? (colorScheme == .dark ? 0.34 : 0.24) : (colorScheme == .dark ? 0.24 : 0.16)))
+                )
                 .overlay(
                     RoundedRectangle(cornerRadius: SingeeRadius.small, style: .continuous)
                         .strokeBorder(
-                            isSelected ? Color.white : fill,
+                            isSelected ? SingeeColor.brand : fill.opacity(0.85),
                             style: StrokeStyle(
-                                lineWidth: isSelected ? 1.8 : 1.0,
+                                lineWidth: isSelected ? 2.0 : 1.1,
                                 dash: note.mode == .bypass ? [3, 2] : []
                             )
                         )
                 )
                 .shadow(
-                    color: isSelected ? fill.opacity(SingeeOpacity.disabled) : Color.clear,
-                    radius: isSelected ? 4 : 0
+                    color: isSelected ? SingeeColor.brand.opacity(SingeeOpacity.muted) : Color.clear,
+                    radius: isSelected ? 3 : 0
                 )
 
             if w >= 30 {
                 Text(note.mode == .bypass ? L10n.fmt("mac.notes.capsule.bypass_label", label) : label)
                     .singeeTextStyle(.stageLabel)
                     .monospacedDigit()
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.primary)
                     .lineLimit(1)
             }
         }
@@ -858,7 +867,7 @@ struct NoteTuningSheet: View {
         HStack(spacing: SingeeSpacing.m) {
             HStack(spacing: SingeeSpacing.m) {
                 legendItem(color: SingeeColor.vocal, text: L10n.tr("mac.notes.legend.auto"))
-                legendItem(color: .purple, text: L10n.tr("stage.notes.mode_flatten"))
+                legendItem(color: SingeeColor.brand, text: L10n.tr("stage.notes.mode_flatten"))
                 legendItem(color: SingeeColor.bgm, text: L10n.tr("mac.notes.legend.chromatic_preserved"))
                 legendItem(color: .gray, text: L10n.tr("mac.notes.legend.bypass"), dashed: true)
 
@@ -870,7 +879,16 @@ struct NoteTuningSheet: View {
                 }
             }
 
-            Spacer(minLength: 0)
+            Spacer(minLength: SingeeSpacing.s)
+
+            Button(L10n.tr("action.done")) {
+                store.showNoteTuningSheet = false
+                dismiss()
+            }
+            .buttonStyle(.singeePrimary)
+            .controlSize(.regular)
+            .keyboardShortcut(.defaultAction)
+            .accessibilityIdentifier("btn-close-note-sheet")
         }
         .padding(.horizontal, SingeeSpacing.l)
         .padding(.vertical, SingeeSpacing.s)
@@ -1008,7 +1026,7 @@ struct NoteTuningSheet: View {
         case .auto:
             return note.chromaticPreserved ? SingeeColor.bgm : SingeeColor.vocal
         case .flatten:
-            return .purple
+            return SingeeColor.brand
         case .bypass:
             return .gray
         }

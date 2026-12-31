@@ -125,6 +125,30 @@ struct MacVocalSection: View {
         }
 
         HStack(spacing: SingeeSpacing.s) {
+            if project.hasBgm && abs(store.mixAlignmentOffsetMs) >= 0.5 {
+                SingeeStatusBadge(
+                    SingeeSessionStore.formatSignedMs(store.mixAlignmentOffsetMs),
+                    kind: .neutral,
+                    systemImage: "arrow.left.and.right"
+                )
+            }
+
+            if store.soloTrack == .vocal {
+                HStack(spacing: SingeeSpacing.xs) {
+                    SingeeStatusBadge(L10n.tr("mac.tracks.solo_active_badge"), kind: .warning)
+                    Button {
+                        store.toggleSolo(.none)
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(SingeeColor.warningText)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L10n.tr("mac.tracks.cancel_solo"))
+                    .help(L10n.tr("mac.tracks.cancel_solo"))
+                }
+            }
+
             if cfg.enabled && cfg.preset == .custom {
                 SingeeStatusBadge(L10n.tr("mac.polish.custom_badge"), kind: .brand)
             }

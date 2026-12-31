@@ -97,12 +97,14 @@ struct MacAccompanimentSection: View {
                 separationProgressBar
             }
 
-            SingeeDisclosureDrawer(
-                L10n.tr("editor.accompaniment.advanced_parameters"),
-                isExpanded: $showBgmDetails,
-                accessibilityIdentifier: "btn-expand-bgm"
-            ) {
-                bgmDetailsContent
+            if project.hasBgmInstrumental || store.supportsCoreAI {
+                SingeeDisclosureDrawer(
+                    L10n.tr("editor.accompaniment.advanced_parameters"),
+                    isExpanded: $showBgmDetails,
+                    accessibilityIdentifier: "btn-expand-bgm"
+                ) {
+                    bgmDetailsContent
+                }
             }
         }
         .singeeStageSurface(.card, padding: SingeeSpacing.m)
@@ -111,15 +113,7 @@ struct MacAccompanimentSection: View {
     @ViewBuilder
     private var headerTrailing: some View {
         HStack(spacing: SingeeSpacing.s) {
-            if abs(store.mixAlignmentOffsetMs) >= 0.5 {
-                SingeeStatusBadge(
-                    SingeeSessionStore.formatSignedMs(store.mixAlignmentOffsetMs),
-                    kind: .neutral,
-                    systemImage: "arrow.left.and.right"
-                )
-            }
-
-            if store.soloTrack != .none {
+            if store.soloTrack == .bgm {
                 HStack(spacing: SingeeSpacing.xs) {
                     SingeeStatusBadge(L10n.tr("mac.tracks.solo_active_badge"), kind: .warning)
                     Button {
@@ -127,7 +121,7 @@ struct MacAccompanimentSection: View {
                     } label: {
                         Image(systemName: "xmark")
                             .font(.caption2.weight(.bold))
-                            .foregroundStyle(SingeeColor.warning)
+                            .foregroundStyle(SingeeColor.warningText)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(L10n.tr("mac.tracks.cancel_solo"))
@@ -163,6 +157,7 @@ struct MacAccompanimentSection: View {
 
     @ViewBuilder
     private var bgmDetailsContent: some View {
+        let isSep = store.isSeparating(projectID: project.projectId)
         let isProcessingThis = store.isProcessing(projectID: project.projectId)
         let isExportingThis = store.exportingProjectID == project.projectId
 
@@ -195,7 +190,7 @@ struct MacAccompanimentSection: View {
                             ],
                             selection: bgmInstrumentalModeBinding,
                             accent: SingeeColor.brand,
-                            isEnabled: !isExportingThis,
+                            isEnabled: !(isExportingThis || isSep),
                             accessibilityId: nil
                         )
                         .frame(width: 164)
@@ -225,7 +220,7 @@ struct MacAccompanimentSection: View {
                         defaultMark: 0.0,
                         snapEpsilon: 0.02,
                         tint: SingeeColor.bgm,
-                        isEnabled: true,
+                        isEnabled: !(isExportingThis || isSep),
                         accessibilityId: "slider-orig-vocal-mix",
                         accessibilityTitle: L10n.tr("mac.tracks.orig_vocal_slider")
                     )

@@ -150,7 +150,7 @@ struct MacMainView: View {
 
                 Image(systemName: "waveform")
                     .font(.footnote.weight(.bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(SingeeColor.onBrand)
             }
             .accessibilityHidden(true)
 

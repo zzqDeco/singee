@@ -40,27 +40,32 @@ struct IOSRecordView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                topContextBar
-                    .padding(.horizontal, SingeeSpacing.l)
-                    .padding(.top, SingeeSpacing.s)
+            GeometryReader { geo in
+                ScrollView {
+                    VStack(spacing: 0) {
+                        topContextBar
+                            .padding(.horizontal, SingeeSpacing.l)
+                            .padding(.top, SingeeSpacing.s)
 
-                modeContextStrip
-                    .padding(.horizontal, SingeeSpacing.l)
-                    .padding(.top, SingeeSpacing.s)
+                        modeContextStrip
+                            .padding(.horizontal, SingeeSpacing.l)
+                            .padding(.top, SingeeSpacing.s)
 
-                Spacer(minLength: SingeeSpacing.l)
+                        Spacer(minLength: SingeeSpacing.l)
 
-                heroTimerAndWaveform
-                    .padding(.horizontal, SingeeSpacing.l)
+                        heroTimerAndWaveform
+                            .padding(.horizontal, SingeeSpacing.l)
 
-                Spacer(minLength: SingeeSpacing.l)
+                        Spacer(minLength: SingeeSpacing.l)
 
-                bottomTransportBar
-                    .padding(.horizontal, SingeeSpacing.xl)
-                    .padding(.bottom, SingeeSpacing.l)
+                        bottomTransportBar
+                            .padding(.horizontal, SingeeSpacing.xl)
+                            .padding(.bottom, SingeeSpacing.l)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: geo.size.height)
+                }
+                .scrollBounceBehavior(.basedOnSize)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(SingeeColor.stageCanvas)
             .navigationTitle(L10n.tr("record.title"))
             .navigationBarTitleDisplayMode(.inline)
@@ -273,33 +278,36 @@ struct IOSRecordView: View {
 
                     if store.supportsCoreAI && !store.isSeparatingLoadedFile {
                         if store.loadedFileUsingInstrumental {
-                            Button(L10n.tr("record.track.original")) {
+                            Button {
                                 Task { await store.restoreOriginalLoadedFile() }
+                            } label: {
+                                Text(L10n.tr("record.track.original"))
+                                    .singeeTextStyle(.captionEmphasized)
+                                    .frame(minHeight: Self.minTouchTarget)
                             }
                             .buttonStyle(.bordered)
-                            .controlSize(.small)
-                            .frame(minHeight: Self.minTouchTarget)
-                            .contentShape(Rectangle())
                             .disabled(store.isRecording)
                         } else {
-                            Button(L10n.tr("editor.accompaniment.remove_vocals")) {
+                            Button {
                                 store.requestSeparateLoadedFile()
+                            } label: {
+                                Text(L10n.tr("editor.accompaniment.remove_vocals"))
+                                    .singeeTextStyle(.captionEmphasized)
+                                    .frame(minHeight: Self.minTouchTarget)
                             }
                             .buttonStyle(.singeePrimary)
-                            .controlSize(.small)
-                            .frame(minHeight: Self.minTouchTarget)
-                            .contentShape(Rectangle())
                             .disabled(store.isRecording || store.isSeparatingStem)
                         }
                     }
 
-                    Button(L10n.tr("action.change")) {
+                    Button {
                         showAccompanimentImporter = true
+                    } label: {
+                        Text(L10n.tr("action.change"))
+                            .singeeTextStyle(.captionEmphasized)
+                            .frame(minHeight: Self.minTouchTarget)
                     }
                     .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .frame(minHeight: Self.minTouchTarget)
-                    .contentShape(Rectangle())
                     .disabled(store.isRecording || store.isLoadingAccompaniment || store.isSeparatingLoadedFile)
                 }
                 .singeeStageSurface(.card, padding: SingeeSpacing.m)
@@ -307,13 +315,14 @@ struct IOSRecordView: View {
                 if store.isSeparatingLoadedFile {
                     HStack(spacing: SingeeSpacing.s) {
                         ProgressView(value: min(max(store.stemProgress, 0), 1), total: 1.0)
-                        Button(L10n.tr("action.cancel")) {
+                        Button {
                             store.cancelStemSeparation()
+                        } label: {
+                            Text(L10n.tr("action.cancel"))
+                                .singeeTextStyle(.captionEmphasized)
+                                .frame(minHeight: Self.minTouchTarget)
                         }
                         .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .frame(minHeight: Self.minTouchTarget)
-                        .contentShape(Rectangle())
                     }
                     .padding(.horizontal, SingeeSpacing.xs)
                 }
@@ -414,18 +423,19 @@ struct IOSRecordView: View {
                 } label: {
                     Image(systemName: store.isMonitoring ? "mic.fill" : "mic")
                         .font(.body.weight(.semibold))
-                        .foregroundStyle(store.isMonitoring ? SingeeColor.success : Color.primary)
+                        .foregroundStyle(store.isMonitoring ? SingeeColor.successText : Color.primary)
                         .frame(width: SingeeSpacing.xxl, height: SingeeSpacing.xxl)
                 }
                 .buttonStyle(.bordered)
                 .buttonBorderShape(.circle)
                 .disabled(!store.canToggleAudio || store.isRecording)
+                .accessibilityIdentifier("ios-btn-mic-check")
                 .accessibilityLabel(
                     store.isMonitoring
                         ? L10n.tr("ios.record.mic_check_active")
                         : L10n.tr("record.mic_check")
                 )
-                .frame(width: Self.sideColumnWidth, height: Self.transportCircleSize)
+                .frame(maxWidth: .infinity, minHeight: Self.transportCircleSize)
 
                 Spacer(minLength: SingeeSpacing.s)
 
@@ -448,6 +458,7 @@ struct IOSRecordView: View {
                     }
                 }
                 .disabled(!store.canToggleAudio)
+                .accessibilityIdentifier("ios-btn-record-toggle")
                 .accessibilityLabel(
                     store.isRecording
                         ? L10n.tr("ios.record.stop_recording_a11y")
@@ -463,10 +474,11 @@ struct IOSRecordView: View {
             HStack(alignment: .top, spacing: 0) {
                 Text(store.isMonitoring ? L10n.tr("ios.record.mic_check_active") : L10n.tr("record.mic_check"))
                     .singeeTextStyle(.captionEmphasized)
-                    .foregroundStyle(store.isMonitoring ? SingeeColor.success : Color.secondary)
+                    .foregroundStyle(store.isMonitoring ? SingeeColor.successText : Color.secondary)
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
-                    .frame(width: Self.sideColumnWidth)
+                    .minimumScaleFactor(0.85)
+                    .frame(maxWidth: .infinity)
 
                 Spacer(minLength: SingeeSpacing.s)
 
@@ -482,10 +494,11 @@ struct IOSRecordView: View {
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                         .lineLimit(2)
-                        .frame(width: Self.sideColumnWidth)
+                        .minimumScaleFactor(0.85)
+                        .frame(maxWidth: .infinity)
                 } else {
                     Color.clear
-                        .frame(width: Self.sideColumnWidth, height: 1)
+                        .frame(maxWidth: .infinity, maxHeight: 1)
                         .accessibilityHidden(true)
                 }
             }
@@ -506,12 +519,13 @@ struct IOSRecordView: View {
             }
             .buttonStyle(.bordered)
             .buttonBorderShape(.circle)
+            .accessibilityIdentifier("ios-btn-bgm-volume")
             .accessibilityLabel(L10n.tr("ios.record.bgm_volume_a11y"))
-            .frame(width: Self.sideColumnWidth, height: Self.transportCircleSize)
+            .frame(maxWidth: .infinity, minHeight: Self.transportCircleSize)
 
         case .replaykitBroadcast, .externalMixVocalOnly:
             Color.clear
-                .frame(width: Self.sideColumnWidth, height: Self.transportCircleSize)
+                .frame(maxWidth: .infinity, maxHeight: Self.transportCircleSize)
                 .accessibilityHidden(true)
         }
     }
@@ -646,6 +660,7 @@ private struct IOSCleanLiveWaveformView: View {
             .accessibilityHidden(true)
 
             SingeeTrackLabel(track)
+                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                 .padding(.horizontal, SingeeSpacing.m)
                 .padding(.top, SingeeSpacing.s)
                 .allowsHitTesting(false)

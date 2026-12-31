@@ -14,6 +14,7 @@ struct IOSNoteTuningSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @AppStorage(SingeeAppearanceMode.storageKey)
     private var appearanceRaw: String = SingeeAppearanceMode.system.rawValue
 
@@ -281,7 +282,9 @@ struct IOSNoteTuningSheet: View {
                     .monospacedDigit()
                     .foregroundStyle(.tertiary)
             }
-            .frame(width: cardWidth, height: 124)
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+            .padding(.vertical, SingeeSpacing.xs)
+            .frame(minWidth: cardWidth, maxWidth: cardWidth, minHeight: 124)
             .background(SingeeColor.stageSurface, in: shape)
             .background(style.accent.opacity(isSelected ? SingeeOpacity.muted : SingeeOpacity.subtle), in: shape)
             .overlay(
@@ -334,92 +337,197 @@ struct IOSNoteTuningSheet: View {
                 let diffCents = Int(((Double(effectiveTargetMidi) - Double(note.medianMidi)) * 100.0).rounded())
                 let modeStyle = capsuleStyle(for: note, mode: currentMode)
 
-                HStack(spacing: SingeeSpacing.s) {
-                    Text(L10n.tr("ios.notes.target_pitch"))
-                        .singeeTextStyle(.caption)
-                        .foregroundStyle(.secondary)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: SingeeSpacing.s) {
+                        Text(L10n.tr("ios.notes.target_pitch"))
+                            .singeeTextStyle(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: true, vertical: false)
 
-                    Text(IOSSessionStore.formatMidiNoteName(effectiveTargetMidi))
-                        .singeeTextStyle(.bodyEmphasized)
-                        .monospacedDigit()
-                        .foregroundStyle(.primary)
+                        Text(IOSSessionStore.formatMidiNoteName(effectiveTargetMidi))
+                            .singeeTextStyle(.bodyEmphasized)
+                            .monospacedDigit()
+                            .foregroundStyle(.primary)
+                            .fixedSize(horizontal: true, vertical: false)
 
-                    if let refNoteName = referenceNoteName(for: note) {
-                        SingeeStatusBadge(
-                            L10n.fmt("ios.notes.reference_note", refNoteName),
-                            kind: .bgm,
-                            systemImage: "music.note"
-                        )
-                    }
-
-                    Spacer(minLength: SingeeSpacing.xs)
-
-                    Text("\(diffCents >= 0 ? "+" : "")\(diffCents)¢")
-                        .singeeTextStyle(.stageValue)
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                }
-
-                HStack(spacing: SingeeSpacing.s) {
-                    Button {
-                        adjustNotePitch(note: note, delta: -1)
-                    } label: {
-                        Label(L10n.tr("ios.notes.semitone_down"), systemImage: "minus")
-                            .singeeTextStyle(.captionEmphasized)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                    }
-                    .buttonStyle(.bordered)
-
-                    Button {
-                        store.cycleNoteMode(noteId: note.noteId)
-                    } label: {
-                        Label(modeLongLabel(currentMode), systemImage: modeStyle.systemImage)
-                            .singeeTextStyle(.captionEmphasized)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                    }
-                    .buttonStyle(.singeePrimary)
-
-                    Button {
-                        adjustNotePitch(note: note, delta: 1)
-                    } label: {
-                        Label(L10n.tr("ios.notes.semitone_up"), systemImage: "plus")
-                            .singeeTextStyle(.captionEmphasized)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                    }
-                    .buttonStyle(.bordered)
-                }
-
-                HStack(spacing: SingeeSpacing.s) {
-                    Button {
-                        NotePreviewTonePlayer.shared.stop()
-                        if store.isPlaying {
-                            store.togglePlayback()
-                        } else {
-                            store.seekAndAudition(at: max(0, (note.startMs - 150) / 1_000.0))
+                        if let refNoteName = referenceNoteName(for: note) {
+                            SingeeStatusBadge(
+                                L10n.fmt("ios.notes.reference_note", refNoteName),
+                                kind: .bgm,
+                                systemImage: "music.note"
+                            )
                         }
-                    } label: {
-                        Label(
-                            store.isPlaying ? L10n.tr("action.pause") : L10n.tr("ios.notes.audition_from_here"),
-                            systemImage: store.isPlaying ? "pause.fill" : "play.fill"
-                        )
-                        .singeeTextStyle(.footnote)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                    }
-                    .buttonStyle(.bordered)
 
-                    Button(L10n.tr("action.reset_all"), role: .destructive) {
-                        store.resetAllNoteEdits()
+                        Spacer(minLength: SingeeSpacing.xs)
+
+                        Text("\(diffCents >= 0 ? "+" : "")\(diffCents)¢")
+                            .singeeTextStyle(.stageValue)
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: true, vertical: false)
                     }
-                    .singeeTextStyle(.footnote)
-                    .frame(minHeight: 44)
-                    .buttonStyle(.bordered)
-                    .disabled(store.polishConfig.noteEdits.isEmpty)
+
+                    VStack(alignment: .leading, spacing: SingeeSpacing.xs) {
+                        HStack(spacing: SingeeSpacing.s) {
+                            Text(L10n.tr("ios.notes.target_pitch"))
+                                .singeeTextStyle(.caption)
+                                .foregroundStyle(.secondary)
+
+                            Text(IOSSessionStore.formatMidiNoteName(effectiveTargetMidi))
+                                .singeeTextStyle(.bodyEmphasized)
+                                .monospacedDigit()
+                                .foregroundStyle(.primary)
+
+                            Spacer(minLength: SingeeSpacing.xs)
+
+                            Text("\(diffCents >= 0 ? "+" : "")\(diffCents)¢")
+                                .singeeTextStyle(.stageValue)
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                        }
+
+                        if let refNoteName = referenceNoteName(for: note) {
+                            SingeeStatusBadge(
+                                L10n.fmt("ios.notes.reference_note", refNoteName),
+                                kind: .bgm,
+                                systemImage: "music.note"
+                            )
+                        }
+                    }
+                }
+
+                if dynamicTypeSize.isAccessibilitySize {
+                    VStack(spacing: SingeeSpacing.s) {
+                        Button {
+                            store.cycleNoteMode(noteId: note.noteId)
+                        } label: {
+                            Label(modeLongLabel(currentMode), systemImage: modeStyle.systemImage)
+                                .singeeTextStyle(.captionEmphasized)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.center)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.singeePrimary)
+
+                        HStack(spacing: SingeeSpacing.s) {
+                            Button {
+                                adjustNotePitch(note: note, delta: -1)
+                            } label: {
+                                Label(L10n.tr("ios.notes.semitone_down"), systemImage: "minus")
+                                    .singeeTextStyle(.captionEmphasized)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.75)
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                            }
+                            .buttonStyle(.bordered)
+
+                            Button {
+                                adjustNotePitch(note: note, delta: 1)
+                            } label: {
+                                Label(L10n.tr("ios.notes.semitone_up"), systemImage: "plus")
+                                    .singeeTextStyle(.captionEmphasized)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.75)
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                            }
+                            .buttonStyle(.bordered)
+                        }
+                    }
+                } else {
+                    HStack(spacing: SingeeSpacing.s) {
+                        Button {
+                            adjustNotePitch(note: note, delta: -1)
+                        } label: {
+                            Label(L10n.tr("ios.notes.semitone_down"), systemImage: "minus")
+                                .singeeTextStyle(.captionEmphasized)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.bordered)
+
+                        Button {
+                            store.cycleNoteMode(noteId: note.noteId)
+                        } label: {
+                            Label(modeLongLabel(currentMode), systemImage: modeStyle.systemImage)
+                                .singeeTextStyle(.captionEmphasized)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.singeePrimary)
+
+                        Button {
+                            adjustNotePitch(note: note, delta: 1)
+                        } label: {
+                            Label(L10n.tr("ios.notes.semitone_up"), systemImage: "plus")
+                                .singeeTextStyle(.captionEmphasized)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                }
+
+                if dynamicTypeSize.isAccessibilitySize {
+                    VStack(spacing: SingeeSpacing.s) {
+                        Button {
+                            NotePreviewTonePlayer.shared.stop()
+                            if store.isPlaying {
+                                store.togglePlayback()
+                            } else {
+                                store.seekAndAudition(at: max(0, (note.startMs - 150) / 1_000.0))
+                            }
+                        } label: {
+                            Label(
+                                store.isPlaying ? L10n.tr("action.pause") : L10n.tr("ios.notes.audition_from_here"),
+                                systemImage: store.isPlaying ? "pause.fill" : "play.fill"
+                            )
+                            .singeeTextStyle(.footnote)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.bordered)
+
+                        Button(role: .destructive) {
+                            store.resetAllNoteEdits()
+                        } label: {
+                            Text(L10n.tr("action.reset_all"))
+                                .singeeTextStyle(.footnote)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(store.polishConfig.noteEdits.isEmpty)
+                    }
+                } else {
+                    HStack(spacing: SingeeSpacing.s) {
+                        Button {
+                            NotePreviewTonePlayer.shared.stop()
+                            if store.isPlaying {
+                                store.togglePlayback()
+                            } else {
+                                store.seekAndAudition(at: max(0, (note.startMs - 150) / 1_000.0))
+                            }
+                        } label: {
+                            Label(
+                                store.isPlaying ? L10n.tr("action.pause") : L10n.tr("ios.notes.audition_from_here"),
+                                systemImage: store.isPlaying ? "pause.fill" : "play.fill"
+                            )
+                            .singeeTextStyle(.footnote)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.bordered)
+
+                        Button(role: .destructive) {
+                            store.resetAllNoteEdits()
+                        } label: {
+                            Text(L10n.tr("action.reset_all"))
+                                .singeeTextStyle(.footnote)
+                                .frame(minHeight: 44)
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(store.polishConfig.noteEdits.isEmpty)
+                    }
                 }
             } else {
                 Text(L10n.tr("ios.notes.none_editable"))

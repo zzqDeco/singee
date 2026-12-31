@@ -71,6 +71,7 @@ struct IOSExportShareSheet: View {
         )
         .singeeToastHost(store.feedback)
         .preferredColorScheme(currentAppearance.preferredColorScheme)
+        .environment(\.locale, SingeeLocaleController.shared.activeLocale)
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .interactiveDismissDisabled(store.isExporting || store.isExportingVinylVideo)
