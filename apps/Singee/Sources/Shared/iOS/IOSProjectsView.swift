@@ -102,9 +102,16 @@ struct IOSProjectsView: View {
                 isTrimMode = false
                 showFineTunePolish = false
                 showAlignmentFineTune = false
+                showExportSheet = false
             }
             .onChange(of: store.projectEditorPath) { _, newPath in
                 if newPath.isEmpty {
+                    isScrubbing = false
+                    scrubDraftTime = 0
+                    isTrimMode = false
+                    showFineTunePolish = false
+                    showAlignmentFineTune = false
+                    showExportSheet = false
                     store.flushPendingMixSaveIfNeeded()
                     if store.isPlaying {
                         store.stopPlayback()
@@ -113,6 +120,7 @@ struct IOSProjectsView: View {
             }
             .sheet(isPresented: $showExportSheet) {
                 IOSExportShareSheet(store: store)
+                    .id(store.selectedProjectID ?? "none")
             }
             .alert(
                 L10n.tr("editor.project.rename_title"),
@@ -134,13 +142,12 @@ struct IOSProjectsView: View {
             } message: { _ in
                 Text(L10n.tr("ios.projects.rename.message"))
             }
-            .confirmationDialog(
+            .alert(
                 L10n.tr("ios.projects.delete.title"),
                 isPresented: Binding(
                     get: { pendingDeleteProject != nil },
                     set: { if !$0 { pendingDeleteProject = nil } }
                 ),
-                titleVisibility: .visible,
                 presenting: pendingDeleteProject
             ) { project in
                 Button(L10n.tr("ios.projects.action.delete_project"), role: .destructive) {

@@ -37,7 +37,7 @@
   },
   "bridge_err_locked_while_recording": {
     "zh-Hans": "录音中已锁定模式切换，请先停止录制。",
-    "zh-Hant": "錄音中已鎖定模式切換，請先停止錄制。",
+    "zh-Hant": "錄音中已鎖定模式切換，請先停止錄製。",
     "en": "Mode switching is locked while recording. Stop recording first.",
     "ja": "録音中はモードを切り替えられません。先に録音を停止してください。",
     "ko": "녹음 중에는 모드 전환이 잠겨 있습니다. 먼저 녹음을 중지하세요.",
@@ -1153,7 +1153,7 @@
   },
   "msg_mode_switch_failed": {
     "zh-Hans": "切换伴奏模式失败，请先停止录制后再试。",
-    "zh-Hant": "切換伴奏模式失敗，請先停止錄制後再試。",
+    "zh-Hant": "切換伴奏模式失敗，請先停止錄製後再試。",
     "en": "Unable to switch backing track mode. Stop recording and try again.",
     "ja": "伴奏モードの切り替えに失敗しました。録音を停止してから再試行してください。",
     "ko": "반주 모드를 전환할 수 없습니다. 녹음을 중지한 뒤 다시 시도하세요.",
@@ -1279,7 +1279,7 @@
   },
   "msg_need_bgm_before_record": {
     "zh-Hans": "请先导入一首伴奏音频或视频，再开始录制。",
-    "zh-Hant": "請先匯入一首伴奏音訊或視頻，再開始錄制。",
+    "zh-Hant": "請先匯入一首伴奏音訊或視頻，再開始錄製。",
     "en": "Import a backing audio or video file before starting recording.",
     "ja": "録音を開始する前に伴奏の音声または動画ファイルをインポートしてください。",
     "ko": "녹음을 시작하기 전에 반주 오디오 또는 동영상 파일을 먼저 가져오세요.",
@@ -1333,7 +1333,7 @@
   },
   "msg_projection_locked_recording": {
     "zh-Hans": "录音中无法关闭系统内录，请先停止录制。",
-    "zh-Hant": "錄音中無法關閉系統內錄，請先停止錄制。",
+    "zh-Hant": "錄音中無法關閉系統內錄，請先停止錄製。",
     "en": "Cannot disable system capture while recording. Stop recording first.",
     "ja": "録音中はシステム内部録音を終了できません。先に録音を停止してください。",
     "ko": "녹음 중에는 시스템 내부 녹음을 끌 수 없습니다. 먼저 녹음을 중지하세요.",
@@ -1342,7 +1342,7 @@
   },
   "msg_projection_ready": {
     "zh-Hans": "系统内录已就绪，切到音乐或视频 App 播放伴奏即可后台分轨录制。",
-    "zh-Hant": "系統內錄已就緒，切到音樂或視頻 App 播放伴奏即可後台分軌錄制。",
+    "zh-Hant": "系統內錄已就緒，切到音樂或視頻 App 播放伴奏即可後台分軌錄製。",
     "en": "System capture is ready. Play your backing track in any music or video app to record split tracks.",
     "ja": "システム内部録音の準備が整いました。音楽や動画アプリで伴奏を再生してバックグラウンド分録できます。",
     "ko": "시스템 내부 녹음이 준비되었습니다. 음악 또는 동영상 앱에서 반주를 재생해 분리 녹음하세요.",
@@ -1396,7 +1396,7 @@
   },
   "msg_recording_saved_split_fmt": {
     "zh-Hans": "分轨录制完成，初始对齐偏移 {0}。",
-    "zh-Hant": "分軌錄制完成，初始對齊偏移 {0}。",
+    "zh-Hant": "分軌錄製完成，初始對齊偏移 {0}。",
     "en": "Split-track recording saved (initial alignment offset {0}).",
     "ja": "マルチトラック録音を保存しました（初期オフセット {0}）。",
     "ko": "멀티트랙 녹음 완료 (초기 싱크 오프셋 {0}).",
@@ -1405,7 +1405,7 @@
   },
   "msg_recording_saved_vocal": {
     "zh-Hans": "干声录制完成，已自动保存作品。",
-    "zh-Hant": "乾聲錄制完成，已自動儲存作品。",
+    "zh-Hant": "乾聲錄製完成，已自動儲存作品。",
     "en": "Dry vocal recording complete and saved automatically.",
     "ja": "ドライボーカルの録音が完了し、自動保存されました。",
     "ko": "드라이 보컬 녹음이 완료되어 자동 저장되었습니다.",
@@ -1648,7 +1648,7 @@
   },
   "notification_channel_desc": {
     "zh-Hans": "保持后台分轨录制人声与系统内录伴奏",
-    "zh-Hant": "保持後台分軌錄制人聲與系統內錄伴奏",
+    "zh-Hant": "保持後台分軌錄製人聲與系統內錄伴奏",
     "en": "Keeps split-track vocal and system backing track capture active in the background",
     "ja": "バックグラウンドでボーカルとシステム伴奏のマルチトラック録音を継続します",
     "ko": "백그라운드에서 보컬과 시스템 반주 분리 녹음을 안정적으로 유지합니다",
@@ -1873,7 +1873,7 @@
   },
   "projects_empty_subtitle": {
     "zh-Hans": "完成录制后，双轨无损作品会自动保存在这里。",
-    "zh-Hant": "完成錄制後，雙軌無損作品會自動儲存在這裡。",
+    "zh-Hant": "完成錄製後，雙軌無損作品會自動儲存在這裡。",
     "en": "Your lossless split-track recordings will appear here automatically.",
     "ja": "録音完了後、ロスレス2トラック作品が自動的にここへ保存されます。",
     "ko": "녹음을 마치면 무손실 멀티트랙 프로젝트가 자동으로 이곳에 저장됩니다.",
@@ -2233,7 +2233,7 @@
   },
   "record_badge_recording": {
     "zh-Hans": "正在录制",
-    "zh-Hant": "正在錄制",
+    "zh-Hant": "正在錄製",
     "en": "Recording",
     "ja": "録音中",
     "ko": "녹음 중",
@@ -2305,7 +2305,7 @@
   },
   "record_hint_system_ready": {
     "zh-Hans": "切到音乐或视频 App 播放伴奏即可后台分轨录制",
-    "zh-Hant": "切到音樂或視頻 App 播放伴奏即可後台分軌錄制",
+    "zh-Hant": "切到音樂或視頻 App 播放伴奏即可後台分軌錄製",
     "en": "Switch to any music or video app to play backing track and record split tracks",
     "ja": "音楽や動画アプリで伴奏を再生するとバックグラウンドで分録できます",
     "ko": "음악 또는 동영상 앱에서 반주를 재생하면 백그라운드에서 분리 녹음됩니다",
@@ -2323,7 +2323,7 @@
   },
   "record_hint_vocal_only": {
     "zh-Hans": "后台播放任意音乐 App，仅录制纯净 48 kHz 人声干轨",
-    "zh-Hant": "後台播放任意音樂 App，僅錄制純淨 48 kHz 人聲乾軌",
+    "zh-Hant": "後台播放任意音樂 App，僅錄製純淨 48 kHz 人聲乾軌",
     "en": "Play any music app in the background while recording a pure 48 kHz dry vocal track",
     "ja": "バックグラウンドで任意の音楽アプリを再生しながら48 kHzのドライボーカルのみ録音します",
     "ko": "백그라운드에서 음악 앱을 재생하며 순수 48 kHz 드라이 보컬만 녹음합니다",

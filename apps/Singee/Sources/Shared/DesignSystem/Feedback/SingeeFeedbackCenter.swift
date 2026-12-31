@@ -13,6 +13,9 @@ final class SingeeFeedbackCenter {
     var fatal: SingeeFatalAlert?
 
     @ObservationIgnored
+    private var fatalQueue: [SingeeFatalAlert] = []
+
+    @ObservationIgnored
     private var toastDismissTask: Task<Void, Never>?
 
     init() {}
@@ -33,6 +36,13 @@ final class SingeeFeedbackCenter {
         }
     }
 
+    /// Dismisses the currently visible toast immediately (e.g. when tapped by the user).
+    func dismissToast() {
+        toastDismissTask?.cancel()
+        toastDismissTask = nil
+        toast = nil
+    }
+
     /// Raises a persistent issue; if an issue with the same `id` exists, it is replaced in place.
     func raise(_ issue: SingeeIssue) {
         if let existingIndex = issues.firstIndex(where: { $0.id == issue.id }) {
@@ -47,8 +57,24 @@ final class SingeeFeedbackCenter {
         issues.removeAll { $0.id == issueID }
     }
 
-    /// Presents a blocking alert for an unexpected fatal event.
+    /// Presents a blocking alert for an unexpected fatal event, queueing sequentially if one is active.
     func presentFatal(_ alert: SingeeFatalAlert) {
-        fatal = alert
+        if fatal == nil {
+            fatal = alert
+            return
+        }
+        if fatal?.id == alert.id || fatalQueue.contains(where: { $0.id == alert.id }) {
+            return
+        }
+        fatalQueue.append(alert)
+    }
+
+    /// Dismisses the active fatal alert and presents the next queued alert, if any.
+    func dismissFatal() {
+        if fatalQueue.isEmpty {
+            fatal = nil
+        } else {
+            fatal = fatalQueue.removeFirst()
+        }
     }
 }

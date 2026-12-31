@@ -820,6 +820,7 @@ struct IOSModelPackSheet: View {
                 dismiss()
             }
         )
+        .singeeToastHost(store.feedback)
         .preferredColorScheme(appearanceMode.preferredColorScheme)
         .interactiveDismissDisabled(store.isImportingModelPack)
     }

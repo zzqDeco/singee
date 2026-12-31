@@ -37,6 +37,14 @@ struct MacVinylExportSheet: View {
             title: L10n.tr("shared.vinyl.export_title"),
             content: {
                 VStack(spacing: SingeeSpacing.l) {
+                    if let issue = store.feedback.issues.first(where: { $0.id == "export_failed" || $0.id == "general_error" }) {
+                        SingeeInlineIssue(
+                            issue,
+                            onAction: { store.handleRecoveryAction($0) },
+                            onDismiss: { store.feedback.resolve(issueID: issue.id) }
+                        )
+                    }
+
                     Text(L10n.tr("shared.vinyl.subtitle"))
                         .singeeTextStyle(.caption)
                         .foregroundStyle(.secondary)
@@ -133,6 +141,13 @@ struct MacVinylExportSheet: View {
             }
         )
         .frame(width: 440)
+        .singeeToastHost(store.feedback)
+        .interactiveDismissDisabled(store.isExportingVinylVideo)
+        .onDisappear {
+            if store.isExportingVinylVideo {
+                store.cancelVinylVideoExport()
+            }
+        }
     }
 
     private func pickCoverImage() {

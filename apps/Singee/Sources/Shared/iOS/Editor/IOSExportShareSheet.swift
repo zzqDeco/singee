@@ -38,6 +38,14 @@ struct IOSExportShareSheet: View {
             content: {
                 ScrollView {
                     VStack(alignment: .leading, spacing: SingeeSpacing.l) {
+                        if let issue = store.feedback.issues.first(where: { $0.id == "export_failed" || $0.id == "general_error" }) {
+                            SingeeInlineIssue(
+                                issue,
+                                onAction: { store.handleRecoveryAction($0) },
+                                onDismiss: { store.feedback.resolve(issueID: issue.id) }
+                            )
+                        }
+
                         Picker(L10n.tr("ios.export.title"), selection: $selectedTab) {
                             Text(L10n.tr("shared.vinyl.export_tab_audio")).tag(ExportTab.audio)
                             Text(L10n.tr("editor.vinyl.title")).tag(ExportTab.vinylVideo)
@@ -61,9 +69,16 @@ struct IOSExportShareSheet: View {
                 dismiss()
             }
         )
+        .singeeToastHost(store.feedback)
         .preferredColorScheme(currentAppearance.preferredColorScheme)
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+        .interactiveDismissDisabled(store.isExporting || store.isExportingVinylVideo)
+        .onDisappear {
+            if store.isExportingVinylVideo {
+                store.cancelVinylVideoExport()
+            }
+        }
         .onChange(of: pickedPhotoItem) { _, newItem in
             guard let newItem else { return }
             Task {

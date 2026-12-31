@@ -426,8 +426,14 @@ final class IOSSessionStore {
     var canUndoNoteEdit: Bool { !noteEditUndoStack.isEmpty }
     var canRedoNoteEdit: Bool { !noteEditRedoStack.isEmpty }
 
+    var vinylExportingProjectID: String? = nil
+
     var isBusyProcessingAudio: Bool {
-        isSeparatingStem || isCancellingEcho || polishingProjectID != nil || isExporting
+        isSeparatingStem
+            || isCancellingEcho
+            || polishingProjectID != nil
+            || isExporting
+            || vinylExportingProjectID != nil
     }
 
     func isProcessing(projectID: String) -> Bool {
@@ -435,6 +441,7 @@ final class IOSSessionStore {
             || echoProjectID == projectID
             || polishingProjectID == projectID
             || exportingProjectID == projectID
+            || vinylExportingProjectID == projectID
     }
 
     var isAnyAIBusyForSelectedProject: Bool {
@@ -669,7 +676,7 @@ final class IOSSessionStore {
             feedback.resolve(issueID: FeedbackIssueID.modelPackMissing)
             openModelPackSheet()
         case let .retry(token):
-            let handler = recoveryRetryHandlers.removeValue(forKey: token)
+            let handler = recoveryRetryHandlers[token]
             handler?()
         case .reconnectAudioDevice:
             feedback.resolve(issueID: FeedbackIssueID.audioDevice)
@@ -800,13 +807,14 @@ final class IOSSessionStore {
                     guard let self else { return }
                     if self.isRecording {
                         await self.stopRecording()
-                        self.feedback.presentFatal(
-                            SingeeFatalAlert(
-                                id: "recording_interrupted",
-                                title: L10n.tr("ios.record.interrupted_saved"),
-                                message: L10n.tr("feedback.fatal.recording_interrupted_detail")
+                        if self.feedback.fatal == nil {
+                            self.feedback.show(
+                                SingeeToast(
+                                    message: L10n.tr("ios.record.interrupted_saved"),
+                                    kind: .info
+                                )
                             )
-                        )
+                        }
                     } else {
                         self.stopTelemetryLoop()
                         self.telemetry = self.engine.telemetry()
@@ -1823,12 +1831,29 @@ final class IOSSessionStore {
     }
 
     func flushPendingMixSaveIfNeeded() {
-        let hadPending = mixSaveDebounceTask != nil
+        let hadPendingMix = mixSaveDebounceTask != nil
         mixSaveDebounceTask?.cancel()
         mixSaveDebounceTask = nil
+        let hadPendingTrim = trimSaveDebounceTask != nil
+        trimSaveDebounceTask?.cancel()
+        trimSaveDebounceTask = nil
+        let hadPendingPolish = polishDebounceTask != nil
+        polishDebounceTask?.cancel()
+        polishDebounceTask = nil
         guard let pid = selectedProjectID, !isProcessing(projectID: pid) else { return }
-        if hadPending || hasUnsavedMixChanges {
+        if hadPendingMix || hasUnsavedMixChanges {
             saveSelectedProjectMix(silent: true)
+        }
+        if hadPendingTrim {
+            persistSelectedProjectTrim()
+        }
+        if hadPendingPolish, let project = selectedProject {
+            if let updated = try? SingeeCore.saveProjectVocalPolishState(
+                bundlePath: project.bundlePath,
+                config: polishConfig
+            ), let index = projects.firstIndex(where: { $0.projectId == updated.projectId }) {
+                projects[index] = updated
+            }
         }
     }
 
@@ -2215,10 +2240,12 @@ final class IOSSessionStore {
         let destinationURL = exportsDirectoryURL.appendingPathComponent("\(fileStem)-vinyl.mp4")
 
         isExportingVinylVideo = true
+        vinylExportingProjectID = project.projectId
         vinylExportProgress = 0.01
         lastExportedVinylURL = nil
         defer {
             isExportingVinylVideo = false
+            vinylExportingProjectID = nil
             vinylExportTask = nil
         }
 
@@ -2241,10 +2268,11 @@ final class IOSSessionStore {
 
         let reportProgress: @Sendable (Double) -> Void = { [weak self] p in
             Task { @MainActor [weak self] in
-                self?.vinylExportProgress = p
+                guard let self, self.isExportingVinylVideo else { return }
+                self.vinylExportProgress = p
             }
         }
-        let task = Task.detached(priority: .userInitiated) { () throws -> URL in
+        let renderTask = Task.detached(priority: .userInitiated) { () throws -> URL in
             let fm = FileManager()
             let tempWav = fm.temporaryDirectory.appendingPathComponent("singee-ios-vinyl-\(UUID().uuidString).wav")
             defer { try? fm.removeItem(at: tempWav) }
@@ -2274,19 +2302,37 @@ final class IOSSessionStore {
                 options: .init(width: 1080, height: 1080, fps: 30, title: displayTitle),
                 onProgress: reportProgress
             )
+            try Task.checkCancellation()
             return destinationURL
         }
-        vinylExportTask = Task { _ = try? await task.value }
+        vinylExportTask = Task {
+            await withTaskCancellationHandler {
+                _ = try? await renderTask.value
+            } onCancel: {
+                renderTask.cancel()
+            }
+        }
 
         do {
-            let url = try await task.value
+            let url = try await withTaskCancellationHandler {
+                try await renderTask.value
+            } onCancel: {
+                renderTask.cancel()
+            }
+            guard !Task.isCancelled, !renderTask.isCancelled else {
+                try? FileManager.default.removeItem(at: destinationURL)
+                return nil
+            }
             lastExportedVinylURL = url
             vinylExportProgress = 1.0
+            feedback.resolve(issueID: FeedbackIssueID.generalError)
             setInfo(L10n.tr("shared.vinyl.export_done"))
             return url
         } catch is CancellationError {
+            try? FileManager.default.removeItem(at: destinationURL)
             return nil
         } catch AppleVinylVideoExporter.ExportError.cancelled {
+            try? FileManager.default.removeItem(at: destinationURL)
             return nil
         } catch {
             setError(L10n.tr("shared.vinyl.export_failed"))
@@ -2675,8 +2721,9 @@ final class IOSSessionStore {
     // MARK: - One-Tap & Individual AI Post-Processing
 
     func processAllAIForSelectedProject() {
+        guard !isRecording else { return }
         guard let project = selectedProject else { return }
-        guard exportingProjectID != project.projectId else { return }
+        guard exportingProjectID != project.projectId, vinylExportingProjectID != project.projectId else { return }
 
         if supportsCoreAI {
             if project.hasBgm && stemPackState == .installedPendingLicense {
@@ -2684,6 +2731,7 @@ final class IOSSessionStore {
                 return
             }
             if denoisePackState == .installedPendingLicense
+                || fcpePackState == .installedPendingLicense
                 || voxtunePackState == .installedPendingLicense
                 || voxglueGeneralPackState == .installedPendingLicense
                 || voxglueDfnet3PackState == .installedPendingLicense
@@ -2733,6 +2781,7 @@ final class IOSSessionStore {
     }
 
     func separateSelectedProjectBgm() {
+        guard !isRecording else { return }
         guard supportsCoreAI else {
             setInfo(L10n.tr("ios.ai.coreai_device_only"))
             return
@@ -2995,6 +3044,7 @@ final class IOSSessionStore {
     }
 
     func extractCleanVocalForSelectedProject() {
+        guard !isRecording else { return }
         guard let project = selectedProject else { return }
         if !project.hasBgm {
             if !supportsCoreAI {
@@ -3672,6 +3722,7 @@ final class IOSSessionStore {
         autoBalanceIfDefault: Bool = false,
         forceAutoBalance: Bool = false
     ) {
+        guard !isRecording else { return }
         guard let project = selectedProject else { return }
         polishDebounceTask?.cancel()
         polishDebounceTask = nil

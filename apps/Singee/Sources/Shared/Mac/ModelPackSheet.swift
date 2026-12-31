@@ -700,6 +700,7 @@ struct ModelPackSheet: View {
             }
         }
         .frame(width: 600)
+        .singeeToastHost(store.feedback)
         .interactiveDismissDisabled(store.isImportingModelPack)
     }
 }

@@ -1,17 +1,17 @@
 {
   "_infoplist": {
     "NSMicrophoneUsageDescription": {
-      "zh-Hans": "Singee 需要使用麦克风进行低延迟人声耳返并录制您的干声音轨。",
-      "zh-Hant": "Singee 需要使用麥克風進行低延遲人聲耳返並錄制您的乾聲音軌。",
-      "en": "Singee uses your microphone for low-latency vocal monitoring and recording your dry vocal track.",
-      "ja": "Singee は低遅延のボーカルモニター（耳返し）とドライボーカルトラックの録音のためにマイクを使用します。",
-      "ko": "Singee는 저지연 보컬 실시간 모니터와 드라이 보컬 트랙 녹음을 위해 마이크를 사용합니다.",
-      "fr": "Singee utilise votre microphone pour le retour casque vocal à faible latence et l'enregistrement de votre piste de voix sèche.",
-      "de": "Singee verwendet Ihr Mikrofon für latenzarmes Live-Monitoring und die Aufnahme Ihrer trockenen Stimmspur."
+      "zh-Hans": "Singee 需要使用麦克风进行试麦测音，并独立录制您的干声音轨。",
+      "zh-Hant": "Singee 需要使用麥克風進行試麥測音，並獨立錄製您的乾聲音軌。",
+      "en": "Singee uses your microphone for mic level checks and recording your dry vocal track.",
+      "ja": "Singee はマイクテストとドライボーカルトラックの録音のためにマイクを使用します。",
+      "ko": "Singee는 마이크 테스트와 드라이 보컬 트랙 녹음을 위해 마이크를 사용합니다.",
+      "fr": "Singee utilise votre microphone pour le test micro et l'enregistrement de votre piste de voix sèche.",
+      "de": "Singee verwendet Ihr Mikrofon für den Mikrofontest und die Aufnahme Ihrer trockenen Stimmspur."
     },
     "NSAudioCaptureUsageDescription": {
       "zh-Hans": "Singee 需要捕获所选播放器或系统输出的伴奏音频，用于独立录制伴奏音轨并保持人声耳返同步。",
-      "zh-Hant": "Singee 需要捕獲所選播放器或系統輸出的伴奏音訊，用於獨立錄制伴奏音軌並保持人聲耳返同步。",
+      "zh-Hant": "Singee 需要捕獲所選播放器或系統輸出的伴奏音訊，用於獨立錄製伴奏音軌並保持人聲耳返同步。",
       "en": "Singee captures accompaniment audio from your chosen player or system output so it can record a separate backing track and keep vocal monitoring synchronized.",
       "ja": "Singee は選択したプレーヤーまたはシステム出力から伴奏オーディオを取り込み、伴奏トラックを別録音してボーカルモニターとの同期を保ちます。",
       "ko": "Singee는 선택한 플레이어나 시스템 출력의 반주 오디오를 캡처하여 별도의 반주 트랙을 녹음하고 보컬 모니터를 동기화합니다.",

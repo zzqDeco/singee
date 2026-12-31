@@ -102,6 +102,7 @@ struct NoteTuningSheet: View {
                 dismiss()
             }
         )
+        .singeeToastHost(store.feedback)
         .onDisappear {
             draggingNoteID = nil
             dragSemitoneDelta = 0

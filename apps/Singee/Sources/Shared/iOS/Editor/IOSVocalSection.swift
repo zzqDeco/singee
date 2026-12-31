@@ -15,10 +15,22 @@ struct IOSVocalSection: View {
 
     var body: some View {
         let cfg = store.polishConfig
+        let detectedRoot = cfg.keyRoot ?? store.selectedProjectPolishResult?.detectedKeyRootPitchClass
+        let detectedScale = cfg.keyManual
+            ? cfg.scale
+            : (store.selectedProjectPolishResult?.detectedScale ?? cfg.scale)
         let currentKeyLabel = IOSSessionStore.formatKeyLabel(
-            root: cfg.keyRoot ?? store.selectedProjectPolishResult?.detectedKeyRootPitchClass,
-            scale: cfg.keyManual ? cfg.scale : (store.selectedProjectPolishResult?.detectedScale ?? cfg.scale)
+            root: detectedRoot,
+            scale: detectedScale
         )
+        let isAutoPending = (detectedScale != .chromatic && detectedRoot == nil)
+        let keyMenuTitle: String = if cfg.keyManual {
+            currentKeyLabel
+        } else if isAutoPending {
+            L10n.tr("editor.key.auto_label")
+        } else {
+            L10n.fmt("editor.key.auto_chip", currentKeyLabel)
+        }
 
         VStack(alignment: .leading, spacing: SingeeSpacing.s) {
             SingeeSectionHeader(SingeeEditorSection.vocal.title) {
@@ -29,7 +41,7 @@ struct IOSVocalSection: View {
             }
 
             VStack(alignment: .leading, spacing: SingeeSpacing.m) {
-                styleHeader(cfg: cfg, currentKeyLabel: currentKeyLabel)
+                styleHeader(cfg: cfg, keyMenuTitle: keyMenuTitle)
                 presetGrid(cfg: cfg)
                 vocalTrackControlRow
                 editNotesButton(cfg: cfg)
@@ -47,7 +59,7 @@ struct IOSVocalSection: View {
         }
     }
 
-    private func styleHeader(cfg: SingeeCore.VocalPolishConfig, currentKeyLabel: String) -> some View {
+    private func styleHeader(cfg: SingeeCore.VocalPolishConfig, keyMenuTitle: String) -> some View {
         HStack(spacing: SingeeSpacing.s) {
             Text(L10n.tr("editor.pitch_correction.title"))
                 .singeeTextStyle(.bodyEmphasized)
@@ -78,7 +90,7 @@ struct IOSVocalSection: View {
                 }
             } label: {
                 HStack(spacing: SingeeSpacing.xs) {
-                    Text(cfg.keyManual ? currentKeyLabel : L10n.fmt("editor.key.auto_chip", currentKeyLabel))
+                    Text(keyMenuTitle)
                         .singeeTextStyle(.captionEmphasized)
                         .foregroundStyle(.primary)
                     Image(systemName: "chevron.down")

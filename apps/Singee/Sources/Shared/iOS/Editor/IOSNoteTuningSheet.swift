@@ -37,6 +37,15 @@ struct IOSNoteTuningSheet: View {
             title: L10n.tr("stage.notes.title"),
             content: {
                 VStack(spacing: 0) {
+                    if let issue = store.feedback.issues.first(where: { $0.id == "general_error" || $0.id == "model_pack_missing" }) {
+                        SingeeInlineIssue(
+                            issue,
+                            onAction: { store.handleRecoveryAction($0) },
+                            onDismiss: { store.feedback.resolve(issueID: issue.id) }
+                        )
+                        .padding(.horizontal, SingeeSpacing.m)
+                        .padding(.top, SingeeSpacing.s)
+                    }
                     summaryHeader
                     Divider()
                     noteCapsulesArea
@@ -70,6 +79,7 @@ struct IOSNoteTuningSheet: View {
                 dismiss()
             }
         )
+        .singeeToastHost(store.feedback)
         .preferredColorScheme(currentAppearance.preferredColorScheme)
         .onAppear {
             if selectedNoteID == nil {
@@ -310,7 +320,9 @@ struct IOSNoteTuningSheet: View {
         guard nextOffset != currentOffset else { return }
         let nextMode: SingeeCore.NoteEditMode = currentMode == .bypass ? .auto : currentMode
         let newTargetMidi = max(24, min(108, note.autoTargetMidi + nextOffset))
-        NotePreviewTonePlayer.shared.play(midi: newTargetMidi)
+        if !store.isRecording {
+            NotePreviewTonePlayer.shared.play(midi: newTargetMidi)
+        }
         store.updateNoteEdit(noteId: note.noteId, semitoneOffset: nextOffset, mode: nextMode)
     }
 
@@ -386,7 +398,11 @@ struct IOSNoteTuningSheet: View {
                 HStack(spacing: SingeeSpacing.s) {
                     Button {
                         NotePreviewTonePlayer.shared.stop()
-                        store.seekAndAudition(at: max(0, (note.startMs - 150) / 1_000.0))
+                        if store.isPlaying {
+                            store.togglePlayback()
+                        } else {
+                            store.seekAndAudition(at: max(0, (note.startMs - 150) / 1_000.0))
+                        }
                     } label: {
                         Label(
                             store.isPlaying ? L10n.tr("action.pause") : L10n.tr("ios.notes.audition_from_here"),

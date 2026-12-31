@@ -14,17 +14,6 @@ struct MacProjectListColumn: View {
 
     @State private var hoveredProjectID: String?
 
-    private var selectionBinding: Binding<String?> {
-        Binding(
-            get: { store.selectedProjectID },
-            set: { newID in
-                if let newID, newID != store.selectedProjectID {
-                    store.selectProject(id: newID, reloadPlayer: true)
-                }
-            }
-        )
-    }
-
     var body: some View {
         VStack(spacing: 0) {
             VStack(spacing: SingeeSpacing.s) {
@@ -115,34 +104,40 @@ struct MacProjectListColumn: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                List(selection: selectionBinding) {
-                    ForEach(filteredProjects, id: \.projectId) { project in
-                        MacProjectRow(
-                            store: store,
-                            project: project,
-                            isHovered: hoveredProjectID == project.projectId,
-                            onRename: { onRename(project) },
-                            onDelete: { onDelete(project) }
-                        )
-                        .tag(project.projectId)
-                        .onHover { hovering in
-                            if hovering {
-                                hoveredProjectID = project.projectId
-                            } else if hoveredProjectID == project.projectId {
-                                hoveredProjectID = nil
-                            }
-                        }
-                        .contextMenu {
-                            MacProjectRowMenuItems(
+                ScrollView {
+                    LazyVStack(spacing: SingeeSpacing.xxs) {
+                        ForEach(filteredProjects, id: \.projectId) { project in
+                            MacProjectRow(
                                 store: store,
                                 project: project,
+                                isHovered: hoveredProjectID == project.projectId,
+                                onSelect: {
+                                    if project.projectId != store.selectedProjectID {
+                                        store.selectProject(id: project.projectId, reloadPlayer: true)
+                                    }
+                                },
                                 onRename: { onRename(project) },
                                 onDelete: { onDelete(project) }
                             )
+                            .onHover { hovering in
+                                if hovering {
+                                    hoveredProjectID = project.projectId
+                                } else if hoveredProjectID == project.projectId {
+                                    hoveredProjectID = nil
+                                }
+                            }
+                            .contextMenu {
+                                MacProjectRowMenuItems(
+                                    store: store,
+                                    project: project,
+                                    onRename: { onRename(project) },
+                                    onDelete: { onDelete(project) }
+                                )
+                            }
                         }
                     }
+                    .padding(SingeeSpacing.s)
                 }
-                .listStyle(.sidebar)
                 .accessibilityIdentifier("project-list")
             }
         }

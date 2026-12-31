@@ -64,7 +64,7 @@ struct MacQuickOptimizeSection: View {
                 )
             } else {
                 let alreadyProcessed = project.hasBgmInstrumental || project.hasCleanVocal || project.hasPolishedVocal
-                let otherAIBusy = store.isSeparatingStem || store.isCancellingEcho
+                let otherAIBusy = store.isSeparatingStem || store.isCancellingEcho || store.polishingProjectID != nil
 
                 SingeeSectionHeader(
                     SingeeEditorSection.quickOptimize.title,
