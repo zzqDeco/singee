@@ -11,7 +11,7 @@ import SwiftUI
 struct IOSSettingsView: View {
     let store: IOSSessionStore
 
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var localeController = SingeeLocaleController.shared
     @AppStorage(SingeeAppearanceMode.storageKey)
     private var appearanceRaw: String = SingeeAppearanceMode.system.rawValue
@@ -40,7 +40,7 @@ struct IOSSettingsView: View {
                             subtitle: L10n.tr("shared.settings.row.general.subtitle"),
                             trailing: currentAppearance.title,
                             systemImage: "gearshape.fill",
-                            tint: SingeePalette.vocalAccent
+                            tint: SingeeColor.brand
                         )
                     }
                     .accessibilityIdentifier("ios-settings-nav-general")
@@ -53,7 +53,7 @@ struct IOSSettingsView: View {
                             subtitle: L10n.tr("shared.settings.row.studio_audio.subtitle"),
                             trailing: currentDefaultPreset.title,
                             systemImage: "waveform.badge.mic",
-                            tint: SingeePalette.bgmAccent
+                            tint: SingeeColor.brand
                         )
                     }
                     .accessibilityIdentifier("ios-settings-nav-studio-audio")
@@ -62,37 +62,32 @@ struct IOSSettingsView: View {
                         NavigationLink {
                             IOSOfflineModelsView(store: store)
                         } label: {
-                            HStack(spacing: 11) {
-                                IOSSettingsIconBadge(
+                            HStack(spacing: SingeeSpacing.m) {
+                                IOSSettingsIcon(
                                     systemName: "sparkles.rectangle.stack.fill",
-                                    tint: SingeePalette.vocalAccent
+                                    tint: SingeeColor.brand
                                 )
 
-                                VStack(alignment: .leading, spacing: 2) {
+                                VStack(alignment: .leading, spacing: SingeeSpacing.xxs) {
                                     Text(L10n.tr("shared.settings.section.offline_ai"))
-                                        .font(.body)
+                                        .singeeTextStyle(.body)
                                         .foregroundStyle(.primary)
                                     Text(L10n.tr("ios.settings.offline_ai_manage_subtitle"))
-                                        .font(.caption)
+                                        .singeeTextStyle(.caption)
                                         .foregroundStyle(.secondary)
-                                        .lineLimit(1)
+                                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
+
+                                    if dynamicTypeSize.isAccessibilitySize {
+                                        offlineModelsBadge
+                                    }
                                 }
 
-                                Spacer(minLength: 6)
-
-                                if store.pendingLicensePackCount > 0 {
-                                    Text(L10n.fmt("ios.settings.pending_license_count", store.pendingLicensePackCount))
-                                        .font(.caption2.weight(.semibold))
-                                        .foregroundStyle(SingeePalette.warnAmber)
-                                        .padding(.horizontal, 8)
-                                        .padding(.vertical, 3)
-                                        .background(SingeePalette.warnAmber.opacity(0.14), in: Capsule())
-                                } else {
-                                    Text(L10n.fmt("shared.models.summary.ready_count", store.readyCapabilityCount, 5))
-                                        .font(.caption.monospacedDigit())
-                                        .foregroundStyle(store.readyCapabilityCount == 5 ? SingeePalette.okGreen : .secondary)
+                                if !dynamicTypeSize.isAccessibilitySize {
+                                    Spacer(minLength: SingeeSpacing.s)
+                                    offlineModelsBadge
                                 }
                             }
+                            .frame(minHeight: SingeeSpacing.xxl + SingeeSpacing.m)
                         }
                         .accessibilityIdentifier("ios-settings-btn-model-pack")
                     }
@@ -107,15 +102,14 @@ struct IOSSettingsView: View {
                             subtitle: L10n.tr("shared.settings.row.about.subtitle"),
                             trailing: "v\(store.coreVersionText)",
                             systemImage: "info.circle.fill",
-                            tint: .secondary
+                            tint: .secondary,
+                            monospacedTrailing: true
                         )
                     }
                     .accessibilityIdentifier("ios-settings-nav-about")
                 }
             }
             .listStyle(.insetGrouped)
-            .scrollContentBackground(.hidden)
-            .background(SingeePalette.canvasBackground(colorScheme))
             .navigationTitle(L10n.tr("ios.tab.settings"))
             .navigationBarTitleDisplayMode(.inline)
             .onAppear {
@@ -134,25 +128,61 @@ struct IOSSettingsView: View {
         subtitle: String,
         trailing: String,
         systemImage: String,
-        tint: Color
+        tint: Color,
+        monospacedTrailing: Bool = false
     ) -> some View {
-        HStack(spacing: 11) {
-            IOSSettingsIconBadge(systemName: systemImage, tint: tint)
+        HStack(spacing: SingeeSpacing.m) {
+            IOSSettingsIcon(systemName: systemImage, tint: tint)
 
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: SingeeSpacing.xxs) {
                 Text(title)
-                    .font(.body)
+                    .singeeTextStyle(.body)
                     .foregroundStyle(.primary)
                 Text(subtitle)
-                    .font(.caption)
+                    .singeeTextStyle(.caption)
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
+
+                if dynamicTypeSize.isAccessibilitySize {
+                    trailingValueText(trailing, monospaced: monospacedTrailing)
+                }
             }
 
-            Spacer(minLength: 6)
+            if !dynamicTypeSize.isAccessibilitySize {
+                Spacer(minLength: SingeeSpacing.s)
+                trailingValueText(trailing, monospaced: monospacedTrailing)
+            }
+        }
+        .frame(minHeight: SingeeSpacing.xxl + SingeeSpacing.m)
+    }
 
-            Text(trailing)
-                .font(.caption)
+    @ViewBuilder
+    private var offlineModelsBadge: some View {
+        if store.pendingLicensePackCount > 0 {
+            SingeeStatusBadge(
+                L10n.fmt("ios.settings.pending_license_count", store.pendingLicensePackCount),
+                kind: .warning
+            )
+        } else {
+            SingeeStatusBadge(
+                L10n.fmt("shared.models.summary.ready_count", store.readyCapabilityCount, 5),
+                kind: store.readyCapabilityCount == 5 ? .success : .neutral,
+                systemImage: store.readyCapabilityCount == 5 ? "checkmark.circle.fill" : "circle.dashed"
+            )
+        }
+    }
+
+    @ViewBuilder
+    private func trailingValueText(_ text: String, monospaced: Bool) -> some View {
+        if monospaced {
+            Text(text)
+                .singeeTextStyle(.caption)
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        } else {
+            Text(text)
+                .singeeTextStyle(.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
         }
@@ -161,7 +191,6 @@ struct IOSSettingsView: View {
 
 /// Secondary page: Appearance Mode and Interface Language.
 struct IOSGeneralSettingsView: View {
-    @Environment(\.colorScheme) private var colorScheme
     @State private var localeController = SingeeLocaleController.shared
     @AppStorage(SingeeAppearanceMode.storageKey)
     private var appearanceRaw: String = SingeeAppearanceMode.system.rawValue
@@ -185,7 +214,7 @@ struct IOSGeneralSettingsView: View {
                     IOSSettingsRowLabel(
                         title: L10n.tr("ios.settings.appearance_mode"),
                         systemImage: "paintbrush.fill",
-                        tint: SingeePalette.vocalAccent
+                        tint: SingeeColor.brand
                     )
                 }
                 .accessibilityIdentifier("ios-picker-appearance-mode")
@@ -198,15 +227,13 @@ struct IOSGeneralSettingsView: View {
                     IOSSettingsRowLabel(
                         title: L10n.tr("ios.settings.language"),
                         systemImage: "globe",
-                        tint: SingeePalette.bgmAccent
+                        tint: SingeeColor.brand
                     )
                 }
                 .accessibilityIdentifier("ios-picker-app-language")
             }
         }
         .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
-        .background(SingeePalette.canvasBackground(colorScheme))
         .navigationTitle(L10n.tr("shared.settings.section.general"))
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -216,7 +243,6 @@ struct IOSGeneralSettingsView: View {
 struct IOSStudioAudioSettingsView: View {
     let store: IOSSessionStore
 
-    @Environment(\.colorScheme) private var colorScheme
     @AppStorage(SingeeDefaultPolishPreset.storageKey)
     private var defaultPolishPresetRaw: String = SingeeDefaultPolishPreset.popKtv.rawValue
     @AppStorage(SingeePreferenceKeys.iosDefaultExportFormat)
@@ -240,7 +266,7 @@ struct IOSStudioAudioSettingsView: View {
                     IOSSettingsRowLabel(
                         title: L10n.tr("ios.settings.default_polish_preset"),
                         systemImage: "wand.and.stars",
-                        tint: SingeePalette.vocalAccent
+                        tint: SingeeColor.brand
                     )
                 }
                 .accessibilityIdentifier("ios-picker-default-polish-preset")
@@ -253,26 +279,27 @@ struct IOSStudioAudioSettingsView: View {
                     IOSSettingsRowLabel(
                         title: L10n.tr("ios.settings.default_export_format"),
                         systemImage: "square.and.arrow.up.fill",
-                        tint: SingeePalette.bgmAccent
+                        tint: SingeeColor.brand
                     )
                 }
                 .accessibilityIdentifier("ios-picker-default-export-format")
 
                 if store.supportsCoreAI {
                     Toggle(isOn: echoUseAIBinding) {
-                        HStack(spacing: 11) {
-                            IOSSettingsIconBadge(
+                        HStack(spacing: SingeeSpacing.m) {
+                            IOSSettingsIcon(
                                 systemName: "waveform.badge.magnifyingglass",
-                                tint: SingeePalette.okGreen
+                                tint: SingeeColor.brand
                             )
-                            VStack(alignment: .leading, spacing: 2) {
+                            VStack(alignment: .leading, spacing: SingeeSpacing.xxs) {
                                 Text(L10n.tr("ios.settings.echo_ai_title"))
-                                    .font(.body)
+                                    .singeeTextStyle(.body)
                                 Text(L10n.tr("ios.settings.echo_ai_subtitle"))
-                                    .font(.caption)
+                                    .singeeTextStyle(.caption)
                                     .foregroundStyle(.secondary)
                             }
                         }
+                        .frame(minHeight: SingeeSpacing.xxl + SingeeSpacing.m)
                     }
                     .disabled(store.isCancellingEcho)
                     .accessibilityIdentifier("ios-toggle-echo-ai-cleanup")
@@ -282,22 +309,22 @@ struct IOSStudioAudioSettingsView: View {
             Section {
                 LabeledContent {
                     Text(currentRouteLabel)
+                        .singeeTextStyle(.body)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 } label: {
                     IOSSettingsRowLabel(
                         title: L10n.tr("ios.settings.current_audio_route"),
                         systemImage: currentRouteIconName,
-                        tint: SingeePalette.bgmAccent
+                        tint: .secondary
                     )
                 }
             } footer: {
                 Text(L10n.tr("ios.settings.audio_route_footer"))
+                    .singeeTextStyle(.footnote)
             }
         }
         .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
-        .background(SingeePalette.canvasBackground(colorScheme))
         .navigationTitle(L10n.tr("shared.settings.section.studio_audio"))
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: defaultExportFormatRaw) { _, newValue in
@@ -332,14 +359,13 @@ struct IOSStudioAudioSettingsView: View {
 struct IOSAboutSettingsView: View {
     let store: IOSSessionStore
 
-    @Environment(\.colorScheme) private var colorScheme
-
     var body: some View {
         List {
             Section(L10n.tr("shared.settings.storage.title")) {
                 LabeledContent {
                     Text(storageSummaryText)
-                        .font(.caption.monospacedDigit())
+                        .singeeTextStyle(.caption)
+                        .monospacedDigit()
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 } label: {
@@ -353,32 +379,34 @@ struct IOSAboutSettingsView: View {
 
             Section {
                 Link(destination: SingeeSupportLinks.privacyPolicy) {
-                    HStack {
+                    HStack(spacing: SingeeSpacing.s) {
                         IOSSettingsRowLabel(
                             title: L10n.tr("shared.settings.support.privacy_policy"),
                             systemImage: "hand.raised.fill",
-                            tint: SingeePalette.bgmAccent
+                            tint: .secondary
                         )
-                        Spacer()
+                        Spacer(minLength: SingeeSpacing.s)
                         Image(systemName: "arrow.up.right")
-                            .font(.caption2.weight(.semibold))
+                            .singeeTextStyle(.captionEmphasized)
                             .foregroundStyle(.tertiary)
                     }
+                    .contentShape(Rectangle())
                 }
                 .foregroundStyle(.primary)
 
                 Link(destination: SingeeSupportLinks.support) {
-                    HStack {
+                    HStack(spacing: SingeeSpacing.s) {
                         IOSSettingsRowLabel(
                             title: L10n.tr("shared.settings.support.help_faq"),
                             systemImage: "questionmark.circle.fill",
-                            tint: SingeePalette.okGreen
+                            tint: .secondary
                         )
-                        Spacer()
+                        Spacer(minLength: SingeeSpacing.s)
                         Image(systemName: "arrow.up.right")
-                            .font(.caption2.weight(.semibold))
+                            .singeeTextStyle(.captionEmphasized)
                             .foregroundStyle(.tertiary)
                     }
+                    .contentShape(Rectangle())
                 }
                 .foregroundStyle(.primary)
             }
@@ -387,25 +415,26 @@ struct IOSAboutSettingsView: View {
                 NavigationLink {
                     RootView()
                 } label: {
-                    HStack {
+                    HStack(spacing: SingeeSpacing.s) {
                         IOSSettingsRowLabel(
                             title: L10n.tr("shared.settings.diagnostics.title"),
                             systemImage: "cpu.fill",
                             tint: .secondary
                         )
-                        Spacer()
+                        Spacer(minLength: SingeeSpacing.s)
                         Text("v\(store.coreVersionText)")
-                            .font(.caption.monospacedDigit())
+                            .singeeTextStyle(.caption)
+                            .monospacedDigit()
                             .foregroundStyle(.secondary)
                     }
                 }
             } footer: {
                 Text("Singee Core v\(store.coreVersionText) · Apache-2.0")
+                    .singeeTextStyle(.footnote)
+                    .monospacedDigit()
             }
         }
         .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
-        .background(SingeePalette.canvasBackground(colorScheme))
         .navigationTitle(L10n.tr("shared.settings.section.about"))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
@@ -429,27 +458,25 @@ private struct IOSSettingsRowLabel: View {
     let tint: Color
 
     var body: some View {
-        HStack(spacing: 11) {
-            IOSSettingsIconBadge(systemName: systemImage, tint: tint)
+        HStack(spacing: SingeeSpacing.m) {
+            IOSSettingsIcon(systemName: systemImage, tint: tint)
             Text(title)
+                .singeeTextStyle(.body)
         }
+        .frame(minHeight: SingeeSpacing.xxl + SingeeSpacing.m)
     }
 }
 
-private struct IOSSettingsIconBadge: View {
+private struct IOSSettingsIcon: View {
     let systemName: String
     let tint: Color
 
     var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .fill(tint == .secondary ? Color.primary.opacity(0.08) : tint.opacity(0.15))
-                .frame(width: 26, height: 26)
-            Image(systemName: systemName)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(tint == .secondary ? Color.secondary : tint)
-        }
-        .accessibilityHidden(true)
+        Image(systemName: systemName)
+            .singeeTextStyle(.bodyEmphasized)
+            .foregroundStyle(tint)
+            .frame(width: SingeeSpacing.xl, height: SingeeSpacing.xl)
+            .accessibilityHidden(true)
     }
 }
 
