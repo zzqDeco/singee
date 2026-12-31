@@ -20,9 +20,9 @@ private enum SingeeButtonGeometry {
         }
         #else
         switch controlSize {
-        case .mini: SingeeSpacing.xs
-        case .small: SingeeSpacing.xs
-        default: SingeeSpacing.s
+        case .mini: SingeeSpacing.xxs
+        case .small, .regular: SingeeSpacing.xs
+        default: SingeeSpacing.xs
         }
         #endif
     }
@@ -37,8 +37,10 @@ private enum SingeeButtonGeometry {
         }
         #else
         switch controlSize {
-        case .mini, .small:
-            return nil
+        case .mini:
+            return 32
+        case .small:
+            return 38
         default:
             return SingeeSpacing.xxl + SingeeSpacing.m // 44pt
         }
@@ -56,7 +58,7 @@ private enum SingeeButtonGeometry {
         switch controlSize {
         case .mini: .caption2.weight(weight)
         case .small: .caption.weight(weight)
-        default: .body.weight(weight)
+        default: .subheadline.weight(weight)
         }
         #endif
     }
@@ -67,6 +69,7 @@ private enum SingeeButtonGeometry {
 struct SingeePrimaryButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.controlSize) private var controlSize
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
@@ -75,8 +78,16 @@ struct SingeePrimaryButtonStyle: ButtonStyle {
             : (configuration.isPressed ? 0.85 : 1.0)
         let shape = RoundedRectangle(cornerRadius: SingeeRadius.medium, style: .continuous)
 
+        #if os(macOS)
+        let lineLimit = 1
+        #else
+        let lineLimit = dynamicTypeSize.isAccessibilitySize ? 2 : 1
+        #endif
+
         configuration.label
-            .lineLimit(1)
+            .lineLimit(lineLimit)
+            .multilineTextAlignment(.center)
+            .minimumScaleFactor(0.85)
             .font(SingeeButtonGeometry.labelFont(for: controlSize, weight: .semibold))
             .foregroundStyle(SingeeColor.onBrand.opacity(isEnabled ? 1.0 : SingeeOpacity.strong))
             .padding(.horizontal, SingeeButtonGeometry.horizontalPadding(for: controlSize))
@@ -93,11 +104,13 @@ private struct SingeeSecondaryButtonBody<Label: View>: View {
     let label: Label
     let isPressed: Bool
     let isActive: Bool
+    let isDestructive: Bool
     let tint: Color
     let activeForeground: Color?
 
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.controlSize) private var controlSize
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isHovered = false
 
@@ -120,12 +133,22 @@ private struct SingeeSecondaryButtonBody<Label: View>: View {
         }
         let fgColor: Color = if isActive {
             resolvedActiveFg.opacity(isEnabled ? 1.0 : SingeeOpacity.disabled)
+        } else if isDestructive {
+            SingeeColor.dangerText.opacity(isEnabled ? 1.0 : SingeeOpacity.disabled)
         } else {
             Color.primary.opacity(isEnabled ? 1.0 : SingeeOpacity.disabled)
         }
 
+        #if os(macOS)
+        let lineLimit = 1
+        #else
+        let lineLimit = dynamicTypeSize.isAccessibilitySize ? 2 : 1
+        #endif
+
         label
-            .lineLimit(1)
+            .lineLimit(lineLimit)
+            .multilineTextAlignment(.center)
+            .minimumScaleFactor(0.85)
             .font(SingeeButtonGeometry.labelFont(for: controlSize, weight: isActive ? .semibold : .medium))
             .foregroundStyle(fgColor)
             .padding(.horizontal, SingeeButtonGeometry.horizontalPadding(for: controlSize))
@@ -146,6 +169,7 @@ private struct SingeeSecondaryButtonBody<Label: View>: View {
 /// `SingeePrimaryButtonStyle` across all `ControlSize` values, with optional active toggle state.
 struct SingeeSecondaryButtonStyle: ButtonStyle {
     var isActive: Bool = false
+    var isDestructive: Bool = false
     var tint: Color = SingeeColor.brand
     var activeForeground: Color? = nil
 
@@ -154,6 +178,7 @@ struct SingeeSecondaryButtonStyle: ButtonStyle {
             label: configuration.label,
             isPressed: configuration.isPressed,
             isActive: isActive,
+            isDestructive: isDestructive,
             tint: tint,
             activeForeground: activeForeground
         )
@@ -172,12 +197,14 @@ extension ButtonStyle where Self == SingeeSecondaryButtonStyle {
     }
 
     static func singeeSecondary(
-        isActive: Bool,
+        isActive: Bool = false,
         tint: Color = SingeeColor.brand,
-        activeForeground: Color? = nil
+        activeForeground: Color? = nil,
+        isDestructive: Bool = false
     ) -> SingeeSecondaryButtonStyle {
         SingeeSecondaryButtonStyle(
             isActive: isActive,
+            isDestructive: isDestructive,
             tint: tint,
             activeForeground: activeForeground
         )

@@ -14,6 +14,8 @@ struct IOSVocalSection: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Binding var showFineTunePolish: Bool
 
+    private static let minTouchTarget: CGFloat = SingeeSpacing.xxl + SingeeSpacing.m // 44pt
+
     var body: some View {
         let cfg = store.polishConfig
         let detectedRoot = cfg.keyRoot ?? store.selectedProjectPolishResult?.detectedKeyRootPitchClass
@@ -33,34 +35,27 @@ struct IOSVocalSection: View {
             L10n.fmt("editor.key.auto_chip", currentKeyLabel)
         }
 
-        VStack(alignment: .leading, spacing: SingeeSpacing.s) {
-            SingeeSectionHeader(SingeeEditorSection.vocal.title) {
-                if store.isPolishingSelectedProject {
-                    ProgressView()
-                        .controlSize(.mini)
-                }
+        VStack(alignment: .leading, spacing: SingeeSpacing.m) {
+            sectionHeader(cfg: cfg, keyMenuTitle: keyMenuTitle)
+            presetGrid(cfg: cfg)
+            actionButtonsRow(cfg: cfg)
+
+            Divider()
+                .overlay(SingeeColor.stageDivider)
+
+            vocalTrackControlRow
+
+            SingeeDisclosureDrawer(
+                L10n.tr("editor.ios.vocal_advanced"),
+                isExpanded: $showFineTunePolish
+            ) {
+                advancedVocalControls(cfg: cfg)
             }
-
-            VStack(alignment: .leading, spacing: SingeeSpacing.m) {
-                styleHeader(cfg: cfg, keyMenuTitle: keyMenuTitle)
-                presetGrid(cfg: cfg)
-                vocalTrackControlRow
-                editNotesButton(cfg: cfg)
-
-                Divider()
-
-                SingeeDisclosureDrawer(
-                    L10n.tr("editor.ios.vocal_advanced"),
-                    isExpanded: $showFineTunePolish
-                ) {
-                    advancedVocalControls(cfg: cfg)
-                }
-            }
-            .singeeStageSurface(.card)
         }
+        .singeeStageSurface(.card, padding: SingeeSpacing.m)
     }
 
-    private func styleHeader(cfg: SingeeCore.VocalPolishConfig, keyMenuTitle: String) -> some View {
+    private func sectionHeader(cfg: SingeeCore.VocalPolishConfig, keyMenuTitle: String) -> some View {
         let keyMenu = Menu {
             Button(L10n.tr("editor.key.auto_detect")) {
                 store.updatePolishKey(root: nil, scale: .major, manual: false)
@@ -91,37 +86,85 @@ struct IOSVocalSection: View {
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
                 Image(systemName: "chevron.down")
-                    .font(.caption2.weight(.bold))
-                    .foregroundStyle(SingeeColor.brand)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
             }
-            .padding(.horizontal, SingeeSpacing.s)
+            .padding(.horizontal, SingeeSpacing.m)
             .padding(.vertical, SingeeSpacing.xs)
+            .frame(minHeight: SingeeSpacing.xxl)
             .background(SingeeColor.stageInset, in: Capsule())
             .overlay(
                 Capsule()
                     .strokeBorder(SingeeColor.stageBorder, lineWidth: 1)
             )
-            .frame(minHeight: 44)
-            .contentShape(Capsule())
+            .frame(minHeight: Self.minTouchTarget)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
 
+        let showCleanBadge = project.hasCleanVocal && store.mixUseCleanVocal
+        let polishResult = cfg.enabled ? store.selectedProjectPolishResult : nil
+
         return ViewThatFits(in: .horizontal) {
-            HStack(spacing: SingeeSpacing.s) {
-                Text(L10n.tr("editor.pitch_correction.title"))
-                    .singeeTextStyle(.bodyEmphasized)
-                    .fixedSize(horizontal: true, vertical: false)
+            SingeeSectionHeader(SingeeEditorSection.vocal.title) {
+                HStack(alignment: .center, spacing: SingeeSpacing.xs) {
+                    if showCleanBadge {
+                        SingeeStatusBadge(L10n.tr("editor.badge.cleaned"), kind: .vocal)
+                            .fixedSize()
+                    }
+                    if let res = polishResult {
+                        let beforeCents = String(format: "%.0f", res.medianAbsCentsBefore)
+                        let afterCents = String(format: "%.0f", res.medianAbsCentsAfter)
+                        SingeeStatusBadge("\(beforeCents)¢ → \(afterCents)¢", kind: .success)
+                            .fixedSize()
+                    }
+                    if store.isPolishingSelectedProject {
+                        ProgressView()
+                            .controlSize(.mini)
+                    }
+                    keyMenu
+                        .fixedSize()
+                }
+            }
 
-                Spacer(minLength: SingeeSpacing.xs)
-
-                keyMenu
+            SingeeSectionHeader(SingeeEditorSection.vocal.title) {
+                HStack(alignment: .center, spacing: SingeeSpacing.xs) {
+                    if showCleanBadge {
+                        SingeeStatusBadge(L10n.tr("editor.badge.cleaned"), kind: .vocal)
+                            .fixedSize()
+                    }
+                    if store.isPolishingSelectedProject {
+                        ProgressView()
+                            .controlSize(.mini)
+                    }
+                    keyMenu
+                        .fixedSize()
+                }
             }
 
             VStack(alignment: .leading, spacing: SingeeSpacing.xs) {
-                Text(L10n.tr("editor.pitch_correction.title"))
-                    .singeeTextStyle(.bodyEmphasized)
-                keyMenu
+                SingeeSectionHeader(SingeeEditorSection.vocal.title) {
+                    if store.isPolishingSelectedProject {
+                        ProgressView()
+                            .controlSize(.mini)
+                    }
+                }
+                if dynamicTypeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: SingeeSpacing.xs) {
+                        if showCleanBadge {
+                            SingeeStatusBadge(L10n.tr("editor.badge.cleaned"), kind: .vocal)
+                        }
+                        keyMenu
+                    }
+                } else {
+                    HStack(spacing: SingeeSpacing.s) {
+                        if showCleanBadge {
+                            SingeeStatusBadge(L10n.tr("editor.badge.cleaned"), kind: .vocal)
+                        }
+                        keyMenu
+                    }
+                }
             }
         }
     }
@@ -138,6 +181,7 @@ struct IOSVocalSection: View {
 
         let columnCount = dynamicTypeSize.isAccessibilitySize ? 2 : 3
         let columns = Array(repeating: GridItem(.flexible(), spacing: SingeeSpacing.s), count: columnCount)
+        let shape = RoundedRectangle(cornerRadius: SingeeRadius.medium, style: .continuous)
 
         return LazyVGrid(
             columns: columns,
@@ -160,13 +204,20 @@ struct IOSVocalSection: View {
                         .singeeTextStyle(.captionEmphasized)
                         .lineLimit(1)
                         .minimumScaleFactor(0.85)
-                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .padding(.horizontal, SingeeSpacing.xs)
+                        .frame(maxWidth: .infinity, minHeight: Self.minTouchTarget)
                         .foregroundStyle(isSelected ? SingeeColor.onBrand : Color.primary)
                         .background(
                             isSelected ? SingeeColor.brand : SingeeColor.stageInset,
-                            in: RoundedRectangle(cornerRadius: SingeeRadius.medium, style: .continuous)
+                            in: shape
                         )
-                        .contentShape(RoundedRectangle(cornerRadius: SingeeRadius.medium, style: .continuous))
+                        .overlay(
+                            shape.strokeBorder(
+                                isSelected ? Color.clear : SingeeColor.stageBorder,
+                                lineWidth: 1
+                            )
+                        )
+                        .contentShape(shape)
                 }
                 .buttonStyle(.plain)
                 .disabled(store.isExporting || store.isAutoAligning)
@@ -175,75 +226,146 @@ struct IOSVocalSection: View {
         }
     }
 
+    private func actionButtonsRow(cfg: SingeeCore.VocalPolishConfig) -> some View {
+        let editNotesBtn = Button {
+            store.openNoteTuningSheet()
+        } label: {
+            Label(
+                cfg.noteEdits.isEmpty
+                    ? L10n.tr("editor.note_editing.action")
+                    : L10n.fmt("ios.polish.tune_notes_count", cfg.noteEdits.count),
+                systemImage: "music.note.list"
+            )
+            .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.singeeSecondary(isActive: !cfg.noteEdits.isEmpty))
+        .disabled(store.isExporting)
+
+        let autoBalanceBtn = Button {
+            store.autoBalanceSelectedProjectLoudness()
+        } label: {
+            Label(L10n.tr("ios.mix.auto_balance"), systemImage: "slider.horizontal.3")
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.singeeSecondary)
+        .disabled(store.isPolishingSelectedProject || store.isExporting)
+
+        return Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(spacing: SingeeSpacing.s) {
+                    editNotesBtn
+                    autoBalanceBtn
+                }
+            } else {
+                HStack(spacing: SingeeSpacing.s) {
+                    editNotesBtn
+                    autoBalanceBtn
+                }
+            }
+        }
+    }
+
     private var vocalTrackControlRow: some View {
         let isSolo = store.soloTrack == .vocal
+        let isMuted = store.mixVocalMuted
+        let isAudible = (store.soloTrack == .none) ? !isMuted : isSolo
         let vocalName = L10n.tr("track.vocal")
+        let pillShape = RoundedRectangle(cornerRadius: SingeeRadius.small, style: .continuous)
+
+        let dbReadout = Text(isMuted ? L10n.tr("ios.mix.muted") : IOSSessionStore.formatSignedDb(store.mixVocalGainDb))
+            .singeeTextStyle(.stageValue)
+            .monospacedDigit()
+            .foregroundStyle(isAudible ? .primary : .secondary)
+            .onTapGesture(count: 2) {
+                store.updateMixVocalGainDb(0)
+            }
+
+        let muteButton = Button {
+            store.toggleVocalMute()
+        } label: {
+            Image(systemName: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(isMuted ? SingeeColor.dangerText : Color.primary)
+                .frame(width: SingeeSpacing.xxl + SingeeSpacing.xs, height: SingeeSpacing.xxl)
+                .background(
+                    isMuted
+                        ? SingeeColor.danger.opacity(SingeeOpacity.muted)
+                        : SingeeColor.stageInset,
+                    in: pillShape
+                )
+                .overlay(
+                    pillShape.strokeBorder(
+                        isMuted ? SingeeColor.danger.opacity(SingeeOpacity.medium) : SingeeColor.stageBorder,
+                        lineWidth: 1
+                    )
+                )
+                .frame(minWidth: Self.minTouchTarget, minHeight: Self.minTouchTarget)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(store.isExporting || store.isAutoAligning)
+        .accessibilityLabel(isMuted ? L10n.tr("ios.mix.unmute_vocal_a11y") : L10n.tr("ios.mix.mute_vocal_a11y"))
+        .accessibilityAddTraits(isMuted ? .isSelected : [])
+
+        let soloButton = Button {
+            store.toggleSolo(.vocal)
+        } label: {
+            Text(L10n.tr("action.solo"))
+                .singeeTextStyle(.captionEmphasized)
+                .lineLimit(1)
+                .foregroundStyle(isSolo ? SingeeColor.warningText : Color.secondary)
+                .padding(.horizontal, SingeeSpacing.s)
+                .frame(minWidth: Self.minTouchTarget, minHeight: SingeeSpacing.xxl)
+                .background(
+                    isSolo
+                        ? SingeeColor.warning.opacity(SingeeOpacity.muted)
+                        : SingeeColor.stageInset,
+                    in: pillShape
+                )
+                .overlay(
+                    pillShape.strokeBorder(
+                        isSolo ? SingeeColor.warning.opacity(SingeeOpacity.medium) : SingeeColor.stageBorder,
+                        lineWidth: 1
+                    )
+                )
+                .frame(minHeight: Self.minTouchTarget)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(store.isExporting || store.isAutoAligning)
+        .accessibilityLabel(
+            isSolo
+                ? L10n.fmt("editor.ios.unsolo_track_a11y", vocalName)
+                : L10n.fmt("editor.ios.solo_track_a11y", vocalName)
+        )
+        .accessibilityAddTraits(isSolo ? .isSelected : [])
 
         return VStack(spacing: SingeeSpacing.xs) {
-            HStack(spacing: SingeeSpacing.xs) {
-                SingeeTrackLabel(.vocal)
-
-                Spacer(minLength: SingeeSpacing.xs)
-
-                Text(store.mixVocalMuted ? L10n.tr("ios.mix.muted") : IOSSessionStore.formatSignedDb(store.mixVocalGainDb))
-                    .singeeTextStyle(.stageValue)
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-
-                Button {
-                    store.toggleVocalMute()
-                } label: {
-                    Image(systemName: store.mixVocalMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(store.mixVocalMuted ? SingeeColor.dangerText : Color.primary)
-                        .frame(width: 28, height: 28)
-                        .background(
-                            store.mixVocalMuted
-                                ? SingeeColor.danger.opacity(SingeeOpacity.muted)
-                                : SingeeColor.stageSurface,
-                            in: RoundedRectangle(cornerRadius: SingeeRadius.small, style: .continuous)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: SingeeRadius.small, style: .continuous)
-                                .strokeBorder(
-                                    store.mixVocalMuted ? SingeeColor.dangerText : SingeeColor.stageBorder,
-                                    lineWidth: 1
-                                )
-                        )
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: SingeeSpacing.xs) {
+                    HStack(spacing: SingeeSpacing.xs) {
+                        SingeeTrackLabel(.vocal)
+                        Spacer(minLength: SingeeSpacing.xs)
+                        dbReadout
+                    }
+                    HStack(spacing: SingeeSpacing.s) {
+                        muteButton
+                        if project.hasBgm {
+                            soloButton
+                        }
+                        Spacer(minLength: 0)
+                    }
                 }
-                .buttonStyle(.plain)
-                .disabled(store.isExporting || store.isAutoAligning)
-                .accessibilityLabel(store.mixVocalMuted ? L10n.tr("ios.mix.unmute_vocal_a11y") : L10n.tr("ios.mix.mute_vocal_a11y"))
-                .accessibilityAddTraits(store.mixVocalMuted ? .isSelected : [])
-
-                Button {
-                    store.toggleSolo(.vocal)
-                } label: {
-                    Text(verbatim: "S")
-                        .singeeTextStyle(.captionEmphasized)
-                        .foregroundStyle(isSolo ? SingeeColor.onWarning : Color.primary)
-                        .frame(width: 28, height: 28)
-                        .background(
-                            isSolo ? SingeeColor.warning : SingeeColor.stageSurface,
-                            in: RoundedRectangle(cornerRadius: SingeeRadius.small, style: .continuous)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: SingeeRadius.small, style: .continuous)
-                                .strokeBorder(isSolo ? SingeeColor.warning : SingeeColor.stageBorder, lineWidth: 1)
-                        )
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
+            } else {
+                HStack(spacing: SingeeSpacing.xs) {
+                    SingeeTrackLabel(.vocal)
+                    Spacer(minLength: SingeeSpacing.xs)
+                    dbReadout
+                    muteButton
+                    if project.hasBgm {
+                        soloButton
+                    }
                 }
-                .buttonStyle(.plain)
-                .disabled(store.isExporting || store.isAutoAligning)
-                .accessibilityLabel(
-                    isSolo
-                        ? L10n.fmt("editor.ios.unsolo_track_a11y", vocalName)
-                        : L10n.fmt("editor.ios.solo_track_a11y", vocalName)
-                )
-                .accessibilityAddTraits(isSolo ? .isSelected : [])
             }
 
             StudioFaderSlider(
@@ -255,28 +377,12 @@ struct IOSVocalSection: View {
                 defaultMark: 0.0,
                 snapEpsilon: 0.5,
                 tint: SingeeColor.vocal,
-                isEnabled: !store.mixVocalMuted && !store.isExporting && !store.isAutoAligning,
+                isEnabled: !isMuted && !store.isExporting && !store.isAutoAligning,
                 accessibilityId: "ios-slider-vocal-gain",
                 accessibilityTitle: L10n.tr("ios.mix.vocal_gain_a11y")
             )
+            .opacity(isAudible ? 1.0 : SingeeOpacity.disabled)
         }
-        .singeeStageSurface(.inset)
-    }
-
-    private func editNotesButton(cfg: SingeeCore.VocalPolishConfig) -> some View {
-        Button {
-            store.openNoteTuningSheet()
-        } label: {
-            Label(
-                cfg.noteEdits.isEmpty
-                    ? L10n.tr("editor.note_editing.action")
-                    : L10n.fmt("ios.polish.tune_notes_count", cfg.noteEdits.count),
-                systemImage: "music.note.list"
-            )
-            .frame(maxWidth: .infinity, minHeight: 44)
-        }
-        .buttonStyle(.bordered)
-        .disabled(store.isExporting)
     }
 
     private func advancedVocalControls(cfg: SingeeCore.VocalPolishConfig) -> some View {
@@ -342,18 +448,18 @@ struct IOSVocalSection: View {
 
             if project.hasCleanVocal {
                 SingeeParameterRow(L10n.tr("editor.vocal.source")) {
-                    Picker(
-                        L10n.tr("editor.vocal.source"),
+                    SlidingCapsuleSwitch(
+                        options: [
+                            (title: L10n.tr("editor.ios.vocal_source_raw"), value: false),
+                            (title: L10n.tr("editor.ios.vocal_source_cleaned"), value: true),
+                        ],
                         selection: Binding(
                             get: { store.mixUseCleanVocal },
                             set: { store.updateMixUseCleanVocal($0) }
-                        )
-                    ) {
-                        Text(L10n.tr("editor.ios.vocal_source_raw")).tag(false)
-                        Text(L10n.tr("editor.ios.vocal_source_cleaned")).tag(true)
-                    }
-                    .pickerStyle(.segmented)
-                    .disabled(store.isExporting)
+                        ),
+                        accent: SingeeColor.brand,
+                        isEnabled: !store.isExporting
+                    )
                 }
             }
 
@@ -362,12 +468,13 @@ struct IOSVocalSection: View {
                     store.extractCleanVocalForSelectedProject()
                 } label: {
                     Label(L10n.tr("ios.editor.menu.extract_clean_vocal"), systemImage: "sparkles")
-                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.singeeSecondary)
                 .disabled(store.isCancellingEcho || store.isExporting || store.isExportingVinylVideo || store.isRecording)
             }
         }
+        .singeeStageSurface(.inset, padding: SingeeSpacing.m)
     }
 
     private func compactPolishSlider(

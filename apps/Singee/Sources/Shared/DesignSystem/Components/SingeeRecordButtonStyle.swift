@@ -13,10 +13,17 @@ struct SingeeRecordButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    #if os(macOS)
     private static let outerDiameter: CGFloat = SingeeSpacing.xxl + SingeeSpacing.xl // 56pt (>= 44pt)
     private static let idleInnerDiameter: CGFloat = SingeeSpacing.xxl + SingeeSpacing.m // 44pt
     private static let activeInnerSide: CGFloat = SingeeSpacing.xl // 24pt
     private static let ringLineWidth: CGFloat = SingeeSpacing.xxs
+    #else
+    private static let outerDiameter: CGFloat = SingeeSpacing.xxl * 2 // 64pt hardware shutter
+    private static let idleInnerDiameter: CGFloat = 50
+    private static let activeInnerSide: CGFloat = 26
+    private static let ringLineWidth: CGFloat = 3
+    #endif
     private static let pressScale: CGFloat = 0.94
 
     func makeBody(configuration: Configuration) -> some View {

@@ -17,7 +17,7 @@ struct IOSProjectEditorScreen: View {
     @Binding var showFineTunePolish: Bool
     @Binding var showAlignmentFineTune: Bool
 
-    let onOpenExportSheet: () -> Void
+    let onOpenExportSheet: (IOSExportSheetTab) -> Void
     let onRequestRename: () -> Void
     let onRequestDelete: () -> Void
 
@@ -27,22 +27,24 @@ struct IOSProjectEditorScreen: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: SingeeSpacing.l) {
+            VStack(alignment: .leading, spacing: SingeeSpacing.m) {
                 ForEach(SingeeEditorSection.allCases) { section in
                     sectionView(for: section)
                 }
             }
-            .padding(.horizontal, SingeeSpacing.l)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, SingeeSpacing.m)
             .padding(.top, SingeeSpacing.s)
             .padding(.bottom, SingeeSpacing.xl)
         }
+        .background(SingeeColor.stageCanvas)
         .scrollBounceBehavior(.basedOnSize)
         .navigationTitle(formattedTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button {
-                    onOpenExportSheet()
+                    onOpenExportSheet(.audio)
                 } label: {
                     Image(systemName: "square.and.arrow.up")
                 }

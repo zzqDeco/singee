@@ -13,18 +13,20 @@ struct IOSQuickOptimizeSection: View {
     var body: some View {
         let alreadyProcessed = project.hasBgmInstrumental || project.hasCleanVocal || project.hasPolishedVocal
 
-        VStack(alignment: .leading, spacing: SingeeSpacing.s) {
-            SingeeSectionHeader(SingeeEditorSection.quickOptimize.title)
-
+        Group {
             if store.separatingProjectID == project.projectId || store.echoProjectID == project.projectId {
                 let stageInfo = activeAIStageInfo(for: project.projectId)
-                AIStageStepperBar(
-                    activeStageIndex: stageInfo.index,
-                    progress: stageInfo.progress,
-                    statusText: store.selectedProjectAIStatusText,
-                    cancelAccessibilityId: "ios-ai-cancel",
-                    onCancel: { store.cancelAllAIForSelectedProject() }
-                )
+                VStack(alignment: .leading, spacing: SingeeSpacing.m) {
+                    SingeeSectionHeader(SingeeEditorSection.quickOptimize.title)
+                    AIStageStepperBar(
+                        activeStageIndex: stageInfo.index,
+                        progress: stageInfo.progress,
+                        statusText: store.selectedProjectAIStatusText,
+                        cancelAccessibilityId: "ios-ai-cancel",
+                        onCancel: { store.cancelAllAIForSelectedProject() }
+                    )
+                }
+                .singeeStageSurface(.card, padding: SingeeSpacing.m)
             } else if store.polishingProjectID == project.projectId {
                 HStack(spacing: SingeeSpacing.m) {
                     ProgressView()
@@ -37,15 +39,17 @@ struct IOSQuickOptimizeSection: View {
                         store.cancelAllAIForSelectedProject()
                     } label: {
                         Text(L10n.tr("action.cancel"))
-                            .frame(minHeight: 44)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.singeeSecondary(isDestructive: true))
+                    .controlSize(.small)
+                    .frame(minHeight: SingeeSpacing.xxl + SingeeSpacing.m)
+                    .contentShape(Rectangle())
                     .accessibilityIdentifier("ios-ai-cancel")
                 }
-                .singeeStageSurface(.card)
+                .singeeStageSurface(.card, padding: SingeeSpacing.m)
             } else {
                 ViewThatFits(in: .horizontal) {
-                    HStack(spacing: SingeeSpacing.m) {
+                    HStack(alignment: .center, spacing: SingeeSpacing.m) {
                         optimizeHeaderSummary
                         optimizeActionButton(alreadyProcessed: alreadyProcessed, fullWidth: false)
                     }
@@ -55,7 +59,7 @@ struct IOSQuickOptimizeSection: View {
                         optimizeActionButton(alreadyProcessed: alreadyProcessed, fullWidth: true)
                     }
                 }
-                .singeeStageSurface(.card)
+                .singeeStageSurface(.card, padding: SingeeSpacing.m)
             }
         }
     }
@@ -63,16 +67,24 @@ struct IOSQuickOptimizeSection: View {
     private var optimizeHeaderSummary: some View {
         HStack(spacing: SingeeSpacing.m) {
             Image(systemName: "wand.and.stars")
-                .font(.body.weight(.semibold))
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(SingeeColor.brand)
-                .frame(width: 36, height: 36)
+                .frame(width: SingeeSpacing.xxl + SingeeSpacing.xs, height: SingeeSpacing.xxl + SingeeSpacing.xs)
                 .background(SingeeColor.brand.opacity(SingeeOpacity.subtle), in: Circle())
                 .accessibilityHidden(true)
 
-            Text(L10n.tr("ios.editor.smart_optimize.subtitle"))
-                .singeeTextStyle(.caption)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: SingeeSpacing.xxs) {
+                Text(SingeeEditorSection.quickOptimize.title)
+                    .singeeTextStyle(.sectionTitle)
+                    .foregroundStyle(.primary)
+                    .accessibilityAddTraits(.isHeader)
+
+                Text(L10n.tr("ios.editor.smart_optimize.subtitle"))
+                    .singeeTextStyle(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
@@ -81,30 +93,24 @@ struct IOSQuickOptimizeSection: View {
         let title = alreadyProcessed
             ? L10n.tr("editor.optimize.rerun")
             : L10n.tr("editor.optimize.action")
+        let label = Text(title)
+            .fixedSize(horizontal: !fullWidth, vertical: false)
+            .frame(maxWidth: fullWidth ? .infinity : nil)
+
         if alreadyProcessed {
             Button {
                 store.processAllAIForSelectedProject()
             } label: {
-                Text(title)
-                    .lineLimit(fullWidth ? 2 : 1)
-                    .multilineTextAlignment(.center)
-                    .minimumScaleFactor(0.85)
-                    .fixedSize(horizontal: !fullWidth, vertical: false)
-                    .frame(maxWidth: fullWidth ? .infinity : nil, minHeight: 44)
+                label
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.singeeSecondary)
             .disabled(store.isExporting || store.isExportingVinylVideo || store.isRecording)
             .accessibilityIdentifier("ios-btn-ai-process-all")
         } else {
             Button {
                 store.processAllAIForSelectedProject()
             } label: {
-                Text(title)
-                    .lineLimit(fullWidth ? 2 : 1)
-                    .multilineTextAlignment(.center)
-                    .minimumScaleFactor(0.85)
-                    .fixedSize(horizontal: !fullWidth, vertical: false)
-                    .frame(maxWidth: fullWidth ? .infinity : nil, minHeight: 44)
+                label
             }
             .buttonStyle(.singeePrimary)
             .disabled(store.isExporting || store.isExportingVinylVideo || store.isRecording)

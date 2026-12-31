@@ -756,11 +756,7 @@ struct AIStageStepperBar: View {
                 Button(L10n.tr("action.cancel")) {
                     onCancel()
                 }
-                #if os(macOS)
                 .buttonStyle(.singeeSecondary)
-                #else
-                .buttonStyle(.bordered)
-                #endif
                 .controlSize(.small)
                 #if os(iOS)
                 .frame(minWidth: 44, minHeight: 44)

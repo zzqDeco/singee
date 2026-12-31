@@ -127,6 +127,24 @@
     "fr": "Enregistrer",
     "de": "Sichern"
   },
+  "action.solo": {
+    "zh-Hans": "独奏",
+    "zh-Hant": "獨奏",
+    "en": "Solo",
+    "ja": "ソロ",
+    "ko": "솔로",
+    "fr": "Solo",
+    "de": "Solo"
+  },
+  "action.stop": {
+    "zh-Hans": "停止",
+    "zh-Hant": "停止",
+    "en": "Stop",
+    "ja": "停止",
+    "ko": "정지",
+    "fr": "Arrêter",
+    "de": "Stopp"
+  },
   "action.undo": {
     "zh-Hans": "撤销",
     "zh-Hant": "撤銷",
@@ -1181,22 +1199,22 @@
     "de": "Kanonische SHA-256"
   },
   "models.pack.denoise_dfnet3.name": {
-    "zh-Hans": "DeepFilterNet3 全频带人声净噪（48 kHz）",
-    "zh-Hant": "DeepFilterNet3 全頻帶人聲淨噪（48 kHz）",
-    "en": "DeepFilterNet3 Full-Band Vocal Denoise (48 kHz)",
-    "ja": "DeepFilterNet3 フルバンドボーカルノイズ除去（48 kHz）",
-    "ko": "DeepFilterNet3 풀밴드 보컬 노이즈 제거 (48 kHz)",
-    "fr": "DeepFilterNet3 Débruitage vocal large bande (48 kHz)",
-    "de": "DeepFilterNet3 Vollband-Stimmenentrauschung (48 kHz)"
+    "zh-Hans": "DeepFilterNet3 人声净噪",
+    "zh-Hant": "DeepFilterNet3 人聲淨噪",
+    "en": "DeepFilterNet3 Vocal Denoise",
+    "ja": "DeepFilterNet3 ボーカルノイズ除去",
+    "ko": "DeepFilterNet3 보컬 노이즈 제거",
+    "fr": "Débruitage vocal DeepFilterNet3",
+    "de": "DeepFilterNet3 Stimmenentrauschung"
   },
   "models.pack.denoise_dfnet3.summary": {
-    "zh-Hans": "约 9.4 MB，48 kHz 全频带神经网络深度滤波（210 万参数），消除唱歌时的麦克风底噪、房间混响与非人声残余。",
-    "zh-Hant": "約 9.4 MB，48 kHz 全頻帶神經網路深度濾波（210 萬參數），消除唱歌時的麥克風底噪、房間殘響與非人聲殘餘。",
-    "en": "~9.4 MB. 48 kHz full-band neural deep filtering (2.1M parameters) that removes mic hiss, room reverb, and non-vocal bleed.",
-    "ja": "約 9.4 MB。48 kHz フルバンドのディープフィルタリング（210 万パラメータ）で、マイクのホワイトノイズや部屋の残響、非ボーカル成分を除去します。",
-    "ko": "약 9.4 MB. 48 kHz 풀밴드 신경망 딥 필터링(210만 파라미터)으로 마이크 노이즈, 실내 잔향 및 비보컬 잔여음을 제거합니다.",
-    "fr": "Environ 9,4 Mo. Filtrage neuronal large bande à 48 kHz (2,1 M de paramètres) qui élimine le souffle micro, la réverbération de pièce et les bruits non vocaux.",
-    "de": "Ca. 9,4 MB. Neuronale 48-kHz-Vollband-Filterung (2,1 Mio. Parameter) entfernt Mikrofonrauschen, Raumhall und Störgeräusche."
+    "zh-Hans": "消除麦克风底噪、房间混响与环境杂音。",
+    "zh-Hant": "消除麥克風底噪、房間殘響與環境雜音。",
+    "en": "Removes mic hiss, room reverb, and background noise.",
+    "ja": "マイクのホワイトノイズ、部屋の残響、環境ノイズを除去します。",
+    "ko": "마이크 노이즈, 실내 잔향 및 주변 잡음을 제거합니다.",
+    "fr": "Élimine le souffle du micro, la réverbération et les bruits ambiants.",
+    "de": "Entfernt Mikrofonrauschen, Raumhall und Hintergrundgeräusche."
   },
   "models.pack.mix_voxglue_dfnet3_v4.name": {
     "zh-Hans": "VoxGlue v5 智能混音融合（DFNet3 净声专版）",
@@ -1235,58 +1253,58 @@
     "de": "Ca. 17,4 MB (FP16). Erzeugt passend zum Spektrum der Begleitung einen dynamischen 12-Band-EQ, Vocal-Rider, De-Esser, Abbey-Road-Hall und Mittenabsenkung der Begleitung."
   },
   "models.pack.pitch_fcpe.name": {
-    "zh-Hans": "FCPE 神经音高追踪（16 kHz / 100 Hz）",
-    "zh-Hant": "FCPE 神經音高追蹤（16 kHz / 100 Hz）",
-    "en": "FCPE Neural Pitch Tracker (16 kHz / 100 Hz)",
-    "ja": "FCPE ニューラルピッチトラッカー（16 kHz / 100 Hz）",
-    "ko": "FCPE 신경망 피치 트래커 (16 kHz / 100 Hz)",
-    "fr": "Suivi de hauteur neuronal FCPE (16 kHz / 100 Hz)",
-    "de": "FCPE Neuronale Tonhöhenerkennung (16 kHz / 100 Hz)"
+    "zh-Hans": "FCPE 音高追踪",
+    "zh-Hant": "FCPE 音高追蹤",
+    "en": "FCPE Pitch Tracker",
+    "ja": "FCPE ピッチトラッカー",
+    "ko": "FCPE 피치 트래커",
+    "fr": "Suivi de hauteur FCPE",
+    "de": "FCPE Tonhöhenerkennung"
   },
   "models.pack.pitch_fcpe.summary": {
-    "zh-Hans": "约 20.7 MB（MIT 许可），抗混响与串音的神经基频检测，同时提升干声与原唱参考旋律的修音准确度。",
-    "zh-Hant": "約 20.7 MB（MIT 授權），抗殘響與串音的神經基頻偵測，同時提升乾聲與原唱參考旋律的修音準確度。",
-    "en": "~20.7 MB (MIT license). Reverb- and bleed-resistant neural F0 tracker improving pitch detection for both lead vocals and reference melodies.",
-    "ja": "約 20.7 MB（MIT ライセンス）。残響や回り込みに強いニューラル F0 推定により、リードボーカルと原曲メロディの両方の精度を高めます。",
-    "ko": "약 20.7 MB (MIT 라이선스). 잔향과 유입음에 강한 신경망 F0 추적으로 리드 보컬과 원곡 멜로디의 음정 인식 정확도를 높입니다.",
-    "fr": "Environ 20,7 Mo (licence MIT). Détecteur F0 neuronal résistant à la réverbération et à la repisse, améliorant la justesse de la voix et de la mélodie de référence.",
-    "de": "Ca. 20,7 MB (MIT-Lizenz). Hall- und Übersprechresistente neuronale F0-Erkennung für präzisere Tonhöhenanalyse von Gesang und Referenzmelodie."
+    "zh-Hans": "抗混响与串音的高精度人声与参考旋律音高识别。",
+    "zh-Hant": "抗殘響與串音的高精度人聲與參考旋律音高識別。",
+    "en": "High-precision pitch tracking resistant to room reverb and bleed.",
+    "ja": "残響や回り込みに強い高精度なボーカル・原曲メロディの音程認識。",
+    "ko": "잔향과 유입음에 강한 고정밀 보컬 및 원곡 멜로디 음정 인식.",
+    "fr": "Détection de hauteur haute précision résistante à la réverbération et aux fuites.",
+    "de": "Präzise Tonhöhenerkennung mit hoher Resistenz gegen Raumhall und Übersprechen."
   },
   "models.pack.pitch_voxtune.name": {
-    "zh-Hans": "VoxTune v1.1 神经自然修音（100 Hz）",
-    "zh-Hant": "VoxTune v1.1 神經自然修音（100 Hz）",
-    "en": "VoxTune v1.1 Neural Pitch Curve (100 Hz)",
-    "ja": "VoxTune v1.1 ニューラルピッチ補正（100 Hz）",
-    "ko": "VoxTune v1.1 신경망 피치 보정 (100 Hz)",
-    "fr": "VoxTune v1.1 Correction de hauteur neuronale (100 Hz)",
-    "de": "VoxTune v1.1 Neuronale Tonhöhenkorrektur (100 Hz)"
+    "zh-Hans": "VoxTune 自然修音",
+    "zh-Hant": "VoxTune 自然修音",
+    "en": "VoxTune Natural Pitch",
+    "ja": "VoxTune ナチュラルピッチ補正",
+    "ko": "VoxTune 자연 음정 보정",
+    "fr": "Correction naturelle VoxTune",
+    "de": "VoxTune Natürliche Tonhöhe"
   },
   "models.pack.pitch_voxtune.summary": {
-    "zh-Hans": "约 5.1 MB（CC BY-NC-SA 4.0 非商用），结合伴奏和声、原唱参考与抖动保护的神经修音曲线引擎，精准拉准跑调并零损伤保留颤音与滑音。",
-    "zh-Hant": "約 5.1 MB（CC BY-NC-SA 4.0 非商用），結合伴奏和聲、原唱參考與顫音保護的神經修音曲線引擎，精準拉準走音並零損傷保留顫音與滑音。",
-    "en": "~5.1 MB (CC BY-NC-SA 4.0, non-commercial). Accompaniment-aware neural pitch curve engine that corrects off-key notes while preserving natural vibrato, scoops, and in-tune takes.",
-    "ja": "約 5.1 MB（CC BY-NC-SA 4.0 非商用）。伴奏和声と原曲メロディを参照し、自然なビブラートやしゃくりを保ちつつ音程のズレだけを補正するニューラル修音エンジンです。",
-    "ko": "약 5.1 MB (CC BY-NC-SA 4.0 비상업적). 반주 화성과 원곡 멜로디를 참고해 자연스러운 비브라토와 슬라이드를 유지하면서 음정 이탈만 정교하게 보정하는 신경망 엔진입니다.",
-    "fr": "Environ 5,1 Mo (CC BY-NC-SA 4.0, non commercial). Moteur neuronal de correction de hauteur sensible à l'accompagnement, corrigeant la justesse tout en préservant vibrato et nuances.",
-    "de": "Ca. 5,1 MB (CC BY-NC-SA 4.0, nicht-kommerziell). Begleitungsbewusste neuronale Tonhöhenkorrektur, die schiefe Töne präzise korrigiert und natürliches Vibrato sowie Übergänge erhält."
+    "zh-Hans": "结合伴奏和声智能修正跑调，自然保留颤音与滑音。",
+    "zh-Hant": "結合伴奏和聲智慧修正走音，自然保留顫音與滑音。",
+    "en": "Corrects off-key notes with harmonic context while preserving natural vibrato.",
+    "ja": "伴奏の和声を参照して音程のズレを補正し、自然なビブラートやニュアンスを保ちます。",
+    "ko": "반주 화성을 참고해 음정 이탈을 보정하고 자연스러운 비브라토를 유지합니다.",
+    "fr": "Corrige la justesse selon l'harmonie tout en préservant le vibrato naturel.",
+    "de": "Korrigiert Tonhöhen harmoniebewusst und erhält natürliches Vibrato."
   },
   "models.pack.stem_mdx_inst_hq_3.name": {
-    "zh-Hans": "UVR MDX-Net 伴奏分离（Inst HQ 3）",
-    "zh-Hant": "UVR MDX-Net 伴奏分離（Inst HQ 3）",
-    "en": "UVR MDX-Net Backing Separation (Inst HQ 3)",
-    "ja": "UVR MDX-Net 伴奏分離（Inst HQ 3）",
-    "ko": "UVR MDX-Net 반주 분리 (Inst HQ 3)",
-    "fr": "Séparation d'accompagnement UVR MDX-Net (Inst HQ 3)",
-    "de": "UVR MDX-Net Begleittrennung (Inst HQ 3)"
+    "zh-Hans": "UVR MDX-Net 伴奏分离",
+    "zh-Hant": "UVR MDX-Net 伴奏分離",
+    "en": "UVR MDX-Net Vocal Removal",
+    "ja": "UVR MDX-Net 伴奏分離",
+    "ko": "UVR MDX-Net 반주 분리",
+    "fr": "Séparation d'accompagnement UVR MDX-Net",
+    "de": "UVR MDX-Net Begleittrennung"
   },
   "models.pack.stem_mdx_inst_hq_3.summary": {
-    "zh-Hans": "约 32 MB（FP16），离线从原曲中分离高质量纯伴奏（Apple CoreAI 神经网络引擎加速）。",
-    "zh-Hant": "約 32 MB（FP16），離線從原曲中分離高品質純伴奏（Apple CoreAI 神經網路引擎加速）。",
-    "en": "~32 MB (FP16). Offline high-quality backing track separation from full songs, accelerated by Apple CoreAI Neural Engine.",
-    "ja": "約 32 MB（FP16）。Apple CoreAI ニューラルエンジンで加速し、原曲から高品質な純伴奏をオフライン分離します。",
-    "ko": "약 32 MB(FP16). Apple CoreAI 뉴럴 엔진 가속으로 원곡에서 고품질 순수 반주를 오프라인으로 분리합니다.",
-    "fr": "Environ 32 Mo (FP16). Sépare hors ligne un accompagnement haute qualité depuis le morceau original, accéléré par Apple CoreAI.",
-    "de": "Ca. 32 MB (FP16). Trennt offline eine hochwertige Begleitung vom Originaltitel, beschleunigt durch Apple CoreAI."
+    "zh-Hans": "从原曲中离线分离纯净伴奏。",
+    "zh-Hant": "從原曲中離線分離純淨伴奏。",
+    "en": "Separates clean instrumental backing from full songs offline.",
+    "ja": "原曲から高品質な純伴奏をオフラインで分離します。",
+    "ko": "원곡에서 깔끔한 순수 반주를 오프라인으로 분리합니다.",
+    "fr": "Sépare hors ligne un accompagnement instrumental propre depuis le titre original.",
+    "de": "Trennt offline eine saubere Instrumentalbegleitung vom Originaltitel."
   },
   "models.status.downloading": {
     "zh-Hans": "下载中",

@@ -9,11 +9,15 @@ import UniformTypeIdentifiers
 /// Root touch-first iOS 27 workspace with native tabs for recording and project studio,
 /// system/light/studio-dark appearance support, D9 feedback hosts, and modal sheets.
 struct IOSMainView: View {
-    @State private var store = IOSSessionStore()
+    @State private var store: IOSSessionStore
     @State private var localeController = SingeeLocaleController.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(SingeeAppearanceMode.storageKey)
     private var appearanceRaw: String = SingeeAppearanceMode.system.rawValue
+
+    init(store: IOSSessionStore = IOSSessionStore()) {
+        _store = State(initialValue: store)
+    }
 
     private var appearanceMode: SingeeAppearanceMode {
         SingeeAppearanceMode(rawValue: appearanceRaw) ?? .system
@@ -316,15 +320,15 @@ struct IOSOfflineModelsContentView: View {
                         store.cancelModelPackDownload()
                     } label: {
                         Text(L10n.tr("models.action.cancel_download"))
-                            .frame(maxWidth: .infinity, minHeight: SingeeSpacing.xxl + SingeeSpacing.m)
+                            .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.singeeSecondary(isDestructive: true))
                 } else if !store.pendingLicensePackEntries.isEmpty {
                     Button {
                         licenseReviewRequest = IOSLicenseReviewRequest(entries: store.pendingLicensePackEntries)
                     } label: {
                         Text(L10n.tr("shared.models.action.review_all_licenses"))
-                            .frame(maxWidth: .infinity, minHeight: SingeeSpacing.xxl + SingeeSpacing.m)
+                            .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.singeePrimary)
                 } else if store.hasDownloadableMissingPacks {
@@ -332,7 +336,7 @@ struct IOSOfflineModelsContentView: View {
                         store.downloadAllMissingModelPacks()
                     } label: {
                         Label(L10n.tr("shared.models.action.download_all"), systemImage: "icloud.and.arrow.down")
-                            .frame(maxWidth: .infinity, minHeight: SingeeSpacing.xxl + SingeeSpacing.m)
+                            .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.singeePrimary)
                 }
@@ -434,7 +438,7 @@ struct IOSOfflineModelsContentView: View {
                         store.downloadModelPack(packID: entry.id)
                     } label: {
                         Label(L10n.tr("models.action.download"), systemImage: "icloud.and.arrow.down")
-                            .frame(maxWidth: .infinity, minHeight: SingeeSpacing.xxl + SingeeSpacing.m)
+                            .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.singeePrimary)
                     .disabled(store.isImportingModelPack)
@@ -444,9 +448,8 @@ struct IOSOfflineModelsContentView: View {
                         store.removeModelPack(packID: entry.id)
                     } label: {
                         Text(L10n.tr("ios.model_pack.remove_short"))
-                            .frame(minHeight: SingeeSpacing.xxl + SingeeSpacing.m)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.singeeSecondary(isDestructive: true))
                     .disabled(store.isBusyProcessingAudio || store.isImportingModelPack)
                 }
             }
@@ -457,7 +460,7 @@ struct IOSOfflineModelsContentView: View {
                     licenseReviewRequest = IOSLicenseReviewRequest(entries: [entry])
                 } label: {
                     Text(L10n.tr("shared.models.action.review_license"))
-                        .frame(maxWidth: .infinity, minHeight: SingeeSpacing.xxl + SingeeSpacing.m)
+                        .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.singeePrimary)
                 .disabled(store.isImportingModelPack)
@@ -466,9 +469,8 @@ struct IOSOfflineModelsContentView: View {
                     store.removeModelPack(packID: entry.id)
                 } label: {
                     Text(L10n.tr("ios.model_pack.remove_short"))
-                        .frame(minHeight: SingeeSpacing.xxl + SingeeSpacing.m)
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.singeeSecondary(isDestructive: true))
                 .disabled(store.isBusyProcessingAudio || store.isImportingModelPack)
             }
 
@@ -482,9 +484,9 @@ struct IOSOfflineModelsContentView: View {
                         store.removeModelPack(packID: entry.id)
                     } label: {
                         Text(L10n.tr("models.action.remove"))
-                            .frame(maxWidth: .infinity, minHeight: SingeeSpacing.xxl + SingeeSpacing.m)
+                            .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.singeeSecondary(isDestructive: true))
                     .disabled(store.isBusyProcessingAudio || store.isImportingModelPack)
                 }
             } else {
@@ -497,9 +499,11 @@ struct IOSOfflineModelsContentView: View {
                         store.removeModelPack(packID: entry.id)
                     } label: {
                         Text(L10n.tr("models.action.remove"))
-                            .frame(minHeight: SingeeSpacing.xxl + SingeeSpacing.m)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.singeeSecondary(isDestructive: true))
+                    .controlSize(.small)
+                    .frame(minHeight: SingeeSpacing.xxl + SingeeSpacing.m)
+                    .contentShape(Rectangle())
                     .disabled(store.isBusyProcessingAudio || store.isImportingModelPack)
                 }
             }
@@ -641,7 +645,7 @@ struct IOSOfflineModelsContentView: View {
                         licenseReviewRequest = IOSLicenseReviewRequest(entries: voxGluePendingEntries)
                     } label: {
                         Text(L10n.tr("shared.models.action.review_license"))
-                            .frame(maxWidth: .infinity, minHeight: SingeeSpacing.xxl + SingeeSpacing.m)
+                            .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.singeePrimary)
                     .disabled(store.isImportingModelPack)
@@ -650,9 +654,8 @@ struct IOSOfflineModelsContentView: View {
                         store.removeVoxGlueBundle()
                     } label: {
                         Text(L10n.tr("ios.model_pack.remove_short"))
-                            .frame(minHeight: SingeeSpacing.xxl + SingeeSpacing.m)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.singeeSecondary(isDestructive: true))
                     .disabled(store.isBusyProcessingAudio || store.isImportingModelPack)
                 }
             } else if voxGlueMissingExists {
@@ -660,7 +663,7 @@ struct IOSOfflineModelsContentView: View {
                     store.downloadVoxGlueBundle()
                 } label: {
                     Label(L10n.tr("models.action.download"), systemImage: "icloud.and.arrow.down")
-                        .frame(maxWidth: .infinity, minHeight: SingeeSpacing.xxl + SingeeSpacing.m)
+                        .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.singeePrimary)
                 .disabled(store.isImportingModelPack)
@@ -674,9 +677,9 @@ struct IOSOfflineModelsContentView: View {
                             store.removeVoxGlueBundle()
                         } label: {
                             Text(L10n.tr("models.action.remove"))
-                                .frame(maxWidth: .infinity, minHeight: SingeeSpacing.xxl + SingeeSpacing.m)
+                                .frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.singeeSecondary(isDestructive: true))
                         .disabled(store.isBusyProcessingAudio || store.isImportingModelPack)
                     }
                 } else {
@@ -689,9 +692,11 @@ struct IOSOfflineModelsContentView: View {
                             store.removeVoxGlueBundle()
                         } label: {
                             Text(L10n.tr("models.action.remove"))
-                                .frame(minHeight: SingeeSpacing.xxl + SingeeSpacing.m)
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.singeeSecondary(isDestructive: true))
+                        .controlSize(.small)
+                        .frame(minHeight: SingeeSpacing.xxl + SingeeSpacing.m)
+                        .contentShape(Rectangle())
                         .disabled(store.isBusyProcessingAudio || store.isImportingModelPack)
                     }
                 }
@@ -791,9 +796,9 @@ struct IOSOfflineModelsContentView: View {
                             }
                             Text(isScanning ? L10n.tr("ios.model_pack.scanning") : L10n.tr("ios.model_pack.scan_button"))
                         }
-                        .frame(maxWidth: .infinity, minHeight: SingeeSpacing.xxl + SingeeSpacing.m)
+                        .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.singeeSecondary)
                     .disabled(isScanning || store.isImportingModelPack)
 
                     ForEach(ModelPackCatalog.all) { entry in
@@ -810,9 +815,9 @@ struct IOSOfflineModelsContentView: View {
                                         showFileImporter = true
                                     } label: {
                                         Text(L10n.tr("ios.model_pack.import_button"))
-                                            .frame(maxWidth: .infinity, minHeight: SingeeSpacing.xxl + SingeeSpacing.m)
+                                            .frame(maxWidth: .infinity)
                                     }
-                                    .buttonStyle(.bordered)
+                                    .buttonStyle(.singeeSecondary)
                                     .disabled(store.isImportingModelPack)
                                 }
                             } else {
@@ -827,9 +832,11 @@ struct IOSOfflineModelsContentView: View {
                                         showFileImporter = true
                                     } label: {
                                         Text(L10n.tr("ios.model_pack.import_button"))
-                                            .frame(minHeight: SingeeSpacing.xxl + SingeeSpacing.m)
                                     }
-                                    .buttonStyle(.bordered)
+                                    .buttonStyle(.singeeSecondary)
+                                    .controlSize(.small)
+                                    .frame(minHeight: SingeeSpacing.xxl + SingeeSpacing.m)
+                                    .contentShape(Rectangle())
                                     .disabled(store.isImportingModelPack)
                                 }
                             }

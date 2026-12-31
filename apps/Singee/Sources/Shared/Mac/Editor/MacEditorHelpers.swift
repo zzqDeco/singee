@@ -106,7 +106,7 @@ struct MacTrackSoloButton: View {
         let shape = RoundedRectangle(cornerRadius: SingeeRadius.medium, style: .continuous)
 
         Button(action: action) {
-            Text(L10n.tr("mac.common.solo"))
+            Text(L10n.tr("action.solo"))
                 .singeeTextStyle(.captionEmphasized)
                 .foregroundStyle(isSolo ? SingeeColor.warningText : (isHovered ? Color.primary : Color.secondary))
                 .padding(.horizontal, SingeeSpacing.s)

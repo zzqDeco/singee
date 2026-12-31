@@ -170,24 +170,6 @@
     "fr": "Lire",
     "de": "Wiedergabe"
   },
-  "mac.common.solo": {
-    "zh-Hans": "独奏",
-    "zh-Hant": "獨奏",
-    "en": "Solo",
-    "ja": "ソロ",
-    "ko": "솔로",
-    "fr": "Solo",
-    "de": "Solo"
-  },
-  "mac.common.stop": {
-    "zh-Hans": "停止",
-    "zh-Hant": "停止",
-    "en": "Stop",
-    "ja": "停止",
-    "ko": "정지",
-    "fr": "Arrêter",
-    "de": "Stopp"
-  },
   "mac.device.bluetooth_suffix": {
     "zh-Hans": "{0}（蓝牙）",
     "zh-Hant": "{0}（藍牙）",

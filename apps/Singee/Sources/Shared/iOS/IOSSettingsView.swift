@@ -75,7 +75,8 @@ struct IOSSettingsView: View {
                                     Text(L10n.tr("ios.settings.offline_ai_manage_subtitle"))
                                         .singeeTextStyle(.caption)
                                         .foregroundStyle(.secondary)
-                                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
+                                        .lineLimit(2)
+                                        .fixedSize(horizontal: false, vertical: true)
 
                                     if dynamicTypeSize.isAccessibilitySize {
                                         offlineModelsBadge
@@ -335,15 +336,7 @@ struct IOSStudioAudioSettingsView: View {
     }
 
     private var currentRouteLabel: String {
-        let name = store.health.outputName.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !name.isEmpty {
-            return name
-        }
-        switch store.health.routeKind {
-        case .wiredHeadphones: return L10n.tr("ios.route.wired_headphones")
-        case .bluetooth: return L10n.tr("ios.route.bluetooth_headphones")
-        case .builtInSpeaker: return L10n.tr("ios.route.builtin_speaker")
-        }
+        IOSSessionStore.localizedOutputRouteName(for: store.health, detailedBuiltIn: true)
     }
 
     private var currentRouteIconName: String {

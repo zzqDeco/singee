@@ -107,7 +107,7 @@ struct MacPlaybackStageSection: View {
                 .buttonStyle(.plain)
                 .disabled(stopDisabled)
                 .accessibilityIdentifier("btn-stop-playback")
-                .accessibilityLabel(L10n.tr("mac.common.stop"))
+                .accessibilityLabel(L10n.tr("action.stop"))
                 .help(L10n.tr("mac.playback.stop_help"))
 
                 Text(

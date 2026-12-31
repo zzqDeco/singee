@@ -73,18 +73,18 @@ struct SingeeDisclosureDrawer<Content: View>: View {
             #else
             HStack(spacing: SingeeSpacing.s) {
                 Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(isExpanded ? .primary : .secondary)
                     .rotationEffect(.degrees(isExpanded ? 90 : 0))
                     .accessibilityHidden(true)
 
                 Text(title)
-                    .singeeTextStyle(.bodyEmphasized)
-                    .foregroundStyle(.primary)
+                    .singeeTextStyle(.captionEmphasized)
+                    .foregroundStyle(isExpanded ? .primary : .secondary)
 
                 Spacer(minLength: SingeeSpacing.s)
             }
-            .padding(.vertical, SingeeSpacing.s)
+            .padding(.vertical, SingeeSpacing.xs)
             .frame(minHeight: SingeeSpacing.xxl + SingeeSpacing.m)
             .contentShape(Rectangle())
             #endif

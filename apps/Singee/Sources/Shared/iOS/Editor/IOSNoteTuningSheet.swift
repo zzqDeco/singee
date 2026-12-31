@@ -402,36 +402,25 @@ struct IOSNoteTuningSheet: View {
                             store.cycleNoteMode(noteId: note.noteId)
                         } label: {
                             Label(modeLongLabel(currentMode), systemImage: modeStyle.systemImage)
-                                .singeeTextStyle(.captionEmphasized)
-                                .lineLimit(2)
-                                .multilineTextAlignment(.center)
-                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.singeePrimary)
 
-                        HStack(spacing: SingeeSpacing.s) {
-                            Button {
-                                adjustNotePitch(note: note, delta: -1)
-                            } label: {
-                                Label(L10n.tr("ios.notes.semitone_down"), systemImage: "minus")
-                                    .singeeTextStyle(.captionEmphasized)
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.75)
-                                    .frame(maxWidth: .infinity, minHeight: 44)
-                            }
-                            .buttonStyle(.bordered)
-
-                            Button {
-                                adjustNotePitch(note: note, delta: 1)
-                            } label: {
-                                Label(L10n.tr("ios.notes.semitone_up"), systemImage: "plus")
-                                    .singeeTextStyle(.captionEmphasized)
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.75)
-                                    .frame(maxWidth: .infinity, minHeight: 44)
-                            }
-                            .buttonStyle(.bordered)
+                        Button {
+                            adjustNotePitch(note: note, delta: -1)
+                        } label: {
+                            Label(L10n.tr("ios.notes.semitone_down"), systemImage: "minus")
+                                .frame(maxWidth: .infinity)
                         }
+                        .buttonStyle(.singeeSecondary)
+
+                        Button {
+                            adjustNotePitch(note: note, delta: 1)
+                        } label: {
+                            Label(L10n.tr("ios.notes.semitone_up"), systemImage: "plus")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.singeeSecondary)
                     }
                 } else {
                     HStack(spacing: SingeeSpacing.s) {
@@ -439,21 +428,15 @@ struct IOSNoteTuningSheet: View {
                             adjustNotePitch(note: note, delta: -1)
                         } label: {
                             Label(L10n.tr("ios.notes.semitone_down"), systemImage: "minus")
-                                .singeeTextStyle(.captionEmphasized)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.8)
-                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.singeeSecondary)
 
                         Button {
                             store.cycleNoteMode(noteId: note.noteId)
                         } label: {
                             Label(modeLongLabel(currentMode), systemImage: modeStyle.systemImage)
-                                .singeeTextStyle(.captionEmphasized)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.8)
-                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.singeePrimary)
 
@@ -461,12 +444,9 @@ struct IOSNoteTuningSheet: View {
                             adjustNotePitch(note: note, delta: 1)
                         } label: {
                             Label(L10n.tr("ios.notes.semitone_up"), systemImage: "plus")
-                                .singeeTextStyle(.captionEmphasized)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.8)
-                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.singeeSecondary)
                     }
                 }
 
@@ -484,19 +464,17 @@ struct IOSNoteTuningSheet: View {
                                 store.isPlaying ? L10n.tr("action.pause") : L10n.tr("ios.notes.audition_from_here"),
                                 systemImage: store.isPlaying ? "pause.fill" : "play.fill"
                             )
-                            .singeeTextStyle(.footnote)
-                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.singeeSecondary)
 
                         Button(role: .destructive) {
                             store.resetAllNoteEdits()
                         } label: {
                             Text(L10n.tr("action.reset_all"))
-                                .singeeTextStyle(.footnote)
-                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.singeeSecondary(isDestructive: true))
                         .disabled(store.polishConfig.noteEdits.isEmpty)
                     }
                 } else {
@@ -513,19 +491,16 @@ struct IOSNoteTuningSheet: View {
                                 store.isPlaying ? L10n.tr("action.pause") : L10n.tr("ios.notes.audition_from_here"),
                                 systemImage: store.isPlaying ? "pause.fill" : "play.fill"
                             )
-                            .singeeTextStyle(.footnote)
-                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.singeeSecondary)
 
                         Button(role: .destructive) {
                             store.resetAllNoteEdits()
                         } label: {
                             Text(L10n.tr("action.reset_all"))
-                                .singeeTextStyle(.footnote)
-                                .frame(minHeight: 44)
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.singeeSecondary(isDestructive: true))
                         .disabled(store.polishConfig.noteEdits.isEmpty)
                     }
                 }
