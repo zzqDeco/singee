@@ -48,7 +48,7 @@ struct MacVocalSection: View {
                 } label: {
                     Label(
                         cfg.noteEdits.isEmpty
-                            ? L10n.tr("mac.polish.edit_notes")
+                            ? L10n.tr("editor.note_editing.action")
                             : L10n.fmt("mac.polish.edit_notes_count", String(cfg.noteEdits.count)),
                         systemImage: "music.note.list"
                     )
@@ -75,7 +75,7 @@ struct MacVocalSection: View {
             }
 
             SingeeDisclosureDrawer(
-                L10n.tr("mac.polish.fine_tune"),
+                L10n.tr("editor.polish.fine_tune"),
                 isExpanded: $showPolishDetails
             ) {
                 fineTuneSliders(cfg: cfg, isDisabled: isDisabled)
@@ -119,9 +119,9 @@ struct MacVocalSection: View {
         let keyMenuTitle: String = if cfg.keyManual {
             keyLabel
         } else if isAutoPending {
-            L10n.tr("mac.polish.key.auto_detect_short")
+            L10n.tr("editor.key.auto_label")
         } else {
-            L10n.fmt("mac.polish.key.auto_prefix", keyLabel)
+            L10n.fmt("editor.key.auto_chip", keyLabel)
         }
 
         HStack(spacing: SingeeSpacing.s) {
@@ -147,23 +147,23 @@ struct MacVocalSection: View {
 
             HStack(spacing: SingeeSpacing.xs) {
                 Menu {
-                    Button(L10n.tr("mac.polish.key.auto_detect")) {
+                    Button(L10n.tr("editor.key.auto_detect")) {
                         store.updatePolishKey(root: nil, scale: .major, manual: false)
                     }
-                    Button(L10n.tr("mac.polish.key.chromatic_unlimited")) {
+                    Button(L10n.tr("editor.key.chromatic_any")) {
                         store.updatePolishKey(root: 0, scale: .chromatic, manual: true)
                     }
                     Divider()
-                    Menu(L10n.tr("mac.polish.key.major_menu")) {
+                    Menu(L10n.tr("editor.scale.major")) {
                         ForEach(0..<12, id: \.self) { pc in
-                            Button(L10n.fmt("mac.polish.key.major_name", SingeeSessionStore.pitchClassNames[pc])) {
+                            Button(L10n.fmt("editor.key.major_item", SingeeSessionStore.pitchClassNames[pc])) {
                                 store.updatePolishKey(root: UInt8(pc), scale: .major, manual: true)
                             }
                         }
                     }
-                    Menu(L10n.tr("mac.polish.key.minor_menu")) {
+                    Menu(L10n.tr("editor.scale.minor")) {
                         ForEach(0..<12, id: \.self) { pc in
-                            Button(L10n.fmt("mac.polish.key.minor_name", SingeeSessionStore.pitchClassNames[pc])) {
+                            Button(L10n.fmt("editor.key.minor_item", SingeeSessionStore.pitchClassNames[pc])) {
                                 store.updatePolishKey(root: UInt8(pc), scale: .minor, manual: true)
                             }
                         }
@@ -198,12 +198,12 @@ struct MacVocalSection: View {
         isDisabled: Bool
     ) -> some View {
         let presets: [(title: String, id: String, preset: SingeeCore.VocalPolishPreset?)] = [
-            (L10n.tr("mac.polish.preset.off"), "btn-preset-off", nil),
-            (L10n.tr("mac.polish.preset.natural"), "btn-preset-natural", .natural),
-            (L10n.tr("mac.polish.preset.pop_ktv"), "btn-preset-pop-ktv", .popKtv),
-            (L10n.tr("mac.polish.preset.studio"), "btn-preset-studio", .studio),
-            (L10n.tr("mac.polish.preset.warm_folk"), "btn-preset-warm-folk", .warmFolk),
-            (L10n.tr("mac.polish.preset.light_electro"), "btn-preset-light-electro", .lightElectro),
+            (L10n.tr("preset.original"), "btn-preset-off", nil),
+            (L10n.tr("preset.natural"), "btn-preset-natural", .natural),
+            (L10n.tr("preset.pop_ktv"), "btn-preset-pop-ktv", .popKtv),
+            (L10n.tr("preset.studio"), "btn-preset-studio", .studio),
+            (L10n.tr("preset.warm_folk"), "btn-preset-warm-folk", .warmFolk),
+            (L10n.tr("preset.light_electro"), "btn-preset-light-electro", .lightElectro),
         ]
 
         return HStack(spacing: SingeeSpacing.s) {
@@ -279,7 +279,7 @@ struct MacVocalSection: View {
 
             HStack(spacing: SingeeSpacing.l) {
                 MacPolishSliderCell(
-                    title: L10n.tr("mac.polish.slider.high_note_support"),
+                    title: L10n.tr("editor.polish.high_note_support"),
                     value: Double(cfg.highNoteSupport),
                     identifier: "slider-polish-high-note",
                     tooltip: L10n.tr("mac.polish.slider.high_note_support_help"),
@@ -423,7 +423,7 @@ struct MacVocalSection: View {
             HStack(spacing: SingeeSpacing.s) {
                 Text(
                     store.echoStatusText.isEmpty
-                        ? L10n.tr("mac.projects.ai.extracting_default")
+                        ? L10n.tr("stage.ai.extracting_clean_vocal")
                         : store.echoStatusText
                 )
                 .singeeTextStyle(.stageValue)
@@ -431,7 +431,7 @@ struct MacVocalSection: View {
 
                 Spacer(minLength: SingeeSpacing.s)
 
-                Button(L10n.tr("mac.common.cancel")) {
+                Button(L10n.tr("action.cancel")) {
                     store.cancelEchoCancellation()
                 }
                 .buttonStyle(.bordered)
@@ -462,7 +462,7 @@ struct MacVocalSection: View {
                     Spacer(minLength: SingeeSpacing.xs)
                     SlidingCapsuleSwitch(
                         options: [
-                            (title: L10n.tr("mac.tracks.source_raw"), value: false),
+                            (title: L10n.tr("track.dry_vocal"), value: false),
                             (title: L10n.tr("mac.tracks.source_clean"), value: true),
                         ],
                         selection: useCleanVocalBinding,
@@ -511,7 +511,7 @@ struct MacVocalSection: View {
                     .buttonStyle(.bordered)
                     .controlSize(.mini)
 
-                Button(L10n.tr("mac.common.reset")) {
+                Button(L10n.tr("action.reset")) {
                     setAlignmentImmediate(project.alignmentOffsetMs)
                 }
                 .buttonStyle(.borderless)

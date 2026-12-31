@@ -82,7 +82,7 @@ struct MixExportView: View {
                             ProgressView()
                                 .controlSize(.small)
                         } else {
-                            Label(L10n.tr("mac.projects.export.action"), systemImage: "square.and.arrow.up")
+                            Label(L10n.tr("action.export"), systemImage: "square.and.arrow.up")
                         }
                     }
                     .disabled(isProcessing || store.isExporting || store.isExportingVinylVideo)
@@ -90,9 +90,9 @@ struct MixExportView: View {
                     .accessibilityLabel(
                         isExportingThis
                             ? L10n.tr("mac.projects.export.exporting")
-                            : L10n.tr("mac.projects.export.action")
+                            : L10n.tr("action.export")
                     )
-                    .help(L10n.tr("mac.projects.export.action"))
+                    .help(L10n.tr("action.export"))
                 }
             }
         }
@@ -114,7 +114,7 @@ struct MixExportView: View {
                 store.deleteProject(id: project.projectId)
                 pendingDeleteProject = nil
             }
-            Button(L10n.tr("mac.common.cancel"), role: .cancel) {
+            Button(L10n.tr("action.cancel"), role: .cancel) {
                 pendingDeleteProject = nil
             }
         } message: { project in
@@ -126,7 +126,7 @@ struct MixExportView: View {
             )
         }
         .alert(
-            L10n.tr("mac.projects.rename_alert.title"),
+            L10n.tr("editor.project.rename_title"),
             isPresented: Binding(
                 get: { pendingRenameProject != nil },
                 set: { if !$0 { pendingRenameProject = nil } }
@@ -134,12 +134,12 @@ struct MixExportView: View {
             presenting: pendingRenameProject
         ) { project in
             TextField(L10n.tr("mac.projects.rename_alert.placeholder"), text: $renameDraft)
-            Button(L10n.tr("mac.common.save")) {
+            Button(L10n.tr("action.save")) {
                 if store.renameProject(id: project.projectId, newName: renameDraft) {
                     pendingRenameProject = nil
                 }
             }
-            Button(L10n.tr("mac.common.cancel"), role: .cancel) {
+            Button(L10n.tr("action.cancel"), role: .cancel) {
                 pendingRenameProject = nil
             }
         } message: { _ in

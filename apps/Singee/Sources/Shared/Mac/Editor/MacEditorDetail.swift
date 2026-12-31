@@ -80,8 +80,8 @@ struct MacEditorDetail: View {
                     .buttonStyle(.borderless)
                     .disabled(isExportingThis)
                     .accessibilityIdentifier("btn-rename-project")
-                    .accessibilityLabel(L10n.tr("mac.projects.rename_alert.title"))
-                    .help(L10n.tr("mac.projects.rename_alert.title"))
+                    .accessibilityLabel(L10n.tr("editor.project.rename_title"))
+                    .help(L10n.tr("editor.project.rename_title"))
                 }
 
                 Text(metadataParts.joined(separator: " · "))

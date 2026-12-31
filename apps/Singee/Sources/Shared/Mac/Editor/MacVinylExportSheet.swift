@@ -98,7 +98,7 @@ struct MacVinylExportSheet: View {
 
                                 Spacer(minLength: SingeeSpacing.s)
 
-                                Button(L10n.tr("mac.common.cancel"), role: .destructive) {
+                                Button(L10n.tr("action.cancel"), role: .destructive) {
                                     store.cancelVinylVideoExport()
                                 }
                                 .buttonStyle(.bordered)

@@ -49,36 +49,36 @@ struct IOSVocalSection: View {
 
     private func styleHeader(cfg: SingeeCore.VocalPolishConfig, currentKeyLabel: String) -> some View {
         HStack(spacing: SingeeSpacing.s) {
-            Text(L10n.tr("ios.polish.style_title"))
+            Text(L10n.tr("editor.pitch_correction.title"))
                 .singeeTextStyle(.bodyEmphasized)
 
             Spacer(minLength: SingeeSpacing.xs)
 
             Menu {
-                Button(L10n.tr("ios.polish.key.auto_detect")) {
+                Button(L10n.tr("editor.key.auto_detect")) {
                     store.updatePolishKey(root: nil, scale: .major, manual: false)
                 }
-                Button(L10n.tr("ios.polish.key.chromatic_unlimited")) {
+                Button(L10n.tr("editor.key.chromatic_any")) {
                     store.updatePolishKey(root: nil, scale: .chromatic, manual: true)
                 }
                 Divider()
-                Menu(L10n.tr("ios.polish.scale.major")) {
+                Menu(L10n.tr("editor.scale.major")) {
                     ForEach(0..<12, id: \.self) { root in
-                        Button(L10n.fmt("ios.polish.key.major_item", IOSSessionStore.pitchClassNames[root])) {
+                        Button(L10n.fmt("editor.key.major_item", IOSSessionStore.pitchClassNames[root])) {
                             store.updatePolishKey(root: UInt8(root), scale: .major, manual: true)
                         }
                     }
                 }
-                Menu(L10n.tr("ios.polish.scale.minor")) {
+                Menu(L10n.tr("editor.scale.minor")) {
                     ForEach(0..<12, id: \.self) { root in
-                        Button(L10n.fmt("ios.polish.key.minor_item", IOSSessionStore.pitchClassNames[root])) {
+                        Button(L10n.fmt("editor.key.minor_item", IOSSessionStore.pitchClassNames[root])) {
                             store.updatePolishKey(root: UInt8(root), scale: .minor, manual: true)
                         }
                     }
                 }
             } label: {
                 HStack(spacing: SingeeSpacing.xs) {
-                    Text(cfg.keyManual ? currentKeyLabel : L10n.fmt("ios.polish.key.auto_chip", currentKeyLabel))
+                    Text(cfg.keyManual ? currentKeyLabel : L10n.fmt("editor.key.auto_chip", currentKeyLabel))
                         .singeeTextStyle(.captionEmphasized)
                     Image(systemName: "chevron.down")
                         .font(.caption2.weight(.bold))
@@ -96,12 +96,12 @@ struct IOSVocalSection: View {
 
     private func presetGrid(cfg: SingeeCore.VocalPolishConfig) -> some View {
         let presets: [(id: String, title: String, preset: SingeeCore.VocalPolishPreset?)] = [
-            ("original", L10n.tr("ios.polish.preset.original"), nil),
-            ("natural", L10n.tr("ios.polish.preset.natural"), .natural),
-            ("pop_ktv", L10n.tr("ios.polish.preset.pop_ktv"), .popKtv),
-            ("studio", L10n.tr("ios.polish.preset.studio"), .studio),
-            ("warm_folk", L10n.tr("ios.polish.preset.warm_folk"), .warmFolk),
-            ("light_electro", L10n.tr("ios.polish.preset.light_electro"), .lightElectro),
+            ("original", L10n.tr("preset.original"), nil),
+            ("natural", L10n.tr("preset.natural"), .natural),
+            ("pop_ktv", L10n.tr("preset.pop_ktv"), .popKtv),
+            ("studio", L10n.tr("preset.studio"), .studio),
+            ("warm_folk", L10n.tr("preset.warm_folk"), .warmFolk),
+            ("light_electro", L10n.tr("preset.light_electro"), .lightElectro),
         ]
 
         return LazyVGrid(
@@ -146,7 +146,7 @@ struct IOSVocalSection: View {
 
     private var vocalTrackControlRow: some View {
         let isSolo = store.soloTrack == .vocal
-        let vocalName = L10n.tr("ios.track.vocal")
+        let vocalName = L10n.tr("track.vocal")
 
         return VStack(spacing: SingeeSpacing.xs) {
             HStack(spacing: SingeeSpacing.xs) {
@@ -222,7 +222,7 @@ struct IOSVocalSection: View {
         } label: {
             Label(
                 cfg.noteEdits.isEmpty
-                    ? L10n.tr("ios.polish.tune_notes")
+                    ? L10n.tr("editor.note_editing.action")
                     : L10n.fmt("ios.polish.tune_notes_count", cfg.noteEdits.count),
                 systemImage: "music.note.list"
             )
@@ -252,7 +252,7 @@ struct IOSVocalSection: View {
                     )
                 )
                 compactPolishSlider(
-                    title: L10n.tr("ios.polish.slider.high_note_support"),
+                    title: L10n.tr("editor.polish.high_note_support"),
                     accessibilityId: "ios-slider-high-note-support",
                     value: Binding(
                         get: { Double(store.polishConfig.highNoteSupport) },

@@ -84,7 +84,7 @@ final class SingeeMacStoreTests: XCTestCase {
         )
         XCTAssertEqual(
             SingeeSessionStore.describeEchoError(VocalDenoiseError.inferenceFailed("oom")),
-            L10n.tr("mac.err.stem.inference_failed")
+            L10n.tr("feedback.issue.stem_inference_failed")
         )
         XCTAssertEqual(
             SingeeSessionStore.describeEchoError(VocalDenoiseError.invalidAudio("empty")),
@@ -100,7 +100,7 @@ final class SingeeMacStoreTests: XCTestCase {
         )
         XCTAssertEqual(
             SingeeSessionStore.describeEchoError(StemSeparationError.inferenceFailed("fail")),
-            L10n.tr("mac.err.stem.inference_failed")
+            L10n.tr("feedback.issue.stem_inference_failed")
         )
         XCTAssertEqual(
             SingeeSessionStore.describeEchoError(EchoCancellationError.invalidAudio("short")),

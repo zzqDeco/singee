@@ -44,7 +44,7 @@ struct MacQuickOptimizeSection: View {
                     } else if isEcho {
                         return (
                             store.echoStatusText.isEmpty
-                                ? L10n.tr("mac.projects.ai.extracting_default")
+                                ? L10n.tr("stage.ai.extracting_clean_vocal")
                                 : store.echoStatusText,
                             store.echoProgress
                         )
@@ -74,8 +74,8 @@ struct MacQuickOptimizeSection: View {
                 ) {
                     Button(
                         alreadyProcessed
-                            ? L10n.tr("mac.projects.ai.reoptimize")
-                            : L10n.tr("mac.projects.ai.optimize")
+                            ? L10n.tr("editor.optimize.rerun")
+                            : L10n.tr("editor.optimize.action")
                     ) {
                         store.requestProcessAllAIForSelectedProject()
                     }

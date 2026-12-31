@@ -26,13 +26,13 @@ struct MacProjectRow: View {
 
     private var statusBadge: (label: String, kind: SingeeStatusBadge.Kind)? {
         if project.hasPolishedVocal && project.usePolishedVocal {
-            return (L10n.tr("mac.projects.badge.polished"), .vocal)
+            return (L10n.tr("editor.badge.tuned"), .vocal)
         }
         if project.hasCleanVocal {
-            return (L10n.tr("mac.projects.badge.cleaned"), .brand)
+            return (L10n.tr("editor.badge.cleaned"), .brand)
         }
         if project.hasBgmInstrumental {
-            return (L10n.tr("mac.bgm.instrumental_badge"), .success)
+            return (L10n.tr("record.badge.instrumental"), .success)
         }
         return nil
     }

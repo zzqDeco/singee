@@ -25,11 +25,11 @@ enum SingeeDefaultPolishPreset: String, CaseIterable, Identifiable, Sendable {
 
     var title: String {
         switch self {
-        case .natural: L10n.tr("common.preset.natural")
-        case .popKtv: L10n.tr("common.preset.pop_ktv")
-        case .studio: L10n.tr("common.preset.studio")
-        case .warmFolk: L10n.tr("common.preset.warm_folk")
-        case .lightElectro: L10n.tr("common.preset.light_electro")
+        case .natural: L10n.tr("preset.natural")
+        case .popKtv: L10n.tr("preset.pop_ktv")
+        case .studio: L10n.tr("preset.studio")
+        case .warmFolk: L10n.tr("preset.warm_folk")
+        case .lightElectro: L10n.tr("preset.light_electro")
         }
     }
 }

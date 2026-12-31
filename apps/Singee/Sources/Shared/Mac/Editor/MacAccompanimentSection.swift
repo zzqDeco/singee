@@ -49,7 +49,7 @@ struct MacAccompanimentSection: View {
                     SingeeTrackLabel(.bgm)
 
                     if project.hasBgmInstrumental && store.mixOriginalVocalMix <= 0.05 {
-                        SingeeStatusBadge(L10n.tr("mac.bgm.instrumental_badge"), kind: .success)
+                        SingeeStatusBadge(L10n.tr("record.badge.instrumental"), kind: .success)
                     }
                 }
                 .frame(width: 196, alignment: .leading)
@@ -78,7 +78,7 @@ struct MacAccompanimentSection: View {
                     tint: SingeeColor.bgm,
                     isEnabled: true,
                     accessibilityId: nil,
-                    accessibilityTitle: L10n.tr("mac.tracks.bgm_volume")
+                    accessibilityTitle: L10n.tr("editor.mix.bgm_volume_a11y")
                 )
                 .frame(minWidth: 120)
                 .opacity(isAudible ? 1.0 : SingeeOpacity.disabled)
@@ -150,7 +150,7 @@ struct MacAccompanimentSection: View {
 
                 Spacer(minLength: SingeeSpacing.s)
 
-                Button(L10n.tr("mac.common.cancel")) {
+                Button(L10n.tr("action.cancel")) {
                     store.cancelStemSeparation()
                 }
                 .buttonStyle(.bordered)
@@ -190,8 +190,8 @@ struct MacAccompanimentSection: View {
 
                         SlidingCapsuleSwitch(
                             options: [
-                                (title: L10n.tr("mac.bgm.instrumental_badge"), value: true),
-                                (title: L10n.tr("mac.bgm.original_track"), value: false),
+                                (title: L10n.tr("record.badge.instrumental"), value: true),
+                                (title: L10n.tr("record.track.original"), value: false),
                             ],
                             selection: bgmInstrumentalModeBinding,
                             accent: SingeeColor.brand,
@@ -238,7 +238,7 @@ struct MacAccompanimentSection: View {
                         .foregroundStyle(.secondary)
 
                     if case .installedPendingLicense = store.stemPackState {
-                        SingeeStatusBadge(L10n.tr("mac.model.status.pending_license"), kind: .warning)
+                        SingeeStatusBadge(L10n.tr("models.status.pending_license"), kind: .warning)
                     } else if case .notInstalled = store.stemPackState {
                         SingeeStatusBadge(L10n.tr("mac.tracks.needs_model_badge"), kind: .neutral)
                     } else if case .failed = store.stemPackState {

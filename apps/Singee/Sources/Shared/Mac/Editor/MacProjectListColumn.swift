@@ -29,7 +29,7 @@ struct MacProjectListColumn: View {
         VStack(spacing: 0) {
             VStack(spacing: SingeeSpacing.s) {
                 HStack(spacing: SingeeSpacing.s) {
-                    Text(L10n.tr("mac.tab.projects"))
+                    Text(L10n.tr("nav.projects"))
                         .singeeTextStyle(.sectionTitle)
                         .foregroundStyle(.primary)
 
@@ -61,7 +61,7 @@ struct MacProjectListColumn: View {
                         .foregroundStyle(.secondary)
                         .accessibilityHidden(true)
 
-                    TextField(L10n.tr("mac.projects.list.search_placeholder"), text: $searchQuery)
+                    TextField(L10n.tr("editor.projects.search_prompt"), text: $searchQuery)
                         .textFieldStyle(.plain)
                         .singeeTextStyle(.caption)
 
@@ -91,11 +91,11 @@ struct MacProjectListColumn: View {
 
             if store.projects.isEmpty {
                 SingeeEmptyState(
-                    L10n.tr("mac.projects.empty.title"),
+                    L10n.tr("editor.projects.empty_title"),
                     systemImage: "waveform",
                     description: L10n.tr("mac.projects.empty.description")
                 ) {
-                    Button(L10n.tr("mac.projects.empty.go_record")) {
+                    Button(L10n.tr("editor.projects.empty_action")) {
                         store.selectTab(.record)
                     }
                     .buttonStyle(.borderedProminent)

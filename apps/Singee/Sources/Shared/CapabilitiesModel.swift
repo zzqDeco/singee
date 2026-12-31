@@ -39,7 +39,7 @@ enum AccompanimentMode: String, Sendable, Equatable, Codable, Identifiable {
     var title: String {
         switch self {
         case .systemPassthrough:
-            L10n.tr("shared.accompaniment.system_passthrough.title")
+            L10n.tr("record.mode.system_passthrough")
         case .systemManagedMix:
             L10n.tr("shared.accompaniment.system_managed_mix.title")
         case .filePlayback:

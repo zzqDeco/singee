@@ -127,7 +127,7 @@ struct IOSOfflineModelsContentView: View {
                 SingeeDiskUsage.formatBytes(store.modelsStorageBytes)
             )
         }
-        return L10n.fmt("shared.models.summary.ready_count", store.readyCapabilityCount, 5)
+        return L10n.fmt("models.summary.ready_count", store.readyCapabilityCount, 5)
     }
 
     var body: some View {
@@ -191,7 +191,7 @@ struct IOSOfflineModelsContentView: View {
             advancedDisclosureSection
         }
         .formStyle(.grouped)
-        .navigationTitle(L10n.tr("shared.settings.section.offline_ai"))
+        .navigationTitle(L10n.tr("settings.section.offline_ai"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: isModalSheet ? .topBarLeading : .topBarTrailing) {
@@ -292,7 +292,7 @@ struct IOSOfflineModelsContentView: View {
                     Button(role: .destructive) {
                         store.cancelModelPackDownload()
                     } label: {
-                        Text(L10n.tr("ios.model_pack.cancel_download"))
+                        Text(L10n.tr("models.action.cancel_download"))
                             .frame(maxWidth: .infinity, minHeight: SingeeSpacing.xxl + SingeeSpacing.m)
                     }
                     .buttonStyle(.bordered)
@@ -328,7 +328,7 @@ struct IOSOfflineModelsContentView: View {
     ) -> some View {
         let sizeText = SingeeDiskUsage.formatBytes(meta?.sizeBytes ?? entry.descriptor.sizeBytes)
         let licenseTag = entry.descriptor.nonCommercialOnly
-            ? L10n.tr("ios.model_pack.non_commercial")
+            ? L10n.tr("models.license.non_commercial")
             : L10n.tr("mac.model.license.permissive")
 
         return VStack(alignment: .leading, spacing: SingeeSpacing.s) {
@@ -431,7 +431,7 @@ struct IOSOfflineModelsContentView: View {
                     .singeeTextStyle(.captionEmphasized)
                     .foregroundStyle(SingeeColor.success)
                 Spacer()
-                Button(L10n.tr("ios.model_pack.remove_pack"), role: .destructive) {
+                Button(L10n.tr("models.action.remove"), role: .destructive) {
                     store.removeModelPack(packID: entry.id)
                 }
                 .buttonStyle(.bordered)
@@ -486,13 +486,13 @@ struct IOSOfflineModelsContentView: View {
 
     private var voxGlueStatusBadge: some View {
         if voxGlueDownloadingProgress != nil {
-            return SingeeStatusBadge(L10n.tr("ios.model_pack.status.downloading"), kind: .brand, systemImage: "arrow.down.circle.fill")
+            return SingeeStatusBadge(L10n.tr("models.status.downloading"), kind: .brand, systemImage: "arrow.down.circle.fill")
         }
         if voxGlueReadyCount == 2 {
-            return SingeeStatusBadge(L10n.tr("ios.model_pack.status.ready"), kind: .success)
+            return SingeeStatusBadge(L10n.tr("models.status.ready"), kind: .success)
         }
         if !voxGluePendingEntries.isEmpty {
-            return SingeeStatusBadge(L10n.tr("ios.model_pack.status.pending_license"), kind: .warning)
+            return SingeeStatusBadge(L10n.tr("models.status.pending_license"), kind: .warning)
         }
         if voxGlueReadyCount == 1 {
             return SingeeStatusBadge(
@@ -501,7 +501,7 @@ struct IOSOfflineModelsContentView: View {
                 systemImage: "circle.lefthalf.filled"
             )
         }
-        return SingeeStatusBadge(L10n.tr("ios.model_pack.status.not_installed"), kind: .neutral)
+        return SingeeStatusBadge(L10n.tr("models.status.not_installed"), kind: .neutral)
     }
 
     private var voxGlueBundleRow: some View {
@@ -535,7 +535,7 @@ struct IOSOfflineModelsContentView: View {
                             .monospacedDigit()
                             .foregroundStyle(.tertiary)
                         Text("·").singeeTextStyle(.footnote).foregroundStyle(.tertiary)
-                        Text("CC BY-NC-SA 4.0 · \(L10n.tr("ios.model_pack.non_commercial"))")
+                        Text("CC BY-NC-SA 4.0 · \(L10n.tr("models.license.non_commercial"))")
                             .singeeTextStyle(.footnote)
                             .foregroundStyle(SingeeColor.warning)
                     }
@@ -583,7 +583,7 @@ struct IOSOfflineModelsContentView: View {
                         .singeeTextStyle(.captionEmphasized)
                         .foregroundStyle(SingeeColor.success)
                     Spacer()
-                    Button(L10n.tr("ios.model_pack.remove_pack"), role: .destructive) {
+                    Button(L10n.tr("models.action.remove"), role: .destructive) {
                         store.removeVoxGlueBundle()
                     }
                     .buttonStyle(.bordered)
@@ -716,15 +716,15 @@ struct IOSOfflineModelsContentView: View {
     private func packStatusBadge(for state: ModelPackInstallState) -> some View {
         switch state {
         case .ready:
-            SingeeStatusBadge(L10n.tr("ios.model_pack.status.ready"), kind: .success)
+            SingeeStatusBadge(L10n.tr("models.status.ready"), kind: .success)
         case .installedPendingLicense:
-            SingeeStatusBadge(L10n.tr("ios.model_pack.status.pending_license"), kind: .warning)
+            SingeeStatusBadge(L10n.tr("models.status.pending_license"), kind: .warning)
         case .notInstalled:
-            SingeeStatusBadge(L10n.tr("ios.model_pack.status.not_installed"), kind: .neutral)
+            SingeeStatusBadge(L10n.tr("models.status.not_installed"), kind: .neutral)
         case .downloading:
-            SingeeStatusBadge(L10n.tr("ios.model_pack.status.downloading"), kind: .brand, systemImage: "arrow.down.circle.fill")
+            SingeeStatusBadge(L10n.tr("models.status.downloading"), kind: .brand, systemImage: "arrow.down.circle.fill")
         case .failed:
-            SingeeStatusBadge(L10n.tr("ios.model_pack.status.failed"), kind: .danger)
+            SingeeStatusBadge(L10n.tr("models.status.error"), kind: .danger)
         }
     }
 }
@@ -773,10 +773,10 @@ private struct IOSModelLicenseReviewSheet: View {
                             VStack(alignment: .leading, spacing: SingeeSpacing.xs) {
                                 Text(entry.displayName)
                                     .singeeTextStyle(.bodyEmphasized)
-                                Text("\(L10n.tr("ios.model_pack.weights_license")): \(licenseText)")
+                                Text("\(L10n.tr("models.license.weights")): \(licenseText)")
                                     .singeeTextStyle(.caption)
                                     .foregroundStyle(.secondary)
-                                Text("\(L10n.tr("ios.model_pack.attribution")): \(attributionText)")
+                                Text("\(L10n.tr("models.license.attribution")): \(attributionText)")
                                     .singeeTextStyle(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -808,12 +808,12 @@ struct IOSModelPackSheet: View {
 
     var body: some View {
         SingeeSheetScaffold(
-            title: L10n.tr("shared.settings.section.offline_ai"),
+            title: L10n.tr("settings.section.offline_ai"),
             content: {
                 IOSOfflineModelsContentView(store: store, isModalSheet: true)
             },
             primary: SingeeSheetAction(
-                L10n.tr("ios.common.done"),
+                L10n.tr("action.done"),
                 isEnabled: !store.isImportingModelPack
             ) {
                 store.dismissModelPackSheet()

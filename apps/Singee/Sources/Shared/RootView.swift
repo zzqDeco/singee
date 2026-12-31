@@ -44,7 +44,7 @@ struct RootView: View {
     private var overviewSection: some View {
         Section(L10n.tr("root.section.platform_core")) {
             LabeledContent(L10n.tr("root.label.platform"), value: capabilities.platform.displayName)
-            LabeledContent(L10n.tr("root.label.core_version"), value: coreVersion)
+            LabeledContent(L10n.tr("settings.core_version"), value: coreVersion)
             if capabilities.bridgeBacking == .uniffi {
                 LabeledContent(L10n.tr("root.label.core_bridge")) {
                     SingeeStatusBadge(L10n.tr("root.badge.uniffi_linked"), kind: .success)

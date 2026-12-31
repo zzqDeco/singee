@@ -45,7 +45,7 @@ struct IOSProjectListView: View {
                     Button {
                         onRequestRename(project)
                     } label: {
-                        Label(L10n.tr("ios.projects.action.rename_project"), systemImage: "pencil")
+                        Label(L10n.tr("editor.project.rename_title"), systemImage: "pencil")
                     }
 
                     Button(role: .destructive) {

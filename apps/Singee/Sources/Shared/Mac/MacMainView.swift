@@ -304,8 +304,8 @@ struct MacMainView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help(L10n.tr("mac.tab.settings"))
-            .accessibilityLabel(L10n.tr("mac.tab.settings"))
+            .help(L10n.tr("settings.title"))
+            .accessibilityLabel(L10n.tr("settings.title"))
             .accessibilityIdentifier("btn-open-settings")
         }
     }

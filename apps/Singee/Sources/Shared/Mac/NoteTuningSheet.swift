@@ -79,7 +79,7 @@ struct NoteTuningSheet: View {
     }
 
     var body: some View {
-        SingeeSheetScaffold(title: L10n.tr("mac.notes.title")) {
+        SingeeSheetScaffold(title: L10n.tr("stage.notes.title")) {
             VStack(spacing: 0) {
                 headerBar
                 Divider()
@@ -115,7 +115,7 @@ struct NoteTuningSheet: View {
             }
 
             VStack(alignment: .leading, spacing: SingeeSpacing.xxs) {
-                Text(L10n.tr("mac.notes.title"))
+                Text(L10n.tr("stage.notes.title"))
                     .singeeTextStyle(.sectionTitle)
                 Text(L10n.tr("mac.notes.subtitle"))
                     .singeeTextStyle(.caption)
@@ -131,7 +131,7 @@ struct NoteTuningSheet: View {
                 )
                 Text(
                     L10n.fmt(
-                        "mac.notes.stats_pill",
+                        "stage.notes.summary_stats",
                         keyText,
                         String(format: "%.0f", res.medianAbsCentsBefore),
                         String(format: "%.0f", res.medianAbsCentsAfter),
@@ -174,7 +174,7 @@ struct NoteTuningSheet: View {
                 store.togglePlayback()
             } label: {
                 Label(
-                    store.isPlaying ? L10n.tr("mac.common.pause") : L10n.tr("mac.notes.action.audition"),
+                    store.isPlaying ? L10n.tr("action.pause") : L10n.tr("mac.notes.action.audition"),
                     systemImage: store.isPlaying ? "pause.fill" : "play.fill"
                 )
             }
@@ -249,7 +249,7 @@ struct NoteTuningSheet: View {
             .buttonStyle(.bordered)
             .controlSize(.small)
             .disabled(!store.canUndoNoteEdit)
-            .help(L10n.tr("mac.common.undo"))
+            .help(L10n.tr("action.undo"))
             .accessibilityIdentifier("btn-notes-undo")
 
             Button {
@@ -260,10 +260,10 @@ struct NoteTuningSheet: View {
             .buttonStyle(.bordered)
             .controlSize(.small)
             .disabled(!store.canRedoNoteEdit)
-            .help(L10n.tr("mac.common.redo"))
+            .help(L10n.tr("action.redo"))
             .accessibilityIdentifier("btn-notes-redo")
 
-            Button(L10n.tr("mac.notes.action.reset_all")) {
+            Button(L10n.tr("action.reset_all")) {
                 store.resetAllNoteEdits()
                 selectedNoteIDs.removeAll()
             }
@@ -400,7 +400,7 @@ struct NoteTuningSheet: View {
                 ProgressView()
                     .controlSize(.small)
                 VStack(alignment: .leading, spacing: SingeeSpacing.xxs) {
-                    Text(L10n.tr("mac.notes.loading.title"))
+                    Text(L10n.tr("stage.notes.analyzing"))
                         .singeeTextStyle(.bodyEmphasized)
                     Text(L10n.tr("mac.notes.loading.subtitle"))
                         .singeeTextStyle(.caption)
@@ -847,7 +847,7 @@ struct NoteTuningSheet: View {
         HStack(spacing: SingeeSpacing.m) {
             HStack(spacing: SingeeSpacing.m) {
                 legendItem(color: SingeeColor.vocal, text: L10n.tr("mac.notes.legend.auto"))
-                legendItem(color: .purple, text: L10n.tr("mac.notes.legend.flatten"))
+                legendItem(color: .purple, text: L10n.tr("stage.notes.mode_flatten"))
                 legendItem(color: SingeeColor.bgm, text: L10n.tr("mac.notes.legend.chromatic_preserved"))
                 legendItem(color: .gray, text: L10n.tr("mac.notes.legend.bypass"), dashed: true)
 
@@ -861,7 +861,7 @@ struct NoteTuningSheet: View {
 
             Spacer(minLength: SingeeSpacing.s)
 
-            Button(L10n.tr("mac.common.done")) {
+            Button(L10n.tr("action.done")) {
                 store.showNoteTuningSheet = false
                 dismiss()
             }
@@ -1019,7 +1019,7 @@ struct NoteTuningSheet: View {
                 ? L10n.tr("mac.notes.mode.auto_chromatic")
                 : L10n.tr("mac.notes.legend.auto")
         case .flatten:
-            L10n.tr("mac.notes.legend.flatten")
+            L10n.tr("stage.notes.mode_flatten")
         case .bypass:
             L10n.tr("mac.notes.mode.bypass_tooltip")
         }

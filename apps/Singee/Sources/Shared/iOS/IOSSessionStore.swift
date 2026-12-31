@@ -21,11 +21,11 @@ enum IOSWorkspaceTab: String, Hashable, CaseIterable, Identifiable, Sendable {
     var title: String {
         switch self {
         case .record:
-            L10n.tr("ios.tab.record")
+            L10n.tr("record.title")
         case .projects:
-            L10n.tr("ios.tab.projects")
+            L10n.tr("nav.projects")
         case .settings:
-            L10n.tr("ios.tab.settings")
+            L10n.tr("settings.title")
         }
     }
 
@@ -60,9 +60,9 @@ enum IOSExportFormat: String, Hashable, CaseIterable, Identifiable, Sendable {
     var title: String {
         switch self {
         case .m4a:
-            L10n.tr("ios.export.format.m4a_title")
+            L10n.tr("editor.export.format_m4a")
         case .wav:
-            L10n.tr("ios.export.format.wav_title")
+            L10n.tr("editor.export.format_wav")
         }
     }
 
@@ -467,7 +467,7 @@ final class IOSSessionStore {
             return stemStatusText.isEmpty ? L10n.tr("ios.ai.status.separating_bgm") : stemStatusText
         }
         if echoProjectID == id {
-            return echoStatusText.isEmpty ? L10n.tr("ios.ai.status.extracting_clean_vocal") : echoStatusText
+            return echoStatusText.isEmpty ? L10n.tr("stage.ai.extracting_clean_vocal") : echoStatusText
         }
         if polishingProjectID == id {
             return L10n.tr("ios.ai.status.polishing_vocal")
@@ -847,7 +847,7 @@ final class IOSSessionStore {
     func switchMode(_ mode: IOSAccompanimentMode) {
         guard mode != selectedMode else { return }
         guard !isRecording else {
-            setError(L10n.tr("ios.error.mode_locked_recording"))
+            setError(L10n.tr("feedback.issue.mode_locked_recording"))
             return
         }
         guard availableModes.contains(mode) else {
@@ -867,7 +867,7 @@ final class IOSSessionStore {
             setError(Self.describeBridgeError(error))
             return
         } catch {
-            setError(L10n.tr("ios.error.mode_switch_failed"))
+            setError(L10n.tr("feedback.issue.mode_switch_failed"))
             return
         }
 
@@ -1297,7 +1297,7 @@ final class IOSSessionStore {
             feedback.presentFatal(
                 SingeeFatalAlert(
                     id: FeedbackIssueID.recordingSaveFailed,
-                    title: L10n.fmt("ios.error.save_recording_detail", Self.describeBridgeError(error)),
+                    title: L10n.fmt("feedback.fatal.save_recording_detail", Self.describeBridgeError(error)),
                     message: L10n.tr("feedback.fatal.recording_save_failed_detail")
                 )
             )
@@ -1378,7 +1378,7 @@ final class IOSSessionStore {
             }
             refreshStorageUsage()
         } catch let error as SingeeCore.BridgeError {
-            setError(L10n.fmt("ios.error.load_projects_detail", Self.describeBridgeError(error)))
+            setError(L10n.fmt("feedback.issue.load_projects_detail", Self.describeBridgeError(error)))
         } catch {
             setError(L10n.tr("ios.error.load_projects_failed"))
         }
@@ -1900,9 +1900,9 @@ final class IOSSessionStore {
                 setInfo(L10n.tr("ios.mix.saved"))
             }
         } catch let error as SingeeCore.BridgeError {
-            setError(L10n.fmt("ios.error.save_mix_detail", Self.describeBridgeError(error)))
+            setError(L10n.fmt("feedback.issue.save_mix_detail", Self.describeBridgeError(error)))
         } catch {
-            setError(L10n.tr("ios.error.save_mix_failed"))
+            setError(L10n.tr("feedback.issue.save_mix_failed"))
         }
     }
 
@@ -2183,7 +2183,7 @@ final class IOSSessionStore {
                 SingeeIssue(
                     id: FeedbackIssueID.exportFailed,
                     severity: .error,
-                    title: L10n.fmt("ios.error.export_detail", Self.describeBridgeError(error)),
+                    title: L10n.fmt("feedback.issue.export_failed_detail", Self.describeBridgeError(error)),
                     recovery: .retry(token: token)
                 )
             )
@@ -2387,7 +2387,7 @@ final class IOSSessionStore {
         }
         let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
-            setError(L10n.tr("ios.error.rename_empty"))
+            setError(L10n.tr("feedback.issue.rename_empty"))
             return false
         }
         do {
@@ -2398,10 +2398,10 @@ final class IOSSessionStore {
             if let index = projects.firstIndex(where: { $0.projectId == id }) {
                 projects[index] = updated
             }
-            setInfo(L10n.tr("ios.projects.renamed"))
+            setInfo(L10n.tr("feedback.toast.project_renamed"))
             return true
         } catch let error as SingeeCore.BridgeError {
-            setError(L10n.fmt("ios.error.rename_detail", Self.describeBridgeError(error)))
+            setError(L10n.fmt("feedback.issue.rename_failed_detail", Self.describeBridgeError(error)))
             return false
         } catch {
             setError(L10n.tr("ios.error.rename_failed"))
@@ -2483,9 +2483,9 @@ final class IOSSessionStore {
                 } else if Set(pendingIDs).isSubset(of: Set(voxGluePackIDs)) {
                     label = L10n.tr("shared.models.voxglue_bundle.name")
                 } else {
-                    label = L10n.tr("shared.settings.section.offline_ai")
+                    label = L10n.tr("settings.section.offline_ai")
                 }
-                setInfo(L10n.fmt("ios.model_pack.license_accepted", label))
+                setInfo(L10n.fmt("feedback.toast.model_license_accepted", label))
             }
         } catch {
             modelPackErrorMessage = Self.describeModelPackError(error)
@@ -2680,7 +2680,7 @@ final class IOSSessionStore {
                 } else if Set(ids) == Set(voxGluePackIDs) {
                     label = L10n.tr("shared.models.voxglue_bundle.name")
                 } else {
-                    label = L10n.tr("shared.settings.section.offline_ai")
+                    label = L10n.tr("settings.section.offline_ai")
                 }
                 setInfo(L10n.fmt("ios.model_pack.removed", label))
             }
@@ -2816,7 +2816,7 @@ final class IOSSessionStore {
             let onWaitForGate: @Sendable () -> Void = { [weak self] in
                 Task { @MainActor [weak self] in
                     guard let self, self.activeStemJobID == jobID else { return }
-                    self.stemStatusText = L10n.tr("ios.ai.status.waiting_coreai")
+                    self.stemStatusText = L10n.tr("stage.ai.waiting_coreai")
                 }
             }
 
@@ -2869,9 +2869,9 @@ final class IOSSessionStore {
                             self.projects[index] = saved
                         }
                     } catch let error as SingeeCore.BridgeError {
-                        self.setError(L10n.fmt("ios.error.save_mix_detail", Self.describeBridgeError(error)))
+                        self.setError(L10n.fmt("feedback.issue.save_mix_detail", Self.describeBridgeError(error)))
                     } catch {
-                        self.setError(L10n.tr("ios.error.save_mix_failed"))
+                        self.setError(L10n.tr("feedback.issue.save_mix_failed"))
                     }
                 }
                 if isSelected {
@@ -2886,10 +2886,10 @@ final class IOSSessionStore {
             } catch is CancellationError {
                 self?.pendingAutoEchoProjectIDs.remove(projectID)
                 self?.pendingAutoPolishProjectIDs.remove(projectID)
-                self?.setInfo(L10n.tr("ios.ai.stem.cancelled_project"))
+                self?.setInfo(L10n.tr("feedback.toast.stem_cancelled"))
             } catch {
                 self?.pendingAutoEchoProjectIDs.remove(projectID)
-                self?.setError(L10n.fmt("ios.ai.stem.failed_project", Self.describeStemError(error)))
+                self?.setError(L10n.fmt("feedback.issue.stem_failed", Self.describeStemError(error)))
             }
         }
     }
@@ -2913,7 +2913,7 @@ final class IOSSessionStore {
                     let durationSec = try await self.engine.loadAccompanimentAsset(url: cacheURL)
                     self.loadedFileDurationSec = durationSec
                     self.loadedFileUsingInstrumental = true
-                    self.setInfo(L10n.tr("ios.ai.stem.switched_cached_instrumental"))
+                    self.setInfo(L10n.tr("feedback.toast.switched_cached_instrumental"))
                 } catch {
                     try? FileManager.default.removeItem(at: cacheURL)
                 }
@@ -3122,7 +3122,7 @@ final class IOSSessionStore {
                 Task { @MainActor [weak self] in
                     guard let self, self.activeEchoJobID == jobID else { return }
                     self.echoProgress = overall
-                    self.echoStatusText = L10n.fmt("ios.ai.echo.stage_mdx", Int((overall * 100).rounded()))
+                    self.echoStatusText = L10n.fmt("stage.ai.removing_residual", Int((overall * 100).rounded()))
                 }
             }
 
@@ -3355,9 +3355,9 @@ final class IOSSessionStore {
                             self.projects[index] = saved
                         }
                     } catch let error as SingeeCore.BridgeError {
-                        self.setError(L10n.fmt("ios.error.save_mix_detail", Self.describeBridgeError(error)))
+                        self.setError(L10n.fmt("feedback.issue.save_mix_detail", Self.describeBridgeError(error)))
                     } catch {
-                        self.setError(L10n.tr("ios.error.save_mix_failed"))
+                        self.setError(L10n.tr("feedback.issue.save_mix_failed"))
                     }
                 }
                 self.lastPolishResults.removeValue(forKey: projectID)
@@ -3391,9 +3391,9 @@ final class IOSSessionStore {
             } catch is CancellationError {
                 Self.cleanupStaleAecTempFiles(in: renderCacheURL)
                 self?.pendingAutoPolishProjectIDs.remove(projectID)
-                self?.setInfo(L10n.tr("ios.ai.echo.cancelled"))
+                self?.setInfo(L10n.tr("feedback.toast.clean_vocal_cancelled"))
             } catch {
-                self?.setError(L10n.fmt("ios.ai.echo.failed", Self.describeEchoError(error)))
+                self?.setError(L10n.fmt("feedback.issue.clean_vocal_failed", Self.describeEchoError(error)))
             }
         }
     }
@@ -3467,9 +3467,9 @@ final class IOSSessionStore {
             polishConfig = updated.polishConfig
             hotSwapVocalTrack(for: updated)
         } catch let error as SingeeCore.BridgeError {
-            setError(L10n.fmt("ios.error.disable_polish_detail", Self.describeBridgeError(error)))
+            setError(L10n.fmt("feedback.issue.disable_polish_detail", Self.describeBridgeError(error)))
         } catch {
-            setError(L10n.tr("ios.error.disable_polish_failed"))
+            setError(L10n.tr("feedback.issue.disable_polish_failed"))
         }
     }
 
@@ -3507,9 +3507,9 @@ final class IOSSessionStore {
                 }
                 polishConfig = updated.polishConfig
             } catch let error as SingeeCore.BridgeError {
-                setError(L10n.fmt("ios.error.save_mix_detail", Self.describeBridgeError(error)))
+                setError(L10n.fmt("feedback.issue.save_mix_detail", Self.describeBridgeError(error)))
             } catch {
-                setError(L10n.tr("ios.error.save_mix_failed"))
+                setError(L10n.tr("feedback.issue.save_mix_failed"))
             }
         }
     }
@@ -3821,10 +3821,10 @@ final class IOSSessionStore {
                 return
             } catch let error as SingeeCore.BridgeError {
                 guard let self, self.activePolishJobID == jobID else { return }
-                self.setError(L10n.fmt("ios.error.polish_render_detail", Self.describeBridgeError(error)))
+                self.setError(L10n.fmt("feedback.issue.polish_render_detail", Self.describeBridgeError(error)))
             } catch {
                 guard let self, self.activePolishJobID == jobID else { return }
-                self.setError(L10n.tr("ios.error.polish_render_failed"))
+                self.setError(L10n.tr("feedback.issue.polish_render_failed"))
             }
         }
     }
@@ -3942,12 +3942,12 @@ final class IOSSessionStore {
     }
 
     static func formatKeyLabel(root: UInt8?, scale: SingeeCore.MusicalScale) -> String {
-        if scale == .chromatic { return L10n.tr("ios.polish.scale.chromatic") }
-        guard let root else { return L10n.tr("ios.polish.key.auto_label") }
+        if scale == .chromatic { return L10n.tr("editor.scale.chromatic") }
+        guard let root else { return L10n.tr("editor.key.auto_label") }
         let name = pitchClassNames[Int(root) % 12]
         return scale == .minor
-            ? L10n.fmt("ios.polish.key.minor_item", name)
-            : L10n.fmt("ios.polish.key.major_item", name)
+            ? L10n.fmt("editor.key.minor_item", name)
+            : L10n.fmt("editor.key.major_item", name)
     }
 
     static func formatMidiNoteName(_ midi: Int32) -> String {
@@ -4044,7 +4044,7 @@ final class IOSSessionStore {
         case .microphonePermissionDenied:
             return L10n.tr("ios.error.mic_permission_denied")
         case .modeLockedWhileRecording:
-            return L10n.tr("ios.error.mode_locked_recording")
+            return L10n.tr("feedback.issue.mode_locked_recording")
         case .audioSessionFailure:
             return L10n.tr("ios.error.engine.audio_session")
         case let .remoteIOFailure(status):
@@ -4067,7 +4067,7 @@ final class IOSSessionStore {
         case .InvalidState:
             return L10n.tr("ios.error.bridge.invalid_state")
         case .UnsupportedCapability:
-            return L10n.tr("ios.error.bridge.unsupported_capability")
+            return L10n.tr("feedback.error.unsupported_capability")
         case .SelfExclusionRequired:
             return L10n.tr("ios.error.bridge.self_exclusion_required")
         case .PermissionDenied:
@@ -4077,16 +4077,16 @@ final class IOSSessionStore {
         case .SchemaMismatch:
             return L10n.tr("ios.error.bridge.schema_mismatch")
         case .LockedWhileRecording:
-            return L10n.tr("ios.error.mode_locked_recording")
+            return L10n.tr("feedback.issue.mode_locked_recording")
         }
     }
 
     private static func describeStemProgress(_ progress: Double) -> String {
-        if progress < 0.12 { return L10n.tr("ios.ai.stem.loading_model") }
+        if progress < 0.12 { return L10n.tr("stage.ai.loading_coreai") }
         if progress < 0.92 {
-            return L10n.fmt("ios.ai.stem.separating_progress", Int((progress * 100).rounded()))
+            return L10n.fmt("stage.ai.separating_progress", Int((progress * 100).rounded()))
         }
-        return L10n.tr("ios.ai.stem.writing_cache")
+        return L10n.tr("stage.ai.writing_cache")
     }
 
     private static func describeModelPackError(_ error: Error) -> String {
@@ -4121,7 +4121,7 @@ final class IOSSessionStore {
             case .invalidConfig:
                 return L10n.tr("ios.error.stem.invalid_config")
             case .inferenceFailed:
-                return L10n.tr("ios.error.stem.inference_failed")
+                return L10n.tr("feedback.issue.stem_inference_failed")
             case .ioFailure:
                 return L10n.tr("ios.error.stem.io_failure")
             }
@@ -4184,9 +4184,9 @@ extension IOSAccompanimentMode {
         case .filePlayback:
             L10n.tr("ios.mode.short.file_playback")
         case .replaykitBroadcast:
-            L10n.tr("ios.mode.short.replaykit_broadcast")
+            L10n.tr("ios.mode.system_capture_short")
         case .externalMixVocalOnly:
-            L10n.tr("ios.mode.short.external_mix_vocal_only")
+            L10n.tr("record.mode.vocal_only_short")
         }
     }
 
@@ -4208,13 +4208,13 @@ extension SingeeCore.AccompanimentMode {
         case .filePlayback:
             L10n.tr("ios.mode.badge.file_playback")
         case .replaykitBroadcast:
-            L10n.tr("ios.mode.badge.replaykit_broadcast")
+            L10n.tr("ios.mode.system_capture_short")
         case .externalMixVocalOnly:
-            L10n.tr("ios.mode.badge.external_mix_vocal_only")
+            L10n.tr("record.mode.vocal_only_short")
         case .systemPassthrough:
-            L10n.tr("ios.mode.badge.system_passthrough")
+            L10n.tr("record.mode.system_passthrough")
         case .systemManagedMix:
-            L10n.tr("ios.mode.badge.system_managed_mix")
+            L10n.tr("record.mode.managed_mix_short")
         }
     }
 }

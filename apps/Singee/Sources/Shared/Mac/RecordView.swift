@@ -45,7 +45,7 @@ struct RecordView: View {
             transportBar
         }
         .background(SingeeColor.stageCanvas)
-        .navigationTitle(L10n.tr("mac.tab.record"))
+        .navigationTitle(L10n.tr("record.title"))
     }
 
     // MARK: - 1. Minimal Top Context Pill Bar
@@ -360,7 +360,7 @@ struct RecordView: View {
                             }
                             if store.loadedFileUsingInstrumental {
                                 SingeeStatusBadge(
-                                    L10n.tr("mac.bgm.instrumental_badge"),
+                                    L10n.tr("record.badge.instrumental"),
                                     kind: .success,
                                     systemImage: "checkmark.circle.fill"
                                 )
@@ -391,7 +391,7 @@ struct RecordView: View {
                         }
                     }
 
-                    Button(L10n.tr("mac.record.file.replace")) {
+                    Button(L10n.tr("action.change")) {
                         store.importAccompanimentFile()
                     }
                     .buttonStyle(.bordered)
@@ -408,7 +408,7 @@ struct RecordView: View {
                             .singeeTextStyle(.stageValue)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
-                        Button(L10n.tr("mac.common.cancel")) {
+                        Button(L10n.tr("action.cancel")) {
                             store.cancelStemSeparation()
                         }
                         .buttonStyle(.bordered)
@@ -489,7 +489,7 @@ struct RecordView: View {
                 Button(
                     store.activeAcousticProfile != nil
                         ? L10n.tr("mac.record.notice.calibrated")
-                        : L10n.tr("mac.record.notice.calibrate_action")
+                        : L10n.tr("settings.calibration.action")
                 ) {
                     store.showSpeakerCalibrationSheet = true
                 }
@@ -685,7 +685,7 @@ struct RecordView: View {
                     Label(
                         store.isMonitoring
                             ? L10n.tr("mac.record.transport.stop_mic_test")
-                            : L10n.tr("mac.record.transport.mic_test"),
+                            : L10n.tr("record.mic_check"),
                         systemImage: store.isMonitoring ? "speaker.slash" : "headphones"
                     )
                     .foregroundStyle(store.isMonitoring ? SingeeColor.success : Color.primary)

@@ -40,7 +40,7 @@ struct MacOfflineModelsManagerView: View {
             )
         }
         return L10n.fmt(
-            "shared.models.summary.ready_count",
+            "models.summary.ready_count",
             String(store.readyCapabilityCount),
             "5"
         )
@@ -131,7 +131,7 @@ struct MacOfflineModelsManagerView: View {
 
             VStack(alignment: .leading, spacing: SingeeSpacing.xs) {
                 HStack(spacing: SingeeSpacing.s) {
-                    Text(L10n.tr("shared.settings.section.offline_ai"))
+                    Text(L10n.tr("settings.section.offline_ai"))
                         .singeeTextStyle(.sectionTitle)
                     SingeeStatusBadge(
                         readySummaryText,
@@ -148,7 +148,7 @@ struct MacOfflineModelsManagerView: View {
             Spacer(minLength: SingeeSpacing.s)
 
             if store.isImportingModelPack {
-                Button(L10n.tr("mac.model.action.cancel_download"), role: .destructive) {
+                Button(L10n.tr("models.action.cancel_download"), role: .destructive) {
                     store.cancelModelPackDownload()
                 }
                 .buttonStyle(.bordered)
@@ -187,7 +187,7 @@ struct MacOfflineModelsManagerView: View {
         let sizeBytes = meta?.sizeBytes ?? entry.descriptor.sizeBytes
         let sizeText = SingeeDiskUsage.formatBytes(sizeBytes)
         let licenseTag = entry.descriptor.nonCommercialOnly
-            ? L10n.tr("mac.model.license.non_commercial")
+            ? L10n.tr("models.license.non_commercial")
             : L10n.tr("mac.model.license.permissive")
 
         return VStack(alignment: .leading, spacing: SingeeSpacing.s) {
@@ -236,7 +236,7 @@ struct MacOfflineModelsManagerView: View {
             if case let .downloading(progress) = state {
                 let clamped = min(max(progress, 0), 1)
                 SingeeParameterRow(
-                    L10n.tr("mac.model.status.downloading"),
+                    L10n.tr("models.status.downloading"),
                     value: "\(Int((clamped * 100).rounded()))%"
                 ) {
                     ProgressView(value: clamped, total: 1.0)
@@ -280,7 +280,7 @@ struct MacOfflineModelsManagerView: View {
             .disabled(store.isImportingModelPack)
 
         case .ready:
-            Button(L10n.tr("mac.model.action.remove"), role: .destructive) {
+            Button(L10n.tr("models.action.remove"), role: .destructive) {
                 store.removeModelPack(id: entry.id)
             }
             .buttonStyle(.bordered)
@@ -334,16 +334,16 @@ struct MacOfflineModelsManagerView: View {
     private var voxGlueStatusBadgeView: SingeeStatusBadge {
         if voxGlueDownloadingProgress != nil {
             return SingeeStatusBadge(
-                L10n.tr("mac.model.status.downloading"),
+                L10n.tr("models.status.downloading"),
                 kind: .brand,
                 systemImage: "arrow.down.circle"
             )
         }
         if voxGlueReadyCount == 2 {
-            return SingeeStatusBadge(L10n.tr("mac.model.status.ready"), kind: .success)
+            return SingeeStatusBadge(L10n.tr("models.status.ready"), kind: .success)
         }
         if !voxGluePendingEntries.isEmpty {
-            return SingeeStatusBadge(L10n.tr("mac.model.status.pending_license"), kind: .warning)
+            return SingeeStatusBadge(L10n.tr("models.status.pending_license"), kind: .warning)
         }
         if voxGlueReadyCount == 1 {
             return SingeeStatusBadge(
@@ -353,7 +353,7 @@ struct MacOfflineModelsManagerView: View {
             )
         }
         return SingeeStatusBadge(
-            L10n.tr("mac.model.status.not_installed"),
+            L10n.tr("models.status.not_installed"),
             kind: .neutral,
             systemImage: "circle.dashed"
         )
@@ -392,7 +392,7 @@ struct MacOfflineModelsManagerView: View {
                             .singeeTextStyle(.footnote)
                             .foregroundStyle(.tertiary)
                             .accessibilityHidden(true)
-                        Text("CC BY-NC-SA 4.0 · \(L10n.tr("mac.model.license.non_commercial"))")
+                        Text("CC BY-NC-SA 4.0 · \(L10n.tr("models.license.non_commercial"))")
                             .singeeTextStyle(.footnote)
                             .foregroundStyle(SingeeColor.warning)
                     }
@@ -420,7 +420,7 @@ struct MacOfflineModelsManagerView: View {
                     .controlSize(.small)
                     .disabled(store.isImportingModelPack)
                 } else if voxGlueAnyInstalled {
-                    Button(L10n.tr("mac.model.action.remove"), role: .destructive) {
+                    Button(L10n.tr("models.action.remove"), role: .destructive) {
                         store.removeVoxGlueBundle()
                     }
                     .buttonStyle(.bordered)
@@ -432,7 +432,7 @@ struct MacOfflineModelsManagerView: View {
             if let progress = voxGlueDownloadingProgress {
                 let clamped = min(max(progress, 0), 1)
                 SingeeParameterRow(
-                    L10n.tr("mac.model.status.downloading"),
+                    L10n.tr("models.status.downloading"),
                     value: "\(Int((clamped * 100).rounded()))%"
                 ) {
                     ProgressView(value: clamped, total: 1.0)
@@ -543,23 +543,23 @@ struct MacOfflineModelsManagerView: View {
     private func packStatusBadge(_ state: ModelPackInstallState) -> SingeeStatusBadge {
         switch state {
         case .ready:
-            SingeeStatusBadge(L10n.tr("mac.model.status.ready"), kind: .success)
+            SingeeStatusBadge(L10n.tr("models.status.ready"), kind: .success)
         case .installedPendingLicense:
-            SingeeStatusBadge(L10n.tr("mac.model.status.pending_license"), kind: .warning)
+            SingeeStatusBadge(L10n.tr("models.status.pending_license"), kind: .warning)
         case .notInstalled:
             SingeeStatusBadge(
-                L10n.tr("mac.model.status.not_installed"),
+                L10n.tr("models.status.not_installed"),
                 kind: .neutral,
                 systemImage: "circle.dashed"
             )
         case .downloading:
             SingeeStatusBadge(
-                L10n.tr("mac.model.status.downloading"),
+                L10n.tr("models.status.downloading"),
                 kind: .brand,
                 systemImage: "arrow.down.circle"
             )
         case .failed:
-            SingeeStatusBadge(L10n.tr("mac.model.status.error_short"), kind: .danger)
+            SingeeStatusBadge(L10n.tr("models.status.error"), kind: .danger)
         }
     }
 }
@@ -631,16 +631,16 @@ private struct MacModelLicenseReviewSheet: View {
                                     Spacer(minLength: SingeeSpacing.s)
                                     SingeeStatusBadge(
                                         entry.descriptor.nonCommercialOnly
-                                            ? L10n.tr("mac.model.license.non_commercial")
+                                            ? L10n.tr("models.license.non_commercial")
                                             : L10n.tr("mac.model.license.permissive"),
                                         kind: entry.descriptor.nonCommercialOnly ? .warning : .success
                                     )
                                 }
-                                Text("\(L10n.tr("mac.model.license.weights_license")): \(licenseText)")
+                                Text("\(L10n.tr("models.license.weights")): \(licenseText)")
                                     .singeeTextStyle(.caption)
                                     .foregroundStyle(.secondary)
                                     .textSelection(.enabled)
-                                Text("\(L10n.tr("mac.model.license.attribution")): \(attributionText)")
+                                Text("\(L10n.tr("models.license.attribution")): \(attributionText)")
                                     .singeeTextStyle(.caption)
                                     .foregroundStyle(.secondary)
                                     .textSelection(.enabled)
@@ -656,7 +656,7 @@ private struct MacModelLicenseReviewSheet: View {
                 Divider()
 
                 HStack(spacing: SingeeSpacing.s) {
-                    Button(L10n.tr("mac.common.cancel")) {
+                    Button(L10n.tr("action.cancel")) {
                         onDismiss()
                     }
                     .buttonStyle(.bordered)
@@ -686,7 +686,7 @@ struct ModelPackSheet: View {
     let store: SingeeSessionStore
 
     var body: some View {
-        SingeeSheetScaffold(title: L10n.tr("shared.settings.section.offline_ai")) {
+        SingeeSheetScaffold(title: L10n.tr("settings.section.offline_ai")) {
             VStack(spacing: 0) {
                 MacOfflineModelsManagerView(store: store, isEmbeddedInSettings: false)
                     .frame(minHeight: 420, idealHeight: 500, maxHeight: 540)
@@ -698,7 +698,7 @@ struct ModelPackSheet: View {
                         .singeeTextStyle(.caption)
                         .foregroundStyle(.secondary)
                     Spacer(minLength: SingeeSpacing.s)
-                    Button(L10n.tr("mac.common.done")) {
+                    Button(L10n.tr("action.done")) {
                         store.dismissModelPackSheet()
                     }
                     .buttonStyle(.borderedProminent)
