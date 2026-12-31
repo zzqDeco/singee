@@ -1221,6 +1221,16 @@ fn exciter_lp31_kernel() -> &'static [f64; 31] {
     KERNEL.get_or_init(|| build_blackman_sinc_lp31(2800.0))
 }
 
+fn exciter_seed_top_lp31_kernel() -> &'static [f64; 31] {
+    static KERNEL: OnceLock<[f64; 31]> = OnceLock::new();
+    KERNEL.get_or_init(|| build_blackman_sinc_lp31(7500.0))
+}
+
+fn exciter_air_lp31_kernel() -> &'static [f64; 31] {
+    static KERNEL: OnceLock<[f64; 31]> = OnceLock::new();
+    KERNEL.get_or_init(|| build_blackman_sinc_lp31(15500.0))
+}
+
 fn conv_reflect_31(mono: &[f64], kernel: &[f64; 31]) -> Vec<f64> {
     let n = mono.len();
     let mut out = vec![0.0_f64; n];
@@ -1340,6 +1350,7 @@ pub(crate) fn apply_transient_shaper_v5(mono: &[f64], transient_punch: f64) -> V
     out
 }
 
+#[cfg(test)]
 pub(crate) fn apply_harmonic_exciter_v5(mono: &[f64], exciter_drive: f64) -> Vec<f64> {
     let n = mono.len();
     if n == 0 || !exciter_drive.is_finite() || exciter_drive <= 1e-6 {
@@ -1397,6 +1408,107 @@ pub(crate) fn apply_harmonic_exciter_v5(mono: &[f64], exciter_drive: f64) -> Vec
     let mut out = vec![0.0_f64; n];
     for i in 0..n {
         out[i] = mono[i] + scale * (h_mix[i] - h_lo[i]);
+    }
+    out
+}
+
+/// Band-limited, 2x-oversampled, body- and anti-sibilant-gated Console v5 harmonic air exciter.
+/// Eliminates Nyquist aliasing foldback, post-deesser sibilant fuzz, and noise-floor distortion.
+pub(crate) fn apply_harmonic_exciter_v5_clean(mono: &[f64], exciter_drive: f64) -> Vec<f64> {
+    let n = mono.len();
+    if n == 0 || !exciter_drive.is_finite() || exciter_drive <= 1e-6 {
+        return mono.to_vec();
+    }
+
+    let x_lo_2k8 = conv_reflect_31(mono, exciter_lp31_kernel());
+    let x_lo_5k2 = conv_reflect_31(mono, deess_lp31_kernel());
+    let x_lo_7k5 = conv_reflect_31(mono, exciter_seed_top_lp31_kernel());
+
+    let mut x_seed = vec![0.0_f64; n];
+    let mut x_hi5k = vec![0.0_f64; n];
+    for i in 0..n {
+        x_seed[i] = x_lo_7k5[i] - x_lo_2k8[i];
+        x_hi5k[i] = mono[i] - x_lo_5k2[i];
+    }
+
+    let t_env = n.div_ceil(ENV_HOP);
+    let mut rms_bd = vec![0.0_f64; t_env];
+    let mut rms_hi5k = vec![0.0_f64; t_env];
+    let mut rms_seed = vec![0.0_f64; t_env];
+    let mut rms_full = vec![0.0_f64; t_env];
+    for e in 0..t_env {
+        let start = e * ENV_HOP;
+        let mut s_bd = 0.0_f64;
+        let mut s_hi = 0.0_f64;
+        let mut s_sd = 0.0_f64;
+        let mut s_fl = 0.0_f64;
+        for j in 0..ENV_HOP {
+            let idx = start + j;
+            if idx < n {
+                s_bd += x_lo_5k2[idx] * x_lo_5k2[idx];
+                s_hi += x_hi5k[idx] * x_hi5k[idx];
+                s_sd += x_seed[idx] * x_seed[idx];
+                s_fl += mono[idx] * mono[idx];
+            }
+        }
+        let inv_hop = 1.0 / (ENV_HOP as f64);
+        rms_bd[e] = (s_bd * inv_hop).max(EPS).sqrt();
+        rms_hi5k[e] = (s_hi * inv_hop).max(EPS).sqrt();
+        rms_seed[e] = (s_sd * inv_hop).max(EPS).sqrt();
+        rms_full[e] = (s_fl * inv_hop).max(EPS).sqrt();
+    }
+
+    let env_bd = causal_exp_smooth(&rms_bd, 10.0);
+    let env_hi5k = causal_exp_smooth(&rms_hi5k, 10.0);
+    let bd_dbs: Vec<f64> = env_bd.iter().map(|&v| 20.0 * v.max(1e-6).log10()).collect();
+    let hi5k_dbs: Vec<f64> = env_hi5k
+        .iter()
+        .map(|&v| 20.0 * v.max(1e-6).log10())
+        .collect();
+    let bd_p90 = quantile_linear(&bd_dbs, 0.90);
+
+    let mut gate_env = vec![0.0_f64; t_env];
+    for e in 0..t_env {
+        let act_gate = sigmoid((bd_dbs[e] - (bd_p90 - 22.0)) / 3.0);
+        let sib_gate = 1.0 - sigmoid(((hi5k_dbs[e] - bd_dbs[e]) + 1.5) / 2.5);
+        gate_env[e] = act_gate * sib_gate;
+    }
+    let gate_audio = interp_linear_align_corners(&gate_env, n);
+
+    let s_ref = quantile_linear(&rms_seed, 0.90)
+        .max(0.05 * quantile_linear(&rms_full, 0.90))
+        .max(1e-6);
+
+    #[inline]
+    fn shaper(u: f64) -> f64 {
+        let s = (1.35 * u).tanh();
+        0.65 * s * s * s + 0.35 * s * s
+    }
+
+    let mut h_raw = vec![0.0_f64; n];
+    for i in 0..n {
+        let u_curr = (x_seed[i] / s_ref).clamp(-2.5, 2.5);
+        let u_prev = if i > 0 {
+            (x_seed[i - 1] / s_ref).clamp(-2.5, 2.5)
+        } else {
+            u_curr
+        };
+        let u_next = if i + 1 < n {
+            (x_seed[i + 1] / s_ref).clamp(-2.5, 2.5)
+        } else {
+            u_curr
+        };
+        let u_mid_prev = 0.5 * (u_prev + u_curr);
+        let u_mid_next = 0.5 * (u_curr + u_next);
+        h_raw[i] = 0.25 * shaper(u_mid_prev) + 0.50 * shaper(u_curr) + 0.25 * shaper(u_mid_next);
+    }
+
+    let h_air_top = conv_reflect_31(&h_raw, exciter_air_lp31_kernel());
+    let h_air_bot = conv_reflect_31(&h_raw, deess_lp31_kernel());
+    let scale = exciter_drive.clamp(0.0, 0.55) * s_ref;
+    let mut out = vec![0.0_f64; n];
+    for i in 0..n {
+        out[i] = mono[i] + scale * gate_audio[i] * (h_air_top[i] - h_air_bot[i]);
     }
     out
 }
@@ -1856,7 +1968,7 @@ impl VoxGlueConsolePort for VoxGlueV4ConsoleProcessor {
                 &eq_frames,
                 &t.vocal_eq_real_basis,
                 &t.vocal_eq_imag_basis,
-                HOP_LENGTH,
+                BGM_CARVE_HOP,
             );
 
             // 2. Relative-threshold split-band De-Esser (Console v4.3 / v5 neural-steered)
@@ -1892,10 +2004,10 @@ impl VoxGlueConsolePort for VoxGlueV4ConsoleProcessor {
                 params.comp_release_ms,
             );
 
-            // 3b. Console v5 nonlinear physical modules (scale-invariant transient designer + harmonic air exciter)
+            // 3b. Console v5 nonlinear physical modules (scale-invariant transient designer + clean gated harmonic air exciter)
             let vocal_comp = if params.is_v5 {
                 let vocal_tr = apply_transient_shaper_v5(&vocal_comp, eff_transient_punch);
-                apply_harmonic_exciter_v5(&vocal_tr, eff_exciter_drive)
+                apply_harmonic_exciter_v5_clean(&vocal_tr, eff_exciter_drive)
             } else {
                 vocal_comp
             };

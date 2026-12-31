@@ -27,6 +27,9 @@ const REVERB_ALPHA_SCALE: f64 = 1.6;
 const REVERB_MAX_ALPHA: f64 = 0.60;
 const REVERB_WIENER_BETA: f64 = 0.85;
 const REVERB_GAIN_FLOOR_SCALE: f64 = 0.68;
+const REVERB_ATTACK_SECS: f64 = 0.008;
+const REVERB_ONSET_RELEASE_SECS: f64 = 0.005;
+const REVERB_TAIL_RELEASE_SECS: f64 = 0.028;
 
 // Stage B: Soothe-style spectral dynamic resonance suppressor.
 const LOG_MAG_FLOOR: f64 = 1e-7;
@@ -127,6 +130,9 @@ impl SpectralRoomPurifier {
         }
 
         let g_rev_floor = (1.0 - REVERB_GAIN_FLOOR_SCALE * rc).clamp(0.0, 1.0);
+        let rev_att = (-hop_secs / REVERB_ATTACK_SECS).exp();
+        let rev_onset_rel = (-hop_secs / REVERB_ONSET_RELEASE_SECS).exp();
+        let rev_tail_rel = (-hop_secs / REVERB_TAIL_RELEASE_SECS).exp();
         let res_thresh_db = RESONANCE_BASE_THRESH_DB - RESONANCE_RC_THRESH_SLOPE_DB * rc;
         let max_cut_db = RESONANCE_MAX_CUT_DB * rc;
         let res_att = (-hop_secs / RESONANCE_ATTACK_SECS).exp();
@@ -158,9 +164,17 @@ impl SpectralRoomPurifier {
                 late_env[b] = decay * late_env[b] + coupling[b] * p_lag;
                 let p_now = band_power[f][b];
                 let num = (p_now - REVERB_WIENER_BETA * rc * late_env[b]).max(0.0);
-                band_gain[b] = (num / p_now.max(REVERB_MIN_PEAK_POWER))
+                let target_bg = (num / p_now.max(REVERB_MIN_PEAK_POWER))
                     .sqrt()
                     .clamp(g_rev_floor, 1.0);
+                let bg_coeff = if target_bg < band_gain[b] {
+                    rev_att
+                } else if p_now > 2.0 * late_env[b] {
+                    rev_onset_rel
+                } else {
+                    rev_tail_rel
+                };
+                band_gain[b] = bg_coeff * band_gain[b] + (1.0 - bg_coeff) * target_bg;
             }
 
             prefix_log[0] = 0.0;

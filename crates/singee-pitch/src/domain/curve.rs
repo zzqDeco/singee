@@ -304,16 +304,27 @@ pub fn compute_pitch_curve_v2(
         }
     }
 
-    // Smooth log2_ratio across all frames with [0.25, 0.5, 0.25], clamping at slice ends.
+    // Smooth log2_ratio across active voiced non-bypass frames with [0.25, 0.5, 0.25], clamping
+    // across unvoiced or bypass boundaries so note edges never snap toward 0.0 for one frame.
     let mut ratios = vec![1.0_f32; n];
     for i in 0..n {
         if !voiced[i] || bypass_mask[i] {
             ratios[i] = 1.0;
             continue;
         }
-        let prev = log2_ratio[i.saturating_sub(1)];
         let curr = log2_ratio[i];
-        let next = log2_ratio[(i + 1).min(n - 1)];
+        let prev_idx = i.saturating_sub(1);
+        let next_idx = (i + 1).min(n - 1);
+        let prev = if voiced[prev_idx] && !bypass_mask[prev_idx] {
+            log2_ratio[prev_idx]
+        } else {
+            curr
+        };
+        let next = if voiced[next_idx] && !bypass_mask[next_idx] {
+            log2_ratio[next_idx]
+        } else {
+            curr
+        };
         let smoothed = 0.25 * prev + 0.5 * curr + 0.25 * next;
         let ratio = 2.0_f32.powf(smoothed);
         ratios[i] = if ratio.is_finite() {

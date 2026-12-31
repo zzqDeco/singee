@@ -1918,4 +1918,249 @@ mod tests {
             .is_err()
         );
     }
+
+    #[test]
+    fn vocal_polish_eliminates_unvoiced_breath_distortion_and_50hz_eq_ripple() {
+        let sr = f64::from(SR);
+        let idx_at = |secs: f64| (secs * sr).round() as usize;
+        let to_db = |rms: f64| 20.0 * rms.max(1e-12).log10();
+
+        // Part A: StudioVocalChainProcessor must regenerate harmonic air on voiced vowels while
+        // adding < 0.5 dB nonlinear 8..15 kHz distortion on unvoiced bandlimited breath (conf=0, sib=0).
+        let total_len = SR as usize * 2;
+        let mut lcg = 0x1357_9BDF_2468_ACE0_u64;
+        let mut raw_noise = Vec::with_capacity(total_len);
+        for _ in 0..total_len {
+            lcg = lcg
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            raw_noise.push(((lcg >> 11) as f64 / (1_u64 << 53) as f64) * 2.0 - 1.0);
+        }
+        let noise_rms = (raw_noise.iter().map(|s| s * s).sum::<f64>() / total_len as f64).sqrt();
+        let noise_scale = 10.0_f64.powf(-90.0 / 20.0) / noise_rms;
+        let mut input: Vec<f64> = raw_noise.into_iter().map(|s| s * noise_scale).collect();
+
+        let fade_len = idx_at(0.015);
+        let vowel_start = idx_at(0.20);
+        let vowel_end = idx_at(0.80);
+        let vowel_len = vowel_end - vowel_start;
+        let f0 = 220.0_f64;
+        let mut harmonic_amps = [0.0_f64; 20];
+        for (idx, amp) in harmonic_amps.iter_mut().enumerate() {
+            *amp = ((idx + 1) as f64).powf(-1.1);
+        }
+        let harm_rms = (harmonic_amps.iter().map(|a| a * a * 0.5).sum::<f64>()).sqrt();
+        let vowel_scale = 10.0_f64.powf(-18.0 / 20.0) / harm_rms;
+        for (i, sample) in input[vowel_start..vowel_end].iter_mut().enumerate() {
+            let t = i as f64 / sr;
+            let mut voice = 0.0_f64;
+            for (idx, &amp) in harmonic_amps.iter().enumerate() {
+                voice += amp * (TAU * f0 * (idx + 1) as f64 * t).sin();
+            }
+            let env = if i < fade_len {
+                0.5 * (1.0 - (PI * i as f64 / fade_len as f64).cos())
+            } else if i >= vowel_len - fade_len {
+                let rem = vowel_len - 1 - i;
+                0.5 * (1.0 - (PI * rem as f64 / fade_len as f64).cos())
+            } else {
+                1.0
+            };
+            *sample += vowel_scale * env * voice;
+        }
+
+        // Quiet -42 dBFS unvoiced breath with 2.8..4.1 kHz energy (conf = 0.0, sib = 0.0).
+        let breath_start = idx_at(0.90);
+        let breath_end = idx_at(1.40);
+        let breath_len = breath_end - breath_start;
+        let breath_scale = 10.0_f64.powf(-42.0 / 20.0) / (1.5_f64).sqrt();
+        for (i, sample) in input[breath_start..breath_end].iter_mut().enumerate() {
+            let t = i as f64 / sr;
+            let b = (TAU * 2_800.0 * t).sin()
+                + (TAU * 3_400.0 * t).sin()
+                + (TAU * 4_100.0 * t).sin();
+            let env = if i < fade_len {
+                0.5 * (1.0 - (PI * i as f64 / fade_len as f64).cos())
+            } else if i >= breath_len - fade_len {
+                let rem = breath_len - 1 - i;
+                0.5 * (1.0 - (PI * rem as f64 / fade_len as f64).cos())
+            } else {
+                1.0
+            };
+            *sample += breath_scale * env * b;
+        }
+
+        let input_f32: Vec<f32> = input.into_iter().map(|s| s as f32).collect();
+        let hop = 256usize;
+        let num_frames = total_len.div_ceil(hop);
+        let mut frame_f0 = vec![0.0_f32; num_frames];
+        let mut frame_conf = vec![0.0_f32; num_frames];
+        let frame_sib = vec![0.0_f32; num_frames];
+        for k in 0..num_frames {
+            let center = k * hop + hop / 2;
+            if (vowel_start..vowel_end).contains(&center) {
+                frame_f0[k] = f0 as f32;
+                frame_conf[k] = 0.95;
+            }
+        }
+        let telemetry = VocalPitchTelemetry {
+            hop_samples: hop,
+            frame_f0_hz: &frame_f0,
+            frame_voiced_conf: &frame_conf,
+            frame_sibilant_prob: &frame_sib,
+        };
+
+        let air_off = VocalChainV2Params {
+            base: VocalPolishChainParams {
+                preset_warmth: 0.40,
+                clarity: 0.0,
+                reverb: 0.0,
+                denoise: 0.55,
+            },
+            high_note_support: 0.0,
+            room_clarity: 0.0,
+            mix_glue: 0.0,
+        };
+        let air_on = VocalChainV2Params {
+            base: VocalPolishChainParams {
+                preset_warmth: 0.40,
+                clarity: 0.80,
+                reverb: 0.0,
+                denoise: 0.55,
+            },
+            high_note_support: 0.0,
+            room_clarity: 0.80,
+            mix_glue: 0.0,
+        };
+
+        let left_off = deinterleave_left(&StudioVocalChainProcessor::process_v2(
+            &input_f32,
+            SR,
+            &air_off,
+            Some(&telemetry),
+        ));
+        let left_on = deinterleave_left(&StudioVocalChainProcessor::process_v2(
+            &input_f32,
+            SR,
+            &air_on,
+            Some(&telemetry),
+        ));
+
+        let upper_air_db = |sig: &[f32], start: usize, end: usize| -> f64 {
+            let mut hpf = [Biquad::hpf(sr, 8_000.0, 0.707); 6];
+            let mut lpf = [Biquad::lpf(sr, 15_000.0, 0.707); 2];
+            let mut sum_sq = 0.0_f64;
+            for (i, &s) in sig.iter().enumerate().take(end) {
+                let y = hpf.iter_mut().fold(f64::from(s), |v, f| f.process(v));
+                let y = lpf.iter_mut().fold(y, |v, f| f.process(v));
+                if i >= start {
+                    sum_sq += y * y;
+                }
+            }
+            to_db((sum_sq / (end - start) as f64).sqrt())
+        };
+
+        let off_vowel_air = upper_air_db(&left_off, idx_at(0.30), idx_at(0.72));
+        let on_vowel_air = upper_air_db(&left_on, idx_at(0.30), idx_at(0.72));
+        let on_breath_air = upper_air_db(&left_on, idx_at(0.98), idx_at(1.32));
+        // Compare against an identical-EQ quiet pause (1.60..1.90 s) so linear high-shelf gain on
+        // the -90 dBFS noise floor is factored out, isolating nonlinear breath distortion strictly.
+        let on_pause_air = upper_air_db(&left_on, idx_at(1.60), idx_at(1.90));
+        assert!(
+            on_vowel_air - off_vowel_air >= 12.0,
+            "expected voiced vowel harmonic air >= +12 dB, off={off_vowel_air:.2}, on={on_vowel_air:.2}"
+        );
+        assert!(
+            on_breath_air < -82.0 && on_vowel_air - on_breath_air >= 22.0,
+            "expected unvoiced breath to receive zero nonlinear 8..15 kHz distortion, vowel={on_vowel_air:.2}, breath={on_breath_air:.2}, pause={on_pause_air:.2}"
+        );
+
+        // Part B: VoxGlue 12-band EQ must use exact 75%-overlap COLA (zero 50 Hz ripple), and
+        // active v5 harmonic exciter must not re-boost sibilants past de-esser protection.
+        let tone_len = SR as usize;
+        let tone = sine_wave(1_000.0, -18.0, tone_len, SR);
+        let mut eq_boost = vec![0.0_f32; VOXGLUE_V4_VOCAL_EQ_FRAMES * VOXGLUE_V4_VOCAL_EQ_BANDS];
+        for f in 0..VOXGLUE_V4_VOCAL_EQ_FRAMES {
+            for b in 6..11 {
+                eq_boost[f * VOXGLUE_V4_VOCAL_EQ_BANDS + b] = 6.0;
+            }
+        }
+        let eq_preds = VoxGlueCurvePredictions {
+            window_count: 1,
+            rider_db_flat: vec![0.0; VOXGLUE_V4_WINDOW_FRAMES],
+            vocal_eq_db_flat: eq_boost,
+            bgm_mid_cut_db_flat: vec![0.0; VOXGLUE_V4_WINDOW_FRAMES * VOXGLUE_V4_BGM_CUT_BANDS],
+            global_params_flat: vec![0.5, 0.5, 0.99, 0.0, 0.4, 0.5, 0.0, 0.0, 0.4, 0.5],
+        };
+        let eq_ctrl = VoxGlueRenderControls {
+            mix_glue: 0.65,
+            clarity: 0.60,
+            reverb: 0.0,
+        };
+        let eq_out = adapter::render_voxglue_v4_vocal_and_curves(
+            &VoxGlueV4ConsoleProcessor,
+            &tone,
+            &[0.1],
+            &eq_preds,
+            &eq_ctrl,
+            SR,
+        )
+        .unwrap();
+        let eq_left = deinterleave_left(&eq_out.vocal_wet_stereo);
+        let win_4ms = 192usize;
+        let mut min_rms = f64::INFINITY;
+        let mut max_rms = 0.0_f64;
+        let mut pos = 16_000usize;
+        while pos + win_4ms <= 20_800 {
+            let r = rms_linear(&eq_left[pos..pos + win_4ms]);
+            min_rms = min_rms.min(r);
+            max_rms = max_rms.max(r);
+            pos += 48;
+        }
+        let eq_ripple_db = 20.0 * (max_rms / min_rms.max(1e-12)).log10();
+        assert!(
+            eq_ripple_db < 0.08,
+            "VoxGlue EQ 50 Hz COLA RMS ripple was {eq_ripple_db:.4} dB (expected < 0.08 dB)"
+        );
+
+        let sib_len = SR as usize * 2;
+        let mut sib_vocal = sine_wave(400.0, -18.0, sib_len / 2, SR);
+        sib_vocal.extend(sine_wave(7_200.0, -18.0, sib_len / 2, SR));
+        let v5_exciter_preds = VoxGlueCurvePredictions {
+            window_count: 1,
+            rider_db_flat: vec![0.0; VOXGLUE_V4_WINDOW_FRAMES],
+            vocal_eq_db_flat: vec![0.0; VOXGLUE_V4_VOCAL_EQ_FRAMES * VOXGLUE_V4_VOCAL_EQ_BANDS],
+            bgm_mid_cut_db_flat: vec![0.0; VOXGLUE_V4_WINDOW_FRAMES * VOXGLUE_V4_BGM_CUT_BANDS],
+            global_params_flat: vec![
+                0.5,
+                0.5,
+                0.7,
+                0.2,
+                0.4,
+                0.5,
+                0.0,
+                0.0,
+                0.4,
+                0.5,
+                0.95,
+                0.45 / 1.10,
+                0.85 / 1.20,
+            ],
+        };
+        let v5_out = adapter::render_voxglue_v4_vocal_and_curves(
+            &VoxGlueV4ConsoleProcessor,
+            &sib_vocal,
+            &[0.1],
+            &v5_exciter_preds,
+            &eq_ctrl,
+            SR,
+        )
+        .unwrap();
+        let v5_left = deinterleave_left(&v5_out.vocal_wet_stereo);
+        let body_db = to_db(rms_linear(&v5_left[SR as usize / 4..SR as usize * 3 / 4]));
+        let sib_db = to_db(rms_linear(&v5_left[SR as usize + 8_000..sib_len - 4_000]));
+        assert!(
+            body_db - sib_db >= 2.0,
+            "active v5 exciter broke de-esser sibilant suppression: body={body_db:.2} dBFS, sib={sib_db:.2} dBFS"
+        );
+    }
 }

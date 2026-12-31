@@ -1289,4 +1289,114 @@ mod tests {
             "shifted glottal crest factor {out_cf:.3} fell below 80% of input {in_cf:.3}"
         );
     }
+
+    #[test]
+    fn test_16_low_male_vocal_pitch_shift_suppresses_ghost_harmonics_and_beating() {
+        // Low male vocal F0 = 120 Hz (bin_f0 = 5.12 bins @ 48 kHz / 2048 FFT) with 35 harmonics
+        // up to 4.2 kHz, followed by a 0.2 s unvoiced breath tail.
+        let f0_hz = 120.0_f64;
+        let harmonics: Vec<(usize, f64)> = (1..=35)
+            .map(|h| {
+                let freq = f0_hz * h as f64;
+                (h, 0.16 * formant_gain(freq) / (h as f64).powf(0.25))
+            })
+            .collect();
+        let mut signal = synth_harmonic_tone(f0_hz, &harmonics, 0.8, SR);
+        let voiced_len = signal.len();
+        let mut rng_state = 0x51a7_9021_cdef_1234_u64;
+        for _ in 0..(SR as usize / 5) {
+            rng_state = rng_state.wrapping_mul(6364136223846793005).wrapping_add(1);
+            let r = ((rng_state >> 33) as f64 / (1_u64 << 31) as f64) - 1.0;
+            signal.push((0.025 * r) as f32);
+        }
+
+        let num_frames = signal.len().div_ceil(HOP_SAMPLES);
+        let voiced_frames = voiced_len.div_ceil(HOP_SAMPLES);
+        let f0_track: Vec<f32> = (0..num_frames)
+            .map(|i| if i < voiced_frames { f0_hz as f32 } else { 0.0 })
+            .collect();
+        let ratio = 2.0_f32.powf(0.5 / 12.0); // +50 cents (~1.0293)
+        let ratios = vec![ratio; num_frames];
+
+        let shifter = FormantPreservingPitchShifter::new();
+        let out = shifter.shift_mono_v2(&signal, SR, &f0_track, &ratios, None, None, HOP_SAMPLES);
+        assert_eq!(out.len(), signal.len());
+        assert!(out.iter().all(|s| s.is_finite()));
+
+        // 1. Non-coincident unshifted ghost harmonics (h * 120 Hz >= 35 Hz away from any shifted
+        //    harmonic m * 123.5 Hz in 900..4,200 Hz) must be suppressed >= 20 dB below shifted peaks.
+        let shifted_f0 = f0_hz * f64::from(ratio);
+        let mut shifted_power = 0.0_f64;
+        let mut ghost_power = 0.0_f64;
+        let mut shifted_count = 0_usize;
+        let mut ghost_count = 0_usize;
+        for h in 8..=34 {
+            let f_sh = h as f64 * shifted_f0;
+            if (900.0..=4_200.0).contains(&f_sh) {
+                let nearest_un = (f_sh / f0_hz).round() * f0_hz;
+                if (f_sh - nearest_un).abs() >= 35.0 {
+                    shifted_power += band_power(&out[..voiced_len], SR, f_sh - 16.0, f_sh + 16.0);
+                    shifted_count += 1;
+                }
+            }
+            let f_un = h as f64 * f0_hz;
+            if (900.0..=4_200.0).contains(&f_un) {
+                let nearest_sh = (f_un / shifted_f0).round() * shifted_f0;
+                if (f_un - nearest_sh).abs() >= 35.0 {
+                    ghost_power += band_power(&out[..voiced_len], SR, f_un - 16.0, f_un + 16.0);
+                    ghost_count += 1;
+                }
+            }
+        }
+        assert!(
+            shifted_count > 0 && ghost_count > 0 && shifted_power > 0.0,
+            "expected non-coincident shifted ({shifted_count}) and ghost ({ghost_count}) low-F0 harmonics"
+        );
+        let avg_shifted = shifted_power / shifted_count as f64;
+        let avg_ghost = ghost_power / ghost_count as f64;
+        let suppression_db = 10.0 * (avg_shifted / avg_ghost.max(1e-12)).log10();
+        assert!(
+            suppression_db >= 20.0,
+            "low-F0 male ghost harmonic suppression was {suppression_db:.2} dB (expected >= 20 dB)"
+        );
+
+        // 2. Sliding 3-pitch-period (~24.3 ms) RMS ripple in settled interior must stay < 0.60 dB (zero beating buzz).
+        let win_samples = (3.0 * f64::from(SR) / shifted_f0).round() as usize;
+        let start = (0.15 * f64::from(SR)) as usize;
+        let end = (0.65 * f64::from(SR)) as usize;
+        let mut min_rms = f64::INFINITY;
+        let mut max_rms = 0.0_f64;
+        let mut pos = start;
+        while pos + win_samples <= end {
+            let energy: f64 = out[pos..(pos + win_samples)]
+                .iter()
+                .map(|&s| f64::from(s) * f64::from(s))
+                .sum();
+            let rms = (energy / win_samples as f64).sqrt();
+            min_rms = min_rms.min(rms);
+            max_rms = max_rms.max(rms);
+            pos += 240;
+        }
+        let ripple_db = 20.0 * (max_rms / min_rms.max(1e-12)).log10();
+        assert!(
+            ripple_db < 0.60,
+            "low-F0 shifted interior 20 ms RMS ripple was {ripple_db:.3} dB (expected < 0.60 dB)"
+        );
+
+        // 3. Voiced-to-unvoiced release boundary (0.78..0.84 s) must not spike above interior peak.
+        let interior_peak = out[start..end]
+            .iter()
+            .map(|s| s.abs())
+            .fold(0.0_f32, f32::max);
+        let rel_start = (0.78 * f64::from(SR)) as usize;
+        let rel_end = (0.84 * f64::from(SR)) as usize;
+        let release_peak = out[rel_start..rel_end]
+            .iter()
+            .map(|s| s.abs())
+            .fold(0.0_f32, f32::max);
+        assert!(
+            release_peak <= 1.15 * interior_peak,
+            "voiced-to-unvoiced release peak {release_peak:.4} exceeded 1.15x interior peak {interior_peak:.4}"
+        );
+    }
 }

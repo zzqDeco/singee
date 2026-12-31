@@ -441,6 +441,7 @@ pub fn build_voxtune_pitch_curve_v2(
     let mut eff_delta_cents = vec![0.0_f32; n];
     let mut bypass_mask = vec![false; n];
     let mut manual_active = vec![false; n];
+    let mut note_tag = vec![-1_i32; n];
 
     if amount > 1e-4 {
         for i in 0..n {
@@ -449,12 +450,16 @@ pub fn build_voxtune_pitch_curve_v2(
                     .get(i)
                     .copied()
                     .map_or(0.0, sanitize_cents);
-                eff_delta_cents[i] = d;
+                let sib = sibilant_prob.get(i).copied().map_or(0.0, sanitize_prob);
+                let conf_ramp =
+                    ((frames[i].confidence - VOXTUNE_VOICING_CONF_THRESHOLD) / 0.15)
+                        .clamp(0.35, 1.0);
+                eff_delta_cents[i] = d * (1.0 - 0.85 * sib) * conf_ramp;
             }
         }
     }
 
-    for note in notes {
+    for (note_idx, note) in notes.iter().enumerate() {
         let start = note.start_frame.min(n);
         let end = note.end_frame.min(n);
         if start >= end {
@@ -462,6 +467,7 @@ pub fn build_voxtune_pitch_curve_v2(
         }
         let manual_semi_offset = note.effective_target_midi - note.auto_target_midi;
         for i in start..end {
+            note_tag[i] = note_idx as i32;
             match note.mode {
                 NoteTuneMode::Bypass => {
                     bypass_mask[i] = true;
@@ -469,13 +475,7 @@ pub fn build_voxtune_pitch_curve_v2(
                 }
                 NoteTuneMode::Flatten => {
                     if voiced[i] {
-                        let sib = sibilant_prob.get(i).copied().map_or(0.0, |v| {
-                            if v.is_finite() {
-                                v.clamp(0.0, 1.0)
-                            } else {
-                                0.0
-                            }
-                        });
+                        let sib = sibilant_prob.get(i).copied().map_or(0.0, sanitize_prob);
                         let flat_c = ((note.effective_target_midi as f32 - raw_midi[i]) * 100.0)
                             .clamp(-2400.0, 2400.0)
                             * (1.0 - 0.85 * sib);
@@ -485,8 +485,9 @@ pub fn build_voxtune_pitch_curve_v2(
                 }
                 NoteTuneMode::Auto => {
                     if voiced[i] && manual_semi_offset != 0 {
+                        let sib = sibilant_prob.get(i).copied().map_or(0.0, sanitize_prob);
                         eff_delta_cents[i] = (eff_delta_cents[i]
-                            + manual_semi_offset as f32 * 100.0)
+                            + manual_semi_offset as f32 * 100.0 * (1.0 - 0.85 * sib))
                             .clamp(-2400.0, 2400.0);
                         manual_active[i] = true;
                     }
@@ -504,7 +505,8 @@ pub fn build_voxtune_pitch_curve_v2(
         }
     }
 
-    // Gentle [0.25, 0.5, 0.25] smoothing matching domain::curve while leaving Bypass exact 1.0.
+    // Note- and voicing-bounded 5-tap [0.10, 0.20, 0.40, 0.20, 0.10] zero-phase log-ratio
+    // smoothing attenuates 20–40 Hz neural frame jitter while preserving vibrato and note edges.
     let mut ratios = vec![1.0_f32; n];
     for i in 0..n {
         if !voiced[i] || bypass_mask[i] {
@@ -512,10 +514,25 @@ pub fn build_voxtune_pitch_curve_v2(
             target_midi[i] = raw_midi[i];
             continue;
         }
-        let prev = log2_ratio[i.saturating_sub(1)];
         let curr = log2_ratio[i];
-        let next = log2_ratio[(i + 1).min(n - 1)];
-        let smoothed = 0.25 * prev + 0.5 * curr + 0.25 * next;
+        let tag_i = note_tag[i];
+        let sample_bounded = |offset: isize| -> f32 {
+            let j_isize = i as isize + offset;
+            if j_isize < 0 || (j_isize as usize) >= n {
+                return curr;
+            }
+            let j = j_isize as usize;
+            if voiced[j] && !bypass_mask[j] && note_tag[j] == tag_i {
+                log2_ratio[j]
+            } else {
+                curr
+            }
+        };
+        let smoothed = 0.10 * sample_bounded(-2)
+            + 0.20 * sample_bounded(-1)
+            + 0.40 * curr
+            + 0.20 * sample_bounded(1)
+            + 0.10 * sample_bounded(2);
         let ratio = 2.0_f32.powf(smoothed);
         let (lo_r, hi_r) = if manual_active[i] {
             (0.25_f32, 4.0_f32)
