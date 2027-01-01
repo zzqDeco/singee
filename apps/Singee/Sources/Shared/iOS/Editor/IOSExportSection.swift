@@ -9,36 +9,92 @@ import SwiftUI
 struct IOSExportSection: View {
     let store: IOSSessionStore
     let project: SingeeCore.ProjectSummary
-    let onOpenExportSheet: () -> Void
+    let onOpenExportSheet: (IOSExportSheetTab) -> Void
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private static let minTouchTarget: CGFloat = SingeeSpacing.xxl + SingeeSpacing.m // 44pt
 
     var body: some View {
         let isBusy = store.isProcessing(projectID: project.projectId)
 
-        VStack(alignment: .leading, spacing: SingeeSpacing.s) {
-            SingeeSectionHeader(SingeeEditorSection.export.title) {
-                SingeeStatusBadge(
-                    store.selectedExportFormat.shortLabel,
-                    kind: store.lastExportedFileURL != nil ? .success : .neutral,
-                    systemImage: store.lastExportedFileURL != nil ? "checkmark.circle.fill" : "square.and.arrow.up"
-                )
-            }
-
-            VStack(alignment: .leading, spacing: SingeeSpacing.m) {
-                Text(L10n.fmt("editor.ios.export_summary", store.selectedExportFormat.shortLabel))
-                    .singeeTextStyle(.caption)
-                    .foregroundStyle(.secondary)
-
-                Button {
-                    onOpenExportSheet()
-                } label: {
-                    Label(L10n.tr("ios.export.title"), systemImage: "square.and.arrow.up")
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                }
-                .buttonStyle(.singeePrimary)
-                .disabled(isBusy)
-            }
-            .singeeStageSurface(.card)
+        let vinylButton = Button {
+            onOpenExportSheet(.vinylVideo)
+        } label: {
+            Label(L10n.tr("editor.vinyl.title"), systemImage: "opticaldisc.fill")
+                .frame(maxWidth: .infinity)
         }
+        .buttonStyle(.singeeSecondary)
+        .disabled(isBusy)
+
+        let exportButton = Button {
+            onOpenExportSheet(.audio)
+        } label: {
+            Label(L10n.tr("ios.export.title"), systemImage: "square.and.arrow.up")
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.singeePrimary)
+        .disabled(isBusy)
+
+        return VStack(alignment: .leading, spacing: SingeeSpacing.m) {
+            SingeeSectionHeader(SingeeEditorSection.export.title) {
+                Menu {
+                    ForEach(IOSExportFormat.allCases) { format in
+                        Button {
+                            store.selectedExportFormat = format
+                        } label: {
+                            if store.selectedExportFormat == format {
+                                Label(format.title, systemImage: "checkmark")
+                            } else {
+                                Text(format.title)
+                            }
+                        }
+                    }
+                } label: {
+                    HStack(spacing: SingeeSpacing.xs) {
+                        Text(store.selectedExportFormat.shortLabel)
+                            .singeeTextStyle(.captionEmphasized)
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
+                    }
+                    .padding(.horizontal, SingeeSpacing.m)
+                    .padding(.vertical, SingeeSpacing.xs)
+                    .frame(minHeight: SingeeSpacing.xxl)
+                    .background(SingeeColor.stageInset, in: Capsule())
+                    .overlay(
+                        Capsule()
+                            .strokeBorder(SingeeColor.stageBorder, lineWidth: 1)
+                    )
+                    .frame(minHeight: Self.minTouchTarget)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(isBusy)
+                .accessibilityLabel(L10n.tr("settings.default_export_format"))
+                .accessibilityValue(store.selectedExportFormat.title)
+            }
+
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(spacing: SingeeSpacing.s) {
+                    exportButton
+                    vinylButton
+                }
+            } else {
+                HStack(spacing: SingeeSpacing.s) {
+                    vinylButton
+                    exportButton
+                }
+            }
+
+            if let notice = store.lastExportNotice {
+                SingeeStatusBadge(notice, kind: .success, systemImage: "checkmark.circle.fill")
+            }
+        }
+        .singeeStageSurface(.card, padding: SingeeSpacing.m)
     }
 }
 #endif

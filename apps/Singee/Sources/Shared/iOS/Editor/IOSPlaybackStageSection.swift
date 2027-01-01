@@ -16,6 +16,9 @@ struct IOSPlaybackStageSection: View {
     @Binding var isTrimMode: Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private static let minTouchTarget: CGFloat = SingeeSpacing.xxl + SingeeSpacing.m // 44pt
 
     var body: some View {
         let displayedTime = isScrubbing ? scrubDraftTime : store.playbackTime
@@ -24,50 +27,58 @@ struct IOSPlaybackStageSection: View {
         let bgmMuted = !project.hasBgm
             || ((store.soloTrack == .none) ? store.mixBgmMuted : (store.soloTrack != .bgm))
 
-        VStack(alignment: .leading, spacing: SingeeSpacing.s) {
-            SingeeSectionHeader(SingeeEditorSection.playbackStage.title)
-
-            VStack(spacing: SingeeSpacing.s) {
-                MultiTrackWaveformTimeline(
-                    vocalURL: store.activeVocalTrackURL(for: project),
-                    bgmURL: activeBgmTrackURL(for: project),
-                    currentTime: displayedTime,
-                    duration: safeDuration,
-                    alignmentOffsetMs: store.mixAlignmentOffsetMs,
-                    vocalMuted: vocalMuted,
-                    bgmMuted: bgmMuted,
-                    isComparingDry: store.isComparingDryVocal,
-                    isEnabled: true,
-                    compact: true,
-                    seekAccessibilityId: "ios-slider-seek",
-                    trimStartSec: store.mixTrimStartSec,
-                    trimEndSec: store.mixTrimEndSec,
-                    isTrimEditing: isTrimMode,
-                    onChangeTrim: { startSec, endSec in
-                        store.updateTrimRange(startSec: startSec, endSec: endSec, commit: false)
-                    },
-                    onCommitTrim: { startSec, endSec in
-                        store.updateTrimRange(startSec: startSec, endSec: endSec, commit: true)
-                    },
-                    onScrub: { newTime in
-                        isScrubbing = true
-                        scrubDraftTime = newTime
-                    },
-                    onCommit: { committedTime in
-                        isScrubbing = false
-                        scrubDraftTime = committedTime
-                        store.seekPlayback(to: committedTime)
-                    }
-                )
-
-                transportRow(displayedTime: displayedTime)
-
-                if isTrimMode && store.playbackDuration > 0.25 {
-                    trimControlsBar(displayedTime: displayedTime)
+        VStack(alignment: .leading, spacing: SingeeSpacing.m) {
+            if store.hasActiveTrim && !isTrimMode {
+                HStack {
+                    let clipDur = max(0, store.effectiveTrimEndSec - store.mixTrimStartSec)
+                    SingeeStatusBadge(
+                        L10n.fmt("shared.trim.badge_active", IOSSessionStore.formatDuration(seconds: clipDur)),
+                        kind: .warning,
+                        systemImage: "scissors"
+                    )
+                    Spacer(minLength: 0)
                 }
             }
-            .singeeStageSurface(.card)
+
+            MultiTrackWaveformTimeline(
+                vocalURL: store.activeVocalTrackURL(for: project),
+                bgmURL: activeBgmTrackURL(for: project),
+                currentTime: displayedTime,
+                duration: safeDuration,
+                alignmentOffsetMs: store.mixAlignmentOffsetMs,
+                vocalMuted: vocalMuted,
+                bgmMuted: bgmMuted,
+                isComparingDry: store.isComparingDryVocal,
+                isEnabled: true,
+                compact: true,
+                seekAccessibilityId: "ios-slider-seek",
+                trimStartSec: store.mixTrimStartSec,
+                trimEndSec: store.mixTrimEndSec,
+                isTrimEditing: isTrimMode,
+                onChangeTrim: { startSec, endSec in
+                    store.updateTrimRange(startSec: startSec, endSec: endSec, commit: false)
+                },
+                onCommitTrim: { startSec, endSec in
+                    store.updateTrimRange(startSec: startSec, endSec: endSec, commit: true)
+                },
+                onScrub: { newTime in
+                    isScrubbing = true
+                    scrubDraftTime = newTime
+                },
+                onCommit: { committedTime in
+                    isScrubbing = false
+                    scrubDraftTime = committedTime
+                    store.seekPlayback(to: committedTime)
+                }
+            )
+
+            transportRow(displayedTime: displayedTime)
+
+            if isTrimMode && store.playbackDuration > 0.25 {
+                trimControlsBar(displayedTime: displayedTime)
+            }
         }
+        .singeeStageSurface(.card, padding: SingeeSpacing.m)
     }
 
     private func transportRow(displayedTime: Double) -> some View {
@@ -76,13 +87,44 @@ struct IOSPlaybackStageSection: View {
         } label: {
             Image(systemName: store.isPlaying ? "pause.fill" : "play.fill")
                 .font(.headline.weight(.bold))
+                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                 .foregroundStyle(SingeeColor.onBrand)
-                .frame(width: 44, height: 44)
+                .frame(width: Self.minTouchTarget, height: Self.minTouchTarget)
                 .background(SingeeColor.brand, in: Circle())
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(store.isPlaying ? L10n.tr("action.pause") : L10n.tr("ios.player.play_preview"))
+
+        let stopDisabled = !store.isPlaying && displayedTime <= 0.01
+        let stopButton = Button {
+            isScrubbing = false
+            scrubDraftTime = 0
+            store.stopPlayback()
+        } label: {
+            Image(systemName: "stop.fill")
+                .font(.caption.weight(.semibold))
+                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                .foregroundStyle(
+                    stopDisabled
+                        ? Color.secondary.opacity(SingeeOpacity.disabled)
+                        : Color.primary
+                )
+                .frame(width: SingeeSpacing.xxl + SingeeSpacing.xs, height: SingeeSpacing.xxl + SingeeSpacing.xs)
+                .glassEffect(.regular.interactive(!stopDisabled), in: Circle())
+                .frame(width: Self.minTouchTarget, height: Self.minTouchTarget)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .disabled(stopDisabled)
+        .accessibilityLabel(L10n.tr("action.stop"))
+
+        let transportButtons = GlassEffectContainer(spacing: SingeeSpacing.s) {
+            HStack(spacing: SingeeSpacing.s) {
+                playButton
+                stopButton
+            }
+        }
 
         let timeReadout = Text(
             "\(IOSSessionStore.formatDuration(seconds: displayedTime)) / \(IOSSessionStore.formatDuration(seconds: store.playbackDuration))"
@@ -95,37 +137,47 @@ struct IOSPlaybackStageSection: View {
 
         return ViewThatFits(in: .horizontal) {
             HStack(spacing: SingeeSpacing.s) {
-                playButton
+                transportButtons
                 timeReadout
                 Spacer(minLength: SingeeSpacing.xs)
-                trimToggleButton
+                trimToggleButton(fullWidth: false)
                 if store.polishConfig.enabled && project.hasPolishedVocal {
-                    compareDryButton
+                    compareDryButton(fullWidth: false)
                 }
             }
 
-            VStack(alignment: .leading, spacing: SingeeSpacing.xs) {
+            VStack(alignment: .leading, spacing: SingeeSpacing.s) {
                 HStack(spacing: SingeeSpacing.s) {
-                    playButton
+                    transportButtons
                     timeReadout
                     Spacer(minLength: 0)
                 }
 
-                HStack(spacing: SingeeSpacing.s) {
-                    trimToggleButton
-                    if store.polishConfig.enabled && project.hasPolishedVocal {
-                        compareDryButton
+                if dynamicTypeSize.isAccessibilitySize {
+                    VStack(spacing: SingeeSpacing.s) {
+                        trimToggleButton(fullWidth: true)
+                        if store.polishConfig.enabled && project.hasPolishedVocal {
+                            compareDryButton(fullWidth: true)
+                        }
                     }
-                    Spacer(minLength: 0)
+                } else {
+                    HStack(spacing: SingeeSpacing.s) {
+                        trimToggleButton(fullWidth: true)
+                        if store.polishConfig.enabled && project.hasPolishedVocal {
+                            compareDryButton(fullWidth: true)
+                        }
+                    }
                 }
             }
         }
     }
 
-    private var trimToggleButton: some View {
+    @ViewBuilder
+    private func trimToggleButton(fullWidth: Bool) -> some View {
         let active = isTrimMode
         let hasTrim = store.hasActiveTrim
-        return Button {
+        let disabled = store.playbackDuration <= 0.25 || store.isExporting || store.isExportingVinylVideo
+        let toggleAction = {
             if reduceMotion {
                 isTrimMode.toggle()
             } else {
@@ -133,83 +185,110 @@ struct IOSPlaybackStageSection: View {
                     isTrimMode.toggle()
                 }
             }
-        } label: {
-            HStack(spacing: SingeeSpacing.xs) {
-                Image(systemName: active ? "checkmark" : "scissors")
-                    .font(.caption2.weight(.semibold))
-                    .accessibilityHidden(true)
-                Text(active ? L10n.tr("action.done") : L10n.tr("shared.trim.button"))
-                    .singeeTextStyle(.captionEmphasized)
-                    .lineLimit(1)
-            }
-            .foregroundStyle(
-                active
-                    ? SingeeColor.onWarning
-                    : (hasTrim ? Color.primary : Color.secondary)
-            )
-            .padding(.horizontal, SingeeSpacing.s)
-            .padding(.vertical, SingeeSpacing.s)
-            .background(
-                active
-                    ? SingeeColor.warning
-                    : (hasTrim
-                        ? SingeeColor.warning.opacity(SingeeOpacity.muted)
-                        : SingeeColor.stageInset),
-                in: Capsule()
-            )
-            .overlay(
-                Capsule()
-                    .strokeBorder(
-                        hasTrim && !active ? SingeeColor.warning : Color.clear,
-                        lineWidth: 1
-                    )
-            )
-            .frame(minHeight: 44)
-            .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
-        .disabled(store.playbackDuration <= 0.25 || store.isExporting || store.isExportingVinylVideo)
+        let label = Label(
+            active ? L10n.tr("action.done") : L10n.tr("shared.trim.button"),
+            systemImage: active ? "checkmark" : "scissors"
+        )
+        .frame(maxWidth: fullWidth ? .infinity : nil)
+
+        if active {
+            Button(action: toggleAction) { label }
+                .buttonStyle(.singeePrimary)
+                .controlSize(.small)
+                .frame(minHeight: Self.minTouchTarget)
+                .contentShape(Rectangle())
+                .disabled(disabled)
+        } else {
+            Button(action: toggleAction) { label }
+                .buttonStyle(
+                    .singeeSecondary(
+                        isActive: hasTrim,
+                        tint: SingeeColor.warning,
+                        activeForeground: SingeeColor.warningText
+                    )
+                )
+                .controlSize(.small)
+                .frame(minHeight: Self.minTouchTarget)
+                .contentShape(Rectangle())
+                .disabled(disabled)
+        }
     }
 
-    private var compareDryButton: some View {
+    private func compareDryButton(fullWidth: Bool) -> some View {
         let comparing = store.isComparingDryVocal
         return Button {
             store.setComparingDryVocal(!comparing)
         } label: {
-            HStack(spacing: SingeeSpacing.xs) {
-                Image(systemName: comparing ? "ear.fill" : "ear")
-                    .font(.caption2.weight(.semibold))
-                    .accessibilityHidden(true)
-                Text(comparing ? L10n.tr("editor.ab.comparing") : L10n.tr("editor.ab.compare"))
-                    .singeeTextStyle(.captionEmphasized)
-                    .lineLimit(1)
-            }
-            .foregroundStyle(comparing ? SingeeColor.onWarning : Color.primary)
-            .padding(.horizontal, SingeeSpacing.s)
-            .padding(.vertical, SingeeSpacing.s)
-            .background(
-                comparing
-                    ? SingeeColor.warning
-                    : SingeeColor.warning.opacity(SingeeOpacity.muted),
-                in: Capsule()
+            Label(
+                comparing ? L10n.tr("editor.ab.comparing") : L10n.tr("editor.ab.compare"),
+                systemImage: comparing ? "ear.fill" : "ear"
             )
-            .overlay(
-                Capsule()
-                    .strokeBorder(
-                        comparing ? Color.clear : SingeeColor.warning,
-                        lineWidth: 1
-                    )
-            )
-            .frame(minHeight: 44)
-            .contentShape(Capsule())
+            .frame(maxWidth: fullWidth ? .infinity : nil)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(
+            .singeeSecondary(
+                isActive: comparing,
+                tint: SingeeColor.warning,
+                activeForeground: SingeeColor.warningText
+            )
+        )
+        .controlSize(.small)
+        .frame(minHeight: Self.minTouchTarget)
+        .contentShape(Rectangle())
     }
 
     private func trimControlsBar(displayedTime: Double) -> some View {
         let total = store.playbackDuration
         let effectiveEnd = store.effectiveTrimEndSec
         let clipDur = max(0, effectiveEnd - store.mixTrimStartSec)
+
+        let setStartButton = Button {
+            let newStart = min(displayedTime, max(0, effectiveEnd - 0.25))
+            store.updateTrimRange(startSec: newStart, endSec: store.mixTrimEndSec, commit: true)
+        } label: {
+            Text(L10n.tr("shared.trim.set_start"))
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.singeeSecondary)
+        .controlSize(.small)
+        .frame(minHeight: Self.minTouchTarget)
+        .contentShape(Rectangle())
+
+        let setEndButton = Button {
+            let newEnd = max(displayedTime, min(total, store.mixTrimStartSec + 0.25))
+            store.updateTrimRange(startSec: store.mixTrimStartSec, endSec: newEnd, commit: true)
+        } label: {
+            Text(L10n.tr("shared.trim.set_end"))
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.singeeSecondary)
+        .controlSize(.small)
+        .frame(minHeight: Self.minTouchTarget)
+        .contentShape(Rectangle())
+
+        let previewButton = Button {
+            store.previewTrimRange()
+        } label: {
+            Text(L10n.tr("shared.trim.preview"))
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.singeeSecondary)
+        .controlSize(.small)
+        .frame(minHeight: Self.minTouchTarget)
+        .contentShape(Rectangle())
+
+        let resetButton = Button {
+            store.resetTrimRange()
+        } label: {
+            Text(L10n.tr("action.reset"))
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.singeeSecondary)
+        .controlSize(.small)
+        .frame(minHeight: Self.minTouchTarget)
+        .contentShape(Rectangle())
+        .disabled(!store.hasActiveTrim)
 
         return VStack(spacing: SingeeSpacing.s) {
             HStack(spacing: SingeeSpacing.xs) {
@@ -232,56 +311,40 @@ struct IOSPlaybackStageSection: View {
                     .foregroundStyle(SingeeColor.warningText)
             }
 
-            HStack(spacing: SingeeSpacing.s) {
-                Button {
-                    let newStart = min(displayedTime, max(0, effectiveEnd - 0.25))
-                    store.updateTrimRange(startSec: newStart, endSec: store.mixTrimEndSec, commit: true)
-                } label: {
-                    Text(L10n.tr("shared.trim.set_start"))
-                        .singeeTextStyle(.captionEmphasized)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        .frame(maxWidth: .infinity, minHeight: 44)
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(spacing: SingeeSpacing.s) {
+                    HStack(spacing: SingeeSpacing.s) {
+                        setStartButton
+                        setEndButton
+                    }
+                    HStack(spacing: SingeeSpacing.s) {
+                        previewButton
+                        resetButton
+                    }
                 }
-                .buttonStyle(.bordered)
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: SingeeSpacing.s) {
+                        setStartButton
+                        setEndButton
+                        previewButton
+                        resetButton
+                    }
 
-                Button {
-                    let newEnd = max(displayedTime, min(total, store.mixTrimStartSec + 0.25))
-                    store.updateTrimRange(startSec: store.mixTrimStartSec, endSec: newEnd, commit: true)
-                } label: {
-                    Text(L10n.tr("shared.trim.set_end"))
-                        .singeeTextStyle(.captionEmphasized)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        .frame(maxWidth: .infinity, minHeight: 44)
+                    VStack(spacing: SingeeSpacing.s) {
+                        HStack(spacing: SingeeSpacing.s) {
+                            setStartButton
+                            setEndButton
+                        }
+                        HStack(spacing: SingeeSpacing.s) {
+                            previewButton
+                            resetButton
+                        }
+                    }
                 }
-                .buttonStyle(.bordered)
-
-                Button {
-                    store.previewTrimRange()
-                } label: {
-                    Text(L10n.tr("shared.trim.preview"))
-                        .singeeTextStyle(.captionEmphasized)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        .frame(minHeight: 44)
-                }
-                .buttonStyle(.bordered)
-
-                Button {
-                    store.resetTrimRange()
-                } label: {
-                    Text(L10n.tr("action.reset"))
-                        .singeeTextStyle(.captionEmphasized)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        .frame(minHeight: 44)
-                }
-                .buttonStyle(.bordered)
-                .disabled(!store.hasActiveTrim)
             }
         }
-        .singeeStageSurface(.inset)
+        .singeeStageSurface(.inset, padding: SingeeSpacing.m)
     }
 
     private func activeBgmTrackURL(for project: SingeeCore.ProjectSummary) -> URL? {

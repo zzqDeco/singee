@@ -170,24 +170,6 @@
     "fr": "Lire",
     "de": "Wiedergabe"
   },
-  "mac.common.solo": {
-    "zh-Hans": "独奏",
-    "zh-Hant": "獨奏",
-    "en": "Solo",
-    "ja": "ソロ",
-    "ko": "솔로",
-    "fr": "Solo",
-    "de": "Solo"
-  },
-  "mac.common.stop": {
-    "zh-Hans": "停止",
-    "zh-Hant": "停止",
-    "en": "Stop",
-    "ja": "停止",
-    "ko": "정지",
-    "fr": "Arrêter",
-    "de": "Stopp"
-  },
   "mac.device.bluetooth_suffix": {
     "zh-Hans": "{0}（蓝牙）",
     "zh-Hant": "{0}（藍牙）",
@@ -214,6 +196,15 @@
     "ko": "기본 스피커",
     "fr": "Haut-parleur par défaut",
     "de": "Standardlautsprecher"
+  },
+  "mac.device.follow_system_fmt": {
+    "zh-Hans": "跟随系统（{0}）",
+    "zh-Hant": "跟隨系統（{0}）",
+    "en": "System Default ({0})",
+    "ja": "システムデフォルト（{0}）",
+    "ko": "시스템 기본값({0})",
+    "fr": "Par défaut du système ({0})",
+    "de": "Systemstandard ({0})"
   },
   "mac.device.speaker_suffix": {
     "zh-Hans": "{0}（外放）",
@@ -2088,31 +2079,31 @@
     "de": "Aussetzer {0}"
   },
   "mac.record.hero.monitoring_status": {
-    "zh-Hans": "试麦监听中 · 48 kHz",
-    "zh-Hant": "試麥監聽中 · 48 kHz",
-    "en": "Mic Check Active · 48 kHz",
-    "ja": "マイクテスト中 · 48 kHz",
-    "ko": "마이크 테스트 중 · 48 kHz",
-    "fr": "Test micro actif · 48 kHz",
-    "de": "Mikrofontest aktiv · 48 kHz"
+    "zh-Hans": "试麦监听中",
+    "zh-Hant": "試麥監聽中",
+    "en": "Live Mic Check",
+    "ja": "マイクテスト中",
+    "ko": "마이크 테스트 중",
+    "fr": "Test micro en cours",
+    "de": "Live-Mikrofontest"
   },
   "mac.record.hero.ready_status": {
-    "zh-Hans": "双轨 48 kHz 无损就绪",
-    "zh-Hant": "雙軌 48 kHz 無損就緒",
-    "en": "Split-Track 48 kHz Lossless Ready",
-    "ja": "2トラック 48 kHz ロスレス待機中",
-    "ko": "듀얼 트랙 48 kHz 무손실 준비됨",
-    "fr": "Prêt · Double piste 48 kHz sans perte",
-    "de": "Bereit · Zweispur 48 kHz Lossless"
+    "zh-Hans": "准备就绪",
+    "zh-Hant": "準備就緒",
+    "en": "Ready to Record",
+    "ja": "録音準備完了",
+    "ko": "녹음 준비 완료",
+    "fr": "Prêt à enregistrer",
+    "de": "Aufnahmebereit"
   },
   "mac.record.hero.recording_status": {
-    "zh-Hans": "正在录制 · 双轨 48 kHz",
-    "zh-Hant": "正在錄製 · 雙軌 48 kHz",
-    "en": "Recording · Split-Track 48 kHz",
-    "ja": "録音中 · 2トラック 48 kHz",
-    "ko": "녹음 중 · 듀얼 트랙 48 kHz",
-    "fr": "Enregistrement · Double piste 48 kHz",
-    "de": "Aufnahme läuft · Zweispur 48 kHz"
+    "zh-Hans": "正在录制",
+    "zh-Hant": "正在錄製",
+    "en": "Recording Active",
+    "ja": "録音中",
+    "ko": "녹음 중",
+    "fr": "Enregistrement actif",
+    "de": "Aufnahme aktiv"
   },
   "mac.record.latency.bluetooth": {
     "zh-Hans": "{0} ms · 蓝牙高延迟",
@@ -2167,6 +2158,24 @@
     "ko": "{0} ms · 초저지연",
     "fr": "{0} ms · Latence ultra-faible",
     "de": "{0} ms · Sehr niedrige Latenz"
+  },
+  "mac.record.menu.speaker_calibrate": {
+    "zh-Hans": "外放声学标定…",
+    "zh-Hant": "外放聲學標定…",
+    "en": "Speaker Acoustic Calibration…",
+    "ja": "スピーカー音響キャリブレーション…",
+    "ko": "스피커 음향 보정…",
+    "fr": "Calibration acoustique des haut-parleurs…",
+    "de": "Lautsprecher-Akustikkalibrierung…"
+  },
+  "mac.record.menu.speaker_calibrated": {
+    "zh-Hans": "外放声学标定（已标定）…",
+    "zh-Hant": "外放聲學標定（已標定）…",
+    "en": "Speaker Calibration (Active)…",
+    "ja": "スピーカー音響キャリブレーション（設定済み）…",
+    "ko": "스피커 음향 보정(적용됨)…",
+    "fr": "Calibration des haut-parleurs (active)…",
+    "de": "Lautsprecherkalibrierung (aktiv)…"
   },
   "mac.record.mode_picker": {
     "zh-Hans": "伴奏模式",
@@ -2500,6 +2509,15 @@
     "ko": "저장 중…",
     "fr": "Enregistrement…",
     "de": "Wird gesichert…"
+  },
+  "mac.record.transport.speaker_mute_hint": {
+    "zh-Hans": "外放防啸叫已关耳返",
+    "zh-Hant": "外放防嘯叫已關耳返",
+    "en": "Off on speakers",
+    "ja": "スピーカー時は耳返しオフ",
+    "ko": "스피커 사용 시 모니터 꺼짐",
+    "fr": "Désactivé sur haut-parleurs",
+    "de": "Bei Lautsprechern aus"
   },
   "mac.record.transport.start_recording": {
     "zh-Hans": "开始录制",

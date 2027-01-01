@@ -118,7 +118,7 @@ final class SingeeIOSScreenshotMatrixTests: XCTestCase {
             try? fm.removeItem(at: workDir)
         }
 
-        let primaryTake = try SingeePreviewFixtures.makeSyntheticTake(
+        let basePrimaryTake = try SingeePreviewFixtures.makeSyntheticTake(
             in: projectsDir,
             projectId: SingeePreviewFixtures.primaryProjectID,
             createdAt: SingeePreviewFixtures.primaryCreatedAt,
@@ -126,6 +126,46 @@ final class SingeeIOSScreenshotMatrixTests: XCTestCase {
             mode: .replaykitBroadcast,
             durationSeconds: 2.0,
             alignmentOffsetMs: -18.0
+        )
+        var warmFolkCfg = SingeeCore.presetDefaultVocalPolishConfig(preset: .warmFolk)
+        warmFolkCfg.enabled = true
+        let primaryBundleURL = URL(fileURLWithPath: basePrimaryTake.bundlePath, isDirectory: true)
+        let renderCacheURL = primaryBundleURL.appendingPathComponent("render_cache", isDirectory: true)
+        try fm.createDirectory(at: renderCacheURL, withIntermediateDirectories: true)
+        let rawVocalURL = primaryBundleURL.appendingPathComponent("vocal_raw.wav")
+        let rawBgmURL = primaryBundleURL.appendingPathComponent("bgm_raw.wav")
+        for name in ["vocal_polished.wav", "vocal_clean.wav"] {
+            let dst = renderCacheURL.appendingPathComponent(name)
+            if !fm.fileExists(atPath: dst.path) {
+                try fm.copyItem(at: rawVocalURL, to: dst)
+            }
+        }
+        let instDst = renderCacheURL.appendingPathComponent("bgm_inst.wav")
+        if !fm.fileExists(atPath: instDst.path) {
+            try fm.copyItem(at: rawBgmURL, to: instDst)
+        }
+        let primaryTake = SingeeCore.ProjectSummary(
+            projectId: basePrimaryTake.projectId,
+            bundlePath: basePrimaryTake.bundlePath,
+            createdAt: basePrimaryTake.createdAt,
+            sampleRateHz: basePrimaryTake.sampleRateHz,
+            accompanimentMode: basePrimaryTake.accompanimentMode,
+            alignmentOffsetMs: -18.0,
+            hasBgm: true,
+            vocalGainDb: 4.5,
+            bgmGainDb: -1.5,
+            vocalDurationMs: basePrimaryTake.vocalDurationMs,
+            bgmDurationMs: basePrimaryTake.bgmDurationMs,
+            originalVocalMix: 0.0,
+            useCleanVocal: true,
+            hasBgmInstrumental: true,
+            hasCleanVocal: true,
+            displayName: basePrimaryTake.displayName,
+            usePolishedVocal: true,
+            hasPolishedVocal: true,
+            polishConfig: warmFolkCfg,
+            trimStartMs: 0.0,
+            trimEndMs: nil
         )
         let secondaryTake = try SingeePreviewFixtures.makeSyntheticTake(
             in: projectsDir,
@@ -138,74 +178,132 @@ final class SingeeIOSScreenshotMatrixTests: XCTestCase {
         )
         let polishResult = SingeePreviewFixtures.makeSyntheticPolishResult(for: primaryTake)
 
-        let screens: [(name: String, title: String, makeScreen: @MainActor () -> (store: IOSSessionStore, view: AnyView))] = [
-            ("record", "Record Tab", {
+        @MainActor
+        func makeConfiguredEditorStore() -> IOSSessionStore {
+            let store = IOSSessionStore()
+            store.markBootstrappedForTesting()
+            store.previewForceSupportsCoreAI = true
+            store.projects = [primaryTake, secondaryTake]
+            store.selectedProjectID = primaryTake.projectId
+            store.projectEditorPath = [primaryTake.projectId]
+            store.playbackDuration = 2.0
+            store.mixVocalGainDb = 4.5
+            store.mixBgmGainDb = -1.5
+            store.mixAlignmentOffsetMs = -18.0
+            store.mixOriginalVocalMix = 0.0
+            store.mixUseCleanVocal = true
+            store.polishConfig = warmFolkCfg
+            store.lastPolishResults[primaryTake.projectId] = polishResult
+            store.refreshLocalizedIdleStrings()
+            return store
+        }
+
+        let screens: [(name: String, title: String, customSize: CGSize?, makeScreen: @MainActor () -> (store: IOSSessionStore, view: AnyView))] = [
+            ("record", "Record Tab (Full Shell)", nil, {
                 let store = IOSSessionStore()
+                store.markBootstrappedForTesting()
+                store.previewForceSupportsCoreAI = true
+                store.activeTab = .record
+                store.selectedMode = .replaykitBroadcast
                 store.projects = [primaryTake, secondaryTake]
                 store.selectedProjectID = primaryTake.projectId
                 store.refreshLocalizedIdleStrings()
-                return (store, AnyView(IOSRecordView(store: store)))
+                return (store, AnyView(IOSMainView(store: store)))
             }),
-            ("projects_empty", "Projects List (Empty)", {
+            ("record_file_mode", "Record Tab (Loaded Backing Track)", nil, {
                 let store = IOSSessionStore()
+                store.markBootstrappedForTesting()
+                store.previewForceSupportsCoreAI = true
+                store.activeTab = .record
+                store.selectedMode = .filePlayback
+                store.loadedFileName = "Acoustic Demo B.wav"
+                store.loadedFileDurationSec = 186.0
+                store.projects = [primaryTake, secondaryTake]
+                store.selectedProjectID = primaryTake.projectId
+                store.refreshLocalizedIdleStrings()
+                return (store, AnyView(IOSMainView(store: store)))
+            }),
+            ("projects_empty", "Projects List (Empty, Full Shell)", nil, {
+                let store = IOSSessionStore()
+                store.markBootstrappedForTesting()
+                store.previewForceSupportsCoreAI = true
+                store.activeTab = .projects
                 store.projects = []
                 store.selectedProjectID = nil
                 store.projectEditorPath = []
                 store.refreshLocalizedIdleStrings()
-                return (store, AnyView(IOSProjectsView(store: store)))
+                return (store, AnyView(IOSMainView(store: store)))
             }),
-            ("projects_list", "Projects List (Fixtures)", {
+            ("projects_list", "Projects List (Fixtures, Full Shell)", nil, {
                 let store = IOSSessionStore()
+                store.markBootstrappedForTesting()
+                store.previewForceSupportsCoreAI = true
+                store.activeTab = .projects
                 store.projects = [primaryTake, secondaryTake]
                 store.selectedProjectID = primaryTake.projectId
                 store.projectEditorPath = []
                 store.playbackDuration = 2.0
                 store.mixAlignmentOffsetMs = -18.0
                 store.refreshLocalizedIdleStrings()
+                return (store, AnyView(IOSMainView(store: store)))
+            }),
+            ("project_editor", "Project Editor (Pinned Stage + 3 Cards)", CGSize(width: 402, height: 1080), {
+                let store = makeConfiguredEditorStore()
                 return (store, AnyView(IOSProjectsView(store: store)))
             }),
-            ("project_editor", "Project Editor", {
-                let store = IOSSessionStore()
-                store.projects = [primaryTake, secondaryTake]
-                store.selectedProjectID = primaryTake.projectId
-                store.projectEditorPath = [primaryTake.projectId]
-                store.playbackDuration = 2.0
-                store.mixAlignmentOffsetMs = -18.0
-                store.lastPolishResults[primaryTake.projectId] = polishResult
-                store.refreshLocalizedIdleStrings()
-                return (store, AnyView(IOSProjectsView(store: store)))
+            ("project_editor_expanded", "Project Editor (Expanded Drawers & Trim)", CGSize(width: 402, height: 2180), {
+                let store = makeConfiguredEditorStore()
+                return (
+                    store,
+                    AnyView(
+                        NavigationStack {
+                            IOSProjectEditorScreen(
+                                store: store,
+                                project: primaryTake,
+                                isScrubbing: .constant(false),
+                                scrubDraftTime: .constant(0),
+                                isTrimMode: .constant(true),
+                                showFineTunePolish: .constant(true),
+                                showAlignmentFineTune: .constant(true),
+                                onOpenExportSheet: { _ in },
+                                onRequestRename: {},
+                                onRequestDelete: {}
+                            )
+                        }
+                    )
+                )
             }),
-            ("settings", "Settings", {
+            ("settings", "Settings (Full Shell)", nil, {
                 let store = IOSSessionStore()
+                store.markBootstrappedForTesting()
+                store.previewForceSupportsCoreAI = true
+                store.activeTab = .settings
                 store.refreshLocalizedIdleStrings()
-                return (store, AnyView(IOSSettingsView(store: store)))
+                return (store, AnyView(IOSMainView(store: store)))
             }),
-            ("export_sheet", "Export Sheet", {
-                let store = IOSSessionStore()
-                store.projects = [primaryTake, secondaryTake]
-                store.selectedProjectID = primaryTake.projectId
-                store.playbackDuration = 2.0
-                store.mixAlignmentOffsetMs = -18.0
-                store.refreshLocalizedIdleStrings()
-                return (store, AnyView(IOSExportShareSheet(store: store)))
+            ("export_sheet", "Export Sheet (Audio)", nil, {
+                let store = makeConfiguredEditorStore()
+                return (store, AnyView(IOSExportShareSheet(store: store, initialTab: .audio)))
             }),
-            ("model_pack_sheet", "Model Pack Sheet", {
+            ("vinyl_export_sheet", "Export Sheet (Spinning Vinyl Video)", nil, {
+                let store = makeConfiguredEditorStore()
+                return (store, AnyView(IOSExportShareSheet(store: store, initialTab: .vinylVideo)))
+            }),
+            ("model_pack_sheet", "Model Pack Sheet", nil, {
                 let store = IOSSessionStore()
+                store.markBootstrappedForTesting()
+                store.previewForceSupportsCoreAI = true
                 store.refreshLocalizedIdleStrings()
                 return (store, AnyView(IOSModelPackSheet(store: store)))
             }),
-            ("note_tuning_sheet", "Note Tuning Sheet", {
-                let store = IOSSessionStore()
-                store.projects = [primaryTake]
-                store.selectedProjectID = primaryTake.projectId
+            ("note_tuning_sheet", "Note Tuning Sheet", nil, {
+                let store = makeConfiguredEditorStore()
                 store.playbackDuration = 3.5
-                store.lastPolishResults[primaryTake.projectId] = polishResult
-                store.refreshLocalizedIdleStrings()
                 return (store, AnyView(IOSNoteTuningSheet(store: store)))
             }),
         ]
 
-        let viewport = CGRect(origin: .zero, size: Self.canvasSize)
+        let defaultViewport = CGRect(origin: .zero, size: Self.canvasSize)
         let window: UIWindow
         if let scene = UIApplication.shared.connectedScenes
             .compactMap({ $0 as? UIWindowScene })
@@ -213,9 +311,9 @@ final class SingeeIOSScreenshotMatrixTests: XCTestCase {
         {
             window = UIWindow(windowScene: scene)
         } else {
-            window = UIWindow(frame: viewport)
+            window = UIWindow(frame: defaultViewport)
         }
-        window.frame = viewport
+        window.frame = defaultViewport
         window.backgroundColor = .systemBackground
 
         let format = UIGraphicsImageRendererFormat()
@@ -228,6 +326,8 @@ final class SingeeIOSScreenshotMatrixTests: XCTestCase {
             var screenFiles: [String] = []
             let state = IOSMatrixState()
             let built = screen.makeScreen()
+            let viewport = CGRect(origin: .zero, size: screen.customSize ?? Self.canvasSize)
+            window.frame = viewport
 
             let host = UIHostingController(
                 rootView: IOSMatrixWrapper(state: state) {

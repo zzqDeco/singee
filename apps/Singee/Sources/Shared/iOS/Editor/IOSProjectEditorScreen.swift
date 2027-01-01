@@ -5,8 +5,9 @@ import SingeeApple
 import SingeeCore
 import SwiftUI
 
-/// Single-screen iOS project editor ordered canonically by `SingeeEditorSection` (D10):
-/// playbackStage → quickOptimize → vocal → accompaniment → export.
+/// Native iOS 27 project editor with a pinned top playback stage (scrolls cleanly at
+/// accessibility sizes), 3 grouped control cards (quickOptimize → vocal → accompaniment),
+/// and Liquid Glass navigation bar actions for Vinyl Video, Export/Share, and overflow tools.
 struct IOSProjectEditorScreen: View {
     let store: IOSSessionStore
     let project: SingeeCore.ProjectSummary
@@ -17,32 +18,64 @@ struct IOSProjectEditorScreen: View {
     @Binding var showFineTunePolish: Bool
     @Binding var showAlignmentFineTune: Bool
 
-    let onOpenExportSheet: () -> Void
+    let onOpenExportSheet: (IOSExportSheetTab) -> Void
     let onRequestRename: () -> Void
     let onRequestDelete: () -> Void
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var formattedTitle: String {
         SingeeProjectTitleFormatter.displayTitle(IOSSessionStore.projectTitle(project))
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: SingeeSpacing.l) {
-                ForEach(SingeeEditorSection.allCases) { section in
-                    sectionView(for: section)
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: SingeeSpacing.m) {
+                        playbackStageCard
+                        editorControlCards
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, SingeeSpacing.l)
+                    .padding(.top, SingeeSpacing.s)
+                    .padding(.bottom, SingeeSpacing.xl)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+            } else {
+                VStack(spacing: 0) {
+                    playbackStageCard
+                        .padding(.horizontal, SingeeSpacing.l)
+                        .padding(.top, SingeeSpacing.s)
+                        .padding(.bottom, SingeeSpacing.s)
+
+                    ScrollView {
+                        editorControlCards
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, SingeeSpacing.l)
+                            .padding(.top, SingeeSpacing.xs)
+                            .padding(.bottom, SingeeSpacing.xl)
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
                 }
             }
-            .padding(.horizontal, SingeeSpacing.l)
-            .padding(.top, SingeeSpacing.s)
-            .padding(.bottom, SingeeSpacing.xl)
         }
-        .scrollBounceBehavior(.basedOnSize)
+        .background(SingeeColor.iosGroupedCanvas)
         .navigationTitle(formattedTitle)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .tabBar)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button {
-                    onOpenExportSheet()
+                    onOpenExportSheet(.vinylVideo)
+                } label: {
+                    Image(systemName: "opticaldisc")
+                }
+                .disabled(store.isProcessing(projectID: project.projectId))
+                .accessibilityLabel(L10n.tr("editor.vinyl.title"))
+
+                Button {
+                    onOpenExportSheet(.audio)
                 } label: {
                     Image(systemName: "square.and.arrow.up")
                 }
@@ -59,26 +92,26 @@ struct IOSProjectEditorScreen: View {
         }
     }
 
-    @ViewBuilder
-    private func sectionView(for section: SingeeEditorSection) -> some View {
-        switch section {
-        case .playbackStage:
-            IOSPlaybackStageSection(
-                store: store,
-                project: project,
-                isScrubbing: $isScrubbing,
-                scrubDraftTime: $scrubDraftTime,
-                isTrimMode: $isTrimMode
-            )
-        case .quickOptimize:
+    private var playbackStageCard: some View {
+        IOSPlaybackStageSection(
+            store: store,
+            project: project,
+            isScrubbing: $isScrubbing,
+            scrubDraftTime: $scrubDraftTime,
+            isTrimMode: $isTrimMode
+        )
+    }
+
+    private var editorControlCards: some View {
+        VStack(alignment: .leading, spacing: SingeeSpacing.m) {
             IOSQuickOptimizeSection(store: store, project: project)
-        case .vocal:
+
             IOSVocalSection(
                 store: store,
                 project: project,
                 showFineTunePolish: $showFineTunePolish
             )
-        case .accompaniment:
+
             if project.hasBgm {
                 IOSAccompanimentSection(
                     store: store,
@@ -86,12 +119,6 @@ struct IOSProjectEditorScreen: View {
                     showAlignmentFineTune: $showAlignmentFineTune
                 )
             }
-        case .export:
-            IOSExportSection(
-                store: store,
-                project: project,
-                onOpenExportSheet: onOpenExportSheet
-            )
         }
     }
 

@@ -53,9 +53,9 @@ const TUBE_ENV_RELEASE_MS: f64 = 50.0;
 const TUBE_DRIVE_SMOOTH_MS: f64 = 15.0;
 const TUBE_NORM_FLOOR: f64 = 1e-4;
 const TUBE_NORM_CLAMP: f64 = 2.5;
-const TUBE_BLEND_GAIN: f64 = 0.38;
+const TUBE_BLEND_GAIN: f64 = 0.26;
 
-// Stage 2.5: 7-15.5 kHz voiced harmonic air bandwidth extension.
+// Stage 2.5: 7-15 kHz voiced harmonic air bandwidth extension.
 const AIR_MIN_SAMPLE_RATE_HZ: f64 = 24_000.0;
 const AIR_ACTIVE_PARAM_THRESH: f64 = 0.10;
 const AIR_MEAS_MID_HPF_HZ: f64 = 2_200.0;
@@ -63,9 +63,9 @@ const AIR_MEAS_MID_LPF_HZ: f64 = 5_500.0;
 const AIR_MEAS_HI_HPF_HZ: f64 = 7_500.0;
 const AIR_MEAS_HI_LPF_HZ: f64 = 14_000.0;
 const AIR_SEED_HPF_HZ: f64 = 2_600.0;
-const AIR_SEED_LPF_HZ: f64 = 6_000.0;
+const AIR_SEED_LPF_HZ: f64 = 5_600.0;
 const AIR_OUT_HPF_HZ: f64 = 7_200.0;
-const AIR_OUT_LPF_HZ: f64 = 15_500.0;
+const AIR_OUT_LPF_HZ: f64 = 15_000.0;
 const AIR_ENV_ATTACK_MS: f64 = 15.0;
 const AIR_ENV_RELEASE_MS: f64 = 45.0;
 const AIR_GATE_SMOOTH_MS: f64 = 10.0;
@@ -975,12 +975,20 @@ fn apply_vocal_rider_high_note_support(
     let att = smoothing_coeff(RIDER_ATTACK_MS, sr);
     let rel = smoothing_coeff(RIDER_RELEASE_MS, sr);
     let hop = analysis.hop_samples;
+    let inv_hop = 1.0 / hop as f64;
     let mut gain = 1.0_f64;
 
     for (n, sample) in buf.iter_mut().enumerate() {
         let k = n / hop;
         let target = if k < num_frames {
-            frame_target_gain[k]
+            let g0 = frame_target_gain[k];
+            let g1 = if k + 1 < num_frames {
+                frame_target_gain[k + 1]
+            } else {
+                1.0
+            };
+            let frac = (n % hop) as f64 * inv_hop;
+            g0 + (g1 - g0) * frac
         } else {
             1.0
         };
@@ -1004,13 +1012,15 @@ fn apply_tube_chest_harmonics(
     let mut body_lpf = Biquad::lpf(sr, TUBE_BODY_LPF_HZ.min(0.42 * sr), 0.707);
     let mut harm_hpf = Biquad::hpf(sr, TUBE_HARM_HPF_HZ, 0.707);
     let mut harm_lpf = Biquad::lpf(sr, TUBE_HARM_LPF_HZ.min(0.42 * sr), 0.707);
-    let mut aa_lpf = Biquad::lpf(2.0 * sr, (0.42 * sr).min(20_000.0), 0.707);
+    let mut aa_lpf = [Biquad::lpf(2.0 * sr, (0.38 * sr).min(16_000.0), 0.707); 2];
 
     let env_att = smoothing_coeff(TUBE_ENV_ATTACK_MS * 0.5, sr);
     let env_rel = smoothing_coeff(TUBE_ENV_RELEASE_MS * 0.5, sr);
     let drive_smooth = smoothing_coeff(TUBE_DRIVE_SMOOTH_MS, sr);
     let hop = analysis.hop_samples;
+    let inv_hop = 1.0 / hop as f64;
     let num_frames = analysis.frame_v_gate.len();
+    let norm_floor = (0.06 * analysis.p78_rms).max(TUBE_NORM_FLOOR);
 
     let mut env_sq = 0.0_f64;
     let mut prev_u = 0.0_f64;
@@ -1024,16 +1034,31 @@ fn apply_tube_chest_harmonics(
         env_sq = ec * env_sq + (1.0 - ec) * sq;
         let slow_rms = env_sq.sqrt();
 
-        let u = (body / (slow_rms + TUBE_NORM_FLOOR)).clamp(-TUBE_NORM_CLAMP, TUBE_NORM_CLAMP);
+        let u = (body / (slow_rms + norm_floor)).clamp(-TUBE_NORM_CLAMP, TUBE_NORM_CLAMP);
         let u_mid = 0.5 * (prev_u + u);
         prev_u = u;
-        let _ = aa_lpf.process(triode_shaper(u_mid));
-        let shaped = aa_lpf.process(triode_shaper(u));
+        let _ = aa_lpf
+            .iter_mut()
+            .fold(triode_shaper(u_mid), |v, f| f.process(v));
+        let shaped = aa_lpf
+            .iter_mut()
+            .fold(triode_shaper(u), |v, f| f.process(v));
         let harmonics = harm_lpf.process(harm_hpf.process(shaped * slow_rms));
 
         let k = n / hop;
         let target_drive = if k < num_frames {
-            analysis.frame_v_gate[k] * (0.20 + 0.80 * analysis.frame_reg[k]) * high_note_support
+            let d0 = analysis.frame_v_gate[k]
+                * (0.20 + 0.80 * analysis.frame_reg[k])
+                * high_note_support;
+            let d1 = if k + 1 < num_frames {
+                analysis.frame_v_gate[k + 1]
+                    * (0.20 + 0.80 * analysis.frame_reg[k + 1])
+                    * high_note_support
+            } else {
+                0.0
+            };
+            let frac = (n % hop) as f64 * inv_hop;
+            d0 + (d1 - d0) * frac
         } else {
             0.0
         };
@@ -1076,13 +1101,14 @@ fn apply_harmonic_air_extension(
 
     let mut seed_hpf = Biquad::hpf(sr, AIR_SEED_HPF_HZ, 0.707);
     let mut seed_lpf = Biquad::lpf(sr, AIR_SEED_LPF_HZ.min(0.42 * sr), 0.707);
-    let mut air_hpf = Biquad::hpf(sr, AIR_OUT_HPF_HZ, 0.707);
+    let mut air_hpf = [Biquad::hpf(sr, AIR_OUT_HPF_HZ, 0.707); 2];
     let mut air_lpf = Biquad::lpf(sr, AIR_OUT_LPF_HZ.min(0.44 * sr), 0.707);
-    let mut aa_lpf = Biquad::lpf(2.0 * sr, (0.42 * sr).min(20_000.0), 0.707);
+    let mut aa_lpf = [Biquad::lpf(2.0 * sr, (0.38 * sr).min(16_500.0), 0.707); 2];
 
     let env_att = smoothing_coeff(AIR_ENV_ATTACK_MS * 0.5, sr);
     let env_rel = smoothing_coeff(AIR_ENV_RELEASE_MS * 0.5, sr);
     let gate_smooth = smoothing_coeff(AIR_GATE_SMOOTH_MS, sr);
+    let ref_seed_floor = (0.005 * input_active_rms).max(AIR_NORM_FLOOR);
 
     let mut env_sq = 0.0_f64;
     let mut prev_u = 0.0_f64;
@@ -1096,12 +1122,18 @@ fn apply_harmonic_air_extension(
         env_sq = ec * env_sq + (1.0 - ec) * sq;
         let slow_rms = env_sq.sqrt();
 
-        let u = (seed / (slow_rms + AIR_NORM_FLOOR)).clamp(-AIR_NORM_CLAMP, AIR_NORM_CLAMP);
+        let u = (seed / (slow_rms + ref_seed_floor)).clamp(-AIR_NORM_CLAMP, AIR_NORM_CLAMP);
         let u_mid = 0.5 * (prev_u + u);
         prev_u = u;
-        let _ = aa_lpf.process(air_exciter(u_mid));
-        let shaped = aa_lpf.process(air_exciter(u));
-        let air = air_lpf.process(air_hpf.process(shaped * slow_rms));
+        let _ = aa_lpf
+            .iter_mut()
+            .fold(air_exciter(u_mid), |v, f| f.process(v));
+        let shaped = aa_lpf
+            .iter_mut()
+            .fold(air_exciter(u), |v, f| f.process(v));
+        let level_gate = slow_rms / (slow_rms + 0.5 * ref_seed_floor);
+        let raw_air = shaped * slow_rms * level_gate;
+        let air = air_lpf.process(air_hpf.iter_mut().fold(raw_air, |v, f| f.process(v)));
 
         let target_gate = sample_air_gate(telemetry, n);
         air_gate = gate_smooth * air_gate + (1.0 - gate_smooth) * target_gate;
@@ -1163,8 +1195,10 @@ fn measure_air_need(buf: &[f64], sr: f64, input_active_rms: f64) -> f64 {
 
 #[inline]
 fn air_exciter(u: f64) -> f64 {
-    let d = (2.2 * u).clamp(-3.0, 3.0);
-    0.55 * d.abs() + 0.45 * (d.tanh() - 0.35 * d)
+    let s = (1.75 * u).clamp(-3.0, 3.0).tanh();
+    let s2 = s * s;
+    let s3 = s2 * s;
+    1.85 * s2 + 3.00 * s3
 }
 
 fn measure_active_tilt_deficit_db(
@@ -1865,20 +1899,31 @@ fn sanitize_pos_f64(value: f32) -> f64 {
 }
 
 #[inline]
+fn sample_telemetry_linear(values: &[f32], hop: usize, sample_idx: usize) -> Option<f64> {
+    if hop == 0 || values.is_empty() {
+        return None;
+    }
+    let k = sample_idx / hop;
+    if k >= values.len() {
+        return Some(0.0);
+    }
+    let v0 = sanitize_unit_f64(values[k]);
+    let v1 = if k + 1 < values.len() {
+        sanitize_unit_f64(values[k + 1])
+    } else {
+        0.0
+    };
+    let frac = (sample_idx % hop) as f64 / hop as f64;
+    Some(v0 + (v1 - v0) * frac)
+}
+
+#[inline]
 fn sample_voiced_conf(
     telemetry: Option<&VocalPitchTelemetry<'_>>,
     sample_idx: usize,
 ) -> Option<f64> {
     let t = telemetry?;
-    if t.hop_samples == 0 || t.frame_voiced_conf.is_empty() {
-        return None;
-    }
-    let k = sample_idx / t.hop_samples;
-    if k < t.frame_voiced_conf.len() {
-        Some(sanitize_unit_f64(t.frame_voiced_conf[k]))
-    } else {
-        Some(0.0)
-    }
+    sample_telemetry_linear(t.frame_voiced_conf, t.hop_samples, sample_idx)
 }
 
 #[inline]
@@ -1886,14 +1931,12 @@ fn sample_air_gate(telemetry: Option<&VocalPitchTelemetry<'_>>, sample_idx: usiz
     let Some(t) = telemetry else {
         return 1.0;
     };
-    if t.hop_samples == 0 || t.frame_sibilant_prob.is_empty() {
+    if t.hop_samples == 0 {
         return 1.0;
     }
-    let k = sample_idx / t.hop_samples;
-    let sib = if k < t.frame_sibilant_prob.len() {
-        sanitize_unit_f64(t.frame_sibilant_prob[k])
-    } else {
-        0.0
-    };
-    (1.0 - sib).clamp(0.0, 1.0)
+    let v_gate = sample_telemetry_linear(t.frame_voiced_conf, t.hop_samples, sample_idx)
+        .map_or(1.0, |conf| ((conf - 0.35) / 0.25).clamp(0.0, 1.0));
+    let s_gate = sample_telemetry_linear(t.frame_sibilant_prob, t.hop_samples, sample_idx)
+        .map_or(1.0, |sib| (1.0 - sib).clamp(0.0, 1.0));
+    v_gate * s_gate * s_gate
 }

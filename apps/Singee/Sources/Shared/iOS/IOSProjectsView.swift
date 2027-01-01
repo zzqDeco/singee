@@ -17,6 +17,7 @@ struct IOSProjectsView: View {
     @State private var showFineTunePolish = false
     @State private var showAlignmentFineTune = false
     @State private var showExportSheet = false
+    @State private var exportSheetInitialTab: IOSExportSheetTab = .audio
     @State private var pendingRenameProject: SingeeCore.ProjectSummary?
     @State private var renameDraft = ""
     @State private var pendingDeleteProject: SingeeCore.ProjectSummary?
@@ -81,7 +82,10 @@ struct IOSProjectsView: View {
                         isTrimMode: $isTrimMode,
                         showFineTunePolish: $showFineTunePolish,
                         showAlignmentFineTune: $showAlignmentFineTune,
-                        onOpenExportSheet: { showExportSheet = true },
+                        onOpenExportSheet: { tab in
+                            exportSheetInitialTab = tab
+                            showExportSheet = true
+                        },
                         onRequestRename: {
                             renameDraft = IOSSessionStore.projectTitle(project)
                             pendingRenameProject = project
@@ -119,8 +123,8 @@ struct IOSProjectsView: View {
                 }
             }
             .sheet(isPresented: $showExportSheet) {
-                IOSExportShareSheet(store: store)
-                    .id(store.selectedProjectID ?? "none")
+                IOSExportShareSheet(store: store, initialTab: exportSheetInitialTab)
+                    .id("\(store.selectedProjectID ?? "none")-\(exportSheetInitialTab.rawValue)")
             }
             .alert(
                 L10n.tr("editor.project.rename_title"),
@@ -178,7 +182,6 @@ struct IOSProjectsView: View {
                 store.selectTab(.record)
             }
             .buttonStyle(.singeePrimary)
-            .frame(minHeight: 44)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

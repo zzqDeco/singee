@@ -33,68 +33,74 @@ struct IOSProjectRow: View {
 
     var body: some View {
         Button(action: onOpen) {
-            VStack(alignment: .leading, spacing: SingeeSpacing.xs) {
-                if dynamicTypeSize.isAccessibilitySize {
-                    HStack(alignment: .top, spacing: SingeeSpacing.s) {
-                        Text(displayTitle)
-                            .singeeTextStyle(.bodyEmphasized)
-                            .foregroundStyle(.primary)
-                            .lineLimit(2)
-                            .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: SingeeSpacing.m) {
+                if !dynamicTypeSize.isAccessibilitySize {
+                    leadingArtworkBadge
+                }
 
-                        Spacer(minLength: SingeeSpacing.xs)
+                VStack(alignment: .leading, spacing: SingeeSpacing.xs) {
+                    if dynamicTypeSize.isAccessibilitySize {
+                        HStack(alignment: .top, spacing: SingeeSpacing.s) {
+                            Text(displayTitle)
+                                .singeeTextStyle(.bodyEmphasized)
+                                .foregroundStyle(.primary)
+                                .lineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
 
-                        Image(systemName: "chevron.right")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.tertiary)
-                            .accessibilityHidden(true)
-                    }
+                            Spacer(minLength: SingeeSpacing.xs)
 
-                    Text("\(durationText) · \(IOSSessionStore.formatCreatedAt(project.createdAt)) · \(project.accompanimentMode.iosShortLabel)")
-                        .singeeTextStyle(.caption)
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
+                            Image(systemName: "chevron.right")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.tertiary)
+                                .accessibilityHidden(true)
+                        }
 
-                    if isBusy {
-                        ProgressView()
-                            .controlSize(.mini)
-                    } else if let badge = statusBadge {
-                        SingeeStatusBadge(badge.title, kind: badge.kind, systemImage: badge.symbol)
-                    }
-                } else {
-                    HStack(spacing: SingeeSpacing.s) {
-                        Text(displayTitle)
-                            .singeeTextStyle(.bodyEmphasized)
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
-
-                        Spacer(minLength: SingeeSpacing.s)
-
-                        Text(durationText)
-                            .singeeTextStyle(.footnote)
+                        Text("\(durationText) · \(IOSSessionStore.formatCreatedAt(project.createdAt)) · \(project.accompanimentMode.iosShortLabel)")
+                            .singeeTextStyle(.caption)
                             .monospacedDigit()
                             .foregroundStyle(.secondary)
-
-                        Image(systemName: "chevron.right")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.tertiary)
-                            .accessibilityHidden(true)
-                    }
-
-                    HStack(spacing: SingeeSpacing.s) {
-                        Text("\(IOSSessionStore.formatCreatedAt(project.createdAt)) · \(project.accompanimentMode.iosShortLabel)")
-                            .singeeTextStyle(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-
-                        Spacer(minLength: SingeeSpacing.xs)
+                            .lineLimit(2)
 
                         if isBusy {
                             ProgressView()
                                 .controlSize(.mini)
                         } else if let badge = statusBadge {
                             SingeeStatusBadge(badge.title, kind: badge.kind, systemImage: badge.symbol)
+                        }
+                    } else {
+                        HStack(spacing: SingeeSpacing.s) {
+                            Text(displayTitle)
+                                .singeeTextStyle(.bodyEmphasized)
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+
+                            Spacer(minLength: SingeeSpacing.s)
+
+                            Text(durationText)
+                                .singeeTextStyle(.footnote)
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+
+                            Image(systemName: "chevron.right")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.tertiary)
+                                .accessibilityHidden(true)
+                        }
+
+                        HStack(spacing: SingeeSpacing.s) {
+                            Text("\(IOSSessionStore.formatCreatedAt(project.createdAt)) · \(project.accompanimentMode.iosShortLabel)")
+                                .singeeTextStyle(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+
+                            Spacer(minLength: SingeeSpacing.xs)
+
+                            if isBusy {
+                                ProgressView()
+                                    .controlSize(.mini)
+                            } else if let badge = statusBadge {
+                                SingeeStatusBadge(badge.title, kind: badge.kind, systemImage: badge.symbol)
+                            }
                         }
                     }
                 }
@@ -104,6 +110,20 @@ struct IOSProjectRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+
+    private var leadingArtworkBadge: some View {
+        let accent: Color = statusBadge != nil ? SingeeColor.brand : .secondary
+        let shape = RoundedRectangle(cornerRadius: SingeeRadius.medium, style: .continuous)
+        return ZStack {
+            shape
+                .fill(accent.opacity(SingeeOpacity.subtle))
+                .frame(width: SingeeSpacing.xxl + SingeeSpacing.xs, height: SingeeSpacing.xxl + SingeeSpacing.xs)
+            Image(systemName: project.hasBgm ? "waveform" : "mic.fill")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(accent)
+        }
+        .accessibilityHidden(true)
     }
 }
 #endif

@@ -642,10 +642,20 @@ public final class MacAudioEngine: @unchecked Sendable {
     private var monitorEnabledRequested = false
     private var feedbackFallbackScheduled = false
 
+    private struct ObservedDeviceListener: Equatable {
+        let deviceID: AudioObjectID
+        let selector: AudioObjectPropertySelector
+        let scope: AudioObjectPropertyScope
+    }
+
     private let deviceListenerQueue = DispatchQueue(label: "dev.singee.mac.audio.device-listener", qos: .utility)
     private var deviceListChangeHandler: (@Sendable () -> Void)?
     private var halListenerBlock: AudioObjectPropertyListenerBlock?
+    private var halDeviceListenerBlock: AudioObjectPropertyListenerBlock?
     private var halListenersRegistered = false
+    private var registeredDeviceListeners: [ObservedDeviceListener] = []
+    private var pendingNotifyWorkItem: DispatchWorkItem?
+    private var pendingSettleWorkItem: DispatchWorkItem?
 
     public init() {
         _ = singeeRegisterTapExitCleanup
@@ -719,29 +729,42 @@ public final class MacAudioEngine: @unchecked Sendable {
         MacAudioHardware.listDevices(scope: kAudioObjectPropertyScopeOutput)
     }
 
+    public func defaultInputDeviceID() -> AudioObjectID? {
+        MacAudioHardware.defaultInputDeviceID()
+    }
+
+    public func defaultOutputDeviceID() -> AudioObjectID? {
+        MacAudioHardware.defaultOutputDeviceID()
+    }
+
     public func listRunningAudioApps() -> [RunningAudioAppInfo] {
         MacAudioHardware.listRunningAudioApps()
     }
 
-    /// Registers a callback invoked on a background queue when macOS audio devices
-    /// or default input/output routes change (e.g., connecting AirPods / headphones).
+    /// Registers a callback invoked on a background queue when macOS audio devices,
+    /// default input/output routes, headphone jack data sources, sample rates, or
+    /// running audio apps change.
     public func setDeviceListChangeHandler(_ handler: (@Sendable () -> Void)?) {
         stateLock.lock()
         deviceListChangeHandler = handler
         let shouldRegister = handler != nil && !halListenersRegistered
         let shouldUnregister = handler == nil && halListenersRegistered
-        let existingBlock = halListenerBlock
+        let existingSystemBlock = halListenerBlock
+        let existingDeviceBlock = halDeviceListenerBlock
+        let existingDeviceListeners: [ObservedDeviceListener] = shouldUnregister ? registeredDeviceListeners : []
+
         if shouldRegister {
-            let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
-                guard let self else { return }
-                self.stateLock.lock()
-                let cb = self.deviceListChangeHandler
-                self.stateLock.unlock()
-                cb?()
+            let systemBlock: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+                self?.handleCoreAudioRouteNotification(refreshPerDeviceListeners: true)
             }
-            halListenerBlock = block
+            let perDeviceBlock: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+                self?.handleCoreAudioRouteNotification(refreshPerDeviceListeners: false)
+            }
+            halListenerBlock = systemBlock
+            halDeviceListenerBlock = perDeviceBlock
             halListenersRegistered = true
             stateLock.unlock()
+
             for selector in Self.halDeviceChangeSelectors {
                 var address = AudioObjectPropertyAddress(
                     mSelector: selector,
@@ -752,16 +775,29 @@ public final class MacAudioEngine: @unchecked Sendable {
                     AudioObjectID(kAudioObjectSystemObject),
                     &address,
                     deviceListenerQueue,
-                    block
+                    systemBlock
                 )
+            }
+            deviceListenerQueue.async { [weak self] in
+                self?.syncObservedDeviceListeners()
             }
             return
         }
+
         if shouldUnregister {
             halListenerBlock = nil
+            halDeviceListenerBlock = nil
             halListenersRegistered = false
+            registeredDeviceListeners.removeAll()
+            let notifyItem = pendingNotifyWorkItem
+            let settleItem = pendingSettleWorkItem
+            pendingNotifyWorkItem = nil
+            pendingSettleWorkItem = nil
             stateLock.unlock()
-            if let existingBlock {
+
+            notifyItem?.cancel()
+            settleItem?.cancel()
+            if let existingSystemBlock {
                 for selector in Self.halDeviceChangeSelectors {
                     var address = AudioObjectPropertyAddress(
                         mSelector: selector,
@@ -772,9 +808,160 @@ public final class MacAudioEngine: @unchecked Sendable {
                         AudioObjectID(kAudioObjectSystemObject),
                         &address,
                         deviceListenerQueue,
-                        existingBlock
+                        existingSystemBlock
                     )
                 }
+            }
+            if let existingDeviceBlock {
+                for entry in existingDeviceListeners {
+                    var address = AudioObjectPropertyAddress(
+                        mSelector: entry.selector,
+                        mScope: entry.scope,
+                        mElement: kAudioObjectPropertyElementMain
+                    )
+                    _ = AudioObjectRemovePropertyListenerBlock(
+                        entry.deviceID,
+                        &address,
+                        deviceListenerQueue,
+                        existingDeviceBlock
+                    )
+                }
+            }
+            return
+        }
+
+        stateLock.unlock()
+    }
+
+    private func handleCoreAudioRouteNotification(refreshPerDeviceListeners: Bool) {
+        if refreshPerDeviceListeners {
+            syncObservedDeviceListeners()
+        }
+
+        let primary = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.stateLock.lock()
+            let cb = self.deviceListChangeHandler
+            self.stateLock.unlock()
+            cb?()
+        }
+        let settle = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.syncObservedDeviceListeners()
+            self.stateLock.lock()
+            let cb = self.deviceListChangeHandler
+            self.stateLock.unlock()
+            cb?()
+        }
+
+        stateLock.lock()
+        guard halListenersRegistered, deviceListChangeHandler != nil else {
+            stateLock.unlock()
+            return
+        }
+        let oldPrimary = pendingNotifyWorkItem
+        let oldSettle = pendingSettleWorkItem
+        pendingNotifyWorkItem = primary
+        pendingSettleWorkItem = settle
+        stateLock.unlock()
+
+        oldPrimary?.cancel()
+        oldSettle?.cancel()
+        deviceListenerQueue.asyncAfter(deadline: .now() + .milliseconds(40), execute: primary)
+        deviceListenerQueue.asyncAfter(deadline: .now() + .milliseconds(220), execute: settle)
+    }
+
+    private func syncObservedDeviceListeners() {
+        stateLock.lock()
+        guard halListenersRegistered, let deviceBlock = halDeviceListenerBlock else {
+            stateLock.unlock()
+            return
+        }
+        let targetIDs = Set([
+            selectedInputID,
+            selectedOutputID,
+            activeInputID,
+            activeOutputID,
+            MacAudioHardware.defaultInputDeviceID(),
+            MacAudioHardware.defaultOutputDeviceID(),
+        ].compactMap { $0 }.filter { $0 != AudioObjectID(kAudioObjectUnknown) })
+        let previous = registeredDeviceListeners
+        stateLock.unlock()
+
+        var desired: [ObservedDeviceListener] = []
+        for deviceID in targetIDs.sorted() {
+            for spec in Self.halPerDevicePropertySpecs {
+                var address = AudioObjectPropertyAddress(
+                    mSelector: spec.selector,
+                    mScope: spec.scope,
+                    mElement: kAudioObjectPropertyElementMain
+                )
+                if AudioObjectHasProperty(deviceID, &address) {
+                    desired.append(
+                        ObservedDeviceListener(
+                            deviceID: deviceID,
+                            selector: spec.selector,
+                            scope: spec.scope
+                        )
+                    )
+                }
+            }
+        }
+
+        let toRemove = previous.filter { !desired.contains($0) }
+        let toAdd = desired.filter { !previous.contains($0) }
+
+        for entry in toRemove {
+            var address = AudioObjectPropertyAddress(
+                mSelector: entry.selector,
+                mScope: entry.scope,
+                mElement: kAudioObjectPropertyElementMain
+            )
+            _ = AudioObjectRemovePropertyListenerBlock(
+                entry.deviceID,
+                &address,
+                deviceListenerQueue,
+                deviceBlock
+            )
+        }
+
+        var actuallyAdded: [ObservedDeviceListener] = []
+        for entry in toAdd {
+            var address = AudioObjectPropertyAddress(
+                mSelector: entry.selector,
+                mScope: entry.scope,
+                mElement: kAudioObjectPropertyElementMain
+            )
+            let status = AudioObjectAddPropertyListenerBlock(
+                entry.deviceID,
+                &address,
+                deviceListenerQueue,
+                deviceBlock
+            )
+            if status == noErr {
+                actuallyAdded.append(entry)
+            }
+        }
+
+        stateLock.lock()
+        if halListenersRegistered, halDeviceListenerBlock != nil {
+            let kept = previous.filter { desired.contains($0) }
+            registeredDeviceListeners = kept + actuallyAdded
+        } else {
+            stateLock.unlock()
+            // Handler was cleared while we were adding listeners; unregister newly added blocks immediately.
+            for entry in actuallyAdded {
+                var address = AudioObjectPropertyAddress(
+                    mSelector: entry.selector,
+                    mScope: entry.scope,
+                    mElement: kAudioObjectPropertyElementMain
+                )
+                _ = AudioObjectRemovePropertyListenerBlock(
+                    entry.deviceID,
+                    &address,
+                    deviceListenerQueue,
+                    deviceBlock
+                )
             }
             return
         }
@@ -785,6 +972,17 @@ public final class MacAudioEngine: @unchecked Sendable {
         kAudioHardwarePropertyDevices,
         kAudioHardwarePropertyDefaultInputDevice,
         kAudioHardwarePropertyDefaultOutputDevice,
+        kAudioHardwarePropertyProcessObjectList,
+    ]
+
+    private static let halPerDevicePropertySpecs: [(selector: AudioObjectPropertySelector, scope: AudioObjectPropertyScope)] = [
+        (kAudioDevicePropertyDataSource, kAudioObjectPropertyScopeOutput),
+        (kAudioDevicePropertyDataSource, kAudioObjectPropertyScopeInput),
+        (kAudioObjectPropertyName, kAudioObjectPropertyScopeGlobal),
+        (kAudioDevicePropertyNominalSampleRate, kAudioObjectPropertyScopeGlobal),
+        (kAudioDevicePropertyBufferFrameSize, kAudioObjectPropertyScopeOutput),
+        (kAudioDevicePropertyBufferFrameSize, kAudioObjectPropertyScopeInput),
+        (kAudioDevicePropertyDeviceIsAlive, kAudioObjectPropertyScopeGlobal),
     ]
 
     public func healthSnapshot() -> HardwareHealthSnapshot {
@@ -805,18 +1003,31 @@ public final class MacAudioEngine: @unchecked Sendable {
         outputID: AudioObjectID?
     ) throws(MacAudioEngineError) {
         stateLock.lock()
-        defer { stateLock.unlock() }
         guard !isRecording else {
+            stateLock.unlock()
             throw .modeLockedWhileRecording
         }
         selectedInputID = inputID
         selectedOutputID = outputID
 
-        if isMonitoring {
-            stopMonitoringLocked()
-            try startMonitoringLocked()
-        } else {
-            applyMonitorEnableGuardLocked()
+        do {
+            if isMonitoring {
+                stopMonitoringLocked()
+                try startMonitoringLocked()
+            } else {
+                applyMonitorEnableGuardLocked()
+            }
+        } catch {
+            stateLock.unlock()
+            throw error
+        }
+        let shouldSyncListeners = halListenersRegistered
+        stateLock.unlock()
+
+        if shouldSyncListeners {
+            deviceListenerQueue.async { [weak self] in
+                self?.syncObservedDeviceListeners()
+            }
         }
     }
 

@@ -161,6 +161,10 @@ final class IOSSessionStore {
     @ObservationIgnored private var loadedLocalWavURL: URL?
     @ObservationIgnored private var pendingAIAction: IOSPendingAIAction?
     @ObservationIgnored private var hasBootstrapped = false
+    @ObservationIgnored private var disableAutoBootstrapForTesting = false
+    #if DEBUG
+    var previewForceSupportsCoreAI = false
+    #endif
     private var isTransitioningAudio = false
     @ObservationIgnored private var healthPollCounter = 0
     @ObservationIgnored private var pendingStartRecordingAfterBroadcast = false
@@ -398,7 +402,10 @@ final class IOSSessionStore {
     }
 
     var supportsCoreAI: Bool {
-        coreSupportsCoreAI && AppleMLCapabilities.current.supportsCoreAI
+        #if DEBUG
+        if previewForceSupportsCoreAI { return true }
+        #endif
+        return coreSupportsCoreAI && AppleMLCapabilities.current.supportsCoreAI
     }
 
     var isSeparatingStem: Bool {
@@ -595,8 +602,35 @@ final class IOSSessionStore {
 
     // MARK: - Lifecycle & Pre-Staged Model Scan
 
+    func markBootstrappedForTesting() {
+        disableAutoBootstrapForTesting = true
+        hasBootstrapped = true
+    }
+
+    static func localizedOutputRouteName(
+        for health: IOSRouteHealthSnapshot,
+        detailedBuiltIn: Bool = false
+    ) -> String {
+        let trimmed = health.outputName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lower = trimmed.lowercased()
+        switch health.routeKind {
+        case .builtInSpeaker:
+            return L10n.tr(detailedBuiltIn ? "ios.route.builtin_speaker" : "ios.route.speaker")
+        case .wiredHeadphones:
+            if trimmed.isEmpty || lower == "headphones" || lower == "wired headphones" || lower == "headset" {
+                return L10n.tr("ios.route.wired_headphones")
+            }
+            return trimmed
+        case .bluetooth:
+            if trimmed.isEmpty || lower == "bluetooth" || lower == "bluetooth headphones" {
+                return L10n.tr("ios.route.bluetooth_headphones")
+            }
+            return trimmed
+        }
+    }
+
     func bootstrap() async {
-        guard !hasBootstrapped else { return }
+        guard !hasBootstrapped && !disableAutoBootstrapForTesting else { return }
         hasBootstrapped = true
         ensureStorageDirectoriesExist()
         wireEngineCallbacks()

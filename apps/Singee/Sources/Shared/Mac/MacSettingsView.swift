@@ -228,30 +228,31 @@ struct MacSettingsView: View {
             }
 
             Section {
-                LabeledContent(L10n.tr("mac.settings.audio.input_mic")) {
-                    HStack(spacing: SingeeSpacing.s) {
-                        Text(activeInputDeviceName)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                        Button {
-                            store.refreshDevices()
-                            store.refreshRunningApps()
-                        } label: {
-                            Image(systemName: "arrow.clockwise")
-                                .singeeTextStyle(.caption)
+                Picker(L10n.tr("mac.settings.audio.input_mic"), selection: inputDeviceBinding) {
+                    Text(L10n.fmt("mac.device.follow_system_fmt", store.systemDefaultInputDeviceName))
+                        .tag(Optional<AudioObjectID>.none)
+                    if !store.inputDevices.isEmpty {
+                        Divider()
+                        ForEach(store.inputDevices, id: \.self) { device in
+                            Text(deviceLabel(device)).tag(Optional(device.id))
                         }
-                        .buttonStyle(.borderless)
-                        .help(L10n.tr("mac.settings.audio.refresh_devices"))
-                        .accessibilityLabel(L10n.tr("mac.settings.audio.refresh_devices"))
-                        .disabled(store.isRecording)
                     }
                 }
+                .disabled(store.isRecording)
+                .accessibilityIdentifier("picker-settings-input-device")
 
-                LabeledContent(L10n.tr("mac.settings.audio.monitor_output")) {
-                    Text(activeOutputDeviceName)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                Picker(L10n.tr("mac.settings.audio.monitor_output"), selection: outputDeviceBinding) {
+                    Text(L10n.fmt("mac.device.follow_system_fmt", store.systemDefaultOutputDeviceName))
+                        .tag(Optional<AudioObjectID>.none)
+                    if !store.outputDevices.isEmpty {
+                        Divider()
+                        ForEach(store.outputDevices, id: \.self) { device in
+                            Text(deviceLabel(device)).tag(Optional(device.id))
+                        }
+                    }
                 }
+                .disabled(store.isRecording)
+                .accessibilityIdentifier("picker-settings-output-device")
 
                 HStack(alignment: .center, spacing: SingeeSpacing.m) {
                     VStack(alignment: .leading, spacing: SingeeSpacing.xs) {
@@ -394,18 +395,18 @@ struct MacSettingsView: View {
 
     // MARK: - Helpers & Bindings
 
-    private var activeInputDeviceName: String {
-        if let selected = store.inputDevices.first(where: { $0.id == store.selectedInputID }) {
-            return deviceLabel(selected)
-        }
-        return L10n.tr("mac.settings.audio.no_mic")
+    private var inputDeviceBinding: Binding<AudioObjectID?> {
+        Binding(
+            get: { store.followsSystemDefaultInput ? nil : store.selectedInputID },
+            set: { store.selectInputDevice($0) }
+        )
     }
 
-    private var activeOutputDeviceName: String {
-        if let selected = store.outputDevices.first(where: { $0.id == store.selectedOutputID }) {
-            return deviceLabel(selected)
-        }
-        return L10n.tr("mac.settings.audio.no_output")
+    private var outputDeviceBinding: Binding<AudioObjectID?> {
+        Binding(
+            get: { store.followsSystemDefaultOutput ? nil : store.selectedOutputID },
+            set: { store.selectOutputDevice($0) }
+        )
     }
 
     private func deviceLabel(_ device: AudioDeviceInfo) -> String {

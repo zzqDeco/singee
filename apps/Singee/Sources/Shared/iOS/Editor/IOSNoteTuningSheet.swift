@@ -13,6 +13,7 @@ struct IOSNoteTuningSheet: View {
     let store: IOSSessionStore
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @AppStorage(SingeeAppearanceMode.storageKey)
@@ -48,11 +49,13 @@ struct IOSNoteTuningSheet: View {
                         .padding(.top, SingeeSpacing.s)
                     }
                     summaryHeader
-                    Divider()
+                    Rectangle()
+                        .fill(SingeeColor.iosSeparator.opacity(0.28))
+                        .frame(height: 0.5)
                     noteCapsulesArea
-                    Divider()
                     bottomControlBar
                 }
+                .background(SingeeColor.iosGroupedCanvas)
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {
                         HStack(spacing: SingeeSpacing.s) {
@@ -135,7 +138,7 @@ struct IOSNoteTuningSheet: View {
                     .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(SingeeColor.stageCanvas)
+            .background(SingeeColor.iosGroupedCanvas)
         } else if notes.isEmpty {
             SingeeEmptyState(
                 L10n.tr("ios.notes.empty_title"),
@@ -143,7 +146,7 @@ struct IOSNoteTuningSheet: View {
                 description: L10n.tr("ios.notes.empty_description")
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(SingeeColor.stageCanvas)
+            .background(SingeeColor.iosGroupedCanvas)
         } else {
             let targetValues = notes.map { Double(liveEffectiveTargetMidi(for: $0)) }
             let referenceValues = notes.compactMap { validReferenceMidi(for: $0).map(Double.init) }
@@ -161,8 +164,8 @@ struct IOSNoteTuningSheet: View {
                         ForEach(0..<5, id: \.self) { index in
                             if index > 0 {
                                 Rectangle()
-                                    .fill(SingeeColor.stageDivider)
-                                    .frame(height: 1)
+                                    .fill(SingeeColor.iosSeparator.opacity(0.28))
+                                    .frame(height: 0.5)
                             }
                             Spacer(minLength: 0)
                         }
@@ -214,7 +217,7 @@ struct IOSNoteTuningSheet: View {
                 }
             }
             .frame(maxHeight: .infinity)
-            .background(SingeeColor.stageCanvas)
+            .background(SingeeColor.iosGroupedCanvas)
         }
     }
 
@@ -228,7 +231,7 @@ struct IOSNoteTuningSheet: View {
         let centText = "\(diffCents >= 0 ? "+" : "")\(diffCents)¢"
         let cardWidth = noteCardWidth(for: note)
         let refNoteName = referenceNoteName(for: note)
-        let shape = RoundedRectangle(cornerRadius: SingeeRadius.large, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: SingeeRadius.iosNote, style: .continuous)
 
         return Button {
             selectedNoteID = note.noteId
@@ -263,13 +266,9 @@ struct IOSNoteTuningSheet: View {
                             .minimumScaleFactor(0.85)
                     }
                     .foregroundStyle(SingeeColor.bgmText)
-                    .padding(.horizontal, SingeeSpacing.xs)
+                    .padding(.horizontal, SingeeSpacing.s)
                     .padding(.vertical, SingeeSpacing.xxs)
                     .background(SingeeColor.bgm.opacity(SingeeOpacity.subtle), in: Capsule())
-                    .overlay(
-                        Capsule()
-                            .strokeBorder(SingeeColor.bgm.opacity(SingeeOpacity.medium), lineWidth: 1)
-                    )
                 }
 
                 Text(centText)
@@ -283,18 +282,24 @@ struct IOSNoteTuningSheet: View {
                     .foregroundStyle(.tertiary)
             }
             .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-            .padding(.vertical, SingeeSpacing.xs)
-            .frame(minWidth: cardWidth, maxWidth: cardWidth, minHeight: 124)
-            .background(SingeeColor.stageSurface, in: shape)
-            .background(style.accent.opacity(isSelected ? SingeeOpacity.muted : SingeeOpacity.subtle), in: shape)
-            .overlay(
-                shape.stroke(
-                    isSelected ? SingeeColor.brand : style.accent,
-                    style: StrokeStyle(
-                        lineWidth: isSelected ? 2.5 : 1.25,
-                        dash: style.dashPattern
-                    )
-                )
+            .padding(.vertical, SingeeSpacing.s)
+            .frame(minWidth: cardWidth, maxWidth: cardWidth, minHeight: 128)
+            .background {
+                ZStack {
+                    shape.fill(SingeeColor.iosGroupedCard)
+                    shape.fill(style.accent.opacity(isSelected ? SingeeOpacity.muted : SingeeOpacity.subtle))
+                }
+            }
+            .overlay {
+                if isSelected {
+                    shape.strokeBorder(SingeeColor.brand, lineWidth: 2)
+                }
+            }
+            .shadow(
+                color: Color.black.opacity(colorScheme == .dark ? SingeeOpacity.muted : SingeeOpacity.subtle), // ds-allow: elevated iOS 27 note card shadow
+                radius: isSelected ? 8 : 4,
+                x: 0,
+                y: isSelected ? 3 : 2
             )
             .scaleEffect(isSelected && !reduceMotion ? 1.04 : 1.0)
             .animation(reduceMotion ? .none : .snappy(duration: 0.16), value: isSelected)
@@ -402,71 +407,62 @@ struct IOSNoteTuningSheet: View {
                             store.cycleNoteMode(noteId: note.noteId)
                         } label: {
                             Label(modeLongLabel(currentMode), systemImage: modeStyle.systemImage)
-                                .singeeTextStyle(.captionEmphasized)
-                                .lineLimit(2)
-                                .multilineTextAlignment(.center)
-                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.singeePrimary)
 
-                        HStack(spacing: SingeeSpacing.s) {
-                            Button {
-                                adjustNotePitch(note: note, delta: -1)
-                            } label: {
-                                Label(L10n.tr("ios.notes.semitone_down"), systemImage: "minus")
-                                    .singeeTextStyle(.captionEmphasized)
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.75)
-                                    .frame(maxWidth: .infinity, minHeight: 44)
-                            }
-                            .buttonStyle(.bordered)
-
-                            Button {
-                                adjustNotePitch(note: note, delta: 1)
-                            } label: {
-                                Label(L10n.tr("ios.notes.semitone_up"), systemImage: "plus")
-                                    .singeeTextStyle(.captionEmphasized)
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.75)
-                                    .frame(maxWidth: .infinity, minHeight: 44)
-                            }
-                            .buttonStyle(.bordered)
+                        Button {
+                            adjustNotePitch(note: note, delta: -1)
+                        } label: {
+                            Label(L10n.tr("ios.notes.semitone_down"), systemImage: "minus")
+                                .frame(maxWidth: .infinity)
                         }
+                        .buttonStyle(.singeeSecondary)
+
+                        Button {
+                            adjustNotePitch(note: note, delta: 1)
+                        } label: {
+                            Label(L10n.tr("ios.notes.semitone_up"), systemImage: "plus")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.singeeSecondary)
                     }
                 } else {
                     HStack(spacing: SingeeSpacing.s) {
                         Button {
                             adjustNotePitch(note: note, delta: -1)
                         } label: {
-                            Label(L10n.tr("ios.notes.semitone_down"), systemImage: "minus")
-                                .singeeTextStyle(.captionEmphasized)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.8)
-                                .frame(maxWidth: .infinity, minHeight: 44)
+                            Text(L10n.tr("ios.notes.semitone_down"))
+                                .monospacedDigit()
+                                .frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.singeeSecondary)
+                        .controlSize(.small)
+                        .frame(minHeight: SingeeSpacing.xxl + SingeeSpacing.m)
+                        .contentShape(Rectangle())
 
                         Button {
                             store.cycleNoteMode(noteId: note.noteId)
                         } label: {
                             Label(modeLongLabel(currentMode), systemImage: modeStyle.systemImage)
-                                .singeeTextStyle(.captionEmphasized)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.8)
-                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.singeePrimary)
+                        .controlSize(.small)
+                        .frame(minHeight: SingeeSpacing.xxl + SingeeSpacing.m)
+                        .contentShape(Rectangle())
 
                         Button {
                             adjustNotePitch(note: note, delta: 1)
                         } label: {
-                            Label(L10n.tr("ios.notes.semitone_up"), systemImage: "plus")
-                                .singeeTextStyle(.captionEmphasized)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.8)
-                                .frame(maxWidth: .infinity, minHeight: 44)
+                            Text(L10n.tr("ios.notes.semitone_up"))
+                                .monospacedDigit()
+                                .frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.singeeSecondary)
+                        .controlSize(.small)
+                        .frame(minHeight: SingeeSpacing.xxl + SingeeSpacing.m)
+                        .contentShape(Rectangle())
                     }
                 }
 
@@ -484,19 +480,17 @@ struct IOSNoteTuningSheet: View {
                                 store.isPlaying ? L10n.tr("action.pause") : L10n.tr("ios.notes.audition_from_here"),
                                 systemImage: store.isPlaying ? "pause.fill" : "play.fill"
                             )
-                            .singeeTextStyle(.footnote)
-                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.singeeSecondary)
 
                         Button(role: .destructive) {
                             store.resetAllNoteEdits()
                         } label: {
                             Text(L10n.tr("action.reset_all"))
-                                .singeeTextStyle(.footnote)
-                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.singeeSecondary(isDestructive: true))
                         .disabled(store.polishConfig.noteEdits.isEmpty)
                     }
                 } else {
@@ -513,19 +507,16 @@ struct IOSNoteTuningSheet: View {
                                 store.isPlaying ? L10n.tr("action.pause") : L10n.tr("ios.notes.audition_from_here"),
                                 systemImage: store.isPlaying ? "pause.fill" : "play.fill"
                             )
-                            .singeeTextStyle(.footnote)
-                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.singeeSecondary)
 
                         Button(role: .destructive) {
                             store.resetAllNoteEdits()
                         } label: {
                             Text(L10n.tr("action.reset_all"))
-                                .singeeTextStyle(.footnote)
-                                .frame(minHeight: 44)
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.singeeSecondary(isDestructive: true))
                         .disabled(store.polishConfig.noteEdits.isEmpty)
                     }
                 }
@@ -536,7 +527,7 @@ struct IOSNoteTuningSheet: View {
             }
         }
         .singeeStageSurface(.card)
-        .padding(.horizontal, SingeeSpacing.m)
+        .padding(.horizontal, SingeeSpacing.l)
         .padding(.vertical, SingeeSpacing.s)
     }
 
@@ -544,7 +535,6 @@ struct IOSNoteTuningSheet: View {
         let accent: Color
         let textColor: Color
         let systemImage: String
-        let dashPattern: [CGFloat]
     }
 
     private func capsuleStyle(
@@ -557,29 +547,25 @@ struct IOSNoteTuningSheet: View {
                 return NoteCapsuleStyle(
                     accent: SingeeColor.bgm,
                     textColor: SingeeColor.bgmText,
-                    systemImage: "tuningfork",
-                    dashPattern: []
+                    systemImage: "tuningfork"
                 )
             }
             return NoteCapsuleStyle(
                 accent: SingeeColor.vocal,
                 textColor: SingeeColor.vocalText,
-                systemImage: "wand.and.stars",
-                dashPattern: []
+                systemImage: "wand.and.stars"
             )
         case .flatten:
             return NoteCapsuleStyle(
                 accent: SingeeColor.brand,
                 textColor: SingeeColor.brand,
-                systemImage: "equal",
-                dashPattern: [6, 3]
+                systemImage: "equal"
             )
         case .bypass:
             return NoteCapsuleStyle(
                 accent: .secondary,
                 textColor: .secondary,
-                systemImage: "nosign",
-                dashPattern: [3, 3]
+                systemImage: "nosign"
             )
         }
     }

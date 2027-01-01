@@ -218,15 +218,26 @@ final class SingeeSessionStore {
     @ObservationIgnored private let polishGenerationTracker = ApplePolishGenerationTracker()
     @ObservationIgnored private var pendingAIAction: PendingAIAction? = nil
     @ObservationIgnored private var hasBootstrapped = false
+    @ObservationIgnored private var disableAutoBootstrapForTesting = false
     private var isTransitioningAudio = false
     @ObservationIgnored private var healthPollCounter = 0
     @ObservationIgnored private var lastOutputWasBluetooth = false
     @ObservationIgnored private var lastRouteHadBluetooth = false
     @ObservationIgnored private var userExplicitlyChoseBluetoothInput = false
+    @ObservationIgnored private var lastObservedSystemDefaultInputID: AudioObjectID?
+    @ObservationIgnored private var lastObservedSystemDefaultOutputID: AudioObjectID?
+    @ObservationIgnored private var preferredHeadphoneMonitorEnabled = true
+    @ObservationIgnored private var pendingDeviceRefreshAfterRecording = false
+    @ObservationIgnored private var appActiveObserver: NSObjectProtocol?
     @ObservationIgnored private var trimSaveDebounceTask: Task<Void, Never>?
     @ObservationIgnored private var vinylExportTask: Task<Void, Never>?
     @ObservationIgnored private var inFlightRecordingFinalize: (sink: AppleRecorderPcmSink, offsetMs: Double)?
     @ObservationIgnored var runningAppsProvider: (() -> [RunningAudioAppInfo])?
+    @ObservationIgnored var inputDevicesProvider: (() -> [AudioDeviceInfo])?
+    @ObservationIgnored var outputDevicesProvider: (() -> [AudioDeviceInfo])?
+    @ObservationIgnored var defaultInputDeviceIDProvider: (() -> AudioObjectID?)?
+    @ObservationIgnored var defaultOutputDeviceIDProvider: (() -> AudioObjectID?)?
+    @ObservationIgnored var healthSnapshotProvider: ((AudioObjectID?, AudioObjectID?, MacAccompanimentMode) -> HardwareHealthSnapshot)?
 
     // MARK: - Navigation & Status
 
@@ -277,6 +288,8 @@ final class SingeeSessionStore {
     private(set) var preferredNonBluetoothMic: AudioDeviceInfo?
     var selectedInputID: AudioObjectID?
     var selectedOutputID: AudioObjectID?
+    private(set) var followsSystemDefaultInput: Bool = true
+    private(set) var followsSystemDefaultOutput: Bool = true
     var runningApps: [RunningAudioAppInfo] = []
     var tapTarget: TapTargetSelection = .allSystemExcludingSelf
     private(set) var selectedSpecificAppName: String?
@@ -460,8 +473,26 @@ final class SingeeSessionStore {
     private func installEngineCallbacks() {
         engine.setDeviceListChangeHandler { [weak self] in
             Task { @MainActor [weak self] in
-                guard let self, !self.isRecording else { return }
+                guard let self else { return }
+                if self.isRecording {
+                    self.pendingDeviceRefreshAfterRecording = true
+                    return
+                }
                 self.refreshDevices()
+                self.refreshRunningApps()
+            }
+        }
+        if appActiveObserver == nil {
+            appActiveObserver = NotificationCenter.default.addObserver(
+                forName: NSApplication.didBecomeActiveNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    guard let self, !self.isRecording else { return }
+                    self.refreshDevices()
+                    self.refreshRunningApps()
+                }
             }
         }
     }
@@ -610,6 +641,22 @@ final class SingeeSessionStore {
             return dev.name
         }
         return health.inputDevice?.name ?? L10n.tr("mac.device.default_mic")
+    }
+
+    var systemDefaultInputDeviceName: String {
+        let defID = defaultInputDeviceIDProvider?() ?? engine.defaultInputDeviceID()
+        if let defID, let dev = inputDevices.first(where: { $0.id == defID }) {
+            return dev.name
+        }
+        return inputDevices.first?.name ?? L10n.tr("mac.device.default_mic")
+    }
+
+    var systemDefaultOutputDeviceName: String {
+        let defID = defaultOutputDeviceIDProvider?() ?? engine.defaultOutputDeviceID()
+        if let defID, let dev = outputDevices.first(where: { $0.id == defID }) {
+            return dev.name
+        }
+        return outputDevices.first?.name ?? L10n.tr("mac.device.default_speaker")
     }
 
     private func matchesProjectKey(_ storedKey: String?, against projectIDOrKey: String) -> Bool {
@@ -818,7 +865,7 @@ final class SingeeSessionStore {
     // MARK: - Lifecycle
 
     func bootstrap() {
-        guard !hasBootstrapped else { return }
+        guard !hasBootstrapped && !disableAutoBootstrapForTesting else { return }
         hasBootstrapped = true
         installEngineCallbacks()
         ensureProjectsDirectoryExists()
@@ -867,6 +914,11 @@ final class SingeeSessionStore {
         modelDownloadTask?.cancel()
         modelDownloadTask = nil
         engine.setDeviceListChangeHandler(nil)
+        if let observer = appActiveObserver {
+            NotificationCenter.default.removeObserver(observer)
+            appActiveObserver = nil
+        }
+        pendingDeviceRefreshAfterRecording = false
         stemTask?.cancel()
         stemTask = nil
         echoTask?.cancel()
@@ -919,6 +971,13 @@ final class SingeeSessionStore {
             engine.stopMonitoring()
         }
         telemetry = engine.telemetry()
+    }
+
+    /// Test hook allowing screenshot/UI tests to render `MacMainView` with synthetic fixtures
+    /// without `onAppear { store.bootstrap() }` reading real user recordings from Application Support.
+    internal func markBootstrappedForTesting() {
+        hasBootstrapped = true
+        disableAutoBootstrapForTesting = true
     }
 
     /// Test hook allowing unit tests to attach an active recording sink without opening hardware audio units.
@@ -1071,39 +1130,97 @@ final class SingeeSessionStore {
         return fallback?.id
     }
 
-    func refreshDevices() {
-        inputDevices = engine.listInputDevices()
-        outputDevices = engine.listOutputDevices()
-        preferredNonBluetoothMic = Self.resolvePreferredNonBluetoothMic(from: inputDevices)
-        let snapshot = engine.healthSnapshot()
+    private func currentHealthSnapshot(
+        inputID: AudioObjectID? = nil,
+        outputID: AudioObjectID? = nil
+    ) -> HardwareHealthSnapshot {
+        if let provider = healthSnapshotProvider {
+            return provider(inputID ?? selectedInputID, outputID ?? selectedOutputID, selectedMode)
+        }
+        return engine.healthSnapshot()
+    }
 
-        if let currentOutput = selectedOutputID,
-           outputDevices.contains(where: { $0.id == currentOutput })
-        {
-            // Keep existing selection.
-        } else {
-            selectedOutputID = snapshot.outputDevice?.id ?? outputDevices.first?.id
+    func refreshDevices() {
+        inputDevices = inputDevicesProvider?() ?? engine.listInputDevices()
+        outputDevices = outputDevicesProvider?() ?? engine.listOutputDevices()
+        preferredNonBluetoothMic = Self.resolvePreferredNonBluetoothMic(from: inputDevices)
+
+        let sysDefaultInID = defaultInputDeviceIDProvider?() ?? engine.defaultInputDeviceID()
+        let sysDefaultOutID = defaultOutputDeviceIDProvider?() ?? engine.defaultOutputDeviceID()
+
+        let osDefaultOutChanged = lastObservedSystemDefaultOutputID != nil
+            && sysDefaultOutID != nil
+            && sysDefaultOutID != lastObservedSystemDefaultOutputID
+        let osDefaultInChanged = lastObservedSystemDefaultInputID != nil
+            && sysDefaultInID != nil
+            && sysDefaultInID != lastObservedSystemDefaultInputID
+
+        lastObservedSystemDefaultOutputID = sysDefaultOutID
+        lastObservedSystemDefaultInputID = sysDefaultInID
+
+        if osDefaultOutChanged {
+            followsSystemDefaultOutput = true
+        }
+        if osDefaultInChanged {
+            followsSystemDefaultInput = true
+            userExplicitlyChoseBluetoothInput = false
         }
 
-        let resolvedOutDevice = selectedOutputID.flatMap { id in
-            outputDevices.first(where: { $0.id == id })
-        } ?? snapshot.outputDevice
-
+        let preSnapshot = currentHealthSnapshot()
+        let previousOutputID = selectedOutputID
         let previousInputID = selectedInputID
+
+        let desiredOutputID: AudioObjectID?
+        if followsSystemDefaultOutput {
+            desiredOutputID = sysDefaultOutID.flatMap { id in
+                outputDevices.first(where: { $0.id == id })?.id
+            } ?? outputDevices.first?.id
+        } else if let currentOutput = selectedOutputID,
+                  outputDevices.contains(where: { $0.id == currentOutput })
+        {
+            desiredOutputID = currentOutput
+        } else {
+            followsSystemDefaultOutput = true
+            desiredOutputID = sysDefaultOutID.flatMap { id in
+                outputDevices.first(where: { $0.id == id })?.id
+            } ?? outputDevices.first?.id
+        }
+        selectedOutputID = desiredOutputID
+
+        let resolvedOutDevice = desiredOutputID.flatMap { id in
+            outputDevices.first(where: { $0.id == id })
+        } ?? preSnapshot.outputDevice
+
+        if !followsSystemDefaultInput,
+           let currentInput = selectedInputID,
+           !inputDevices.contains(where: { $0.id == currentInput })
+        {
+            followsSystemDefaultInput = true
+            userExplicitlyChoseBluetoothInput = false
+        }
+
         let desiredInputID = Self.resolvedInputDeviceIDForRoute(
-            currentInputID: selectedInputID,
+            currentInputID: followsSystemDefaultInput ? nil : selectedInputID,
             currentOutput: resolvedOutDevice,
             inputDevices: inputDevices,
             preferredNonBluetoothMic: preferredNonBluetoothMic,
-            defaultInputID: snapshot.inputDevice?.id,
+            defaultInputID: sysDefaultInID ?? preSnapshot.inputDevice?.id,
             userExplicitlyChoseBluetoothInput: userExplicitlyChoseBluetoothInput
         )
         selectedInputID = desiredInputID
 
-        if !isRecording && (desiredInputID != previousInputID || desiredInputID != snapshot.inputDevice?.id) {
-            try? engine.selectDevices(inputID: selectedInputID, outputID: selectedOutputID)
+        let inputChanged = desiredInputID != previousInputID || desiredInputID != preSnapshot.inputDevice?.id
+        let outputChanged = desiredOutputID != previousOutputID || desiredOutputID != preSnapshot.outputDevice?.id
+        let outputTraitsChanged = resolvedOutDevice?.isBuiltInSpeaker != preSnapshot.isBuiltInSpeakerOutput
+            || resolvedOutDevice?.isBluetooth != preSnapshot.isBluetoothOutput
+            || (resolvedOutDevice?.nominalSampleRate ?? 0) != (preSnapshot.outputDevice?.nominalSampleRate ?? 0)
+
+        if !isRecording && (inputChanged || outputChanged || outputTraitsChanged) {
+            if healthSnapshotProvider == nil {
+                try? engine.selectDevices(inputID: selectedInputID, outputID: selectedOutputID)
+            }
         }
-        applyHealthSnapshot(engine.healthSnapshot())
+        applyHealthSnapshot(currentHealthSnapshot(inputID: selectedInputID, outputID: selectedOutputID))
         refreshActiveAcousticProfile()
     }
 
@@ -1159,20 +1276,48 @@ final class SingeeSessionStore {
         selectInputDevice(target.id)
     }
 
+    func selectSystemDefaultInput() {
+        guard !isRecording else {
+            setError(L10n.tr("mac.err.device_locked_while_recording"))
+            return
+        }
+        followsSystemDefaultInput = true
+        userExplicitlyChoseBluetoothInput = false
+        refreshDevices()
+        telemetry = engine.telemetry()
+        feedback.resolve(issueID: FeedbackIssueID.audioDevice)
+    }
+
+    func selectSystemDefaultOutput() {
+        guard !isRecording else {
+            setError(L10n.tr("mac.err.device_locked_while_recording"))
+            return
+        }
+        followsSystemDefaultOutput = true
+        refreshDevices()
+        telemetry = engine.telemetry()
+        feedback.resolve(issueID: FeedbackIssueID.audioDevice)
+    }
+
     func selectInputDevice(_ inputID: AudioObjectID?) {
         guard !isRecording else {
             setError(L10n.tr("mac.err.device_locked_while_recording"))
             return
         }
-        guard inputID != selectedInputID else { return }
-        let chosenIsBluetooth = inputID.flatMap { id in
-            inputDevices.first(where: { $0.id == id })?.isBluetooth
-        } ?? false
+        guard let inputID else {
+            selectSystemDefaultInput()
+            return
+        }
+        let chosenIsBluetooth = inputDevices.first(where: { $0.id == inputID })?.isBluetooth ?? false
+        if inputID == selectedInputID && !followsSystemDefaultInput { return }
         do {
-            try engine.selectDevices(inputID: inputID, outputID: selectedOutputID)
+            if healthSnapshotProvider == nil {
+                try engine.selectDevices(inputID: inputID, outputID: selectedOutputID)
+            }
+            followsSystemDefaultInput = false
             selectedInputID = inputID
             userExplicitlyChoseBluetoothInput = chosenIsBluetooth
-            applyHealthSnapshot(engine.healthSnapshot())
+            applyHealthSnapshot(currentHealthSnapshot(inputID: inputID, outputID: selectedOutputID))
             telemetry = engine.telemetry()
             refreshActiveAcousticProfile()
             feedback.resolve(issueID: FeedbackIssueID.audioDevice)
@@ -1193,21 +1338,28 @@ final class SingeeSessionStore {
             setError(L10n.tr("mac.err.device_locked_while_recording"))
             return
         }
-        guard outputID != selectedOutputID else { return }
-        let chosenOut = outputID.flatMap { id in outputDevices.first(where: { $0.id == id }) }
+        guard let outputID else {
+            selectSystemDefaultOutput()
+            return
+        }
+        if outputID == selectedOutputID && !followsSystemDefaultOutput { return }
+        let chosenOut = outputDevices.first(where: { $0.id == outputID })
         let effectiveInputID = Self.resolvedInputDeviceIDForRoute(
-            currentInputID: selectedInputID,
+            currentInputID: followsSystemDefaultInput ? nil : selectedInputID,
             currentOutput: chosenOut,
             inputDevices: inputDevices,
             preferredNonBluetoothMic: preferredNonBluetoothMic,
-            defaultInputID: selectedInputID,
+            defaultInputID: defaultInputDeviceIDProvider?() ?? engine.defaultInputDeviceID() ?? selectedInputID,
             userExplicitlyChoseBluetoothInput: userExplicitlyChoseBluetoothInput
         )
         do {
-            try engine.selectDevices(inputID: effectiveInputID, outputID: outputID)
+            if healthSnapshotProvider == nil {
+                try engine.selectDevices(inputID: effectiveInputID, outputID: outputID)
+            }
+            followsSystemDefaultOutput = false
             selectedInputID = effectiveInputID
             selectedOutputID = outputID
-            applyHealthSnapshot(engine.healthSnapshot())
+            applyHealthSnapshot(currentHealthSnapshot(inputID: effectiveInputID, outputID: outputID))
             telemetry = engine.telemetry()
             refreshActiveAcousticProfile()
             feedback.resolve(issueID: FeedbackIssueID.audioDevice)
@@ -1438,6 +1590,9 @@ final class SingeeSessionStore {
             engine.setMonitorEnabled(false)
             setInfo(L10n.tr("mac.info.monitor_locked_speaker"))
             return
+        }
+        if !health.monitoringLockedOff && !(health.isBluetoothOutput || health.isBluetoothInput) {
+            preferredHeadphoneMonitorEnabled = enabled
         }
         monitorEnabled = enabled
         engine.setMonitorEnabled(enabled)
@@ -1687,6 +1842,11 @@ final class SingeeSessionStore {
         engine.stopMonitoring()
         stopTelemetryLoop()
         telemetry = engine.telemetry()
+        if pendingDeviceRefreshAfterRecording {
+            pendingDeviceRefreshAfterRecording = false
+            refreshDevices()
+            refreshRunningApps()
+        }
 
         guard let sink else { return }
 
@@ -1795,14 +1955,21 @@ final class SingeeSessionStore {
     }
 
     private func applyHealthSnapshot(_ snapshot: HardwareHealthSnapshot) {
+        let wasLockedOff = health.monitoringLockedOff
         let hasBluetooth = snapshot.isBluetoothOutput || snapshot.isBluetoothInput
         let switchedToBluetooth = hasBluetooth && !lastRouteHadBluetooth
+        let leftBluetooth = !hasBluetooth && lastRouteHadBluetooth
         lastOutputWasBluetooth = snapshot.isBluetoothOutput
         lastRouteHadBluetooth = hasBluetooth
         health = snapshot
-        if (snapshot.monitoringLockedOff || switchedToBluetooth) && monitorEnabled {
-            monitorEnabled = false
+        if snapshot.monitoringLockedOff || switchedToBluetooth {
+            if monitorEnabled {
+                monitorEnabled = false
+            }
             engine.setMonitorEnabled(false)
+        } else if (wasLockedOff || leftBluetooth) && !snapshot.monitoringLockedOff && !hasBluetooth {
+            monitorEnabled = preferredHeadphoneMonitorEnabled
+            engine.setMonitorEnabled(preferredHeadphoneMonitorEnabled)
         }
     }
 

@@ -10,6 +10,8 @@ struct MacAccompanimentSection: View {
     let project: SingeeCore.ProjectSummary
     @Binding var showBgmDetails: Bool
 
+    @Environment(\.locale) private var locale
+
     private var bgmDbBinding: Binding<Double> {
         Binding(
             get: { min(max(store.mixBgmGainDb, -60.0), 18.0) },
@@ -44,15 +46,9 @@ struct MacAccompanimentSection: View {
                 headerTrailing
             }
 
-            HStack(spacing: SingeeSpacing.s) {
-                HStack(spacing: SingeeSpacing.xs) {
-                    SingeeTrackLabel(.bgm)
-
-                    if project.hasBgmInstrumental && store.mixOriginalVocalMix <= 0.05 {
-                        SingeeStatusBadge(L10n.tr("record.badge.instrumental"), kind: .success)
-                    }
-                }
-                .frame(width: 196, alignment: .leading)
+            HStack(alignment: .center, spacing: SingeeSpacing.s) {
+                SingeeTrackLabel(.bgm)
+                    .frame(width: MacEditorLayout.trackLabelColumnWidth(for: locale), alignment: .leading)
 
                 MacTrackMuteButton(
                     isMuted: isMuted,
@@ -86,7 +82,8 @@ struct MacAccompanimentSection: View {
                 Text(SingeeSessionStore.formatSignedDb(store.mixBgmGainDb))
                     .singeeTextStyle(.stageValue)
                     .foregroundStyle(isAudible ? .primary : .secondary)
-                    .frame(width: 52, alignment: .trailing)
+                    .lineLimit(1)
+                    .frame(width: 64, alignment: .trailing)
                     .onTapGesture(count: 2) {
                         store.updateMixBgmGainDb(0)
                     }
@@ -112,7 +109,11 @@ struct MacAccompanimentSection: View {
 
     @ViewBuilder
     private var headerTrailing: some View {
-        HStack(spacing: SingeeSpacing.s) {
+        HStack(alignment: .center, spacing: SingeeSpacing.s) {
+            if project.hasBgmInstrumental && store.mixOriginalVocalMix <= 0.05 {
+                SingeeStatusBadge(L10n.tr("record.badge.instrumental"), kind: .success)
+            }
+
             if store.soloTrack == .bgm {
                 HStack(spacing: SingeeSpacing.xs) {
                     SingeeStatusBadge(L10n.tr("mac.tracks.solo_active_badge"), kind: .warning)
@@ -147,7 +148,7 @@ struct MacAccompanimentSection: View {
                 Button(L10n.tr("action.cancel")) {
                     store.cancelStemSeparation()
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.singeeSecondary)
                 .controlSize(.mini)
             }
             ProgressView(value: store.stemProgress, total: 1.0)
@@ -199,7 +200,7 @@ struct MacAccompanimentSection: View {
                             Button(L10n.tr("mac.tracks.reseparate_bgm")) {
                                 store.requestSeparateSelectedProjectBgm()
                             }
-                            .buttonStyle(.bordered)
+                            .buttonStyle(.singeeSecondary)
                             .controlSize(.small)
                             .disabled(store.isSeparatingStem || isExportingThis)
                             .accessibilityIdentifier("btn-separate-bgm")
@@ -245,7 +246,7 @@ struct MacAccompanimentSection: View {
                     Button(L10n.tr("mac.tracks.separate_bgm_only")) {
                         store.requestSeparateSelectedProjectBgm()
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.singeeSecondary)
                     .controlSize(.small)
                     .disabled(store.isSeparatingStem || isExportingThis)
                     .accessibilityIdentifier("btn-separate-bgm")

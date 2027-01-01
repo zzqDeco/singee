@@ -6,22 +6,29 @@ import PhotosUI
 import SingeeApple
 import SwiftUI
 
+/// Active tab inside `IOSExportShareSheet`.
+enum IOSExportSheetTab: Int, Sendable {
+    case audio
+    case vinylVideo
+}
+
 /// Sheet for exporting and sharing the active take as Audio (M4A/WAV) or Spinning Vinyl MP4 Video.
 struct IOSExportShareSheet: View {
-    private enum ExportTab: Int {
-        case audio
-        case vinylVideo
-    }
-
     let store: IOSSessionStore
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @AppStorage(SingeeAppearanceMode.storageKey)
     private var appearanceRaw: String = SingeeAppearanceMode.system.rawValue
 
-    @State private var selectedTab: ExportTab = .audio
+    @State private var selectedTab: IOSExportSheetTab
     @State private var pickedPhotoItem: PhotosPickerItem?
     @State private var coverImageData: Data?
+
+    init(store: IOSSessionStore, initialTab: IOSExportSheetTab = .audio) {
+        self.store = store
+        _selectedTab = State(initialValue: initialTab)
+    }
 
     private var currentAppearance: SingeeAppearanceMode {
         SingeeAppearanceMode(rawValue: appearanceRaw) ?? .system
@@ -47,8 +54,8 @@ struct IOSExportShareSheet: View {
                         }
 
                         Picker(L10n.tr("ios.export.title"), selection: $selectedTab) {
-                            Text(L10n.tr("shared.vinyl.export_tab_audio")).tag(ExportTab.audio)
-                            Text(L10n.tr("editor.vinyl.title")).tag(ExportTab.vinylVideo)
+                            Text(L10n.tr("shared.vinyl.export_tab_audio")).tag(IOSExportSheetTab.audio)
+                            Text(L10n.tr("editor.vinyl.title")).tag(IOSExportSheetTab.vinylVideo)
                         }
                         .pickerStyle(.segmented)
                         .disabled(store.isExporting || store.isExportingVinylVideo)
@@ -61,6 +68,7 @@ struct IOSExportShareSheet: View {
                     }
                     .padding(SingeeSpacing.l)
                 }
+                .background(SingeeColor.iosGroupedCanvas)
             },
             primary: SingeeSheetAction(L10n.tr("action.done")) {
                 if store.isExportingVinylVideo {
@@ -92,9 +100,17 @@ struct IOSExportShareSheet: View {
 
     private var audioExportContent: some View {
         VStack(alignment: .leading, spacing: SingeeSpacing.l) {
-            HStack(spacing: SingeeSpacing.m) {
-                formatTile(format: .m4a, subtitle: L10n.tr("ios.export.m4a_subtitle"))
-                formatTile(format: .wav, subtitle: L10n.tr("ios.export.wav_subtitle"))
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(spacing: SingeeSpacing.m) {
+                    formatTile(format: .m4a, subtitle: L10n.tr("ios.export.m4a_subtitle"))
+                    formatTile(format: .wav, subtitle: L10n.tr("ios.export.wav_subtitle"))
+                }
+            } else {
+                HStack(spacing: SingeeSpacing.m) {
+                    formatTile(format: .m4a, subtitle: L10n.tr("ios.export.m4a_subtitle"))
+                    formatTile(format: .wav, subtitle: L10n.tr("ios.export.wav_subtitle"))
+                }
+                .fixedSize(horizontal: false, vertical: true)
             }
 
             Button {
@@ -113,8 +129,7 @@ struct IOSExportShareSheet: View {
                         Text(L10n.fmt("ios.export.export_button", store.selectedExportFormat.shortLabel))
                     }
                 }
-                .singeeTextStyle(.bodyEmphasized)
-                .frame(maxWidth: .infinity, minHeight: 44)
+                .frame(maxWidth: .infinity)
             }
             .buttonStyle(.singeePrimary)
             .disabled(store.isExporting || (store.selectedProjectID.map { store.isProcessing(projectID: $0) } ?? true))
@@ -126,10 +141,9 @@ struct IOSExportShareSheet: View {
             if let exportedURL = store.lastExportedFileURL {
                 ShareLink(item: exportedURL) {
                     Label(L10n.tr("ios.export.share_audio"), systemImage: "square.and.arrow.up")
-                        .singeeTextStyle(.bodyEmphasized)
-                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.singeeSecondary)
             }
         }
     }
@@ -149,15 +163,15 @@ struct IOSExportShareSheet: View {
                 .multilineTextAlignment(.center)
 
             let hasCover = coverImageData != nil
-            HStack(spacing: SingeeSpacing.m) {
+            HStack(spacing: SingeeSpacing.s) {
                 PhotosPicker(selection: $pickedPhotoItem, matching: .images) {
                     Label(
                         L10n.tr(hasCover ? "shared.vinyl.change_cover" : "shared.vinyl.pick_cover"),
                         systemImage: "photo.on.rectangle"
                     )
-                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.singeeSecondary)
                 .disabled(store.isExportingVinylVideo)
 
                 if hasCover {
@@ -165,8 +179,7 @@ struct IOSExportShareSheet: View {
                         pickedPhotoItem = nil
                         coverImageData = nil
                     }
-                    .frame(minHeight: 44)
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.singeeSecondary)
                     .disabled(store.isExportingVinylVideo)
                 }
             }
@@ -190,8 +203,10 @@ struct IOSExportShareSheet: View {
                         Button(L10n.tr("action.cancel"), role: .destructive) {
                             store.cancelVinylVideoExport()
                         }
-                        .frame(minHeight: 44)
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.singeeSecondary(isDestructive: true))
+                        .controlSize(.small)
+                        .frame(minHeight: SingeeSpacing.xxl + SingeeSpacing.m)
+                        .contentShape(Rectangle())
                     }
                 }
             } else {
@@ -201,8 +216,7 @@ struct IOSExportShareSheet: View {
                     }
                 } label: {
                     Label(L10n.tr("shared.vinyl.export_action"), systemImage: "opticaldisc.fill")
-                        .singeeTextStyle(.bodyEmphasized)
-                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.singeePrimary)
                 .disabled(store.isExporting || (store.selectedProjectID.map { store.isProcessing(projectID: $0) } ?? true))
@@ -211,10 +225,9 @@ struct IOSExportShareSheet: View {
             if let vinylURL = store.lastExportedVinylURL, !store.isExportingVinylVideo {
                 ShareLink(item: vinylURL) {
                     Label(L10n.tr("shared.vinyl.share_video"), systemImage: "square.and.arrow.up")
-                        .singeeTextStyle(.bodyEmphasized)
-                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.singeeSecondary)
             }
         }
         .frame(maxWidth: .infinity)
@@ -222,6 +235,7 @@ struct IOSExportShareSheet: View {
 
     private func formatTile(format: IOSExportFormat, subtitle: String) -> some View {
         let isSelected = store.selectedExportFormat == format
+        let shape = RoundedRectangle(cornerRadius: SingeeRadius.iosCard, style: .continuous)
         return Button {
             store.selectedExportFormat = format
         } label: {
@@ -240,22 +254,23 @@ struct IOSExportShareSheet: View {
                     .singeeTextStyle(.caption)
                     .foregroundStyle(.secondary)
             }
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .padding(SingeeSpacing.m)
-            .background(
-                isSelected
-                    ? SingeeColor.brand.opacity(SingeeOpacity.subtle)
-                    : Color.secondary.opacity(SingeeOpacity.subtle),
-                in: RoundedRectangle(cornerRadius: SingeeRadius.large, style: .continuous)
-            )
+            .frame(maxWidth: .infinity, minHeight: SingeeSpacing.xxl + SingeeSpacing.m, maxHeight: .infinity, alignment: .topLeading)
+            .padding(SingeeSpacing.l)
+            .background {
+                ZStack {
+                    shape.fill(SingeeColor.iosGroupedCard)
+                    if isSelected {
+                        shape.fill(SingeeColor.brand.opacity(SingeeOpacity.subtle))
+                    }
+                }
+            }
             .overlay(
-                RoundedRectangle(cornerRadius: SingeeRadius.large, style: .continuous)
-                    .strokeBorder(
-                        isSelected ? SingeeColor.brand : Color.clear,
-                        lineWidth: 1.5
-                    )
+                shape.strokeBorder(
+                    isSelected ? SingeeColor.brand : Color.clear,
+                    lineWidth: isSelected ? 1.5 : 0
+                )
             )
-            .contentShape(RoundedRectangle(cornerRadius: SingeeRadius.large, style: .continuous))
+            .contentShape(shape)
         }
         .buttonStyle(.plain)
         .disabled(store.isExporting)

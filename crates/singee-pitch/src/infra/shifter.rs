@@ -25,6 +25,8 @@ const HARM_HF_ROLLOFF_END_HZ: f32 = 22_000.0;
 const HARM_SNR_LOW: f32 = 1.6;
 const HARM_SNR_HIGH: f32 = 5.0;
 const HARM_SIB_SUPPRESS: f32 = 0.85;
+const HARM_MASK_EMA_ALPHA: f32 = 0.55;
+const UNVOICED_RELEASE_FRAMES: u8 = 2;
 const UNITY_COMP_BLEND_EPS: f32 = 0.025;
 const EPOCH_LOCK_BAND_EPS: f32 = 0.015;
 const EPOCH_LOCK_ALPHA_MAX: f32 = 0.25;
@@ -155,6 +157,7 @@ impl FormantPreservingPitchShifter {
         let mut env = vec![0.0_f32; BINS];
         let mut fine = vec![0.0_f32; BINS];
         let mut harm_mask = vec![0.0_f32; BINS];
+        let mut smooth_harm_mask = vec![0.0_f32; BINS];
         let mut harm_fine = vec![0.0_f32; BINS];
         let mut aper_mag = vec![0.0_f32; BINS];
         let mut delta_phi_in = vec![0.0_f32; BINS];
@@ -164,6 +167,7 @@ impl FormantPreservingPitchShifter {
 
         let mut prev_voiced_active = false;
         let mut prev_synth_valid = false;
+        let mut unvoiced_hangover = 0_u8;
         let mut master_epoch_phase = 0.0_f32;
         let mut last_valid_f0 = DEFAULT_F0_HZ;
         let hop_f32 = HOP_SIZE as f32;
@@ -206,9 +210,25 @@ impl FormantPreservingPitchShifter {
                 && (formant_ratio - 1.0).abs() < UNITY_REANCHOR_EPS;
             let is_silent = frame_rms < SILENCE_REANCHOR_RMS;
 
+            let (active_voiced, release_fade) = if is_voiced {
+                unvoiced_hangover = UNVOICED_RELEASE_FRAMES;
+                (true, 1.0_f32)
+            } else if !is_silent && prev_voiced_active && unvoiced_hangover > 0 {
+                let fade = if unvoiced_hangover == 2 {
+                    0.45_f32
+                } else {
+                    0.15_f32
+                };
+                unvoiced_hangover -= 1;
+                (true, fade)
+            } else {
+                unvoiced_hangover = 0;
+                (false, 0.0_f32)
+            };
+
             // Fast exact passthrough for silent or unvoiced-unity frames without phase jumps.
             if is_silent
-                || (is_unity_frame && !is_voiced)
+                || (is_unity_frame && !active_voiced)
                 || (is_unity_frame && !prev_voiced_active)
             {
                 if !is_silent && is_voiced {
@@ -219,8 +239,12 @@ impl FormantPreservingPitchShifter {
                     master_epoch_phase = psi0;
                     prev_voiced_active = true;
                     prev_synth_valid = true;
+                    unvoiced_hangover = UNVOICED_RELEASE_FRAMES;
+                    smooth_harm_mask.fill(1.0);
                 } else {
                     prev_voiced_active = false;
+                    unvoiced_hangover = 0;
+                    smooth_harm_mask.fill(0.0);
                     if is_silent {
                         prev_synth_valid = false;
                     }
@@ -237,8 +261,9 @@ impl FormantPreservingPitchShifter {
             }
 
             // Non-unity unvoiced frames: keep aperiodic breath/consonants completely unshifted.
-            if !is_voiced {
+            if !active_voiced {
                 prev_voiced_active = false;
+                smooth_harm_mask.fill(0.0);
                 for (m, &w) in self.window.iter().enumerate() {
                     let idx = start_isize + m as isize;
                     if idx >= 0 && (idx as usize) < n {
@@ -265,8 +290,18 @@ impl FormantPreservingPitchShifter {
                 log_mag[k] = (mag[k] + LOG_MAG_FLOOR).ln();
             }
 
-            // Sub-bin refined instantaneous F0 from harmonics 1..3.
-            let f0_inst = refine_f0_subbin(&re, &im, f0_eff, sr_f32);
+            // Sub-bin refined instantaneous F0 from harmonics 1..3 with gentle frame-to-frame slew smoothing.
+            let raw_f0_inst = if is_voiced {
+                refine_f0_subbin(&re, &im, f0_eff, sr_f32)
+            } else {
+                last_valid_f0
+            };
+            let f0_inst = if prev_voiced_active && (raw_f0_inst / last_valid_f0 - 1.0).abs() < 0.12
+            {
+                0.65 * raw_f0_inst + 0.35 * last_valid_f0
+            } else {
+                raw_f0_inst
+            };
             let bin_f0 = (f0_inst / bin_hz).max(1.0);
             last_valid_f0 = f0_inst;
 
@@ -297,15 +332,20 @@ impl FormantPreservingPitchShifter {
                 fine[k] = mag[k] / env[k];
             }
 
-            // Full-band (0–24 kHz) power-complementary harmonicity mask H[k].
+            // Full-band (0–24 kHz) power-complementary harmonicity mask H[k] with low-F0 Hann
+            // skirt compensation, temporal smoothing, and shifted-mode ghost de-leakage.
             let sib_factor = (1.0 - HARM_SIB_SUPPRESS * sib).clamp(0.0, 1.0);
             let unity_blend = ((ratio - 1.0).abs() / UNITY_COMP_BLEND_EPS).clamp(0.0, 1.0);
-            let lobe_pass = 0.14_f32.min(0.65 / bin_f0.max(1.0));
-            let lobe_stop = (0.36_f32).max(1.65 / bin_f0.max(1.0)).min(0.49);
+            let lobe_pass = (1.35 / bin_f0.max(2.5)).clamp(0.14, 0.36);
+            let lobe_stop = (2.15 / bin_f0.max(2.5)).clamp(0.38, 0.495);
+            let low_f0_scale = (bin_f0 / 8.0).clamp(0.55, 1.0);
+            let snr_lo = HARM_SNR_LOW * low_f0_scale;
+            let snr_hi = HARM_SNR_HIGH * low_f0_scale;
 
-            harm_mask[0] = 1.0;
-            harm_fine[0] = fine[0];
-            aper_mag[0] = 0.0;
+            harm_mask[0] = release_fade;
+            smooth_harm_mask[0] = release_fade;
+            harm_fine[0] = release_fade * fine[0];
+            aper_mag[0] = (1.0 - release_fade) * mag[0];
 
             for k in 1..BINS {
                 let freq_hz = k as f32 * bin_hz;
@@ -323,7 +363,7 @@ impl FormantPreservingPitchShifter {
                     c * c
                 };
 
-                // Local harmonic SNR comparing nearest harmonic peak magnitude vs mid-valley floor.
+                // Local harmonic SNR comparing nearest harmonic peak magnitude vs 2-bin-min mid-valley floor.
                 let pk_bin = (h_int * bin_f0).round().clamp(1.0, (BINS - 1) as f32) as usize;
                 let pk_lo = pk_bin.saturating_sub(1).max(1);
                 let pk_hi = (pk_bin + 1).min(BINS - 1);
@@ -333,15 +373,18 @@ impl FormantPreservingPitchShifter {
                         peak_mag = mv;
                     }
                 }
-                let val_left = ((h_int - 0.5) * bin_f0)
-                    .round()
-                    .clamp(1.0, (BINS - 1) as f32) as usize;
-                let val_right = ((h_int + 0.5) * bin_f0)
-                    .round()
-                    .clamp(1.0, (BINS - 1) as f32) as usize;
-                let valley_mag = 0.5 * (mag[val_left] + mag[val_right]) + LOG_MAG_FLOOR;
+                let sample_valley_min = |center_bin_f: f32| -> f32 {
+                    let c = center_bin_f.clamp(1.0, (BINS - 1) as f32);
+                    let b0 = (c.floor() as usize).clamp(1, BINS - 1);
+                    let b1 = (c.ceil() as usize).clamp(1, BINS - 1);
+                    mag[b0].min(mag[b1])
+                };
+                let valley_mag = 0.5
+                    * (sample_valley_min((h_int - 0.5) * bin_f0)
+                        + sample_valley_min((h_int + 0.5) * bin_f0))
+                    + LOG_MAG_FLOOR;
                 let snr = peak_mag / valley_mag;
-                let snr_w = ((snr - HARM_SNR_LOW) / (HARM_SNR_HIGH - HARM_SNR_LOW)).clamp(0.0, 1.0);
+                let snr_w = ((snr - snr_lo) / (snr_hi - snr_lo).max(1e-3)).clamp(0.0, 1.0);
 
                 // Gentle high-frequency breath roll-off strictly above 14 kHz.
                 let hf_w = if freq_hz <= HARM_HF_ROLLOFF_START_HZ {
@@ -355,15 +398,26 @@ impl FormantPreservingPitchShifter {
                     c * c
                 };
 
-                let h_val = (lobe * snr_w * sib_factor * hf_w).clamp(0.0, 1.0);
+                let raw_h = (lobe * snr_w * sib_factor * hf_w * release_fade).clamp(0.0, 1.0);
+                let h_val = if prev_voiced_active && release_fade >= 0.99 {
+                    HARM_MASK_EMA_ALPHA * raw_h + (1.0 - HARM_MASK_EMA_ALPHA) * smooth_harm_mask[k]
+                } else {
+                    raw_h
+                };
+                smooth_harm_mask[k] = h_val;
                 harm_mask[k] = h_val;
                 harm_fine[k] = h_val * fine[k];
 
                 // Blend amplitude-complementary near unity crossings and power-complementary when
-                // shifted to maintain flat RMS both during unity crossings and large pitch shifts.
+                // shifted, capping residual inside harmonic lobes to the true inter-harmonic floor
+                // to prevent unshifted ghost harmonics from beating against shifted harmonics.
                 let c_amp = 1.0 - h_val;
                 let c_pow = (1.0 - h_val * h_val).max(0.0).sqrt();
-                aper_mag[k] = (c_amp + unity_blend * (c_pow - c_amp)) * mag[k];
+                let raw_aper = (c_amp + unity_blend * (c_pow - c_amp)) * mag[k];
+                let sib_clean = ((1.0 - sib) * release_fade).clamp(0.0, 1.0);
+                let deghost_floor = valley_mag * 1.15 + (1.0 - lobe) * mag[k];
+                let deghost_aper = raw_aper.min(deghost_floor);
+                aper_mag[k] = raw_aper + unity_blend * sib_clean * (deghost_aper - raw_aper);
             }
 
             // Independent formant and pitch warping of the harmonic component across full 0–24 kHz.
@@ -502,7 +556,7 @@ impl FormantPreservingPitchShifter {
                 }
             }
 
-            prev_voiced_active = true;
+            prev_voiced_active = is_voiced || unvoiced_hangover > 0;
             prev_synth_valid = true;
         }
 
@@ -599,7 +653,7 @@ fn refine_f0_subbin(re: &[f32], im: &[f32], f0_hint: f32, sr_hz: f32) -> f32 {
         if target_bin < 2.0 || target_bin > (BINS - 3) as f32 {
             continue;
         }
-        let half_band = (target_bin * 0.08).max(2.0).ceil() as usize;
+        let half_band = (target_bin * 0.05).max(2.0).ceil() as usize;
         let center = target_bin.round() as usize;
         let lo = center.saturating_sub(half_band).max(1);
         let hi = (center + half_band).min(BINS - 2);
@@ -625,7 +679,7 @@ fn refine_f0_subbin(re: &[f32], im: &[f32], f0_hint: f32, sr_hz: f32) -> f32 {
             0.0
         };
         let f_est = ((best_k as f32 + offset) * bin_hz) / h as f32;
-        if (f_est / hint - 1.0).abs() <= 0.10 {
+        if (f_est / hint - 1.0).abs() <= 0.05 {
             let w = best_m;
             weighted_sum += w * f_est;
             weight_total += w;
@@ -773,9 +827,27 @@ fn sample_f0_at(sample_idx: usize, f0_hz: &[f32], analysis_hop: usize) -> f32 {
     if f0_hz.is_empty() {
         return 0.0;
     }
-    let idx = ((sample_idx as f64 / analysis_hop as f64).round() as usize).min(f0_hz.len() - 1);
-    let f0 = f0_hz[idx];
-    if f0.is_finite() && f0 > 0.0 { f0 } else { 0.0 }
+    let pos = sample_idx as f64 / analysis_hop as f64;
+    let i0 = (pos.floor() as usize).min(f0_hz.len() - 1);
+    let i1 = (i0 + 1).min(f0_hz.len() - 1);
+    let frac = (pos - i0 as f64).clamp(0.0, 1.0) as f32;
+    let v0 = if f0_hz[i0].is_finite() && f0_hz[i0] > 0.0 {
+        f0_hz[i0]
+    } else {
+        0.0
+    };
+    let v1 = if f0_hz[i1].is_finite() && f0_hz[i1] > 0.0 {
+        f0_hz[i1]
+    } else {
+        0.0
+    };
+    if v0 > 0.0 && v1 > 0.0 {
+        v0 + frac * (v1 - v0)
+    } else if frac < 0.5 {
+        v0
+    } else {
+        v1
+    }
 }
 
 #[inline]

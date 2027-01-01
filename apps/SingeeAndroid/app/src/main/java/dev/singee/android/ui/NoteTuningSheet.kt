@@ -3,10 +3,11 @@
 package dev.singee.android.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,22 +15,25 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -49,159 +53,225 @@ fun NoteTuningSheet(
     onResetAll: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val editById = edits.associateBy { it.noteId }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface,
+        sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+        NoteTuningSheetContent(
+            notes = notes,
+            edits = edits,
+            isPolishing = isPolishing,
+            onUpdateEdit = onUpdateEdit,
+            onResetAll = onResetAll,
+            onDismiss = onDismiss,
+        )
+    }
+}
+
+/**
+ * Overflow-proof Material 3 Expressive manual note editor content.
+ *
+ * Uses a two-tier layout per note card (Row 1: pitch metadata + accessible semitone stepper;
+ * Row 2: full-width 3-option mode selector) so German/French/English labels at 1.45x font scale
+ * never clip or ellipsize.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun NoteTuningSheetContent(
+    notes: List<DetectedVocalNote>,
+    edits: List<NoteEdit>,
+    isPolishing: Boolean,
+    onUpdateEdit: (UInt, Int, NoteEditMode) -> Unit,
+    onResetAll: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val editById = edits.associateBy { it.noteId }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    singeeString(R.string.note_tuning_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Row {
-                    TextButton(onClick = onResetAll, enabled = edits.isNotEmpty()) {
-                        Text(singeeString(R.string.common_reset))
-                    }
-                    TextButton(onClick = onDismiss) {
-                        Text(singeeString(R.string.common_done), fontWeight = FontWeight.SemiBold)
-                    }
+            Text(
+                text = singeeString(R.string.note_tuning_title),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onResetAll, enabled = edits.isNotEmpty()) {
+                    Text(singeeString(R.string.common_reset))
+                }
+                TextButton(onClick = onDismiss) {
+                    Text(singeeString(R.string.common_done), fontWeight = FontWeight.Bold)
                 }
             }
+        }
 
-            if (isPolishing && notes.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(140.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CircularProgressIndicator(color = SingeeColors.VocalAccent)
-                }
-            } else if (notes.isEmpty()) {
+        if (isPolishing && notes.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(160.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+            }
+        } else if (notes.isEmpty()) {
+            StudioSurfaceCard(
+                cornerRadius = 22.dp,
+                contentPadding = PaddingValues(20.dp),
+            ) {
                 Text(
                     text = singeeString(R.string.note_tuning_empty),
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 24.dp),
                 )
-            } else {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 440.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(notes, key = { it.noteId.toLong() }) { note ->
-                        val edit = editById[note.noteId]
-                        val offset = edit?.semitoneOffset ?: 0
-                        val mode = edit?.mode ?: note.mode
-                        StudioSurfaceCard(
-                            cornerRadius = 14.dp,
-                            contentPadding = PaddingValues(12.dp),
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 560.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                itemsIndexed(notes, key = { _, n -> n.noteId.toLong() }) { index, note ->
+                    val edit = editById[note.noteId]
+                    val offset = edit?.semitoneOffset ?: 0
+                    val mode = edit?.mode ?: note.mode
+                    val refText = note.referenceMidi?.let {
+                        singeeString(R.string.note_tuning_ref_fmt, midiNoteName(it.roundToInt()))
+                    }
+                    val sungText = singeeString(
+                        R.string.note_tuning_sung_fmt,
+                        midiNoteName(note.medianMidi.roundToInt()),
+                    )
+
+                    StudioSegmentedCardItem(
+                        index = index,
+                        count = notes.size,
+                        outerRadius = 22.dp,
+                        innerRadius = 8.dp,
+                        contentPadding = PaddingValues(14.dp),
+                    ) {
+                        // Row 1: Time + Pitch badges on left, Semitone stepper on right (wraps cleanly if 1.5x)
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            itemVerticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     Text(
-                                        text = SingeeViewModel.formatDurationMs(note.startMs.toLong()),
-                                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                        text = "${SingeeViewModel.formatDurationMs(note.startMs.toLong())}–${SingeeViewModel.formatDurationMs(note.endMs.toLong())}",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                     StudioStatusPill(
                                         text = midiNoteName(note.effectiveTargetMidi),
-                                        tint = SingeeColors.VocalAccent,
+                                        tint = MaterialTheme.colorScheme.primary,
                                     )
                                 }
-
-                                val refText = note.referenceMidi?.let {
-                                    singeeString(R.string.note_tuning_ref_fmt, midiNoteName(it.roundToInt()))
-                                }
                                 Text(
-                                    text = refText ?: singeeString(
-                                        R.string.note_tuning_sung_fmt,
-                                        midiNoteName(note.medianMidi.roundToInt()),
-                                    ),
+                                    text = refText ?: sungText,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
 
+                            // Accessible semitone stepper capsule
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                    .padding(horizontal = 4.dp, vertical = 3.dp),
                                 verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
-                                // Compact semitone stepper capsule
-                                Row(
+                                Surface(
+                                    onClick = { onUpdateEdit(note.noteId, offset - 1, mode) },
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
                                     modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                                        .padding(horizontal = 4.dp, vertical = 3.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
+                                        .minimumInteractiveComponentSize()
+                                        .size(36.dp),
                                 ) {
-                                    Text(
-                                        text = "-1",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier
-                                            .clip(CircleShape)
-                                            .clickable { onUpdateEdit(note.noteId, offset - 1, mode) }
-                                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                                    )
-                                    Text(
-                                        text = if (offset > 0) "+${offset}st" else "${offset}st",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                                        fontWeight = FontWeight.Bold,
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier.width(38.dp),
-                                    )
-                                    Text(
-                                        text = "+1",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier
-                                            .clip(CircleShape)
-                                            .clickable { onUpdateEdit(note.noteId, offset + 1, mode) }
-                                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                                    )
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = "-1",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                    }
                                 }
 
-                                StudioSegmentedControl(
-                                    options = listOf(
-                                        NoteEditMode.AUTO to singeeString(R.string.note_mode_auto),
-                                        NoteEditMode.FLATTEN to singeeString(R.string.note_mode_flatten),
-                                        NoteEditMode.BYPASS to singeeString(R.string.note_mode_bypass),
-                                    ),
-                                    selected = mode,
-                                    onSelect = { nextMode -> onUpdateEdit(note.noteId, offset, nextMode) },
-                                    modifier = Modifier.weight(1f),
+                                Text(
+                                    text = if (offset > 0) "+${offset}st" else "${offset}st",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                                    fontWeight = FontWeight.Bold,
+                                    textAlign = TextAlign.Center,
+                                    color = if (offset != 0) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
+                                    modifier = Modifier.widthIn(min = 44.dp),
                                 )
+
+                                Surface(
+                                    onClick = { onUpdateEdit(note.noteId, offset + 1, mode) },
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .size(36.dp),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = "+1",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                    }
+                                }
                             }
                         }
+
+                        // Row 2: Full-width 3-option M3 Expressive mode selector (overflow-proof across all locales)
+                        StudioSegmentedControl(
+                            options = listOf(
+                                NoteEditMode.AUTO to singeeString(R.string.note_mode_auto),
+                                NoteEditMode.FLATTEN to singeeString(R.string.note_mode_flatten),
+                                NoteEditMode.BYPASS to singeeString(R.string.note_mode_bypass),
+                            ),
+                            selected = mode,
+                            onSelect = { nextMode -> onUpdateEdit(note.noteId, offset, nextMode) },
+                            activeContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                            activeContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                        )
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(16.dp))
         }
+
+        Spacer(modifier = Modifier.height(20.dp))
     }
 }
 

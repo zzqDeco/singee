@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #if os(macOS)
+import CoreAudio
 import Foundation
 import Observation
 import os
@@ -181,6 +182,209 @@ final class SingeeMacStoreTests: XCTestCase {
             userExplicitlyChoseBluetoothInput: true
         )
         XCTAssertEqual(explicitChoice, btMic.id)
+    }
+
+    func testDeviceAutoRefreshFollowsSystemDefaultUpdatesSpeakerLockAndHandlesManualOverride() {
+        let builtInMic = AudioDeviceInfo(
+            id: 77,
+            uid: "builtin-mic",
+            name: "MacBook Pro Microphone",
+            isBluetooth: false,
+            isBuiltInSpeaker: false,
+            nominalSampleRate: 48_000,
+            latencyFrames: 32,
+            safetyOffsetFrames: 32,
+            streamLatencyFrames: 0
+        )
+        let usbMic = AudioDeviceInfo(
+            id: 79,
+            uid: "usb-mic",
+            name: "Studio USB Mic",
+            isBluetooth: false,
+            isBuiltInSpeaker: false,
+            nominalSampleRate: 48_000,
+            latencyFrames: 24,
+            safetyOffsetFrames: 24,
+            streamLatencyFrames: 0
+        )
+        let btMic = AudioDeviceInfo(
+            id: 106,
+            uid: "bt-airpods",
+            name: "AirPods Pro",
+            isBluetooth: true,
+            isBuiltInSpeaker: false,
+            nominalSampleRate: 24_000,
+            latencyFrames: 120,
+            safetyOffsetFrames: 48,
+            streamLatencyFrames: 0
+        )
+
+        var builtInOut = AudioDeviceInfo(
+            id: 84,
+            uid: "builtin-out",
+            name: "MacBook Pro Speakers",
+            isBluetooth: false,
+            isBuiltInSpeaker: true,
+            nominalSampleRate: 48_000,
+            latencyFrames: 48,
+            safetyOffsetFrames: 32,
+            streamLatencyFrames: 0
+        )
+        let wiredHeadphones = AudioDeviceInfo(
+            id: 92,
+            uid: "wired-headphones",
+            name: "External Headphones",
+            isBluetooth: false,
+            isBuiltInSpeaker: false,
+            nominalSampleRate: 48_000,
+            latencyFrames: 32,
+            safetyOffsetFrames: 32,
+            streamLatencyFrames: 0
+        )
+        let usbInterfaceOut = AudioDeviceInfo(
+            id: 95,
+            uid: "usb-dac",
+            name: "Studio USB Interface",
+            isBluetooth: false,
+            isBuiltInSpeaker: false,
+            nominalSampleRate: 48_000,
+            latencyFrames: 24,
+            safetyOffsetFrames: 24,
+            streamLatencyFrames: 0
+        )
+        let btOut = AudioDeviceInfo(
+            id: 105,
+            uid: "bt-airpods",
+            name: "AirPods Pro",
+            isBluetooth: true,
+            isBuiltInSpeaker: false,
+            nominalSampleRate: 48_000,
+            latencyFrames: 480,
+            safetyOffsetFrames: 64,
+            streamLatencyFrames: 0
+        )
+
+        var currentInputs: [AudioDeviceInfo] = [builtInMic]
+        var currentOutputs: [AudioDeviceInfo] = [builtInOut]
+        var sysDefaultIn: AudioObjectID? = builtInMic.id
+        var sysDefaultOut: AudioObjectID? = builtInOut.id
+
+        let store = SingeeSessionStore()
+        store.inputDevicesProvider = { currentInputs }
+        store.outputDevicesProvider = { currentOutputs }
+        store.defaultInputDeviceIDProvider = { sysDefaultIn }
+        store.defaultOutputDeviceIDProvider = { sysDefaultOut }
+        store.healthSnapshotProvider = { inID, outID, _ in
+            let inDev = inID.flatMap { id in currentInputs.first(where: { $0.id == id }) }
+            let outDev = outID.flatMap { id in currentOutputs.first(where: { $0.id == id }) }
+            let isSpeaker = outDev?.isBuiltInSpeaker ?? false
+            let isBtOut = outDev?.isBluetooth ?? false
+            let isBtIn = inDev?.isBluetooth ?? false
+            let rtl = isBtOut ? 140.0 : 8.5
+            return HardwareHealthSnapshot(
+                inputDevice: inDev,
+                outputDevice: outDev,
+                isBluetoothOutput: isBtOut,
+                isBuiltInSpeakerOutput: isSpeaker,
+                isBluetoothInput: isBtIn,
+                monitoringLockedOff: isSpeaker,
+                estimatedRoundTripMs: (inDev != nil && outDev != nil) ? rtl : 0.0,
+                tapToMixMs: 0.0,
+                warnings: []
+            )
+        }
+
+        // 1. Launch on built-in speakers: monitoring is locked off.
+        store.refreshDevices()
+        XCTAssertTrue(store.followsSystemDefaultOutput)
+        XCTAssertTrue(store.followsSystemDefaultInput)
+        XCTAssertEqual(store.selectedOutputID, builtInOut.id)
+        XCTAssertEqual(store.selectedInputID, builtInMic.id)
+        XCTAssertTrue(store.health.isBuiltInSpeakerOutput)
+        XCTAssertTrue(store.health.monitoringLockedOff)
+        XCTAssertFalse(store.monitorEnabled)
+
+        // 2. Plug in wired headphones (system default switches while built-in speakers remain listed).
+        currentOutputs = [builtInOut, wiredHeadphones]
+        sysDefaultOut = wiredHeadphones.id
+        store.refreshDevices()
+        XCTAssertEqual(store.selectedOutputID, wiredHeadphones.id)
+        XCTAssertFalse(store.health.isBuiltInSpeakerOutput)
+        XCTAssertFalse(store.health.monitoringLockedOff)
+        XCTAssertTrue(store.monitorEnabled, "Leaving built-in speakers for wired headphones must restore live monitoring")
+
+        // 3. Connect AirPods as system default output + input: output follows AirPods, input auto-pairs to 48 kHz built-in mic, monitor disables for BT.
+        currentInputs = [builtInMic, btMic]
+        currentOutputs = [builtInOut, wiredHeadphones, btOut]
+        sysDefaultOut = btOut.id
+        sysDefaultIn = btMic.id
+        store.refreshDevices()
+        XCTAssertEqual(store.selectedOutputID, btOut.id)
+        XCTAssertEqual(store.selectedInputID, builtInMic.id)
+        XCTAssertTrue(store.health.isBluetoothOutput)
+        XCTAssertFalse(store.monitorEnabled)
+
+        // 4. Shared-codec 3.5mm jack transition (same AudioDeviceID 84, isBuiltInSpeaker flips true -> false).
+        sysDefaultIn = builtInMic.id
+        sysDefaultOut = builtInOut.id
+        currentOutputs = [builtInOut]
+        store.refreshDevices()
+        XCTAssertTrue(store.health.isBuiltInSpeakerOutput)
+        XCTAssertFalse(store.monitorEnabled)
+
+        builtInOut = AudioDeviceInfo(
+            id: 84,
+            uid: "builtin-out",
+            name: "External Headphones",
+            isBluetooth: false,
+            isBuiltInSpeaker: false,
+            nominalSampleRate: 48_000,
+            latencyFrames: 32,
+            safetyOffsetFrames: 32,
+            streamLatencyFrames: 0
+        )
+        currentOutputs = [builtInOut]
+        store.refreshDevices()
+        XCTAssertEqual(store.selectedOutputID, 84)
+        XCTAssertFalse(store.health.isBuiltInSpeakerOutput)
+        XCTAssertFalse(store.health.monitoringLockedOff)
+        XCTAssertTrue(store.monitorEnabled)
+
+        // 5. Manual non-default selection pins device across unrelated refreshes, recovers on unplug, and follows explicit OS default change.
+        currentInputs = [builtInMic, usbMic]
+        currentOutputs = [builtInOut, usbInterfaceOut, wiredHeadphones]
+        store.refreshDevices()
+        store.selectOutputDevice(usbInterfaceOut.id)
+        store.selectInputDevice(usbMic.id)
+        XCTAssertFalse(store.followsSystemDefaultOutput)
+        XCTAssertFalse(store.followsSystemDefaultInput)
+        XCTAssertEqual(store.selectedOutputID, usbInterfaceOut.id)
+        XCTAssertEqual(store.selectedInputID, usbMic.id)
+
+        // Unrelated refresh without OS default change preserves manual selection.
+        store.refreshDevices()
+        XCTAssertEqual(store.selectedOutputID, usbInterfaceOut.id)
+        XCTAssertEqual(store.selectedInputID, usbMic.id)
+
+        // Unplugging pinned USB devices falls back to system default cleanly.
+        currentInputs = [builtInMic]
+        currentOutputs = [builtInOut, wiredHeadphones]
+        store.refreshDevices()
+        XCTAssertTrue(store.followsSystemDefaultOutput)
+        XCTAssertTrue(store.followsSystemDefaultInput)
+        XCTAssertEqual(store.selectedOutputID, builtInOut.id)
+        XCTAssertEqual(store.selectedInputID, builtInMic.id)
+
+        // Re-pin wired headphones, then actively switch OS system default -> Singee follows OS switch immediately.
+        store.selectOutputDevice(wiredHeadphones.id)
+        XCTAssertFalse(store.followsSystemDefaultOutput)
+        XCTAssertEqual(store.selectedOutputID, wiredHeadphones.id)
+
+        currentOutputs = [builtInOut, wiredHeadphones, usbInterfaceOut]
+        sysDefaultOut = usbInterfaceOut.id
+        store.refreshDevices()
+        XCTAssertTrue(store.followsSystemDefaultOutput)
+        XCTAssertEqual(store.selectedOutputID, usbInterfaceOut.id)
     }
 
     func testAppleStudioBundlePathsTrackSelectionAndGluedFallback() throws {

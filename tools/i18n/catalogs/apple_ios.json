@@ -27,22 +27,22 @@
     "de": "Sauberer Gesang extrahiert: Übersprechen um ca. {0} dB reduziert."
   },
   "ios.ai.echo.completed_no_bleed_denoised": {
-    "zh-Hans": "未检测到外放串音，已直接完成 DeepFilterNet3 48 kHz 人声净噪。",
-    "zh-Hant": "未檢測到外放串音，已直接完成 DeepFilterNet3 48 kHz 人聲淨噪。",
-    "en": "No speaker bleed detected; completed DeepFilterNet3 48 kHz vocal denoising directly.",
-    "ja": "回り込みは検出されなかったため、DeepFilterNet3 48 kHz ボーカルノイズ除去を直接完了しました。",
-    "ko": "스피커 유입음이 없어 DeepFilterNet3 48 kHz 보컬 노이즈 제거를 바로 완료했습니다.",
-    "fr": "Aucune fuite détectée ; débruitage vocal DeepFilterNet3 48 kHz appliqué directement.",
-    "de": "Kein Übersprechen erkannt; DeepFilterNet3 48 kHz Stimm-Entrauschung direkt abgeschlossen."
+    "zh-Hans": "未检测到外放串音，已完成人声净噪。",
+    "zh-Hant": "未檢測到外放串音，已完成人聲淨噪。",
+    "en": "No speaker bleed detected; vocal denoising complete.",
+    "ja": "回り込みは検出されなかったため、ボーカルノイズ除去を完了しました。",
+    "ko": "스피커 유입음이 없어 보컬 노이즈 제거를 완료했습니다.",
+    "fr": "Aucune fuite détectée ; débruitage vocal terminé.",
+    "de": "Kein Übersprechen erkannt; Stimm-Entrauschung abgeschlossen."
   },
   "ios.ai.echo.completed_vocal_only": {
-    "zh-Hans": "DeepFilterNet3 48 kHz 干声净噪完成。",
-    "zh-Hant": "DeepFilterNet3 48 kHz 乾聲淨噪完成。",
-    "en": "DeepFilterNet3 48 kHz dry vocal denoising finished.",
-    "ja": "DeepFilterNet3 48 kHz ドライボーカルノイズ除去が完了しました。",
-    "ko": "DeepFilterNet3 48 kHz 드라이 보컬 노이즈 제거가 완료되었습니다.",
-    "fr": "Débruitage de la voix sèche DeepFilterNet3 48 kHz terminé.",
-    "de": "DeepFilterNet3 48 kHz Entrauschen der trockenen Stimme abgeschlossen."
+    "zh-Hans": "干声净噪完成。",
+    "zh-Hant": "乾聲淨噪完成。",
+    "en": "Dry vocal denoising complete.",
+    "ja": "ドライボーカルのノイズ除去が完了しました。",
+    "ko": "드라이 보컬 노이즈 제거가 완료되었습니다.",
+    "fr": "Débruitage de la voix sèche terminé.",
+    "de": "Entrauschen der trockenen Stimme abgeschlossen."
   },
   "ios.ai.echo.dry_denoise_device_only": {
     "zh-Hans": "纯干声深度净噪需要真机 CoreAI 环境；可直接使用下方修音与音色润色。",
@@ -72,13 +72,13 @@
     "de": "Akustische Echounterdrückung ({0} %)…"
   },
   "ios.ai.echo.stage_dfnet3": {
-    "zh-Hans": "48 kHz 神经网络净噪（{0}%）…",
-    "zh-Hant": "48 kHz 神經網路淨噪（{0}%）…",
-    "en": "48 kHz neural denoising ({0}%)…",
-    "ja": "48 kHz ニューラルノイズ除去（{0}%）…",
-    "ko": "48 kHz 신경망 노이즈 제거 ({0}%)…",
-    "fr": "Débruitage neuronal 48 kHz ({0} %)…",
-    "de": "48 kHz neuronales Entrauschen ({0} %)…"
+    "zh-Hans": "人声智能净噪（{0}%）…",
+    "zh-Hant": "人聲智能淨噪（{0}%）…",
+    "en": "AI vocal denoising ({0}%)…",
+    "ja": "AI ボーカルノイズ除去（{0}%）…",
+    "ko": "AI 보컬 노이즈 제거 ({0}%)…",
+    "fr": "Débruitage vocal IA ({0} %)…",
+    "de": "KI-Stimm-Entrauschung ({0} %)…"
   },
   "ios.ai.echo.starting_dfnet3": {
     "zh-Hans": "正在启动 DeepFilterNet3 人声净噪…",
@@ -846,13 +846,13 @@
     "de": "Exportieren & Teilen"
   },
   "ios.export.wav_subtitle": {
-    "zh-Hans": "48 kHz 无损",
-    "zh-Hant": "48 kHz 無損",
-    "en": "48 kHz Lossless",
-    "ja": "48 kHz ロスレス",
-    "ko": "48 kHz 무손실",
-    "fr": "48 kHz sans perte",
-    "de": "48 kHz verlustfrei"
+    "zh-Hans": "无损原质",
+    "zh-Hant": "無損原質",
+    "en": "Lossless Master",
+    "ja": "ロスレス原音",
+    "ko": "무손실 원음",
+    "fr": "Master sans perte",
+    "de": "Verlustfreies Master"
   },
   "ios.info.demo_loaded": {
     "zh-Hans": "已加载示例伴奏（{0}），可直接点击录音。",
@@ -880,6 +880,15 @@
     "ko": "보컬 정렬 오프셋을 {0}(으)로 자동 보정했습니다.",
     "fr": "Décalage vocal aligné automatiquement sur {0}.",
     "de": "Gesangsversatz automatisch auf {0} ausgerichtet."
+  },
+  "ios.mix.auto_balance": {
+    "zh-Hans": "智能配平",
+    "zh-Hant": "智能配平",
+    "en": "Auto-Balance",
+    "ja": "自動バランス",
+    "ko": "자동 밸런스",
+    "fr": "Équilibrer",
+    "de": "Auto-Balance"
   },
   "ios.mix.auto_balanced": {
     "zh-Hans": "已智能配平音量：人声 {0}，伴奏 {1}。",

@@ -242,7 +242,11 @@ struct MultiTrackWaveformTimeline: View {
         // positive offset delays vocal (shifts vocal waveform RIGHT).
         let vocalShiftRatio = CGFloat((safeOffsetMs / 1000.0) / max(safeDuration, 0.1))
         let scheme = colorScheme
+        #if os(iOS)
+        let shape = RoundedRectangle(cornerRadius: SingeeRadius.iosInset, style: .continuous)
+        #else
         let shape = RoundedRectangle(cornerRadius: SingeeRadius.large, style: .continuous)
+        #endif
 
         let vocalTaskKey = "\(Self.fileStamp(for: vocalURL))|\(buckets)"
         let bgmTaskKey = "\(Self.fileStamp(for: bgmURL))|\(buckets)"
@@ -279,6 +283,16 @@ struct MultiTrackWaveformTimeline: View {
 
                     // 1. Time ruler background & divider
                     let rulerRect = CGRect(x: 0, y: 0, width: size.width, height: rulerH)
+                    #if os(iOS)
+                    context.fill(
+                        Path(rulerRect),
+                        with: .color(SingeeColor.iosGroupedCard.opacity(0.45))
+                    )
+                    context.fill(
+                        Path(CGRect(x: 0, y: rulerH - 0.75, width: size.width, height: 0.75)),
+                        with: .color(SingeeColor.iosSeparator.opacity(0.28))
+                    )
+                    #else
                     context.fill(
                         Path(rulerRect),
                         with: .color(SingeeColor.stageInset.opacity(0.75))
@@ -287,6 +301,7 @@ struct MultiTrackWaveformTimeline: View {
                         Path(CGRect(x: 0, y: rulerH - 0.75, width: size.width, height: 0.75)),
                         with: .color(SingeeColor.stageBorder)
                     )
+                    #endif
 
                     // 2. Smart ruler ticks & labels
                     if safeDuration > 0.01 {
@@ -353,10 +368,17 @@ struct MultiTrackWaveformTimeline: View {
 
                     // 5. Lane separator & BGM lane waveform
                     if hasBgm {
+                        #if os(iOS)
+                        context.fill(
+                            Path(CGRect(x: 0, y: bgmLaneRect.minY - 0.5, width: size.width, height: 0.75)),
+                            with: .color(SingeeColor.iosSeparator.opacity(0.28))
+                        )
+                        #else
                         context.fill(
                             Path(CGRect(x: 0, y: bgmLaneRect.minY - 0.5, width: size.width, height: 1)),
                             with: .color(SingeeColor.stageBorder)
                         )
+                        #endif
 
                         Self.drawLane(
                             in: &context,
@@ -461,6 +483,12 @@ struct MultiTrackWaveformTimeline: View {
                                 .foregroundStyle(.secondary)
                                 .padding(.horizontal, SingeeSpacing.s)
                                 .padding(.vertical, SingeeSpacing.xxs)
+                                #if os(iOS)
+                                .background(
+                                    SingeeColor.iosGroupedCard.opacity(0.88),
+                                    in: Capsule()
+                                )
+                                #else
                                 .background(
                                     SingeeColor.stageSurface.opacity(scheme == .dark ? 0.82 : 0.90),
                                     in: Capsule()
@@ -469,6 +497,7 @@ struct MultiTrackWaveformTimeline: View {
                                     Capsule()
                                         .strokeBorder(SingeeColor.stageBorder, lineWidth: 0.75)
                                 )
+                                #endif
                         }
                     }
                     .padding(compact ? SingeeSpacing.xs : SingeeSpacing.s)
@@ -619,6 +648,16 @@ struct MultiTrackWaveformTimeline: View {
             }
         }
         .frame(height: totalHeight)
+        #if os(iOS)
+        .background(SingeeColor.iosSubtleFill, in: shape)
+        .clipShape(shape)
+        .overlay(
+            shape.strokeBorder(
+                isDragging ? SingeeColor.brand.opacity(SingeeOpacity.strong) : Color.clear,
+                lineWidth: isDragging ? 1.5 : 0
+            )
+        )
+        #else
         .background(SingeeColor.stageCanvas, in: shape)
         .clipShape(shape)
         .overlay(
@@ -629,6 +668,7 @@ struct MultiTrackWaveformTimeline: View {
                 lineWidth: 1
             )
         )
+        #endif
         .opacity(isEnabled ? 1.0 : SingeeOpacity.strong)
         .accessibilityRepresentation {
             VStack {
@@ -729,6 +769,12 @@ struct MultiTrackWaveformTimeline: View {
         }
         .padding(.horizontal, SingeeSpacing.s)
         .padding(.vertical, SingeeSpacing.xxs)
+        #if os(iOS)
+        .background(
+            SingeeColor.iosGroupedCard.opacity(0.88),
+            in: Capsule()
+        )
+        #else
         .background(
             SingeeColor.stageSurface.opacity(colorScheme == .dark ? 0.80 : 0.88),
             in: Capsule()
@@ -737,6 +783,7 @@ struct MultiTrackWaveformTimeline: View {
             Capsule()
                 .strokeBorder(SingeeColor.stageBorder, lineWidth: 0.75)
         )
+        #endif
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .accessibilityElement(children: .combine)
     }

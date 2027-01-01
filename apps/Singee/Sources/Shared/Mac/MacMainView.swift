@@ -17,6 +17,7 @@ struct MacMainView: View {
 
     @State private var localeController = SingeeLocaleController.shared
     @State private var hoveredTab: MacWorkspaceTab?
+    @State private var isHoveringSettings = false
 
     private var appearanceMode: SingeeAppearanceMode {
         SingeeAppearanceMode(rawValue: appearanceRaw) ?? .system
@@ -189,9 +190,19 @@ struct MacMainView: View {
                     .frame(width: 3, height: 16)
                     .accessibilityHidden(true)
 
-                Label(tab.title, systemImage: tab.systemImage)
-                    .font(.body.weight(isSelected ? .semibold : .regular))
-                    .lineLimit(1)
+                HStack(spacing: SingeeSpacing.s) {
+                    Image(systemName: tab.systemImage)
+                        .symbolRenderingMode(.monochrome)
+                        .font(.callout.weight(isSelected ? .semibold : .medium))
+                        .foregroundStyle(isSelected ? SingeeColor.brand : Color.primary)
+                        .frame(width: 18, alignment: .center)
+                        .accessibilityHidden(true)
+
+                    Text(tab.title)
+                        .font(.body.weight(isSelected ? .semibold : .regular))
+                        .foregroundStyle(isSelected ? SingeeColor.brand : Color.primary)
+                        .lineLimit(1)
+                }
 
                 Spacer(minLength: SingeeSpacing.xs)
 
@@ -248,67 +259,62 @@ struct MacMainView: View {
     }
 
     private var sidebarFooter: some View {
-        let ms = store.health.estimatedRoundTripMs
-        let isBluetooth = store.health.isBluetoothOutput || store.health.isBluetoothInput
-        let msText = String(format: "%.1f", ms)
-        let (dotColor, latencyText): (Color, String) = if ms <= 0 {
-            (.secondary, L10n.tr("mac.latency.pending"))
-        } else if isBluetooth {
-            (SingeeColor.warning, L10n.fmt("mac.sidebar.latency.bluetooth", msText))
-        } else if ms <= 12 {
-            (SingeeColor.success, L10n.fmt("mac.sidebar.latency.ultra_low", msText))
-        } else if ms <= 25 {
-            (SingeeColor.brand, L10n.fmt("mac.sidebar.latency.good", msText))
-        } else {
-            (SingeeColor.warning, L10n.fmt("mac.sidebar.latency.high", msText))
-        }
-
-        return HStack(spacing: SingeeSpacing.s) {
-            HStack(spacing: SingeeSpacing.xs) {
-                Circle()
-                    .fill(dotColor)
-                    .frame(width: 7, height: 7)
+        SettingsLink {
+            HStack(spacing: SingeeSpacing.s) {
+                RoundedRectangle(cornerRadius: SingeeRadius.small, style: .continuous)
+                    .fill(Color.clear)
+                    .frame(width: 3, height: 16)
                     .accessibilityHidden(true)
-                Text(latencyText)
-                    .singeeTextStyle(.caption)
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                Spacer(minLength: 0)
-            }
-            .padding(SingeeSpacing.s)
-            .background(
-                Color.primary.opacity(SingeeOpacity.subtle),
-                in: RoundedRectangle(cornerRadius: SingeeRadius.medium, style: .continuous)
-            )
 
-            SettingsLink {
-                ZStack(alignment: .topTrailing) {
+                HStack(spacing: SingeeSpacing.s) {
                     Image(systemName: "gearshape")
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 18, height: 18)
+                        .symbolRenderingMode(.monochrome)
+                        .font(.callout.weight(.medium))
+                        .foregroundStyle(
+                            isHoveringSettings
+                                ? Color.primary
+                                : Color.primary.opacity(SingeeOpacity.strong)
+                        )
+                        .frame(width: 18, alignment: .center)
+                        .accessibilityHidden(true)
 
-                    if store.pendingLicensePackCount > 0 {
-                        Circle()
-                            .fill(SingeeColor.warning)
-                            .frame(width: 6, height: 6)
-                            .offset(x: 3, y: -2)
-                            .accessibilityHidden(true)
-                    }
+                    Text(L10n.tr("settings.title"))
+                        .font(.body.weight(.regular))
+                        .foregroundStyle(
+                            isHoveringSettings
+                                ? Color.primary
+                                : Color.primary.opacity(SingeeOpacity.strong)
+                        )
+                        .lineLimit(1)
                 }
-                .padding(SingeeSpacing.s)
-                .background(
-                    Color.primary.opacity(SingeeOpacity.subtle),
-                    in: RoundedRectangle(cornerRadius: SingeeRadius.medium, style: .continuous)
-                )
-                .contentShape(Rectangle())
+
+                Spacer(minLength: SingeeSpacing.xs)
+
+                if store.pendingLicensePackCount > 0 {
+                    Circle()
+                        .fill(SingeeColor.warning)
+                        .frame(width: 7, height: 7)
+                        .accessibilityHidden(true)
+                }
             }
-            .buttonStyle(.plain)
-            .help(L10n.tr("settings.title"))
-            .accessibilityLabel(L10n.tr("settings.title"))
-            .accessibilityIdentifier("btn-open-settings")
+            .foregroundStyle(isHoveringSettings ? Color.primary : Color.secondary)
+            .padding(.leading, SingeeSpacing.xs)
+            .padding(.trailing, SingeeSpacing.m)
+            .padding(.vertical, SingeeSpacing.s)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: SingeeRadius.medium, style: .continuous)
+                    .fill(isHoveringSettings ? Color.primary.opacity(SingeeOpacity.subtle) : Color.clear)
+            )
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            isHoveringSettings = hovering
+        }
+        .help(L10n.tr("settings.title"))
+        .accessibilityLabel(L10n.tr("settings.title"))
+        .accessibilityIdentifier("btn-open-settings")
     }
 }
 #endif

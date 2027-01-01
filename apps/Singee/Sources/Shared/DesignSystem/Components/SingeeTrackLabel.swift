@@ -57,6 +57,8 @@ struct SingeeTrackLabel: View {
             Text(track.localizedName)
                 .singeeTextStyle(.captionEmphasized)
                 .foregroundStyle(track.textColor)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
         }
         .accessibilityElement(children: .combine)
     }

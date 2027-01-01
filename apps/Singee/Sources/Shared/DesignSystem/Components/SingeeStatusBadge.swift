@@ -87,11 +87,16 @@ struct SingeeStatusBadge: View {
         }
         .padding(.horizontal, SingeeSpacing.s)
         .padding(.vertical, SingeeSpacing.xs)
+        #if os(macOS)
+        .frame(minHeight: 24)
         .background(kind.fillColor, in: Capsule())
         .overlay(
             Capsule()
                 .strokeBorder(kind.iconColor.opacity(SingeeOpacity.muted), lineWidth: 1)
         )
+        #else
+        .background(kind.fillColor, in: Capsule())
+        #endif
         .accessibilityElement(children: .combine)
     }
 }

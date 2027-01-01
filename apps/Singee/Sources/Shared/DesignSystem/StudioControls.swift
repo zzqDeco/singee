@@ -232,18 +232,50 @@ struct StudioFaderSlider: View {
             return lower < 0 && mark > lower && mark < upper
         }()
 
+        #if os(iOS)
+        let trackHeight: CGFloat = 10
+        let restingThumbW: CGFloat = 26
+        let restingThumbH: CGFloat = 18
+        let activeThumbW: CGFloat = 28
+        let activeThumbH: CGFloat = 20
+        let thumbWidth: CGFloat = isEnabled && isDragging ? activeThumbW : restingThumbW
+        let thumbHeight: CGFloat = isEnabled && isDragging ? activeThumbH : restingThumbH
+        let inset = activeThumbW / 2
+        #else
         let trackHeight: CGFloat = 6
         let restingThumb: CGFloat = 15
         let activeThumb: CGFloat = 17
         let thumbSize: CGFloat = isEnabled && (isHovering || isDragging) ? activeThumb : restingThumb
         let inset = activeThumb / 2
+        #endif
 
         GeometryReader { proxy in
+            #if os(iOS)
+            let width = max(proxy.size.width, activeThumbW)
+            let usableWidth = max(width - activeThumbW, 1)
+            #else
             let width = max(proxy.size.width, activeThumb)
             let usableWidth = max(width - activeThumb, 1)
+            #endif
             let valCenterX = inset + usableWidth * valueFraction
 
             ZStack(alignment: .leading) {
+                #if os(iOS)
+                // iOS 27 fluid borderless capsule track
+                Capsule()
+                    .fill(SingeeColor.iosPillFill)
+                    .frame(height: trackHeight)
+
+                // Default mark hairline tick
+                if let mark = validMark {
+                    let markFraction = CGFloat((mark - lower) / span)
+                    let markX = inset + usableWidth * markFraction
+                    Capsule()
+                        .fill(Color.primary.opacity(colorScheme == .dark ? SingeeOpacity.medium : SingeeOpacity.muted))
+                        .frame(width: 2, height: trackHeight)
+                        .offset(x: markX - 1)
+                }
+                #else
                 // Recessed capsule track
                 Capsule()
                     .fill(Color.primary.opacity(colorScheme == .dark ? SingeeOpacity.muted : SingeeOpacity.subtle))
@@ -265,6 +297,7 @@ struct StudioFaderSlider: View {
                         .frame(width: 1.5, height: 11)
                         .offset(x: markX - 0.75)
                 }
+                #endif
 
                 // Active filled bar (bipolar center-fill when defaultMark is interior with negative lowerBound)
                 if isBipolar, let mark = validMark {
@@ -287,6 +320,27 @@ struct StudioFaderSlider: View {
                     }
                 }
 
+                #if os(iOS)
+                // iOS 27 fluid white pill thumb
+                Capsule()
+                    .fill(Color.white)
+                    .opacity(isEnabled ? 1.0 : SingeeOpacity.strong)
+                    .frame(width: thumbWidth, height: thumbHeight)
+                    .overlay(
+                        Capsule()
+                            .strokeBorder(
+                                Color.primary.opacity(colorScheme == .dark ? 0.0 : SingeeOpacity.subtle),
+                                lineWidth: 0.5
+                            )
+                    )
+                    .shadow(
+                        color: Color.black.opacity(colorScheme == .dark ? SingeeOpacity.strong : SingeeOpacity.muted), // ds-allow: iOS 27 fluid pill thumb elevation shadow
+                        radius: isDragging ? 4.5 : 2.5,
+                        x: 0,
+                        y: 1
+                    )
+                    .offset(x: valCenterX - thumbWidth / 2)
+                #else
                 // Tactile white thumb
                 Circle()
                     .fill(Color.white)
@@ -308,6 +362,7 @@ struct StudioFaderSlider: View {
                         y: 1
                     )
                     .offset(x: valCenterX - thumbSize / 2)
+                #endif
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .contentShape(Rectangle())
@@ -393,7 +448,7 @@ struct StudioFaderSlider: View {
                 IOSHorizontalScrubOverlay(
                     isEnabled: isEnabled,
                     onScrubBegan: { x, overlayWidth in
-                        let effectiveUsableWidth = max(max(overlayWidth, activeThumb) - activeThumb, 1)
+                        let effectiveUsableWidth = max(max(overlayWidth, activeThumbW) - activeThumbW, 1)
                         isDragging = true
                         value = Self.valueForLocationX(
                             x,
@@ -407,7 +462,7 @@ struct StudioFaderSlider: View {
                         )
                     },
                     onScrubChanged: { x, overlayWidth in
-                        let effectiveUsableWidth = max(max(overlayWidth, activeThumb) - activeThumb, 1)
+                        let effectiveUsableWidth = max(max(overlayWidth, activeThumbW) - activeThumbW, 1)
                         isDragging = true
                         value = Self.valueForLocationX(
                             x,
@@ -422,7 +477,7 @@ struct StudioFaderSlider: View {
                     },
                     onScrubEnded: { x, overlayWidth in
                         defer { isDragging = false }
-                        let effectiveUsableWidth = max(max(overlayWidth, activeThumb) - activeThumb, 1)
+                        let effectiveUsableWidth = max(max(overlayWidth, activeThumbW) - activeThumbW, 1)
                         let finalVal = Self.valueForLocationX(
                             x,
                             inset: inset,
@@ -442,7 +497,7 @@ struct StudioFaderSlider: View {
                             onEditingEnded?(mark)
                             return
                         }
-                        let effectiveUsableWidth = max(max(overlayWidth, activeThumb) - activeThumb, 1)
+                        let effectiveUsableWidth = max(max(overlayWidth, activeThumbW) - activeThumbW, 1)
                         let finalVal = Self.valueForLocationX(
                             x,
                             inset: inset,
@@ -599,6 +654,7 @@ struct SlidingCapsuleSwitch<Option: Hashable & Sendable>: View {
                         .padding(.vertical, SingeeSpacing.xs)
                         .background {
                             if isSelected {
+                                #if os(macOS)
                                 Capsule()
                                     .fill(SingeeColor.stageSurface)
                                     .overlay(
@@ -619,6 +675,17 @@ struct SlidingCapsuleSwitch<Option: Hashable & Sendable>: View {
                                         y: colorScheme == .dark ? 0 : 1
                                     )
                                     .matchedGeometryEffect(id: "sliding-capsule-active", in: pillNamespace)
+                                #else
+                                Capsule()
+                                    .fill(SingeeColor.iosGroupedCard)
+                                    .shadow(
+                                        color: Color.black.opacity(colorScheme == .dark ? SingeeOpacity.muted : SingeeOpacity.subtle), // ds-allow: iOS 27 segmented pill elevation shadow
+                                        radius: 3,
+                                        x: 0,
+                                        y: 1
+                                    )
+                                    .matchedGeometryEffect(id: "sliding-capsule-active", in: pillNamespace)
+                                #endif
                             }
                         }
                         .contentShape(Capsule())
@@ -628,12 +695,17 @@ struct SlidingCapsuleSwitch<Option: Hashable & Sendable>: View {
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
-        .padding(SingeeSpacing.xs)
+        #if os(macOS)
+        .padding(SingeeSpacing.xxs)
         .background(SingeeColor.stageInset, in: Capsule())
         .overlay(
             Capsule()
                 .strokeBorder(SingeeColor.stageBorder, lineWidth: 1)
         )
+        #else
+        .padding(SingeeSpacing.xs)
+        .background(SingeeColor.iosPillFill, in: Capsule())
+        #endif
         .opacity(isEnabled ? 1.0 : SingeeOpacity.strong)
         .animation(reduceMotion ? nil : .snappy(duration: 0.16), value: selection)
         .optionalAccessibilityIdentifier(accessibilityId)
@@ -752,7 +824,7 @@ struct AIStageStepperBar: View {
                 Button(L10n.tr("action.cancel")) {
                     onCancel()
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.singeeSecondary)
                 .controlSize(.small)
                 #if os(iOS)
                 .frame(minWidth: 44, minHeight: 44)
@@ -826,6 +898,7 @@ struct AIStageStepperBar: View {
             pillBackground(isCompleted: isCompleted, isActive: isActive),
             in: Capsule()
         )
+        #if os(macOS)
         .overlay(
             Capsule()
                 .strokeBorder(
@@ -833,6 +906,7 @@ struct AIStageStepperBar: View {
                     lineWidth: 1
                 )
         )
+        #endif
         .accessibilityElement(children: .combine)
     }
 
@@ -842,7 +916,11 @@ struct AIStageStepperBar: View {
         } else if isActive {
             return SingeeColor.brand.opacity(colorScheme == .dark ? SingeeOpacity.muted : SingeeOpacity.subtle)
         } else {
+            #if os(macOS)
             return SingeeColor.stageSurface.opacity(colorScheme == .dark ? SingeeOpacity.strong : 0.75)
+            #else
+            return SingeeColor.iosGroupedCard
+            #endif
         }
     }
 
