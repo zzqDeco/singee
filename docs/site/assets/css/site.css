@@ -834,27 +834,21 @@ html[data-theme="dark"] .tour-inline-screen {
 
 .wave-bars {
   flex: 1;
-  height: 28px;
+  height: 32px;
   display: flex;
   align-items: center;
-  gap: 2.5px;
+  gap: 2px;
 }
 
 .wave-bars span {
   flex: 1;
+  min-height: 2px;
   border-radius: 99px;
   height: var(--h, 45%);
-  animation: wavePulse 1.8s ease-in-out infinite alternate;
-  animation-delay: var(--d, 0s);
 }
 
-.wave-bars.vocal span { background: var(--vocal); opacity: 0.85; }
-.wave-bars.bgm span { background: var(--bgm); opacity: 0.78; }
-
-@keyframes wavePulse {
-  from { transform: scaleY(0.65); }
-  to { transform: scaleY(1.12); }
-}
+.wave-bars.vocal span { background: var(--vocal); opacity: 0.88; }
+.wave-bars.bgm span { background: var(--bgm); opacity: 0.82; }
 
 .widget-meta-row {
   margin-top: 12px;
