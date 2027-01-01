@@ -4,8 +4,8 @@ use std::path::Path;
 
 use singee_mix::adapter as mix_adapter;
 use singee_pitch::infra::{
-    FCPE_MEL_BINS, FCPE_OUT_BINS, FCPE_VOICED_THRESHOLD, FCPE_WINDOW_FRAMES, decode_fcpe_windows,
-    extract_fcpe_mel_windows,
+    FCPE_MEL_BINS, FCPE_OUT_BINS, FCPE_VOICED_THRESHOLD, FCPE_WINDOW_FRAMES,
+    decode_fcpe_windows_with_aux, extract_fcpe_mel_windows,
 };
 use singee_project::adapter as project_adapter;
 use singee_project::infra::fs::{
@@ -15,7 +15,8 @@ use singee_project::infra::fs::{
 
 use super::f0_cache::{
     MIN_REF_VOCAL_ACTIVE_RMS, TRACKER_FCPE, analysis_hop_for_rate, has_fresh_fcpe_cache,
-    has_fresh_fcpe_ref_cache, save_f0_cache_with_tracker, save_ref_f0_cache_with_tracker,
+    has_fresh_fcpe_ref_cache, save_f0_cache_with_tracker_and_aux,
+    save_ref_f0_cache_with_tracker_and_aux,
 };
 use super::voxglue::clear_stage_cache;
 use super::wav_io::{file_stamp, read_wav_mono};
@@ -124,7 +125,7 @@ pub(crate) fn commit_project_fcpe_f0_bytes_impl(
         let hop_ms = hop as f64 * 1000.0 / f64::from(sample_rate_hz);
         let target_frames = (total_frames as usize).div_ceil(hop);
         let probs = decode_f32_vec_le(&vocal_probs_f32_le)?;
-        let frames = decode_fcpe_windows(
+        let (frames, aux) = decode_fcpe_windows_with_aux(
             &probs,
             vocal_window_count as usize,
             target_frames,
@@ -132,7 +133,7 @@ pub(crate) fn commit_project_fcpe_f0_bytes_impl(
             FCPE_VOICED_THRESHOLD,
         )
         .ok_or(BridgeError::InvalidArgument)?;
-        save_f0_cache_with_tracker(
+        save_f0_cache_with_tracker_and_aux(
             &bundle_dir.join(PITCH_F0_CACHE_FILE),
             TRACKER_FCPE,
             source_kind,
@@ -140,6 +141,7 @@ pub(crate) fn commit_project_fcpe_f0_bytes_impl(
             total_frames,
             file_stamp(&vocal_path),
             &frames,
+            &aux,
         );
         updated_any = true;
     }
@@ -160,7 +162,7 @@ pub(crate) fn commit_project_fcpe_f0_bytes_impl(
             let hop_ms = hop as f64 * 1000.0 / f64::from(raw_sr);
             let target_frames = min_frames.div_ceil(hop);
             let probs = decode_f32_vec_le(&ref_probs_f32_le)?;
-            let frames = decode_fcpe_windows(
+            let (frames, aux) = decode_fcpe_windows_with_aux(
                 &probs,
                 ref_window_count as usize,
                 target_frames,
@@ -168,7 +170,7 @@ pub(crate) fn commit_project_fcpe_f0_bytes_impl(
                 FCPE_VOICED_THRESHOLD,
             )
             .ok_or(BridgeError::InvalidArgument)?;
-            save_ref_f0_cache_with_tracker(
+            save_ref_f0_cache_with_tracker_and_aux(
                 &bundle_dir.join(PITCH_REF_F0_CACHE_FILE),
                 TRACKER_FCPE,
                 raw_sr,
@@ -176,6 +178,7 @@ pub(crate) fn commit_project_fcpe_f0_bytes_impl(
                 inst_stamp,
                 hop_ms,
                 &frames,
+                &aux,
             );
             updated_any = true;
         }

@@ -40,6 +40,7 @@ final class VoxGlueEngineTests: XCTestCase {
         """.utf8)
         let decodedNested = try JSONDecoder().decode(VoxTuneModelConfig.self, from: nested)
         XCTAssertEqual(decodedNested.windowFrames, 1000)
+        XCTAssertEqual(decodedNested.overlapFrames, 200)
         XCTAssertEqual(decodedNested.featureDim, 36)
         XCTAssertEqual(decodedNested.controlsDim, 4)
         XCTAssertEqual(decodedNested.featuresInputName, "features")
@@ -49,9 +50,21 @@ final class VoxGlueEngineTests: XCTestCase {
         XCTAssertEqual(decodedNested.centerDeltaOutputName, "note_center_delta_cents")
         XCTAssertEqual(decodedNested.functionName, "main")
 
+        let nestedV2 = Data("""
+        {
+          "audio": { "windowFrames": 4000, "overlapFrames": 800 },
+          "features": { "dim": 64, "controlsDim": 4 }
+        }
+        """.utf8)
+        let decodedV2 = try JSONDecoder().decode(VoxTuneModelConfig.self, from: nestedV2)
+        XCTAssertEqual(decodedV2.windowFrames, 4000)
+        XCTAssertEqual(decodedV2.overlapFrames, 800)
+        XCTAssertEqual(decodedV2.featureDim, 64)
+
         let flat = Data("{\"windowFrames\": 512, \"featureDim\": 36, \"controlsDim\": 4}".utf8)
         let decodedFlat = try JSONDecoder().decode(VoxTuneModelConfig.self, from: flat)
         XCTAssertEqual(decodedFlat.windowFrames, 512)
+        XCTAssertEqual(decodedFlat.overlapFrames, 102)
 
         #if canImport(CoreAI)
         let runner = CoreAIVoxTuneEngine()

@@ -3224,9 +3224,9 @@ public func commitProjectFcpeF0Bytes(bundlePath: String, useCleanVocal: Bool, vo
 }
 }
 /**
- * Decodes and Hann-stitches packed little-endian IEEE-754 `f32` `[W, 1000]` `pitch-voxtune`
+ * Decodes and Hann-stitches packed little-endian IEEE-754 `f32` `[W, T_win]` `pitch-voxtune`
  * predictions into the in-process vocal polish cache, invalidating any cached VoxGlue staging so
- * the subsequent vocal polish or VoxGlue render applies the neural pitch curve through HNM-PS v3.
+ * the subsequent vocal polish or VoxGlue render applies the neural pitch curve through HNM-PS v3.1.
  */
 public func commitProjectVoxtuneCurveBytes(bundlePath: String, config: VocalPolishConfig, keySegments: [KeySegmentInput], useCleanVocal: Bool, curves: VoxTuneCurveInputBytes)throws   {try rustCallWithError(FfiConverterTypeBridgeError_lift) {
         uniffiCallStatus in
@@ -3370,10 +3370,31 @@ public func prepareProjectVoxtuneJobBytes(bundlePath: String, config: VocalPolis
 })
 }
 /**
- * Prepares overlapping `[W, 1000, D]` (`D = 36` for `VoxTune v1.1`, `D = 40` for `VoxTune v1.2`
- * gate-free continuous reference fusion) 100 Hz feature windows and `[1, 4]` expressive control
- * vector packed as little-endian IEEE-754 `f32` bytes. Rejects unsupported dimensions with
+ * Prepares overlapping `[W, requested_window_frames, requested_feature_dim]` (`D ∈ {36, 40, 64}`)
+ * 100 Hz feature windows and `[1, 4]` expressive control vector packed as little-endian IEEE-754
+ * `f32` bytes for `VoxTune v1.1 / v1.2 / v2.0`. Rejects unsupported feature dimensions or invalid
+ * window geometry (`window_frames < 64` or `overlap_frames >= window_frames`) with
  * `BridgeError::InvalidArgument`.
+ */
+public func prepareProjectVoxtuneJobBytesV2(bundlePath: String, config: VocalPolishConfig, keySegments: [KeySegmentInput], useCleanVocal: Bool, requestedFeatureDim: UInt32, requestedWindowFrames: UInt32, requestedOverlapFrames: UInt32)throws  -> VoxTunePreparedJobBytes  {
+    return try  FfiConverterTypeVoxTunePreparedJobBytes_lift(try rustCallWithError(FfiConverterTypeBridgeError_lift) {
+        uniffiCallStatus in
+    uniffi_singee_bridge_fn_func_prepare_project_voxtune_job_bytes_v2(
+        FfiConverterString.lower(bundlePath),
+        FfiConverterTypeVocalPolishConfig_lower(config),
+        FfiConverterSequenceTypeKeySegmentInput.lower(keySegments),
+        FfiConverterBool.lower(useCleanVocal),
+        FfiConverterUInt32.lower(requestedFeatureDim),
+        FfiConverterUInt32.lower(requestedWindowFrames),
+        FfiConverterUInt32.lower(requestedOverlapFrames),uniffiCallStatus
+    )
+})
+}
+/**
+ * Prepares overlapping `[W, T_win, D]` (`D = 36` for `VoxTune v1.1`, `D = 40` for `VoxTune v1.2`,
+ * `D = 64` for `VoxTune v2.0`, defaulting to `1000/200` for v1.x and `4000/800` for v2.0) 100 Hz
+ * feature windows and `[1, 4]` expressive control vector packed as little-endian IEEE-754 `f32`
+ * bytes. Rejects unsupported dimensions with `BridgeError::InvalidArgument`.
  */
 public func prepareProjectVoxtuneJobBytesWithDim(bundlePath: String, config: VocalPolishConfig, keySegments: [KeySegmentInput], useCleanVocal: Bool, requestedFeatureDim: UInt32)throws  -> VoxTunePreparedJobBytes  {
     return try  FfiConverterTypeVoxTunePreparedJobBytes_lift(try rustCallWithError(FfiConverterTypeBridgeError_lift) {
@@ -3539,7 +3560,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_singee_bridge_checksum_func_commit_project_fcpe_f0_bytes() != 34861) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_singee_bridge_checksum_func_commit_project_voxtune_curve_bytes() != 53150) {
+    if (uniffi_singee_bridge_checksum_func_commit_project_voxtune_curve_bytes() != 40609) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_singee_bridge_checksum_func_compute_alignment_offset_ms() != 61754) {
@@ -3572,7 +3593,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_singee_bridge_checksum_func_prepare_project_voxtune_job_bytes() != 47434) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_singee_bridge_checksum_func_prepare_project_voxtune_job_bytes_with_dim() != 14675) {
+    if (uniffi_singee_bridge_checksum_func_prepare_project_voxtune_job_bytes_v2() != 10207) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_singee_bridge_checksum_func_prepare_project_voxtune_job_bytes_with_dim() != 26256) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_singee_bridge_checksum_func_preset_default_vocal_polish_config() != 32287) {
