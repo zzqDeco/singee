@@ -2,6 +2,10 @@
 
 package dev.singee.android.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -9,17 +13,22 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Cast
@@ -27,17 +36,15 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -47,14 +54,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -64,24 +71,24 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * Airy, centered Touch Studio recording screen for Android 10+.
+ * Native Material 3 Expressive studio recording screen for Android 10+.
  *
- * Renders ONLY Android-supported modes from `PlatformCapabilities` (`SYSTEM_PASSTHROUGH`,
- * `FILE_PLAYBACK`, `EXTERNAL_MIX_VOCAL_ONLY`) and omits vocal ear-return controls completely
- * (`liveVocalMonitoring == false`).
+ * Strictly honors `PlatformCapabilities` (`state.availableModes` only: `SYSTEM_PASSTHROUGH`,
+ * `FILE_PLAYBACK`, `EXTERNAL_MIX_VOCAL_ONLY`) and omits live vocal ear-return UI completely
+ * (`supportsLiveVocalMonitoring == false`).
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(
+    ExperimentalMaterial3Api::class,
+    ExperimentalLayoutApi::class,
+)
 @Composable
 fun RecordScreen(
     state: SingeeUiState,
     onSelectMode: (AccompanimentMode) -> Unit,
-    onRequestMediaProjection: () -> Unit,
-    onRevokeMediaProjection: () -> Unit,
     onImportAccompaniment: () -> Unit,
     onChangeBgmPlaybackGain: (Float) -> Unit,
     onToggleLevelPreview: () -> Unit,
     onToggleRecording: () -> Unit,
-    onOpenProjects: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var showBgmVolumeSheet by remember { mutableStateOf(false) }
@@ -89,322 +96,453 @@ fun RecordScreen(
     val showBgmLane = state.selectedMode == AccompanimentMode.SYSTEM_PASSTHROUGH ||
         state.selectedMode == AccompanimentMode.FILE_PLAYBACK
     val isDefaultMode = state.selectedMode == AccompanimentMode.SYSTEM_PASSTHROUGH
+    val recording = state.telemetry.isRecording
+    val monitoring = state.telemetry.isMonitoring
 
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
     ) {
-        // 1. Minimal top context bar (quality/status pill + compact mode capsule)
-        Row(
+        // 1. Overflow-safe Expressive Context Header (status pills + mode selector capsule)
+        FlowRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val (badgeText, badgeTint) = when {
-                    state.telemetry.isRecording -> singeeString(R.string.record_badge_recording) to SingeeColors.DangerRed
-                    state.selectedMode == AccompanimentMode.SYSTEM_PASSTHROUGH &&
-                        state.telemetry.isSystemCaptureAuthorized -> singeeString(R.string.record_badge_system_ready) to SingeeColors.OkGreen
-                    state.telemetry.isMonitoring -> singeeString(R.string.record_badge_monitoring) to SingeeColors.OkGreen
-                    else -> singeeString(R.string.record_badge_idle) to MaterialTheme.colorScheme.onSurfaceVariant
-                }
-                Row(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surface)
-                        .border(0.75.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
-                        .padding(horizontal = 11.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(badgeTint),
-                    )
-                    Text(
-                        text = badgeText,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Medium,
-                        color = if (state.telemetry.isRecording) SingeeColors.DangerRed else MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-
-                if (state.telemetry.vocalClipped && (state.telemetry.isRecording || state.telemetry.isMonitoring)) {
-                    StudioStatusPill(text = singeeString(R.string.record_badge_clipping), tint = SingeeColors.DangerRed)
-                }
-            }
-
-            if (state.availableModes.size > 1) {
-                val canSwitchMode = !state.telemetry.isRecording && !state.isLoadingFile
-                val chipBg = if (isDefaultMode) {
-                    MaterialTheme.colorScheme.surface
-                } else {
-                    SingeeColors.VocalAccent.copy(alpha = 0.14f)
-                }
-                val chipFg = if (isDefaultMode) {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                } else {
-                    SingeeColors.VocalAccent
-                }
-
-                Box {
-                    Row(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(chipBg)
-                            .then(
-                                if (isDefaultMode) {
-                                    Modifier.border(0.75.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
-                                } else {
-                                    Modifier
-                                },
-                            )
-                            .clickable(enabled = canSwitchMode) { showModeMenu = true }
-                            .padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
-                    ) {
-                        Text(
-                            text = singeeString(SingeeViewModel.modeShortLabelRes(state.selectedMode)),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (canSwitchMode) chipFg else chipFg.copy(alpha = 0.45f),
+                    val (badgeText, badgeTint, isPulsing) = when {
+                        recording -> Triple(
+                            singeeString(R.string.record_badge_recording),
+                            SingeeColors.DangerRed,
+                            true,
                         )
-                        Icon(
-                            imageVector = Icons.Rounded.KeyboardArrowDown,
-                            contentDescription = singeeString(R.string.record_switch_mode_cd),
-                            tint = if (canSwitchMode) chipFg else chipFg.copy(alpha = 0.45f),
-                            modifier = Modifier.size(15.dp),
+
+                        state.selectedMode == AccompanimentMode.SYSTEM_PASSTHROUGH &&
+                            state.telemetry.isSystemCaptureAuthorized -> Triple(
+                            singeeString(R.string.record_badge_system_ready),
+                            SingeeColors.OkGreen,
+                            false,
+                        )
+
+                        monitoring -> Triple(
+                            singeeString(R.string.record_badge_monitoring),
+                            MaterialTheme.colorScheme.secondary,
+                            true,
+                        )
+
+                        else -> Triple(
+                            singeeString(R.string.record_badge_idle),
+                            MaterialTheme.colorScheme.onSurfaceVariant,
+                            false,
                         )
                     }
 
-                    DropdownMenu(
-                        expanded = showModeMenu,
-                        onDismissRequest = { showModeMenu = false },
-                        containerColor = MaterialTheme.colorScheme.surface,
-                    ) {
-                        state.availableModes.forEach { mode ->
-                            val itemLabel = if (mode == AccompanimentMode.SYSTEM_PASSTHROUGH) {
-                                singeeString(R.string.mode_system_passthrough_default)
-                            } else {
-                                singeeString(SingeeViewModel.modeShortLabelRes(mode))
+                    StudioStatusPill(
+                        text = badgeText,
+                        tint = badgeTint,
+                        pulsing = isPulsing,
+                    )
+
+                    if (state.telemetry.vocalClipped && (recording || monitoring)) {
+                        StudioStatusPill(
+                            text = singeeString(R.string.record_badge_clipping),
+                            tint = SingeeColors.DangerRed,
+                            pulsing = true,
+                        )
+                    }
+                }
+
+                if (state.availableModes.size > 1) {
+                    val canSwitchMode = !recording && !state.isLoadingFile
+                    val chipContainer = if (isDefaultMode) {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    } else {
+                        MaterialTheme.colorScheme.primaryContainer
+                    }
+                    val chipContent = if (isDefaultMode) {
+                        MaterialTheme.colorScheme.onSurface
+                    } else {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    }
+
+                    Box {
+                        Surface(
+                            shape = CircleShape,
+                            color = if (canSwitchMode) chipContainer else chipContainer.copy(alpha = 0.55f),
+                            border = BorderStroke(
+                                0.5.dp,
+                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                            ),
+                            onClick = { showModeMenu = true },
+                            enabled = canSwitchMode,
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .heightIn(min = 38.dp)
+                                    .padding(start = 13.dp, end = 9.dp, top = 7.dp, bottom = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    text = singeeString(SingeeViewModel.modeShortLabelRes(state.selectedMode)),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (canSwitchMode) chipContent else chipContent.copy(alpha = 0.45f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Icon(
+                                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                                    contentDescription = singeeString(R.string.record_switch_mode_cd),
+                                    tint = if (canSwitchMode) chipContent else chipContent.copy(alpha = 0.45f),
+                                    modifier = Modifier.size(16.dp),
+                                )
                             }
-                            DropdownMenuItem(
-                                text = { Text(itemLabel) },
-                                trailingIcon = if (state.selectedMode == mode) {
-                                    {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Check,
-                                            contentDescription = null,
-                                            tint = SingeeColors.VocalAccent,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    }
+                        }
+
+                        DropdownMenu(
+                            expanded = showModeMenu,
+                            onDismissRequest = { showModeMenu = false },
+                            shape = RoundedCornerShape(20.dp),
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        ) {
+                            state.availableModes.forEach { mode ->
+                                val itemLabel = if (mode == AccompanimentMode.SYSTEM_PASSTHROUGH) {
+                                    singeeString(R.string.mode_system_passthrough_default)
                                 } else {
-                                    null
-                                },
-                                onClick = {
-                                    showModeMenu = false
-                                    onSelectMode(mode)
-                                },
-                            )
+                                    singeeString(SingeeViewModel.modeShortLabelRes(mode))
+                                }
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = itemLabel,
+                                            fontWeight = if (state.selectedMode == mode) FontWeight.Bold else FontWeight.Normal,
+                                        )
+                                    },
+                                    trailingIcon = if (state.selectedMode == mode) {
+                                        {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Check,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                    onClick = {
+                                        showModeMenu = false
+                                        onSelectMode(mode)
+                                    },
+                                )
+                            }
                         }
                     }
                 }
             }
-        }
 
-        // 2. Lightweight contextual mode strip (matches iOS — clean empty stage in system capture)
-        when (state.selectedMode) {
-            AccompanimentMode.SYSTEM_PASSTHROUGH -> Unit
-
-            AccompanimentMode.FILE_PLAYBACK -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    FileStripCard(
-                        fileName = state.loadedFileName,
-                        durationSec = state.loadedFileDurationSec,
-                        isLoading = state.isLoadingFile,
-                        recording = state.telemetry.isRecording,
-                        onImport = onImportAccompaniment,
-                    )
-                }
-            }
-
-            else -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = singeeString(R.string.record_hint_vocal_only),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.weight(1f))
-
-        // 3. Vertically centered Hero Stopwatch + Live Dual-Lane Waveform Stage
-        Column(
+            // 2. Centered Hero Tabular Stopwatch + Dual-Lane Live Waveform Stage
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(18.dp),
+                .weight(1f)
+                .fillMaxWidth(),
+            contentAlignment = Alignment.Center,
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                val stopwatchColor by animateColorAsState(
+                    targetValue = if (recording) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onBackground
+                    },
+                    animationSpec = SingeeMotion.fastEffectsSpec(),
+                    label = "stopwatch-color",
+                )
                 Text(
-                    text = if (state.telemetry.isRecording) {
+                    text = if (recording) {
                         SingeeViewModel.formatStopwatch(state.telemetry.recordedVocalFrames)
                     } else {
                         "00:00.0"
                     },
-                    style = MaterialTheme.typography.displayMedium.copy(
-                        fontSize = 48.sp,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Light,
-                        letterSpacing = 1.sp,
+                    style = MaterialTheme.typography.displayLarge.copy(
+                        fontFeatureSettings = "tnum",
                     ),
-                    color = if (state.telemetry.isRecording) {
-                        SingeeColors.DangerRed
-                    } else {
-                        MaterialTheme.colorScheme.onBackground
-                    },
+                    color = stopwatchColor,
+                    maxLines = 1,
                 )
                 Text(
                     text = singeeString(
                         when {
-                            state.telemetry.isRecording -> R.string.record_status_recording
-                            state.telemetry.isMonitoring -> R.string.record_status_monitoring
+                            recording -> R.string.record_status_recording
+                            monitoring -> R.string.record_status_monitoring
+                            state.selectedMode == AccompanimentMode.EXTERNAL_MIX_VOCAL_ONLY -> R.string.record_hint_vocal_only
+                            state.selectedMode == AccompanimentMode.SYSTEM_PASSTHROUGH &&
+                                state.telemetry.isSystemCaptureAuthorized -> R.string.record_hint_system_ready
                             else -> R.string.record_status_idle
                         },
                     ),
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 12.dp),
                 )
             }
 
+            // 3. Expressive Dual-Lane Live Waveform Stage Card
             StudioSurfaceCard(
-                cornerRadius = 20.dp,
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
+                cornerRadius = 26.dp,
+                contentPadding = PaddingValues(14.dp),
             ) {
-                LiveLaneSection(
+                // Vocal live lane well
+                LiveLaneWell(
+                    icon = Icons.Rounded.Mic,
                     label = singeeString(R.string.track_vocal),
-                    accent = SingeeColors.VocalAccent,
+                    accent = MaterialTheme.colorScheme.primary,
                     peak = state.telemetry.vocalPeak,
                     history = state.vocalWaveHistory,
-                    active = state.telemetry.isMonitoring || state.telemetry.isRecording,
+                    active = monitoring || recording,
                 )
 
+                // Accompaniment live lane well (System Capture or Imported Track)
                 if (showBgmLane) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
-                    LiveLaneSection(
-                        label = singeeString(
-                            if (state.selectedMode == AccompanimentMode.SYSTEM_PASSTHROUGH) {
-                                R.string.record_lane_system_bgm
-                            } else {
-                                R.string.mode_file_playback
-                            },
-                        ),
-                        accent = SingeeColors.BgmAccent,
+                    LiveLaneWell(
+                        icon = if (state.selectedMode == AccompanimentMode.SYSTEM_PASSTHROUGH) {
+                            Icons.Rounded.Cast
+                        } else {
+                            Icons.Rounded.MusicNote
+                        },
+                        label = when {
+                            state.selectedMode == AccompanimentMode.FILE_PLAYBACK && !state.loadedFileName.isNullOrBlank() ->
+                                state.loadedFileName
+                            state.selectedMode == AccompanimentMode.SYSTEM_PASSTHROUGH ->
+                                singeeString(R.string.record_lane_system_bgm)
+                            else ->
+                                singeeString(R.string.mode_file_playback)
+                        },
+                        subtitle = if (state.selectedMode == AccompanimentMode.FILE_PLAYBACK) {
+                            when {
+                                state.isLoadingFile -> singeeString(R.string.record_file_loading)
+                                state.loadedFileDurationSec != null -> SingeeViewModel.formatDurationSec(state.loadedFileDurationSec)
+                                else -> singeeString(R.string.record_file_pick_prompt)
+                            }
+                        } else {
+                            null
+                        },
+                        accent = MaterialTheme.colorScheme.secondary,
                         peak = state.telemetry.bgmPeak,
                         history = state.bgmWaveHistory,
-                        active = state.telemetry.isMonitoring || state.telemetry.isRecording || state.telemetry.isSystemCaptureAuthorized,
+                        active = monitoring || recording || state.telemetry.isSystemCaptureAuthorized,
+                        actionLabel = if (state.selectedMode == AccompanimentMode.FILE_PLAYBACK) {
+                            singeeString(
+                                if (state.loadedFileName == null) R.string.record_file_import else R.string.record_file_replace,
+                            )
+                        } else {
+                            null
+                        },
+                        actionEnabled = !recording && !state.isLoadingFile,
+                        onAction = if (state.selectedMode == AccompanimentMode.FILE_PLAYBACK) {
+                            onImportAccompaniment
+                        } else {
+                            null
+                        },
                     )
                 }
             }
+            }
         }
 
-        Spacer(modifier = Modifier.weight(1f))
-
-        // 4. Clean bottom thumb-zone transport dock.
-        // Aligns the 54.dp side circles with the 82.dp Record circle on one exact horizontal center axis:
-        // (82 - 54) / 2 = 14.dp top padding inside DockActionButton.
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 20.dp),
-            verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.SpaceBetween,
+        // 4. Collinear Thumb-Zone Transport Dock
+        // Guarantees all 3 circular buttons share the exact same horizontal center axis across
+        // all 7 locales and 1.45x+ font scales by dedicating an 88.dp top button lane above labels.
+        Surface(
+            color = MaterialTheme.colorScheme.background,
+            modifier = Modifier.fillMaxWidth(),
         ) {
-            DockActionButton(
-                icon = Icons.Rounded.GraphicEq,
-                label = singeeString(
-                    if (state.telemetry.isMonitoring) {
-                        R.string.record_action_monitoring
-                    } else {
-                        R.string.record_action_level_check
-                    },
-                ),
-                active = state.telemetry.isMonitoring,
-                accent = SingeeColors.VocalAccent,
-                enabled = !state.telemetry.isRecording && !state.isFinishingRecording,
-                onClick = onToggleLevelPreview,
-            )
-
-            // Hero concentric Record / Stop trigger (directly triggers internal capture when needed)
-            val recording = state.telemetry.isRecording
-            val recEnabled = !state.isFinishingRecording && !state.isLoadingFile
-            Box(
+            Row(
                 modifier = Modifier
-                    .size(82.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surface)
-                    .border(
-                        width = 3.dp,
-                        color = if (recording) {
-                            SingeeColors.DangerRed.copy(alpha = 0.55f)
-                        } else {
-                            SingeeColors.VocalAccent.copy(alpha = 0.28f)
-                        },
-                        shape = CircleShape,
-                    )
-                    .clickable(enabled = recEnabled) { onToggleRecording() },
-                contentAlignment = Alignment.Center,
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(if (recording) 28.dp else 60.dp)
-                        .shadow(
-                            elevation = if (recEnabled) 4.dp else 0.dp,
-                            shape = if (recording) RoundedCornerShape(8.dp) else CircleShape,
-                            clip = false,
-                        )
-                        .clip(if (recording) RoundedCornerShape(8.dp) else CircleShape)
-                        .background(
-                            if (recording) SingeeColors.DangerRed else SingeeColors.VocalAccent,
-                        ),
-                )
-            }
+                // Left slot: Mic Level Check
+                DockSlotColumn(
+                    modifier = Modifier.weight(1f),
+                    label = singeeString(
+                        if (monitoring) R.string.record_action_monitoring else R.string.record_action_level_check,
+                    ),
+                    active = monitoring,
+                    enabled = !recording && !state.isFinishingRecording,
+                    activeLabelColor = MaterialTheme.colorScheme.secondary,
+                ) {
+                    val containerColor by animateColorAsState(
+                        targetValue = if (monitoring) {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                        animationSpec = SingeeMotion.fastEffectsSpec(),
+                        label = "mic-btn-bg",
+                    )
+                    val cornerRadius by animateDpAsState(
+                        targetValue = if (monitoring) 18.dp else 28.dp,
+                        animationSpec = SingeeMotion.fastSpatialSpec(),
+                        label = "mic-btn-radius",
+                    )
+                    val enabled = !recording && !state.isFinishingRecording
+                    Surface(
+                        onClick = onToggleLevelPreview,
+                        enabled = enabled,
+                        shape = RoundedCornerShape(cornerRadius),
+                        color = if (enabled) containerColor else containerColor.copy(alpha = 0.5f),
+                        modifier = Modifier.size(56.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.GraphicEq,
+                                contentDescription = singeeString(
+                                    if (monitoring) R.string.record_action_monitoring else R.string.record_action_level_check,
+                                ),
+                                tint = when {
+                                    !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+                                    monitoring -> MaterialTheme.colorScheme.onSecondaryContainer
+                                    else -> MaterialTheme.colorScheme.onSurface
+                                },
+                                modifier = Modifier.size(24.dp),
+                            )
+                        }
+                    }
+                }
 
-            if (state.selectedMode == AccompanimentMode.FILE_PLAYBACK) {
-                DockActionButton(
-                    icon = Icons.AutoMirrored.Rounded.VolumeUp,
-                    label = singeeString(R.string.record_action_bgm_volume),
-                    active = false,
-                    accent = SingeeColors.BgmAccent,
-                    enabled = true,
-                    onClick = { showBgmVolumeSheet = true },
+                // Center slot: Hero Expressive Record / Stop Trigger with live peak reactive halo
+                val recEnabled = !state.isFinishingRecording && !state.isLoadingFile
+                val innerSize by animateDpAsState(
+                    targetValue = if (recording) 32.dp else 64.dp,
+                    animationSpec = SingeeMotion.fastSpatialSpec(),
+                    label = "rec-inner-size",
                 )
-            } else {
-                Spacer(modifier = Modifier.width(84.dp))
+                val innerRadius by animateDpAsState(
+                    targetValue = if (recording) 10.dp else 32.dp,
+                    animationSpec = SingeeMotion.fastSpatialSpec(),
+                    label = "rec-inner-radius",
+                )
+                val haloScale by animateFloatAsState(
+                    targetValue = if (recording || monitoring) {
+                        1.0f + (state.telemetry.vocalPeak.coerceIn(0f, 1f) * 0.09f)
+                    } else {
+                        1.0f
+                    },
+                    animationSpec = SingeeMotion.fastSpatialSpec(),
+                    label = "rec-halo-scale",
+                )
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(
+                        modifier = Modifier.height(88.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        // Outer peak-reactive tonal halo
+                        Box(
+                            modifier = Modifier
+                                .size(86.dp)
+                                .scale(haloScale)
+                                .clip(CircleShape)
+                                .background(
+                                    if (recording) {
+                                        SingeeColors.DangerRed.copy(alpha = 0.16f)
+                                    } else {
+                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                                    },
+                                ),
+                        )
+                        // Interactive outer ring + morphing inner squircle/circle
+                        Box(
+                            modifier = Modifier
+                                .size(82.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceContainer)
+                                .border(
+                                    width = 3.dp,
+                                    color = if (recording) {
+                                        SingeeColors.DangerRed.copy(alpha = 0.72f)
+                                    } else {
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)
+                                    },
+                                    shape = CircleShape,
+                                )
+                                .clickable(enabled = recEnabled) { onToggleRecording() },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(innerSize)
+                                    .clip(RoundedCornerShape(innerRadius))
+                                    .background(
+                                        when {
+                                            !recEnabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+                                            recording -> SingeeColors.DangerRed
+                                            else -> SingeeColors.VocalAccent
+                                        },
+                                    ),
+                            )
+                        }
+                    }
+                }
+
+                // Right slot: BGM Listening Gain (FILE_PLAYBACK only); empty balanced spacer otherwise
+                if (state.selectedMode == AccompanimentMode.FILE_PLAYBACK) {
+                    DockSlotColumn(
+                        modifier = Modifier.weight(1f),
+                        label = singeeString(R.string.record_action_bgm_volume),
+                        active = false,
+                        enabled = true,
+                        activeLabelColor = MaterialTheme.colorScheme.secondary,
+                    ) {
+                        Surface(
+                            onClick = { showBgmVolumeSheet = true },
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier.size(56.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
+                                    contentDescription = singeeString(R.string.record_action_bgm_volume),
+                                    tint = MaterialTheme.colorScheme.secondary,
+                                    modifier = Modifier.size(24.dp),
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
             }
         }
     }
@@ -412,99 +550,125 @@ fun RecordScreen(
     if (showBgmVolumeSheet && state.selectedMode == AccompanimentMode.FILE_PLAYBACK) {
         ModalBottomSheet(
             onDismissRequest = { showBgmVolumeSheet = false },
-            containerColor = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                        Text(
-                            singeeString(R.string.record_bgm_volume_sheet_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            singeeString(R.string.record_bgm_volume_sheet_subtitle),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Text(
-                        "${(state.bgmPlaybackGain * 100f).roundToInt()}%",
-                        style = MaterialTheme.typography.labelLarge.copy(fontFamily = FontFamily.Monospace),
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-                Slider(
-                    value = state.bgmPlaybackGain,
-                    onValueChange = onChangeBgmPlaybackGain,
-                    valueRange = 0f..2f,
-                    colors = SliderDefaults.colors(
-                        thumbColor = SingeeColors.BgmAccent,
-                        activeTrackColor = SingeeColors.BgmAccent,
-                        inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant,
-                    ),
+                Text(
+                    text = singeeString(R.string.record_bgm_volume_sheet_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
                 )
-                Spacer(modifier = Modifier.height(16.dp))
+                Text(
+                    text = singeeString(R.string.record_bgm_volume_sheet_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                StudioLabeledSlider(
+                    title = singeeString(R.string.record_action_bgm_volume),
+                    valueText = "${(state.bgmPlaybackGain * 100f).roundToInt()}%",
+                    value = state.bgmPlaybackGain,
+                    range = 0f..1.5f,
+                    tint = MaterialTheme.colorScheme.secondary,
+                    onValueChange = onChangeBgmPlaybackGain,
+                )
             }
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LiveLaneSection(
+private fun LiveLaneWell(
+    icon: ImageVector,
     label: String,
     accent: Color,
     peak: Float,
     history: List<Float>,
     active: Boolean,
+    subtitle: String? = null,
+    actionLabel: String? = null,
+    actionEnabled: Boolean = true,
+    onAction: (() -> Unit)? = null,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(accent.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center,
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(7.dp)
-                        .clip(CircleShape)
-                        .background(accent),
-                )
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(16.dp),
                 )
             }
-            Text(
-                text = if (active) formatPeakLabel(peak) else singeeString(R.string.record_lane_standby),
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp,
-                ),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (subtitle != null) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+            ) {
+                Text(
+                    text = if (active) formatPeakLabel(peak) else singeeString(R.string.record_lane_standby),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFeatureSettings = "tnum",
+                        fontSize = 11.sp,
+                    ),
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (active) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
         }
 
-        val guideColor = accent.copy(alpha = 0.28f)
+        val guideColor = accent.copy(alpha = 0.22f)
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(62.dp),
+                .height(44.dp),
         ) {
             val midY = size.height * 0.5f
             val maxHalf = size.height * 0.44f
@@ -516,142 +680,90 @@ private fun LiveLaneSection(
             )
             val count = max(history.size, 1)
             val slotW = size.width / count.toFloat()
-            val barW = max(slotW * 0.54f, 2f)
+            val barW = max(slotW * 0.56f, 2.2f)
             for (i in history.indices) {
                 val amp = history[i].coerceIn(0f, 1f)
                 if (amp <= 0.008f) continue
                 val halfH = max(2.5f, amp * maxHalf)
                 val x = i * slotW + (slotW - barW) * 0.5f
                 drawRoundRect(
-                    color = accent.copy(alpha = 0.88f),
+                    color = accent.copy(alpha = 0.90f),
                     topLeft = Offset(x, midY - halfH),
                     size = Size(barW, halfH * 2f),
                     cornerRadius = CornerRadius(barW * 0.5f, barW * 0.5f),
                 )
             }
         }
-    }
-}
 
-@Composable
-private fun FileStripCard(
-    fileName: String?,
-    durationSec: Double?,
-    isLoading: Boolean,
-    recording: Boolean,
-    onImport: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.surface)
-            .border(0.75.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp))
-            .clickable(enabled = !recording && !isLoading, onClick = onImport)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .size(30.dp)
-                .clip(CircleShape)
-                .background(SingeeColors.BgmAccent.copy(alpha = 0.14f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = if (fileName == null) Icons.Rounded.FolderOpen else Icons.Rounded.MusicNote,
-                contentDescription = null,
-                tint = SingeeColors.BgmAccent,
-                modifier = Modifier.size(16.dp),
-            )
-        }
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = when {
-                    isLoading -> singeeString(R.string.record_file_loading)
-                    fileName != null -> fileName
-                    else -> singeeString(R.string.record_file_pick_prompt)
-                },
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (durationSec != null && fileName != null) {
-                Text(
-                    text = SingeeViewModel.formatDurationSec(durationSec),
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+        if (actionLabel != null && onAction != null) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                Surface(
+                    onClick = onAction,
+                    enabled = actionEnabled,
+                    shape = CircleShape,
+                    color = accent.copy(alpha = if (actionEnabled) 0.16f else 0.08f),
+                    modifier = Modifier.heightIn(min = 36.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (icon == Icons.Rounded.Cast) Icons.Rounded.Cast else Icons.Rounded.FolderOpen,
+                            contentDescription = null,
+                            tint = if (actionEnabled) accent else accent.copy(alpha = 0.45f),
+                            modifier = Modifier.size(15.dp),
+                        )
+                        Text(
+                            text = actionLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = if (actionEnabled) accent else accent.copy(alpha = 0.45f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
         }
-        Text(
-            text = singeeString(if (fileName == null) R.string.record_file_import else R.string.record_file_replace),
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = SingeeColors.BgmAccent,
-            modifier = Modifier
-                .clip(CircleShape)
-                .background(SingeeColors.BgmAccent.copy(alpha = 0.12f))
-                .padding(horizontal = 10.dp, vertical = 5.dp),
-        )
     }
 }
 
 @Composable
-private fun DockActionButton(
-    icon: ImageVector,
+private fun DockSlotColumn(
     label: String,
     active: Boolean,
-    accent: Color,
     enabled: Boolean,
-    onClick: () -> Unit,
+    activeLabelColor: Color,
+    modifier: Modifier = Modifier,
+    buttonContent: @Composable () -> Unit,
 ) {
     Column(
+        modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = Modifier
-            .width(84.dp)
-            .padding(top = 14.dp)
-            .clickable(enabled = enabled, onClick = onClick),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Box(
-            modifier = Modifier
-                .size(54.dp)
-                .clip(CircleShape)
-                .background(
-                    if (active) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surface,
-                )
-                .border(
-                    width = 1.dp,
-                    color = if (active) accent.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outlineVariant,
-                    shape = CircleShape,
-                ),
+            modifier = Modifier.height(88.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = when {
-                    !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-                    active -> accent
-                    else -> MaterialTheme.colorScheme.onSurface
-                },
-                modifier = Modifier.size(22.dp),
-            )
+            buttonContent()
         }
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
             color = when {
-                !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
-                active -> accent
+                !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.42f)
+                active -> activeLabelColor
                 else -> MaterialTheme.colorScheme.onSurfaceVariant
             },
-            maxLines = 1,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
     }

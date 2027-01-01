@@ -4,6 +4,12 @@ package dev.singee.android.ui
 
 import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,6 +23,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -29,7 +36,6 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Info
@@ -42,15 +48,19 @@ import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -62,6 +72,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -143,153 +154,201 @@ fun SettingsScreen(
             .background(MaterialTheme.colorScheme.background)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         when (subpage) {
             SettingsSubpage.ROOT -> {
-                StudioSurfaceCard(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
-                    SettingsClickableRow(
-                        icon = Icons.Rounded.Settings,
-                        iconTint = SingeeColors.VocalAccent,
-                        title = singeeString(R.string.settings_section_general),
-                        subtitle = singeeString(R.string.settings_general_subtitle),
-                        trailingText = singeeString(state.appearanceMode.labelRes),
+                // Group 1: Preferences & Studio Engine (M3 Expressive Segmented Grouped List)
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    StudioSegmentedCardItem(
+                        index = 0,
+                        count = 3,
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
                         onClick = { onNavigateSubpage(SettingsSubpage.GENERAL) },
-                    )
-
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
-
-                    SettingsClickableRow(
-                        icon = Icons.Rounded.GraphicEq,
-                        iconTint = SingeeColors.BgmAccent,
-                        title = singeeString(R.string.settings_section_studio_audio),
-                        subtitle = singeeString(R.string.settings_studio_audio_subtitle),
-                        trailingText = singeeString(SingeeViewModel.presetLabelRes(state.defaultPolishPreset)),
-                        onClick = { onNavigateSubpage(SettingsSubpage.STUDIO_AUDIO) },
-                    )
-
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { onNavigateSubpage(SettingsSubpage.OFFLINE_AI) }
-                            .padding(vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(11.dp),
                     ) {
-                        SettingsIconBadge(icon = Icons.Rounded.AutoAwesome, tint = SingeeColors.VocalAccent)
-
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            Text(
-                                text = singeeString(R.string.settings_section_offline_ai),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium,
-                            )
-                            Text(
-                                text = singeeString(R.string.settings_offline_ai_subtitle),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-
-                        if (state.pendingLicensePackCount > 0) {
-                            StudioStatusPill(
-                                text = singeeString(R.string.settings_models_pending_fmt, state.pendingLicensePackCount),
-                                tint = SingeeColors.BgmAccent,
-                            )
-                        } else {
-                            StudioStatusPill(
-                                text = singeeString(R.string.settings_models_ready_fmt, state.readyCapabilityCount, 5),
-                                tint = if (state.readyCapabilityCount == 5) {
-                                    SingeeColors.OkGreen
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                            )
-                        }
-
-                        Icon(
-                            imageVector = Icons.Rounded.ChevronRight,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
+                        SettingsRowContent(
+                            icon = Icons.Rounded.Settings,
+                            iconTint = MaterialTheme.colorScheme.primary,
+                            title = singeeString(R.string.settings_section_general),
+                            subtitle = singeeString(R.string.settings_general_subtitle),
+                            trailingText = singeeString(state.appearanceMode.labelRes),
                         )
+                    }
+
+                    StudioSegmentedCardItem(
+                        index = 1,
+                        count = 3,
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                        onClick = { onNavigateSubpage(SettingsSubpage.STUDIO_AUDIO) },
+                    ) {
+                        SettingsRowContent(
+                            icon = Icons.Rounded.GraphicEq,
+                            iconTint = MaterialTheme.colorScheme.secondary,
+                            title = singeeString(R.string.settings_section_studio_audio),
+                            subtitle = singeeString(R.string.settings_studio_audio_subtitle),
+                            trailingText = singeeString(SingeeViewModel.presetLabelRes(state.defaultPolishPreset)),
+                        )
+                    }
+
+                    StudioSegmentedCardItem(
+                        index = 2,
+                        count = 3,
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                        onClick = { onNavigateSubpage(SettingsSubpage.OFFLINE_AI) },
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 44.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            SettingsIconBadge(
+                                icon = Icons.Rounded.AutoAwesome,
+                                tint = MaterialTheme.colorScheme.tertiary,
+                            )
+
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = singeeString(R.string.settings_section_offline_ai),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    text = singeeString(R.string.settings_offline_ai_subtitle),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+
+                            if (state.pendingLicensePackCount > 0) {
+                                StudioStatusPill(
+                                    text = singeeString(R.string.settings_models_pending_fmt, state.pendingLicensePackCount),
+                                    tint = MaterialTheme.colorScheme.secondary,
+                                )
+                            } else {
+                                StudioStatusPill(
+                                    text = singeeString(R.string.settings_models_ready_fmt, state.readyCapabilityCount, 5),
+                                    tint = if (state.readyCapabilityCount == 5) {
+                                        SingeeColors.OkGreen
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                )
+                            }
+
+                            Icon(
+                                imageVector = Icons.Rounded.ChevronRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
                     }
                 }
 
-                StudioSurfaceCard(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
-                    SettingsClickableRow(
+                // Group 2: About & Diagnostics
+                StudioSegmentedCardItem(
+                    index = 0,
+                    count = 1,
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                    onClick = { onNavigateSubpage(SettingsSubpage.ABOUT) },
+                ) {
+                    SettingsRowContent(
                         icon = Icons.Rounded.Info,
                         iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
                         title = singeeString(R.string.settings_section_about),
                         subtitle = singeeString(R.string.settings_about_subtitle),
                         trailingText = "v${state.coreVersion}",
-                        onClick = { onNavigateSubpage(SettingsSubpage.ABOUT) },
                     )
                 }
             }
 
             SettingsSubpage.GENERAL -> {
-                StudioSurfaceCard(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)) {
-                    SettingsClickableRow(
-                        icon = Icons.Rounded.Palette,
-                        iconTint = SingeeColors.VocalAccent,
-                        title = singeeString(R.string.settings_appearance_title),
-                        trailingText = singeeString(state.appearanceMode.labelRes),
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    StudioSegmentedCardItem(
+                        index = 0,
+                        count = 2,
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
                         onClick = { activeSheet = ActiveSettingsSheet.APPEARANCE },
-                    )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
-                    SettingsClickableRow(
-                        icon = Icons.Rounded.Language,
-                        iconTint = SingeeColors.BgmAccent,
-                        title = singeeString(R.string.settings_language_title),
-                        trailingText = currentLanguageLabel,
+                    ) {
+                        SettingsRowContent(
+                            icon = Icons.Rounded.Palette,
+                            iconTint = MaterialTheme.colorScheme.primary,
+                            title = singeeString(R.string.settings_appearance_title),
+                            trailingText = singeeString(state.appearanceMode.labelRes),
+                        )
+                    }
+
+                    StudioSegmentedCardItem(
+                        index = 1,
+                        count = 2,
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
                         onClick = { activeSheet = ActiveSettingsSheet.LANGUAGE },
-                    )
+                    ) {
+                        SettingsRowContent(
+                            icon = Icons.Rounded.Language,
+                            iconTint = MaterialTheme.colorScheme.secondary,
+                            title = singeeString(R.string.settings_language_title),
+                            trailingText = currentLanguageLabel,
+                        )
+                    }
                 }
             }
 
             SettingsSubpage.STUDIO_AUDIO -> {
-                StudioSurfaceCard(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)) {
-                    SettingsClickableRow(
-                        icon = Icons.Rounded.Tune,
-                        iconTint = SingeeColors.VocalAccent,
-                        title = singeeString(R.string.settings_default_preset_title),
-                        trailingText = singeeString(SingeeViewModel.presetLabelRes(state.defaultPolishPreset)),
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    StudioSegmentedCardItem(
+                        index = 0,
+                        count = 2,
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
                         onClick = { activeSheet = ActiveSettingsSheet.POLISH_PRESET },
-                    )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Column(
-                            modifier = Modifier.weight(1f).padding(end = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        SettingsRowContent(
+                            icon = Icons.Rounded.Tune,
+                            iconTint = MaterialTheme.colorScheme.primary,
+                            title = singeeString(R.string.settings_default_preset_title),
+                            trailingText = singeeString(SingeeViewModel.presetLabelRes(state.defaultPolishPreset)),
+                        )
+                    }
+
+                    StudioSegmentedCardItem(
+                        index = 1,
+                        count = 2,
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 44.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Text(
-                                text = singeeString(R.string.settings_echo_ai_title),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium,
-                            )
-                            Text(
-                                text = singeeString(R.string.settings_echo_ai_subtitle),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            Column(
+                                modifier = Modifier.weight(1f).padding(end = 14.dp),
+                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                            ) {
+                                Text(
+                                    text = singeeString(R.string.settings_echo_ai_title),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    text = singeeString(R.string.settings_echo_ai_subtitle),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Switch(
+                                checked = state.echoUseAiResidualCleanup,
+                                onCheckedChange = onToggleEchoUseAi,
                             )
                         }
-                        Switch(
-                            checked = state.echoUseAiResidualCleanup,
-                            onCheckedChange = onToggleEchoUseAi,
-                        )
                     }
                 }
             }
@@ -308,22 +367,21 @@ fun SettingsScreen(
             }
 
             SettingsSubpage.ABOUT -> {
-                StudioSurfaceCard(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)) {
-                    SectionTitle(singeeString(R.string.settings_storage_title))
+                StudioSurfaceCard(contentPadding = PaddingValues(16.dp)) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(11.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         SettingsIconBadge(
                             icon = Icons.Rounded.Storage,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = MaterialTheme.colorScheme.secondary,
                         )
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
                                 text = singeeString(R.string.settings_storage_title),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
                             )
                             Text(
                                 text = singeeString(
@@ -332,57 +390,68 @@ fun SettingsScreen(
                                     projectsBytesText,
                                     modelsBytesText,
                                 ),
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
                 }
 
-                StudioSurfaceCard(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)) {
-                    SettingsClickableRow(
-                        icon = Icons.Rounded.Policy,
-                        iconTint = SingeeColors.BgmAccent,
-                        title = singeeString(R.string.settings_privacy_policy),
-                        trailingIcon = Icons.AutoMirrored.Rounded.OpenInNew,
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    StudioSegmentedCardItem(
+                        index = 0,
+                        count = 3,
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
                         onClick = { runCatching { uriHandler.openUri(PRIVACY_POLICY_URL) } },
-                    )
+                    ) {
+                        SettingsRowContent(
+                            icon = Icons.Rounded.Policy,
+                            iconTint = MaterialTheme.colorScheme.secondary,
+                            title = singeeString(R.string.settings_privacy_policy),
+                            trailingIcon = Icons.AutoMirrored.Rounded.OpenInNew,
+                        )
+                    }
 
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
-
-                    SettingsClickableRow(
-                        icon = Icons.AutoMirrored.Rounded.HelpOutline,
-                        iconTint = SingeeColors.OkGreen,
-                        title = singeeString(R.string.settings_support_faq),
-                        trailingIcon = Icons.AutoMirrored.Rounded.OpenInNew,
+                    StudioSegmentedCardItem(
+                        index = 1,
+                        count = 3,
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
                         onClick = { runCatching { uriHandler.openUri(SUPPORT_URL) } },
-                    )
-                }
+                    ) {
+                        SettingsRowContent(
+                            icon = Icons.AutoMirrored.Rounded.HelpOutline,
+                            iconTint = SingeeColors.OkGreen,
+                            title = singeeString(R.string.settings_support_faq),
+                            trailingIcon = Icons.AutoMirrored.Rounded.OpenInNew,
+                        )
+                    }
 
-                StudioSurfaceCard(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)) {
-                    SettingsClickableRow(
-                        icon = Icons.Rounded.Info,
-                        iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        title = singeeString(R.string.settings_diagnostics_title),
-                        subtitle = singeeString(R.string.settings_diagnostics_subtitle_fmt, state.coreVersion),
+                    StudioSegmentedCardItem(
+                        index = 2,
+                        count = 3,
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
                         onClick = { activeSheet = ActiveSettingsSheet.DIAGNOSTICS },
-                    )
+                    ) {
+                        SettingsRowContent(
+                            icon = Icons.Rounded.Info,
+                            iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            title = singeeString(R.string.settings_diagnostics_title),
+                            subtitle = singeeString(R.string.settings_diagnostics_subtitle_fmt, state.coreVersion),
+                        )
+                    }
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(14.dp))
     }
 
-    // MARK: - Modal Bottom Sheets
-
+    // Modal Bottom Sheets
     when (activeSheet) {
         ActiveSettingsSheet.APPEARANCE -> {
             SelectionBottomSheet(
                 title = singeeString(R.string.settings_appearance_title),
-                options = AppearanceMode.entries.map { mode ->
-                    mode to singeeString(mode.labelRes)
-                },
+                options = AppearanceMode.entries.map { mode -> mode to singeeString(mode.labelRes) },
                 selected = state.appearanceMode,
                 onSelect = {
                     onSelectAppearanceMode(it)
@@ -437,14 +506,14 @@ fun SettingsScreen(
         null -> Unit
     }
 
-    // Explicit License & Attribution Confirmation Dialog
     val pendingItems = licenseDialogItems
     if (!pendingItems.isNullOrEmpty()) {
         val hasNonCommercial = pendingItems.any { it.entry.nonCommercialOnly }
         AlertDialog(
             onDismissRequest = { licenseDialogItems = null },
-            containerColor = MaterialTheme.colorScheme.surface,
-            title = { Text(singeeString(R.string.settings_license_dialog_title)) },
+            shape = RoundedCornerShape(28.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text(singeeString(R.string.settings_license_dialog_title), fontWeight = FontWeight.Bold) },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -462,17 +531,17 @@ fun SettingsScreen(
                             text = singeeString(R.string.settings_non_commercial_notice),
                             style = MaterialTheme.typography.bodySmall,
                             color = SingeeColors.DangerRed,
-                            fontWeight = FontWeight.Medium,
+                            fontWeight = FontWeight.SemiBold,
                         )
                     }
                     pendingItems.forEachIndexed { idx, item ->
                         if (idx > 0) {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                         }
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
                                 text = singeeString(item.entry.displayNameRes),
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Bold,
                                 style = MaterialTheme.typography.bodyMedium,
                             )
                             Text(
@@ -495,7 +564,7 @@ fun SettingsScreen(
                         onAcceptModelLicenses(ids)
                     },
                 ) {
-                    Text(singeeString(R.string.settings_license_accept_enable))
+                    Text(singeeString(R.string.settings_license_accept_enable), fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -532,7 +601,13 @@ private fun OfflineAiManagerSubpageContent(
     val pendingItems = state.modelPacks.filter { it.state is AndroidModelPackState.InstalledPendingLicense }
     val hasDownloadableMissing = state.modelPacks.any { it.entry.downloadUrl != null && !it.state.isInstalled }
 
-    StudioSurfaceCard(contentPadding = PaddingValues(12.dp)) {
+    // Capability summary card
+    StudioSurfaceCard(
+        cornerRadius = 24.dp,
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        borderColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.24f),
+        contentPadding = PaddingValues(16.dp),
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -543,7 +618,7 @@ private fun OfflineAiManagerSubpageContent(
                 tint = if (state.readyCapabilityCount == 5) {
                     SingeeColors.OkGreen
                 } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
+                    MaterialTheme.colorScheme.tertiary
                 },
             )
 
@@ -557,6 +632,8 @@ private fun OfflineAiManagerSubpageContent(
                 DropdownMenu(
                     expanded = showOverflowMenu,
                     onDismissRequest = { showOverflowMenu = false },
+                    shape = RoundedCornerShape(20.dp),
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 ) {
                     DropdownMenuItem(
                         text = { Text(singeeString(R.string.settings_rescan_staging)) },
@@ -593,190 +670,188 @@ private fun OfflineAiManagerSubpageContent(
             Button(
                 onClick = { onRequestReviewLicenses(pendingItems) },
                 shape = CircleShape,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
             ) {
-                Text(singeeString(R.string.settings_models_accept_all_pending))
+                Text(singeeString(R.string.settings_models_accept_all_pending), fontWeight = FontWeight.Bold)
             }
         } else if (hasDownloadableMissing) {
             Button(
                 onClick = onDownloadAllAvailableModels,
                 enabled = !busy,
                 shape = CircleShape,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
             ) {
-                Text(singeeString(R.string.settings_models_download_available))
+                Text(singeeString(R.string.settings_models_download_available), fontWeight = FontWeight.Bold)
             }
         }
     }
 
-    if (stemItem != null) {
-        StudioSurfaceCard(contentPadding = PaddingValues(14.dp)) {
-            SingleModelPackCardContent(
-                item = stemItem,
-                busy = busy,
-                onDownload = { onDownloadModelPack(stemItem.entry.id) },
-                onCancelDownload = { onCancelModelDownload(stemItem.entry.id) },
-                onImport = { onPickModelOnnx(stemItem.entry.id) },
-                onReviewLicense = { onRequestReviewLicenses(listOf(stemItem)) },
-                onRemove = { onRemoveModelPacks(listOf(stemItem.entry.id)) },
-            )
-        }
-    }
+    // Individual model packs grouped with M3 Expressive segmented geometry
+    val individualPacks = listOfNotNull(stemItem, denoiseItem, fcpeItem, voxtuneItem)
+    val totalCards = individualPacks.size + if (voxGlueGeneral != null && voxGlueDfnet3 != null) 1 else 0
 
-    if (denoiseItem != null) {
-        StudioSurfaceCard(contentPadding = PaddingValues(14.dp)) {
-            SingleModelPackCardContent(
-                item = denoiseItem,
-                busy = busy,
-                onDownload = { onDownloadModelPack(denoiseItem.entry.id) },
-                onCancelDownload = { onCancelModelDownload(denoiseItem.entry.id) },
-                onImport = { onPickModelOnnx(denoiseItem.entry.id) },
-                onReviewLicense = { onRequestReviewLicenses(listOf(denoiseItem)) },
-                onRemove = { onRemoveModelPacks(listOf(denoiseItem.entry.id)) },
-            )
-        }
-    }
-
-    if (fcpeItem != null) {
-        StudioSurfaceCard(contentPadding = PaddingValues(14.dp)) {
-            SingleModelPackCardContent(
-                item = fcpeItem,
-                busy = busy,
-                onDownload = { onDownloadModelPack(fcpeItem.entry.id) },
-                onCancelDownload = { onCancelModelDownload(fcpeItem.entry.id) },
-                onImport = { onPickModelOnnx(fcpeItem.entry.id) },
-                onReviewLicense = { onRequestReviewLicenses(listOf(fcpeItem)) },
-                onRemove = { onRemoveModelPacks(listOf(fcpeItem.entry.id)) },
-            )
-        }
-    }
-
-    if (voxtuneItem != null) {
-        StudioSurfaceCard(contentPadding = PaddingValues(14.dp)) {
-            SingleModelPackCardContent(
-                item = voxtuneItem,
-                busy = busy,
-                onDownload = { onDownloadModelPack(voxtuneItem.entry.id) },
-                onCancelDownload = { onCancelModelDownload(voxtuneItem.entry.id) },
-                onImport = { onPickModelOnnx(voxtuneItem.entry.id) },
-                onReviewLicense = { onRequestReviewLicenses(listOf(voxtuneItem)) },
-                onRemove = { onRemoveModelPacks(listOf(voxtuneItem.entry.id)) },
-            )
-        }
-    }
-
-    if (voxGlueGeneral != null && voxGlueDfnet3 != null) {
-        val vgItems = listOf(voxGlueGeneral, voxGlueDfnet3)
-        val vgReadyCount = vgItems.count { it.state.isReady }
-        val vgPending = vgItems.filter { it.state is AndroidModelPackState.InstalledPendingLicense }
-        val vgAnyInstalled = vgItems.any { it.state.isInstalled }
-        val (vgStatusLabel, vgStatusTint) = when {
-            vgReadyCount == 2 -> singeeString(R.string.model_status_ready) to SingeeColors.OkGreen
-            vgPending.isNotEmpty() -> singeeString(R.string.model_status_pending_license) to SingeeColors.BgmAccent
-            vgReadyCount == 1 -> singeeString(R.string.settings_voxglue_partial_fmt, 1) to SingeeColors.BgmAccent
-            else -> singeeString(R.string.model_status_not_installed) to Color.Gray
-        }
-
-        StudioSurfaceCard(contentPadding = PaddingValues(14.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        individualPacks.forEachIndexed { idx, item ->
+            StudioSegmentedCardItem(
+                index = idx,
+                count = totalCards,
+                outerRadius = 24.dp,
+                innerRadius = 8.dp,
+                contentPadding = PaddingValues(16.dp),
             ) {
-                Text(
-                    text = singeeString(R.string.settings_voxglue_bundle_name),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                SingleModelPackCardContent(
+                    item = item,
+                    busy = busy,
+                    onDownload = { onDownloadModelPack(item.entry.id) },
+                    onCancelDownload = { onCancelModelDownload(item.entry.id) },
+                    onImport = { onPickModelOnnx(item.entry.id) },
+                    onReviewLicense = { onRequestReviewLicenses(listOf(item)) },
+                    onRemove = { onRemoveModelPacks(listOf(item.entry.id)) },
                 )
-                StudioStatusPill(text = vgStatusLabel, tint = vgStatusTint)
+            }
+        }
+
+        if (voxGlueGeneral != null && voxGlueDfnet3 != null) {
+            val vgItems = listOf(voxGlueGeneral, voxGlueDfnet3)
+            val vgReadyCount = vgItems.count { it.state.isReady }
+            val vgPending = vgItems.filter { it.state is AndroidModelPackState.InstalledPendingLicense }
+            val vgAnyInstalled = vgItems.any { it.state.isInstalled }
+            val (vgStatusLabel, vgStatusTint) = when {
+                vgReadyCount == 2 -> singeeString(R.string.model_status_ready) to SingeeColors.OkGreen
+                vgPending.isNotEmpty() -> singeeString(R.string.model_status_pending_license) to MaterialTheme.colorScheme.secondary
+                vgReadyCount == 1 -> singeeString(R.string.settings_voxglue_partial_fmt, 1) to MaterialTheme.colorScheme.secondary
+                else -> singeeString(R.string.model_status_not_installed) to MaterialTheme.colorScheme.onSurfaceVariant
             }
 
-            Text(
-                text = singeeString(R.string.settings_voxglue_bundle_summary),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+            StudioSegmentedCardItem(
+                index = individualPacks.size,
+                count = totalCards,
+                outerRadius = 24.dp,
+                innerRadius = 8.dp,
+                contentPadding = PaddingValues(16.dp),
             ) {
-                if (vgPending.isNotEmpty()) {
-                    Button(
-                        onClick = { onRequestReviewLicenses(vgPending) },
-                        shape = CircleShape,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp),
-                    ) {
-                        Text(
-                            singeeString(R.string.model_action_accept_license),
-                            style = MaterialTheme.typography.labelSmall,
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = singeeString(R.string.settings_voxglue_bundle_name),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    StudioStatusPill(text = vgStatusLabel, tint = vgStatusTint)
+                }
+
+                Text(
+                    text = singeeString(R.string.settings_voxglue_bundle_summary),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (vgPending.isNotEmpty()) {
+                        Button(
+                            onClick = { onRequestReviewLicenses(vgPending) },
+                            shape = CircleShape,
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                        ) {
+                            Text(singeeString(R.string.model_action_accept_license), style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                    if (!voxGlueGeneral.state.isInstalled) {
+                        FilledTonalButton(
+                            onClick = { onPickModelOnnx(voxGlueGeneral.entry.id) },
+                            enabled = !busy,
+                            shape = CircleShape,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        ) {
+                            Text(singeeString(R.string.settings_models_import_general), style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                    if (!voxGlueDfnet3.state.isInstalled) {
+                        FilledTonalButton(
+                            onClick = { onPickModelOnnx(voxGlueDfnet3.entry.id) },
+                            enabled = !busy,
+                            shape = CircleShape,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        ) {
+                            Text(singeeString(R.string.settings_models_import_dfnet3), style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                    if (vgAnyInstalled) {
+                        OutlinedButton(
+                            onClick = { onRemoveModelPacks(vgItems.map { it.entry.id }) },
+                            enabled = !busy,
+                            shape = CircleShape,
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = SingeeColors.DangerRed),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        ) {
+                            Text(singeeString(R.string.model_action_remove), style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+                val chevronRotation by animateFloatAsState(
+                    targetValue = if (expandVoxGlueSubweights) 180f else 0f,
+                    animationSpec = SingeeMotion.fastSpatialSpec(),
+                    label = "vg-chevron",
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 40.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { expandVoxGlueSubweights = !expandVoxGlueSubweights }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = singeeString(R.string.settings_voxglue_subweights),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.ExpandMore,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .size(20.dp)
+                            .rotate(chevronRotation),
+                    )
+                }
+
+                AnimatedVisibility(
+                    visible = expandVoxGlueSubweights,
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically(),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SubweightStatusRow(
+                            label = singeeString(R.string.settings_voxglue_general_short),
+                            item = voxGlueGeneral,
+                            busy = busy,
+                            onImport = { onPickModelOnnx(voxGlueGeneral.entry.id) },
+                        )
+                        SubweightStatusRow(
+                            label = singeeString(R.string.settings_voxglue_dfnet3_short),
+                            item = voxGlueDfnet3,
+                            busy = busy,
+                            onImport = { onPickModelOnnx(voxGlueDfnet3.entry.id) },
                         )
                     }
                 }
-                if (!voxGlueGeneral.state.isInstalled) {
-                    SmallActionPill(
-                        label = singeeString(R.string.settings_models_import_general),
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        enabled = !busy,
-                        onClick = { onPickModelOnnx(voxGlueGeneral.entry.id) },
-                    )
-                }
-                if (!voxGlueDfnet3.state.isInstalled) {
-                    SmallActionPill(
-                        label = singeeString(R.string.settings_models_import_dfnet3),
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        enabled = !busy,
-                        onClick = { onPickModelOnnx(voxGlueDfnet3.entry.id) },
-                    )
-                }
-                if (vgAnyInstalled) {
-                    SmallActionPill(
-                        label = singeeString(R.string.model_action_remove),
-                        tint = SingeeColors.DangerRed,
-                        enabled = !busy,
-                        onClick = { onRemoveModelPacks(vgItems.map { it.entry.id }) },
-                    )
-                }
-            }
-
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable { expandVoxGlueSubweights = !expandVoxGlueSubweights }
-                    .padding(vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = singeeString(R.string.settings_voxglue_subweights),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Icon(
-                    imageVector = if (expandVoxGlueSubweights) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-
-            if (expandVoxGlueSubweights) {
-                SubweightStatusRow(
-                    label = singeeString(R.string.settings_voxglue_general_short),
-                    item = voxGlueGeneral,
-                    busy = busy,
-                    onImport = { onPickModelOnnx(voxGlueGeneral.entry.id) },
-                )
-                SubweightStatusRow(
-                    label = singeeString(R.string.settings_voxglue_dfnet3_short),
-                    item = voxGlueDfnet3,
-                    busy = busy,
-                    onImport = { onPickModelOnnx(voxGlueDfnet3.entry.id) },
-                )
             }
         }
     }
@@ -799,35 +874,37 @@ private fun SubweightStatusRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Medium,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
             )
             Text(
                 text = "v${item.metadata?.version ?: item.entry.version} · $sizeText",
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             StudioStatusPill(text = statusLabel, tint = statusTint)
-            SmallActionPill(
-                label = singeeString(R.string.model_action_reimport),
-                tint = MaterialTheme.colorScheme.onSurface,
-                enabled = !busy,
+            FilledTonalButton(
                 onClick = onImport,
-            )
+                enabled = !busy,
+                shape = CircleShape,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+            ) {
+                Text(singeeString(R.string.model_action_reimport), style = MaterialTheme.typography.labelSmall)
+            }
         }
     }
 }
@@ -845,35 +922,35 @@ private fun SingleModelPackCardContent(
 ) {
     val (statusLabel, statusTint) = modelStatusLabelAndTint(item.state)
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = singeeString(item.entry.displayNameRes),
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f).padding(end = 8.dp),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
             )
             StudioStatusPill(text = statusLabel, tint = statusTint)
         }
 
         Text(
             text = singeeString(item.entry.summaryRes),
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
         if (item.state is AndroidModelPackState.Downloading) {
             LinearProgressIndicator(
                 progress = { item.state.progress.coerceIn(0f, 1f) },
-                color = SingeeColors.BgmAccent,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                color = MaterialTheme.colorScheme.secondary,
+                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(4.dp)
+                    .height(6.dp)
                     .clip(CircleShape),
             )
         }
@@ -881,47 +958,55 @@ private fun SingleModelPackCardContent(
         if (item.state is AndroidModelPackState.Failed) {
             Text(
                 text = item.state.message,
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.bodySmall,
                 color = SingeeColors.DangerRed,
             )
         }
 
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             when (item.state) {
                 is AndroidModelPackState.Downloading -> {
-                    SmallActionPill(
-                        singeeString(R.string.model_action_cancel_download),
-                        SingeeColors.DangerRed,
+                    OutlinedButton(
                         onClick = onCancelDownload,
-                    )
+                        shape = CircleShape,
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = SingeeColors.DangerRed),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    ) {
+                        Text(singeeString(R.string.model_action_cancel_download), style = MaterialTheme.typography.labelMedium)
+                    }
                 }
 
                 is AndroidModelPackState.InstalledPendingLicense -> {
                     Button(
                         onClick = onReviewLicense,
                         shape = CircleShape,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                     ) {
-                        Text(singeeString(R.string.model_action_accept_license), style = MaterialTheme.typography.labelSmall)
+                        Text(singeeString(R.string.model_action_accept_license), style = MaterialTheme.typography.labelMedium)
                     }
-                    SmallActionPill(
-                        singeeString(R.string.model_action_remove),
-                        MaterialTheme.colorScheme.onSurfaceVariant,
-                        enabled = !busy,
+                    OutlinedButton(
                         onClick = onRemove,
-                    )
+                        enabled = !busy,
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    ) {
+                        Text(singeeString(R.string.model_action_remove), style = MaterialTheme.typography.labelMedium)
+                    }
                 }
 
                 is AndroidModelPackState.Ready -> {
-                    SmallActionPill(
-                        singeeString(R.string.model_action_remove),
-                        SingeeColors.DangerRed,
-                        enabled = !busy,
+                    OutlinedButton(
                         onClick = onRemove,
-                    )
+                        enabled = !busy,
+                        shape = CircleShape,
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = SingeeColors.DangerRed),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    ) {
+                        Text(singeeString(R.string.model_action_remove), style = MaterialTheme.typography.labelMedium)
+                    }
                 }
 
                 is AndroidModelPackState.NotInstalled, is AndroidModelPackState.Failed -> {
@@ -930,17 +1015,19 @@ private fun SingleModelPackCardContent(
                             onClick = onDownload,
                             enabled = !busy,
                             shape = CircleShape,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                         ) {
-                            Text(singeeString(R.string.model_action_download), style = MaterialTheme.typography.labelSmall)
+                            Text(singeeString(R.string.model_action_download), style = MaterialTheme.typography.labelMedium)
                         }
                     } else {
-                        SmallActionPill(
-                            singeeString(R.string.model_action_import_onnx),
-                            MaterialTheme.colorScheme.onSurface,
-                            enabled = !busy,
+                        FilledTonalButton(
                             onClick = onImport,
-                        )
+                            enabled = !busy,
+                            shape = CircleShape,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        ) {
+                            Text(singeeString(R.string.model_action_import_onnx), style = MaterialTheme.typography.labelMedium)
+                        }
                     }
                 }
             }
@@ -952,11 +1039,12 @@ private fun SingleModelPackCardContent(
 private fun modelStatusLabelAndTint(state: AndroidModelPackState): Pair<String, Color> = when (state) {
     is AndroidModelPackState.Ready -> singeeString(R.string.model_status_ready) to SingeeColors.OkGreen
     is AndroidModelPackState.InstalledPendingLicense ->
-        singeeString(R.string.model_status_pending_license) to SingeeColors.BgmAccent
+        singeeString(R.string.model_status_pending_license) to MaterialTheme.colorScheme.secondary
     is AndroidModelPackState.Downloading ->
-        singeeString(R.string.model_status_downloading_fmt, (state.progress * 100f).toInt()) to SingeeColors.BgmAccent
+        singeeString(R.string.model_status_downloading_fmt, (state.progress * 100f).toInt()) to MaterialTheme.colorScheme.secondary
     is AndroidModelPackState.Failed -> singeeString(R.string.model_status_failed) to SingeeColors.DangerRed
-    AndroidModelPackState.NotInstalled -> singeeString(R.string.model_status_not_installed) to Color.Gray
+    AndroidModelPackState.NotInstalled ->
+        singeeString(R.string.model_status_not_installed) to MaterialTheme.colorScheme.onSurfaceVariant
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -970,48 +1058,60 @@ private fun <T> SelectionBottomSheet(
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(bottom = 8.dp),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 10.dp),
             )
-            options.forEach { (value, label) ->
+            options.forEachIndexed { idx, (value, label) ->
                 val isSelected = value == selected
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(
-                            if (isSelected) SingeeColors.VocalAccent.copy(alpha = 0.10f) else Color.Transparent,
-                        )
-                        .clickable { onSelect(value) }
-                        .padding(horizontal = 12.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                Surface(
+                    onClick = { onSelect(value) },
+                    shape = singeeSegmentedItemShape(idx, options.size, outerRadius = 20.dp, innerRadius = 6.dp),
+                    color = if (isSelected) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainer
+                    },
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (isSelected) SingeeColors.VocalAccent else MaterialTheme.colorScheme.onSurface,
-                    )
-                    if (isSelected) {
-                        Icon(
-                            imageVector = Icons.Rounded.Check,
-                            contentDescription = null,
-                            tint = SingeeColors.VocalAccent,
-                            modifier = Modifier.size(18.dp),
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
                         )
+                        if (isSelected) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -1025,47 +1125,62 @@ private fun DiagnosticsBottomSheet(
     state: SingeeUiState,
     onDismiss: () -> Unit,
 ) {
+    val rows = listOf(
+        singeeString(R.string.settings_info_capture_format) to "48 kHz / 32-bit Float",
+        singeeString(R.string.settings_info_system_capture) to "AudioPlaybackCapture",
+        singeeString(R.string.settings_info_inference_engine) to "ONNX Runtime 1.20",
+        singeeString(R.string.settings_info_core_version) to "Singee Core v${state.coreVersion}",
+        singeeString(R.string.settings_info_saved_projects) to singeeString(R.string.project_count_fmt, state.projects.size),
+        singeeString(R.string.settings_info_license) to "Apache-2.0",
+    )
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp)
-                .padding(bottom = 26.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             Text(
                 text = singeeString(R.string.settings_diagnostics_title),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 10.dp),
             )
-            SettingsInfoRow(singeeString(R.string.settings_info_capture_format), "48 kHz / 32-bit Float")
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-            SettingsInfoRow(singeeString(R.string.settings_info_system_capture), "AudioPlaybackCapture")
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-            SettingsInfoRow(singeeString(R.string.settings_info_inference_engine), "ONNX Runtime 1.20")
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-            SettingsInfoRow(singeeString(R.string.settings_info_core_version), "Singee Core v${state.coreVersion}")
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-            SettingsInfoRow(
-                singeeString(R.string.settings_info_saved_projects),
-                singeeString(R.string.project_count_fmt, state.projects.size),
-            )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-            SettingsInfoRow(singeeString(R.string.settings_info_license), "Apache-2.0")
+            rows.forEachIndexed { idx, (label, value) ->
+                StudioSegmentedCardItem(
+                    index = idx,
+                    count = rows.size,
+                    outerRadius = 20.dp,
+                    innerRadius = 6.dp,
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = value,
+                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            }
         }
     }
-}
-
-@Composable
-private fun SectionTitle(title: String) {
-    Text(
-        text = title,
-        style = MaterialTheme.typography.titleSmall,
-        fontWeight = FontWeight.SemiBold,
-    )
 }
 
 @Composable
@@ -1075,51 +1190,67 @@ private fun SettingsIconBadge(
 ) {
     Box(
         modifier = Modifier
-            .size(28.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(tint.copy(alpha = 0.14f)),
+            .size(38.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(tint.copy(alpha = 0.16f)),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
             tint = tint,
-            modifier = Modifier.size(16.dp),
+            modifier = Modifier.size(20.dp),
         )
     }
 }
 
 @Composable
-private fun SettingsClickableRow(
+private fun SettingsRowContent(
     icon: ImageVector,
     iconTint: Color,
     title: String,
     subtitle: String? = null,
     trailingText: String? = null,
     trailingIcon: ImageVector = Icons.Rounded.ChevronRight,
-    onClick: () -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick)
-            .padding(vertical = 5.dp),
+            .heightIn(min = 44.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(11.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         SettingsIconBadge(icon = icon, tint = iconTint)
 
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
             )
             if (subtitle != null) {
                 Text(
                     text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
+        if (trailingText != null) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .padding(horizontal = 9.dp, vertical = 4.dp),
+            ) {
+                Text(
+                    text = trailingText,
                     style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1127,65 +1258,11 @@ private fun SettingsClickableRow(
             }
         }
 
-        if (trailingText != null) {
-            Text(
-                text = trailingText,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-
         Icon(
             imageVector = trailingIcon,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(18.dp),
-        )
-    }
-}
-
-@Composable
-private fun SmallActionPill(
-    label: String,
-    tint: Color,
-    enabled: Boolean = true,
-    onClick: () -> Unit,
-) {
-    Text(
-        text = label,
-        style = MaterialTheme.typography.labelSmall,
-        fontWeight = FontWeight.Medium,
-        color = if (enabled) tint else tint.copy(alpha = 0.4f),
-        modifier = Modifier
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-    )
-}
-
-@Composable
-private fun SettingsInfoRow(
-    label: String,
-    value: String,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 1.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(20.dp),
         )
     }
 }
