@@ -7,9 +7,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use singee_core_shared::timebase::ms_to_frames;
 use singee_pitch::adapter as pitch_adapter;
 use singee_pitch::infra::{
-    VOXTUNE_CONTROLS_DIM, VOXTUNE_FEATURE_DIM, VOXTUNE_WINDOW_FRAMES, VoxTuneStitchedCurves,
-    YinViterbiPitchEstimator, extract_voxtune_feature_windows, stitch_voxtune_windows,
-    voxtune_controls_from_polish,
+    VOXTUNE_CONTROLS_DIM, VOXTUNE_FEATURE_DIM, VOXTUNE_V12_FEATURE_DIM, VOXTUNE_WINDOW_FRAMES,
+    VoxTuneStitchedCurves, YinViterbiPitchEstimator, extract_voxtune_feature_windows_with_dim,
+    stitch_voxtune_windows, voxtune_controls_from_polish,
 };
 use singee_project::adapter as project_adapter;
 use singee_project::infra::fs::{
@@ -52,6 +52,7 @@ struct VoxTuneCommitKey {
 
 struct CachedVoxTuneFeatures {
     key: VoxTuneBaseKey,
+    feature_dim: u32,
     window_count: u32,
     total_frames: usize,
     features_f32_le: Vec<u8>,
@@ -59,6 +60,7 @@ struct CachedVoxTuneFeatures {
 
 struct CommittedVoxTuneCurve {
     key: VoxTuneCommitKey,
+    feature_dim: u32,
     stitched: VoxTuneStitchedCurves,
 }
 
@@ -227,7 +229,15 @@ pub(crate) fn prepare_project_voxtune_job_bytes_impl(
     config: VocalPolishConfig,
     key_segments: Vec<KeySegmentInput>,
     use_clean_vocal: bool,
+    requested_feature_dim: u32,
 ) -> Result<VoxTunePreparedJobBytes, BridgeError> {
+    if requested_feature_dim != VOXTUNE_FEATURE_DIM as u32
+        && requested_feature_dim != VOXTUNE_V12_FEATURE_DIM as u32
+    {
+        return Err(BridgeError::InvalidArgument);
+    }
+    let eff_dim = requested_feature_dim;
+
     let base_settings = settings_from_config(&config);
     project_adapter::validate_polish_settings(&base_settings)?;
 
@@ -245,7 +255,7 @@ pub(crate) fn prepare_project_voxtune_job_bytes_impl(
             window_count: 0,
             total_frames: 0,
             window_frames: VOXTUNE_WINDOW_FRAMES as u32,
-            feature_dim: VOXTUNE_FEATURE_DIM as u32,
+            feature_dim: eff_dim,
             controls_dim: VOXTUNE_CONTROLS_DIM as u32,
             features_f32_le: Vec::new(),
             controls_f32_le,
@@ -253,8 +263,8 @@ pub(crate) fn prepare_project_voxtune_job_bytes_impl(
         });
     }
 
-    // Fast path 1: an identical VoxTune curve is already committed in memory (for example,
-    // user adjusted reverb/clarity/mix_glue or edited manual notes only).
+    // Fast path 1: an identical VoxTune curve (with matching feature_dim) is already committed
+    // in memory (for example, user adjusted reverb/clarity/mix_glue or edited manual notes only).
     {
         let (commit_key, _) =
             build_commit_key(&bundle_path, &record, used_clean, &config, &key_segments);
@@ -263,12 +273,13 @@ pub(crate) fn prepare_project_voxtune_job_bytes_impl(
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Some(committed) = guard.as_ref()
             && committed.key == commit_key
+            && committed.feature_dim == eff_dim
         {
             return Ok(VoxTunePreparedJobBytes {
                 window_count: 0,
                 total_frames: committed.stitched.delta_cents.len() as u32,
                 window_frames: VOXTUNE_WINDOW_FRAMES as u32,
-                feature_dim: VOXTUNE_FEATURE_DIM as u32,
+                feature_dim: eff_dim,
                 controls_dim: VOXTUNE_CONTROLS_DIM as u32,
                 features_f32_le: Vec::new(),
                 controls_f32_le,
@@ -277,8 +288,8 @@ pub(crate) fn prepare_project_voxtune_job_bytes_impl(
         }
     }
 
-    // Fast path 2: audio, F0 caches, alignment, and key inputs are unchanged; reuse cached
-    // `[W, 1000, 36]` feature bytes and send only the updated 4-knob `controls_f32_le`.
+    // Fast path 2: audio, F0 caches, alignment, key inputs, and feature_dim are unchanged; reuse
+    // cached `[W, 1000, D]` feature bytes and send only the updated 4-knob `controls_f32_le`.
     {
         let base_key = build_base_key(&bundle_path, &record, used_clean, &config, &key_segments);
         let guard = LAST_VOXTUNE_FEATURES
@@ -286,12 +297,13 @@ pub(crate) fn prepare_project_voxtune_job_bytes_impl(
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Some(cached) = guard.as_ref()
             && cached.key == base_key
+            && cached.feature_dim == eff_dim
         {
             return Ok(VoxTunePreparedJobBytes {
                 window_count: cached.window_count,
                 total_frames: cached.total_frames as u32,
                 window_frames: VOXTUNE_WINDOW_FRAMES as u32,
-                feature_dim: VOXTUNE_FEATURE_DIM as u32,
+                feature_dim: eff_dim,
                 controls_dim: VOXTUNE_CONTROLS_DIM as u32,
                 features_f32_le: cached.features_f32_le.clone(),
                 controls_f32_le,
@@ -430,7 +442,35 @@ pub(crate) fn prepare_project_voxtune_job_bytes_impl(
         }
     };
 
-    let wins = extract_voxtune_feature_windows(
+    let aligned_ref_audio_mono: Option<Vec<f32>> = if eff_dim == VOXTUNE_V12_FEATURE_DIM as u32
+        && record.has_bgm
+        && record.has_bgm_instrumental
+    {
+            let bgm_raw_path = bundle_dir.join("bgm_raw.wav");
+            let bgm_inst_path = bundle_dir.join(BGM_INSTRUMENTAL_CACHE_FILE);
+            if let (Ok((bgm_raw, raw_sr, _)), Ok((bgm_inst, inst_sr, _))) =
+                (read_wav_mono(&bgm_raw_path), read_wav_mono(&bgm_inst_path))
+                && raw_sr == sample_rate_hz
+                && inst_sr == sample_rate_hz
+            {
+                let min_len = bgm_raw.len().min(bgm_inst.len()) as i64;
+                let mut aligned = vec![0.0_f32; vocal_mono.len()];
+                for (v_idx, slot) in aligned.iter_mut().enumerate() {
+                    let b_idx = v_idx as i64 + offset_frames;
+                    if b_idx >= 0 && b_idx < min_len {
+                        let diff = bgm_raw[b_idx as usize] - bgm_inst[b_idx as usize];
+                        *slot = if diff.is_finite() { diff } else { 0.0 };
+                    }
+                }
+                Some(aligned)
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+
+    let wins = extract_voxtune_feature_windows_with_dim(
         &frames,
         &vocal_mono,
         sample_rate_hz,
@@ -439,6 +479,8 @@ pub(crate) fn prepare_project_voxtune_job_bytes_impl(
         &fallback_key_segments,
         config.key_manual,
         &aligned_ref_frames,
+        aligned_ref_audio_mono.as_deref(),
+        eff_dim as usize,
     );
     let features_f32_le = encode_f32_slice_le(&wins.data);
     let window_count = wins.window_count as u32;
@@ -453,6 +495,7 @@ pub(crate) fn prepare_project_voxtune_job_bytes_impl(
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         *guard = Some(CachedVoxTuneFeatures {
             key: base_key,
+            feature_dim: eff_dim,
             window_count,
             total_frames,
             features_f32_le: features_f32_le.clone(),
@@ -463,7 +506,7 @@ pub(crate) fn prepare_project_voxtune_job_bytes_impl(
         window_count,
         total_frames: total_frames as u32,
         window_frames: VOXTUNE_WINDOW_FRAMES as u32,
-        feature_dim: VOXTUNE_FEATURE_DIM as u32,
+        feature_dim: eff_dim,
         controls_dim: VOXTUNE_CONTROLS_DIM as u32,
         features_f32_le,
         controls_f32_le,
@@ -490,15 +533,15 @@ pub(crate) fn commit_project_voxtune_curve_bytes_impl(
     let (commit_key, _) =
         build_commit_key(&bundle_path, &record, used_clean, &config, &key_segments);
 
-    let total_frames = {
-        let cached_total = LAST_VOXTUNE_FEATURES
+    let (total_frames, committed_feature_dim) = {
+        let cached = LAST_VOXTUNE_FEATURES
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .as_ref()
             .filter(|c| c.key == commit_key.base)
-            .map(|c| c.total_frames);
-        if let Some(frames) = cached_total {
-            frames
+            .map(|c| (c.total_frames, c.feature_dim));
+        if let Some((frames, fdim)) = cached {
+            (frames, fdim)
         } else {
             let bundle_dir = Path::new(&bundle_path);
             let vocal_path = if used_clean {
@@ -511,7 +554,10 @@ pub(crate) fn commit_project_voxtune_curve_bytes_impl(
             if meta.total_frames == 0 || meta.sample_rate_hz == 0 {
                 return Err(BridgeError::InvalidArgument);
             }
-            (meta.total_frames as usize).div_ceil(analysis_hop_for_rate(meta.sample_rate_hz))
+            (
+                (meta.total_frames as usize).div_ceil(analysis_hop_for_rate(meta.sample_rate_hz)),
+                VOXTUNE_FEATURE_DIM as u32,
+            )
         }
     };
 
@@ -534,6 +580,7 @@ pub(crate) fn commit_project_voxtune_curve_bytes_impl(
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         *guard = Some(CommittedVoxTuneCurve {
             key: commit_key,
+            feature_dim: committed_feature_dim,
             stitched,
         });
     }

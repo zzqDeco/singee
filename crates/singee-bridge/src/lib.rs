@@ -1115,6 +1115,28 @@ pub fn prepare_project_voxtune_job_bytes(
         config,
         key_segments,
         use_clean_vocal,
+        singee_pitch::infra::VOXTUNE_FEATURE_DIM as u32,
+    )
+}
+
+/// Prepares overlapping `[W, 1000, D]` (`D = 36` for `VoxTune v1.1`, `D = 40` for `VoxTune v1.2`
+/// gate-free continuous reference fusion) 100 Hz feature windows and `[1, 4]` expressive control
+/// vector packed as little-endian IEEE-754 `f32` bytes. Rejects unsupported dimensions with
+/// `BridgeError::InvalidArgument`.
+#[uniffi::export]
+pub fn prepare_project_voxtune_job_bytes_with_dim(
+    bundle_path: String,
+    config: VocalPolishConfig,
+    key_segments: Vec<KeySegmentInput>,
+    use_clean_vocal: bool,
+    requested_feature_dim: u32,
+) -> Result<VoxTunePreparedJobBytes, BridgeError> {
+    pipeline::voxtune::prepare_project_voxtune_job_bytes_impl(
+        bundle_path,
+        config,
+        key_segments,
+        use_clean_vocal,
+        requested_feature_dim,
     )
 }
 
@@ -2072,6 +2094,38 @@ mod tests {
         assert_eq!(job.controls_dim, 4);
         assert_eq!(job.features_f32_le.len(), 1000 * 36 * 4);
         assert_eq!(job.controls_f32_le.len(), 4 * 4);
+
+        // Additive v1.2 40-dim feature extraction and invalid dimension rejection.
+        let job_v12 = prepare_project_voxtune_job_bytes_with_dim(
+            summary.bundle_path.clone(),
+            cfg.clone(),
+            Vec::new(),
+            false,
+            40,
+        )
+        .unwrap();
+        assert_eq!(job_v12.window_count, 1);
+        assert_eq!(job_v12.feature_dim, 40);
+        assert_eq!(job_v12.features_f32_le.len(), 1000 * 40 * 4);
+        assert_eq!(
+            prepare_project_voxtune_job_bytes_with_dim(
+                summary.bundle_path.clone(),
+                cfg.clone(),
+                Vec::new(),
+                false,
+                38,
+            )
+            .unwrap_err(),
+            BridgeError::InvalidArgument
+        );
+        // Re-prepare 36-dim so subsequent 36-dim cache-hit test verifies exact dim matching.
+        let _ = prepare_project_voxtune_job_bytes(
+            summary.bundle_path.clone(),
+            cfg.clone(),
+            Vec::new(),
+            false,
+        )
+        .unwrap();
 
         // Commit a +35c neural pitch curve (+35c pulls 68.65 -> 69.00 A4).
         let delta = vec![35.0_f32; 1000];
