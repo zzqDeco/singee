@@ -2,6 +2,10 @@
 
 :root {
   /* Singee signature studio palette */
+  --brand: #7c3aed;
+  --brand-bright: #8b5cf6;
+  --brand-hover: #6d28d9;
+  --brand-soft: rgba(124, 58, 237, 0.14);
   --vocal: #f43f5e;
   --vocal-hover: #e11d48;
   --vocal-soft: rgba(244, 63, 94, 0.14);
@@ -442,6 +446,7 @@ img {
   inset: 0;
   pointer-events: none;
   background:
+    radial-gradient(560px 360px at 50% 34%, rgba(124, 58, 237, 0.18), transparent 72%),
     radial-gradient(620px 380px at 32% 48%, rgba(244, 63, 94, 0.2), transparent 72%),
     radial-gradient(640px 420px at 70% 56%, rgba(40, 172, 241, 0.18), transparent 72%);
 }
@@ -888,9 +893,14 @@ html[data-theme="dark"] .tour-inline-screen {
 }
 
 .preset-btn.is-active {
-  background: var(--vocal);
-  border-color: var(--vocal);
+  background: var(--brand);
+  border-color: var(--brand);
   color: #ffffff;
+}
+
+html[data-theme="dark"] .preset-btn.is-active {
+  background: var(--brand-bright);
+  border-color: var(--brand-bright);
 }
 
 .slider-sim {

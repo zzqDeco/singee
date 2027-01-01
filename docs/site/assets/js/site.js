@@ -11,7 +11,7 @@
   const DEFAULT_ANDROID_APK =
     "https://github.com/zzqDeco/singee/releases/download/v0.8.0/Singee-v0.8.0-android-arm64.apk";
 
-  // Real telemetry rendered by Singee's 48 kHz Rust + FCPE 1.0.0 + VoxTune 1.1.0 + VoxGlue 0.5.0 pipeline
+  // Real telemetry rendered by Singee's 48 kHz Rust + FCPE 1.0.0 + VoxTune 1.2 + VoxGlue 5.0 pipeline
   const DEMO_TELEMETRY = {
     durationSec: 6.4,
     medianBefore: 34.7,

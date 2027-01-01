@@ -79,8 +79,8 @@
           <li><strong>UVR MDX-Net Inst HQ 3 (v1.1.0)</strong> — <span data-lang-zh>从含原唱歌曲离线分离纯伴奏与原唱参考旋律。</span><span data-lang-en>Offline backing-track &amp; reference-vocal separation from full songs.</span></li>
           <li><strong>DeepFilterNet3</strong> — <span data-lang-zh>智能人声降噪，净化房间底噪与环境杂音。</span><span data-lang-en>Neural noise suppression for cleaner room vocals.</span></li>
           <li><strong>FCPE</strong> — <span data-lang-zh>抗混响与串音的高精度旋律识别。</span><span data-lang-en>Reverb-resilient melody pitch tracking.</span></li>
-          <li><strong>VoxTune</strong> — <span data-lang-zh>自然人声修音，拉准跑调同时保留颤音与滑音。</span><span data-lang-en>Natural pitch tuning preserving vibrato and slides.</span></li>
-          <li><strong>VoxGlue</strong> — <span data-lang-zh>智能人声混音，自动平衡通透度、混响与伴奏层次。</span><span data-lang-en>Automatic studio vocal mixing and backing balance.</span></li>
+          <li><strong>VoxTune</strong> — <span data-lang-zh>结合伴奏和声的连续自然人声修音，拉准跑调同时保留颤音与滑音，自然无机械切音。</span><span data-lang-en>Accompaniment-aware continuous pitch tuning that preserves natural vibrato and slides without robotic gating.</span></li>
+          <li><strong>VoxGlue v5</strong> — <span data-lang-zh>通用干声 + DFNet3 净声双专版权重（在离线 AI 中合并为一项能力一键管理），自动平衡通透度、混响与伴奏层次。</span><span data-lang-en>Dual General &amp; DFNet3-denoised profiles managed as one capability in Settings, automatically balancing clarity, space, and backing mix.</span></li>
         </ul>
       </section>
 
@@ -92,8 +92,19 @@
           <span data-lang-en>Why does audio sound muffled when using Bluetooth headphones for both mic input and output on macOS?</span>
         </summary>
         <p>
-          <span data-lang-zh>蓝牙耳机在同时启用麦克风和播放时会切入低带宽通话模式，导致音质发闷。Singee 已自动适配不同设备的采样率，但为了获得清晰人声和最低耳返延迟，建议耳机负责听、Mac 内置麦克风或 USB 麦克风负责录，或直接使用有线耳机。</span>
-          <span data-lang-en>Bluetooth headsets switch to a low-bandwidth call mode whenever their built-in mic is active. Singee automatically handles mismatched device sample rates, but for studio clarity and lowest latency we recommend wired headphones or pairing headphone output with your Mac's built-in or USB mic.</span>
+          <span data-lang-zh>蓝牙耳机在同时启用麦克风和播放时会切入低带宽通话模式，导致音质发闷。Singee 支持插拔设备自动刷新音频路由并自动适配不同采样率；为了获得清晰人声和最低耳返延迟，建议耳机负责听、Mac 内置麦克风或 USB 麦克风负责录，或直接使用有线耳机。</span>
+          <span data-lang-en>Bluetooth headsets switch to a low-bandwidth call mode whenever their built-in mic is active. Singee automatically refreshes audio routes when devices connect and adapts mismatched sample rates, but for studio clarity and lowest latency we recommend wired headphones or pairing headphone output with your Mac's built-in or USB mic.</span>
+        </p>
+      </details>
+
+      <details class="faq">
+        <summary>
+          <span data-lang-zh>没有耳机、直接用扬声器外放录歌可以吗？</span>
+          <span data-lang-en>Can I record on built-in speakers without headphones?</span>
+        </summary>
+        <p>
+          <span data-lang-zh>可以。检测到内置扬声器外放时，Singee 会自动锁定关闭实时耳返以防止啸叫；你还可以在录音页运行一次简短的「声学标定」，录完后在「作品」中一键清除伴奏串音、提取干净人声。</span>
+          <span data-lang-en>Yes. When built-in speakers are active, Singee automatically locks live ear monitoring off to prevent feedback howling. You can also run a quick Speaker Calibration so Studio strips accompaniment bleed from your vocal track after recording.</span>
         </p>
       </details>
 
@@ -125,8 +136,8 @@
           <span data-lang-en>How do I trim a take and export a spinning vinyl cover video?</span>
         </summary>
         <p>
-          <span data-lang-zh>在作品详情页点击波形下方的「裁切」即可拖选任意起止区间（非破坏性，不影响原音频）；点击「导出作品」选择视频导出并挑选一张相册照片，Singee 会在本地合成黑胶唱片旋转动画 MP4 视频并配上当前混音成品。</span>
-          <span data-lang-en>Tap <strong>Trim</strong> below the waveform in Studio to set non-destructive in/out markers, then choose <strong>Export Video</strong> and pick any photo as your album cover. Singee renders the spinning vinyl MP4 video paired with your current mix completely on-device.</span>
+          <span data-lang-zh>在 macOS、iOS 与 Android 的作品详情页点击波形下方的「裁切」即可拖选任意起止区间（非破坏性，不影响原音频）；点击「导出 / 分享」选择黑胶视频并挑选一张相册照片，Singee 会在本地合成黑胶唱片旋转动画 MP4 视频并配上当前混音成品。</span>
+          <span data-lang-en>On macOS, iOS, and Android, tap <strong>Trim</strong> below the waveform in Studio to set non-destructive in/out markers, then choose <strong>Vinyl Video</strong> and pick any photo as your album cover. Singee renders the spinning vinyl MP4 video paired with your current mix completely on-device.</span>
         </p>
       </details>
 
