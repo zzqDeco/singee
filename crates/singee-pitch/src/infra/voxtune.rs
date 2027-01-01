@@ -20,8 +20,10 @@ pub const VOXTUNE_WINDOW_FRAMES: usize = 1000;
 pub const VOXTUNE_OVERLAP_FRAMES: usize = 200;
 /// Stride between adjacent VoxTune inference windows (`8.0 s`).
 pub const VOXTUNE_STRIDE_FRAMES: usize = VOXTUNE_WINDOW_FRAMES - VOXTUNE_OVERLAP_FRAMES;
-/// Canonical 100 Hz per-frame feature dimension (`36`).
+/// Canonical 100 Hz per-frame feature dimension for VoxTune v1.0 / v1.1 (`36`).
 pub const VOXTUNE_FEATURE_DIM: usize = 36;
+/// Canonical 100 Hz per-frame feature dimension for VoxTune v1.2 gate-free reference fusion (`40`).
+pub const VOXTUNE_V12_FEATURE_DIM: usize = 40;
 /// Canonical 4-knob expressive control vector dimension (`4`).
 pub const VOXTUNE_CONTROLS_DIM: usize = 4;
 /// Voicing confidence threshold matching `voxtune/features.py` (`0.35`).
@@ -51,16 +53,19 @@ const CHROMA_OFFSETS: [i32; 12] = [-5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6];
 const MAJOR_KEY_PCS: [usize; 7] = [0, 2, 4, 5, 7, 9, 11];
 const MINOR_KEY_PCS: [usize; 7] = [0, 2, 3, 5, 7, 8, 10];
 
-/// Extracted overlapping `[W, 1000, 36]` feature windows ready for CoreAI / ONNX inference.
+/// Extracted overlapping `[W, 1000, D]` (`D = 36` for v1.1, `D = 40` for v1.2) feature windows
+/// ready for CoreAI / ONNX inference.
 #[derive(Debug, Clone, PartialEq)]
 pub struct VoxTuneFeatureWindows {
-    /// Number of `[VOXTUNE_WINDOW_FRAMES, VOXTUNE_FEATURE_DIM]` windows.
+    /// Number of `[VOXTUNE_WINDOW_FRAMES, feature_dim]` windows.
     pub window_count: usize,
     /// Total 100 Hz frames in the song timeline.
     pub total_frames: usize,
+    /// Per-frame feature dimension (`36` or `40`).
+    pub feature_dim: usize,
     /// Frame start indices for each inference window.
     pub starts: Vec<usize>,
-    /// Flattened `[window_count, 1000, 36]` row-major tensor.
+    /// Flattened `[window_count, 1000, feature_dim]` row-major tensor.
     pub data: Vec<f32>,
 }
 
@@ -125,7 +130,7 @@ pub fn compute_voxtune_window_starts(total_frames: usize) -> Vec<usize> {
     starts
 }
 
-/// Extracts overlapping `[W, 1000, 36]` VoxTune feature windows matching `voxtune/features.py`
+/// Extracts overlapping `[W, 1000, 36]` VoxTune v1.1 feature windows matching `voxtune/features.py`
 /// and `voxtune/chroma.py`.
 #[allow(clippy::too_many_arguments)]
 pub fn extract_voxtune_feature_windows(
@@ -138,11 +143,49 @@ pub fn extract_voxtune_feature_windows(
     force_manual_key_chroma: bool,
     aligned_ref_frames: &[Option<(f32, f32)>],
 ) -> VoxTuneFeatureWindows {
+    extract_voxtune_feature_windows_with_dim(
+        vocal_frames,
+        vocal_mono,
+        sample_rate_hz,
+        hop_samples,
+        aligned_bgm_mono,
+        fallback_key_segments,
+        force_manual_key_chroma,
+        aligned_ref_frames,
+        None,
+        VOXTUNE_FEATURE_DIM,
+    )
+}
+
+/// Extracts overlapping `[W, 1000, D]` VoxTune feature windows (`D = 36` for v1.1 or `D = 40` for
+/// v1.2 continuous gate-free reference observables).
+///
+/// When `feature_dim == 40`, channels `[34..40]` carry un-thresholded reference observables:
+/// `[ref_delta_norm, ref_fcpe_conf, ref_log_rms_norm, ref_sib_prob, ref_vel_st, ref_chroma_affinity]`.
+#[allow(clippy::too_many_arguments)]
+pub fn extract_voxtune_feature_windows_with_dim(
+    vocal_frames: &[PitchFrame],
+    vocal_mono: &[f32],
+    sample_rate_hz: u32,
+    hop_samples: usize,
+    aligned_bgm_mono: Option<&[f32]>,
+    fallback_key_segments: &[KeySegment],
+    force_manual_key_chroma: bool,
+    aligned_ref_frames: &[Option<(f32, f32)>],
+    aligned_ref_audio_mono: Option<&[f32]>,
+    feature_dim: usize,
+) -> VoxTuneFeatureWindows {
+    let eff_dim = if feature_dim == VOXTUNE_V12_FEATURE_DIM {
+        VOXTUNE_V12_FEATURE_DIM
+    } else {
+        VOXTUNE_FEATURE_DIM
+    };
     let total_frames = vocal_frames.len();
     if total_frames == 0 || sample_rate_hz == 0 || hop_samples == 0 {
         return VoxTuneFeatureWindows {
             window_count: 0,
             total_frames: 0,
+            feature_dim: eff_dim,
             starts: Vec::new(),
             data: Vec::new(),
         };
@@ -208,10 +251,52 @@ pub fn extract_voxtune_feature_windows(
         }
     }
 
-    let mut flat_feats = vec![0.0_f32; total_frames * VOXTUNE_FEATURE_DIM];
+    let (ref_log_rms_norm, ref_sib_prob) = if eff_dim == VOXTUNE_V12_FEATURE_DIM {
+        if let Some(ref_wav) = aligned_ref_audio_mono
+            && !ref_wav.is_empty()
+        {
+            compute_rms_and_sibilance(ref_wav, sample_rate_hz, hop_samples, total_frames)
+        } else {
+            (vec![0.0_f32; total_frames], vec![0.0_f32; total_frames])
+        }
+    } else {
+        (Vec::new(), Vec::new())
+    };
+
+    let mut ref_midi_vec = vec![0.0_f32; total_frames];
+    let mut ref_conf_vec = vec![0.0_f32; total_frames];
+    let mut ref_has = vec![false; total_frames];
+    let mut ref_vel = vec![0.0_f32; total_frames];
+    if eff_dim == VOXTUNE_V12_FEATURE_DIM {
+        for t in 0..total_frames {
+            if let Some(Some((rf0, rconf))) = aligned_ref_frames.get(t)
+                && rf0.is_finite()
+                && *rf0 > 0.0
+            {
+                let rm = hz_to_midi(*rf0);
+                if rm.is_finite() && rm > 0.0 {
+                    ref_midi_vec[t] = rm;
+                    ref_has[t] = true;
+                    ref_conf_vec[t] = if rconf.is_finite() {
+                        rconf.clamp(0.0, 1.0)
+                    } else {
+                        0.0
+                    };
+                }
+            }
+        }
+        for t in 1..total_frames {
+            if ref_has[t] && ref_has[t - 1] {
+                ref_vel[t] = (ref_midi_vec[t] - ref_midi_vec[t - 1])
+                    .clamp(-VEL_CLAMP_ST, VEL_CLAMP_ST);
+            }
+        }
+    }
+
+    let mut flat_feats = vec![0.0_f32; total_frames * eff_dim];
     for t in 0..total_frames {
-        let base = t * VOXTUNE_FEATURE_DIM;
-        let row = &mut flat_feats[base..base + VOXTUNE_FEATURE_DIM];
+        let base = t * eff_dim;
+        let row = &mut flat_feats[base..base + eff_dim];
         let v = voiced[t];
         let m = raw_midi[t];
         if v {
@@ -246,7 +331,41 @@ pub fn extract_voxtune_feature_windows(
             }
         }
 
-        if let Some(Some((rf0, rconf))) = aligned_ref_frames.get(t)
+        if eff_dim == VOXTUNE_V12_FEATURE_DIM {
+            if ref_has[t] {
+                let ref_midi = ref_midi_vec[t];
+                if v {
+                    let folded = ref_midi - 12.0 * ((ref_midi - m) / 12.0).round();
+                    let ref_delta = ((folded - m) / REF_DELTA_SCALE_ST).clamp(-1.0, 1.0);
+                    row[34] = if ref_delta.is_finite() {
+                        ref_delta
+                    } else {
+                        0.0
+                    };
+                }
+                row[35] = ref_conf_vec[t];
+                row[36] = ref_log_rms_norm[t];
+                row[37] = ref_sib_prob[t];
+                row[38] = ref_vel[t];
+
+                let chroma_slice = &bgm_chroma[c_base..c_base + 12];
+                let c_sum: f64 = chroma_slice
+                    .iter()
+                    .map(|&c| f64::from(c.max(0.0)))
+                    .sum();
+                if c_sum > 1e-6 {
+                    let q = f64::from(ref_midi).rem_euclid(12.0);
+                    let floor_q = q.floor();
+                    let i0 = (floor_q as usize) % 12;
+                    let i1 = (i0 + 1) % 12;
+                    let frac = q - floor_q;
+                    let c0 = f64::from(chroma_slice[i0].max(0.0)) / c_sum;
+                    let c1 = f64::from(chroma_slice[i1].max(0.0)) / c_sum;
+                    let aff = ((1.0 - frac) * c0 + frac * c1).clamp(0.0, 1.0) as f32;
+                    row[39] = if aff.is_finite() { aff } else { 0.0 };
+                }
+            }
+        } else if let Some(Some((rf0, rconf))) = aligned_ref_frames.get(t)
             && rf0.is_finite()
             && *rf0 > 0.0
             && rconf.is_finite()
@@ -278,21 +397,22 @@ pub fn extract_voxtune_feature_windows(
 
     let starts = compute_voxtune_window_starts(total_frames);
     let window_count = starts.len();
-    let per_win = VOXTUNE_WINDOW_FRAMES * VOXTUNE_FEATURE_DIM;
+    let per_win = VOXTUNE_WINDOW_FRAMES * eff_dim;
     let mut data = vec![0.0_f32; window_count * per_win];
     for (w, &start) in starts.iter().enumerate() {
         let valid = total_frames
             .saturating_sub(start)
             .min(VOXTUNE_WINDOW_FRAMES);
-        let src_start = start * VOXTUNE_FEATURE_DIM;
+        let src_start = start * eff_dim;
         let dst_start = w * per_win;
-        data[dst_start..dst_start + valid * VOXTUNE_FEATURE_DIM]
-            .copy_from_slice(&flat_feats[src_start..src_start + valid * VOXTUNE_FEATURE_DIM]);
+        data[dst_start..dst_start + valid * eff_dim]
+            .copy_from_slice(&flat_feats[src_start..src_start + valid * eff_dim]);
     }
 
     VoxTuneFeatureWindows {
         window_count,
         total_frames,
+        feature_dim: eff_dim,
         starts,
         data,
     }
@@ -1256,5 +1376,88 @@ mod tests {
             "Flatten failed: {}",
             res.base.target_midi[125]
         );
+    }
+
+    #[test]
+    fn voxtune_v12_40dim_continuous_ref_features_have_no_hard_threshold() {
+        let sr = 48_000_u32;
+        let hop = 480_usize;
+        let n_frames = 60_usize;
+        let n_samples = n_frames * hop;
+
+        let vocal: Vec<f32> = (0..n_samples)
+            .map(|i| 0.30 * (TAU * f64::from(midi_to_hz(60.0)) * i as f64 / f64::from(sr)).sin() as f32)
+            .collect();
+        let ref_audio: Vec<f32> = (0..n_samples)
+            .map(|i| 0.15 * (TAU * f64::from(midi_to_hz(60.5)) * i as f64 / f64::from(sr)).sin() as f32)
+            .collect();
+        let frames: Vec<PitchFrame> = (0..n_frames)
+            .map(|t| PitchFrame {
+                time_ms: t as f64 * 10.0,
+                frequency_hz: midi_to_hz(60.0),
+                confidence: 0.90,
+            })
+            .collect();
+        // Low-confidence ref (0.28 < legacy 0.50 cutoff) with a descending sigh on frame 20..25.
+        let mut ref_frames: Vec<Option<(f32, f32)>> = vec![Some((midi_to_hz(60.5), 0.28)); n_frames];
+        ref_frames[20] = Some((midi_to_hz(59.8), 0.22));
+        ref_frames[21] = Some((midi_to_hz(59.0), 0.18));
+        ref_frames[30] = None;
+
+        let segs = vec![KeySegment {
+            start_ms: 0.0,
+            end_ms: 1_000.0,
+            root_pc: 0,
+            scale: ScaleKind::Major,
+        }];
+        let w36 = extract_voxtune_feature_windows(
+            &frames,
+            &vocal,
+            sr,
+            hop,
+            None,
+            &segs,
+            true,
+            &ref_frames,
+        );
+        let w40 = extract_voxtune_feature_windows_with_dim(
+            &frames,
+            &vocal,
+            sr,
+            hop,
+            None,
+            &segs,
+            true,
+            &ref_frames,
+            Some(&ref_audio),
+            VOXTUNE_V12_FEATURE_DIM,
+        );
+
+        assert_eq!(w36.feature_dim, 36);
+        assert_eq!(w40.feature_dim, 40);
+        assert_eq!(w40.data.len(), VOXTUNE_WINDOW_FRAMES * 40);
+
+        // Legacy 36-dim gates out rc=0.28 (< 0.50); 40-dim preserves continuous observables!
+        let r36_10 = &w36.data[10 * 36..(10 + 1) * 36];
+        let r40_10 = &w40.data[10 * 40..(10 + 1) * 40];
+        assert_eq!(r36_10[34], 0.0);
+        assert_eq!(r36_10[35], 0.0);
+        for k in 0..34 {
+            assert!((r36_10[k] - r40_10[k]).abs() < 1e-6, "base channel {k} mismatch");
+        }
+        assert!((r40_10[34] - (0.5 / 3.0)).abs() < 1e-3);
+        assert!((r40_10[35] - 0.28).abs() < 1e-6);
+        assert!(r40_10[36].is_finite() && r40_10[36] > 0.0);
+        assert!(r40_10[37] >= 0.0 && r40_10[37] <= 0.2);
+        assert!(r40_10[38].abs() < 1e-5);
+        assert!(r40_10[39] > 0.0 && r40_10[39] <= 1.0);
+
+        // Downward pitch sigh velocity captured continuously at frame 21.
+        let r40_21 = &w40.data[21 * 40..(21 + 1) * 40];
+        assert!((r40_21[38] - (-0.8)).abs() < 0.05, "ref_vel_st={}", r40_21[38]);
+
+        // Unvoiced ref frame 30 has exact zeros in [34..40].
+        let r40_30 = &w40.data[30 * 40..(30 + 1) * 40];
+        assert!(r40_30[34..40].iter().all(|&v| v == 0.0));
     }
 }

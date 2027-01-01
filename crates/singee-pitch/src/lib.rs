@@ -1399,4 +1399,178 @@ mod tests {
             "voiced-to-unvoiced release peak {release_peak:.4} exceeded 1.15x interior peak {interior_peak:.4}"
         );
     }
+
+    #[test]
+    fn test_17_micro_shift_20_cents_suppresses_ghost_beating_and_ripple() {
+        // 230 Hz 20-harmonic sustained vocal shifted by +19.8 cents (previously inside the
+        // < 43-cent UNITY_COMP_BLEND_EPS de-ghosting bypass zone where H10 ghost + shifted
+        // harmonics created 26.4 Hz dual-peak ring modulation).
+        let f0_hz = 230.0_f64;
+        let harmonics: Vec<(usize, f64)> = (1..=20)
+            .map(|h| {
+                let freq = f0_hz * h as f64;
+                (h, 0.18 * formant_gain(freq) / (h as f64).powf(0.30))
+            })
+            .collect();
+        let signal = synth_harmonic_tone(f0_hz, &harmonics, 1.0, SR);
+        let num_frames = signal.len().div_ceil(HOP_SAMPLES);
+        let f0_track = vec![f0_hz as f32; num_frames];
+        let ratio = 2.0_f32.powf(19.8 / 1200.0);
+        let ratios = vec![ratio; num_frames];
+
+        let shifter = FormantPreservingPitchShifter::new();
+        let out = shifter.shift_mono_v2(&signal, SR, &f0_track, &ratios, None, None, HOP_SAMPLES);
+        assert_eq!(out.len(), signal.len());
+        assert!(out.iter().all(|s| s.is_finite()));
+
+        // Check sliding 3-pitch-period RMS ripple in settled interior (0.15..0.85 s).
+        let shifted_f0 = f0_hz * f64::from(ratio);
+        let win_samples = (3.0 * f64::from(SR) / shifted_f0).round() as usize;
+        let start = (0.15 * f64::from(SR)) as usize;
+        let end = (0.85 * f64::from(SR)) as usize;
+        let mut min_rms = f64::INFINITY;
+        let mut max_rms = 0.0_f64;
+        let mut pos = start;
+        while pos + win_samples <= end {
+            let energy: f64 = out[pos..(pos + win_samples)]
+                .iter()
+                .map(|&s| f64::from(s) * f64::from(s))
+                .sum();
+            let rms = (energy / win_samples as f64).sqrt();
+            min_rms = min_rms.min(rms);
+            max_rms = max_rms.max(rms);
+            pos += 160;
+        }
+        let ripple_db = 20.0 * (max_rms / min_rms.max(1e-12)).log10();
+        assert!(
+            ripple_db < 0.60,
+            "+19.8c micro-shift interior RMS ripple was {ripple_db:.3} dB (expected < 0.60 dB)"
+        );
+
+        // Verify H10 shifted (~2326 Hz) dominates unshifted ghost (~2300 Hz) cleanly via DFT.
+        let interior = &out[start..end];
+        let goertzel_power = |freq: f64| -> f64 {
+            let w = TAU * freq / f64::from(SR);
+            let mut re_s = 0.0_f64;
+            let mut im_s = 0.0_f64;
+            let m = interior.len() as f64;
+            for (i, &x) in interior.iter().enumerate() {
+                let win = 0.5 * (1.0 - (TAU * i as f64 / m).cos());
+                let v = f64::from(x) * win;
+                let ang = w * i as f64;
+                re_s += v * ang.cos();
+                im_s += v * ang.sin();
+            }
+            re_s * re_s + im_s * im_s
+        };
+        let p_sh = goertzel_power(10.0 * shifted_f0);
+        let p_gh = goertzel_power(10.0 * f0_hz);
+        let ghost_suppression_db = 10.0 * (p_sh / p_gh.max(1e-12)).log10();
+        assert!(
+            ghost_suppression_db >= 22.0,
+            "+19.8c micro-shift H10 ghost suppression was {ghost_suppression_db:.2} dB (expected >= 22 dB)"
+        );
+    }
+
+    #[test]
+    fn test_18_vibrato_crossing_unity_has_no_phase_yank_or_click() {
+        // 260 Hz 18-harmonic vocal modulated across ratio = 1.0 by ±35 cents at 5.5 Hz
+        // (11 unity crossings/sec), plus slight H1 perturbation to verify integer-harmonic
+        // PLL stability without phase-yanking glitches.
+        let f0_hz = 260.0_f64;
+        let harmonics: Vec<(usize, f64)> = (1..=18)
+            .map(|h| {
+                let freq = f0_hz * h as f64;
+                (h, 0.16 * formant_gain(freq) / (h as f64).powf(0.30))
+            })
+            .collect();
+        let mut signal = synth_harmonic_tone(f0_hz, &harmonics, 1.0, SR);
+        // Inject mild low-frequency noise near H1 so raw single-bin H1 phase has realistic jitter.
+        let mut rng_state = 0x1234_5678_9abc_def0_u64;
+        for s in &mut signal {
+            rng_state = rng_state.wrapping_mul(6364136223846793005).wrapping_add(1);
+            let r = ((rng_state >> 33) as f64 / (1_u64 << 31) as f64) - 1.0;
+            *s += (0.0025 * r) as f32;
+        }
+
+        let num_frames = signal.len().div_ceil(HOP_SAMPLES);
+        let f0_track = vec![f0_hz as f32; num_frames];
+        let ratios_cross: Vec<f32> = (0..num_frames)
+            .map(|f| {
+                let t = f as f64 * HOP_SAMPLES as f64 / f64::from(SR);
+                let cents = 35.0 * (TAU * 5.5 * t).sin();
+                2.0_f32.powf((cents / 1200.0) as f32)
+            })
+            .collect();
+        let ratios_offset: Vec<f32> = (0..num_frames)
+            .map(|f| {
+                let t = f as f64 * HOP_SAMPLES as f64 / f64::from(SR);
+                let cents = 60.0 + 35.0 * (TAU * 5.5 * t).sin();
+                2.0_f32.powf((cents / 1200.0) as f32)
+            })
+            .collect();
+
+        let shifter = FormantPreservingPitchShifter::new();
+        let out_cross =
+            shifter.shift_mono_v2(&signal, SR, &f0_track, &ratios_cross, None, None, HOP_SAMPLES);
+        let out_offset = shifter.shift_mono_v2(
+            &signal,
+            SR,
+            &f0_track,
+            &ratios_offset,
+            None,
+            None,
+            HOP_SAMPLES,
+        );
+        assert_eq!(out_cross.len(), signal.len());
+        assert!(out_cross.iter().all(|s| s.is_finite()));
+
+        // Compare high-frequency 2nd-difference peak-to-RMS ratio (click/chirp detector) in settled
+        // interior: crossing unity must not spike above the non-crossing shifted baseline.
+        let d2_crest = |buf: &[f32]| -> f64 {
+            let s0 = (0.15 * f64::from(SR)) as usize;
+            let s1 = (0.85 * f64::from(SR)) as usize;
+            let mut max_d2 = 0.0_f64;
+            let mut sq_sum = 0.0_f64;
+            let mut cnt = 0_usize;
+            for i in (s0 + 1)..(s1 - 1) {
+                let d2 = (f64::from(buf[i + 1]) - 2.0 * f64::from(buf[i]) + f64::from(buf[i - 1]))
+                    .abs();
+                max_d2 = max_d2.max(d2);
+                sq_sum += d2 * d2;
+                cnt += 1;
+            }
+            let rms_d2 = (sq_sum / cnt.max(1) as f64).sqrt();
+            max_d2 / rms_d2.max(1e-12)
+        };
+        let crest_cross = d2_crest(&out_cross);
+        let crest_offset = d2_crest(&out_offset);
+        assert!(
+            crest_cross <= crest_offset * 1.45 + 1.0,
+            "unity-crossing vibrato d2 crest {crest_cross:.2} spiked vs non-crossing baseline {crest_offset:.2}"
+        );
+
+        // Interior RMS ripple on unity-crossing vibrato must stay smooth (< 1.5 dB).
+        let win_samples = (0.025 * f64::from(SR)) as usize;
+        let start = (0.15 * f64::from(SR)) as usize;
+        let end = (0.85 * f64::from(SR)) as usize;
+        let mut min_rms = f64::INFINITY;
+        let mut max_rms = 0.0_f64;
+        let mut pos = start;
+        while pos + win_samples <= end {
+            let energy: f64 = out_cross[pos..(pos + win_samples)]
+                .iter()
+                .map(|&s| f64::from(s) * f64::from(s))
+                .sum();
+            let rms = (energy / win_samples as f64).sqrt();
+            min_rms = min_rms.min(rms);
+            max_rms = max_rms.max(rms);
+            pos += 160;
+        }
+        let ripple_db = 20.0 * (max_rms / min_rms.max(1e-12)).log10();
+        assert!(
+            ripple_db < 1.5,
+            "unity-crossing vibrato RMS ripple was {ripple_db:.3} dB (expected < 1.5 dB)"
+        );
+    }
 }

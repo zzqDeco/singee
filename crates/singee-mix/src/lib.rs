@@ -763,6 +763,72 @@ mod tests {
     }
 
     #[test]
+    fn room_purifier_does_not_comb_notch_sustained_vibrato_vocal() {
+        let sr = f64::from(SR);
+        let total_len = (1.2 * sr).round() as usize;
+        let mut sig = Vec::with_capacity(total_len);
+        let mut phase = 0.0_f64;
+        let mut lcg = 0x51a7_2027_u64;
+        for i in 0..total_len {
+            let t = i as f64 / sr;
+            let f0 = 240.0 * 2.0_f64.powf((30.0 * (TAU * 5.5 * t).sin()) / 1200.0);
+            phase += TAU * f0 / sr;
+            let mut acc = 0.0_f64;
+            for h in 1..=16 {
+                let amp = 0.14 / (h as f64).powf(0.55);
+                acc += amp * (h as f64 * phase).sin();
+            }
+            lcg = lcg
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            let breath = (((lcg >> 11) as f64 / (1_u64 << 53) as f64) * 2.0 - 1.0) * 0.015;
+            let fade = if i < 960 {
+                0.5 * (1.0 - (PI * i as f64 / 960.0).cos())
+            } else if i + 960 > total_len {
+                let rem = total_len - 1 - i;
+                0.5 * (1.0 - (PI * rem as f64 / 960.0).cos())
+            } else {
+                1.0
+            };
+            sig.push((fade * (acc + breath)) as f32);
+        }
+
+        let purified = SpectralRoomPurifier::purify_mono(&sig, SR, 0.80);
+        assert_eq!(purified.len(), sig.len());
+
+        let start = (0.20 * sr) as usize;
+        let end = (1.00 * sr) as usize;
+        let to_db = |rms: f64| 20.0 * rms.max(1e-12).log10();
+        let orig_db = to_db(rms_linear(&sig[start..end]));
+        let pur_db = to_db(rms_linear(&purified[start..end]));
+        assert!(
+            (orig_db - pur_db).abs() <= 1.5,
+            "clean vibrato vocal shifted level by {:.2} dB (expected <= 1.5 dB)",
+            orig_db - pur_db
+        );
+
+        let ripple_db = |buf: &[f32]| -> f64 {
+            let win = (0.020 * sr) as usize;
+            let mut min_r = f64::INFINITY;
+            let mut max_r = 0.0_f64;
+            let mut pos = start;
+            while pos + win <= end {
+                let r = rms_linear(&buf[pos..pos + win]);
+                min_r = min_r.min(r);
+                max_r = max_r.max(r);
+                pos += 240;
+            }
+            20.0 * (max_r / min_r.max(1e-12)).log10()
+        };
+        let in_ripple = ripple_db(&sig);
+        let out_ripple = ripple_db(&purified);
+        assert!(
+            out_ripple - in_ripple <= 0.40,
+            "room purifier increased 20 ms RMS modulation ripple on clean vibrato vocal: in={in_ripple:.3} dB, out={out_ripple:.3} dB"
+        );
+    }
+
+    #[test]
     fn high_note_support_lifts_weak_high_note_and_synthesizes_harmonics_without_raising_pause_floor()
      {
         let sr = f64::from(SR);

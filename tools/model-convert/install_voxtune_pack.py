@@ -28,13 +28,17 @@ from pathlib import Path
 from typing import Any
 
 PACK_ID = "pitch-voxtune"
-PACK_VERSION = "1.1.0"
-EXPECTED_CANONICAL_SHA256 = "e9977e62033f80d00875144ffed4eb7c2d756e9b67cf20f0a955dc73d4fa1063"
+DEFAULT_PACK_VERSION = "1.1.0"
+V1_1_EXPECTED_CANONICAL_SHA256 = "e9977e62033f80d00875144ffed4eb7c2d756e9b67cf20f0a955dc73d4fa1063"
 WEIGHTS_LICENSE = "CC BY-NC-SA 4.0"
-WEIGHTS_ATTRIBUTION = (
-    "VoxTune v1.1 (Apache-2.0 code); weights trained on GTSinger / OpenSinger / "
-    "M4Singer / VocalSet / Vocadito (CC BY-NC-SA 4.0, non-commercial only)"
-)
+
+
+def _attribution_for_version(version: str) -> str:
+    short = version.rsplit(".", 1)[0] if version.count(".") >= 2 else version
+    return (
+        f"VoxTune v{short} (Apache-2.0 code); weights trained on GTSinger / OpenSinger / "
+        "M4Singer / VocalSet / Vocadito (CC BY-NC-SA 4.0, non-commercial only)"
+    )
 
 
 def canonical_sha256_and_size(path: Path) -> tuple[str, int]:
@@ -125,8 +129,8 @@ def main() -> int:
     )
     parser.add_argument(
         "--expected-sha256",
-        default=EXPECTED_CANONICAL_SHA256,
-        help="Expected canonical SHA-256 of `model.aimodel` (pass empty string to skip check).",
+        default=None,
+        help="Expected canonical SHA-256 of `model.aimodel` (defaults to pinned v1.1 SHA only for v1.1.0; pass empty string to skip check).",
     )
     parser.add_argument(
         "--install",
@@ -154,8 +158,22 @@ def main() -> int:
     if not src_config.is_file():
         src_config = None
 
+    pack_version = DEFAULT_PACK_VERSION
+    if src_config is not None:
+        try:
+            cfg_obj = json.loads(src_config.read_text(encoding="utf-8"))
+            mv = str(cfg_obj.get("modelVersion", "")).strip()
+            if mv:
+                pack_version = mv
+        except (OSError, json.JSONDecodeError):
+            pass
+    attribution = _attribution_for_version(pack_version)
+
     sha256, size_bytes = canonical_sha256_and_size(src_model)
-    expected = args.expected_sha256.strip().lower()
+    if args.expected_sha256 is None:
+        expected = V1_1_EXPECTED_CANONICAL_SHA256 if pack_version == "1.1.0" else ""
+    else:
+        expected = args.expected_sha256.strip().lower()
     if expected and sha256 != expected:
         raise SystemExit(
             f"Canonical SHA-256 mismatch for {src_model}:\n"
@@ -166,13 +184,13 @@ def main() -> int:
     now_iso = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     pack_meta: dict[str, Any] = {
         "id": PACK_ID,
-        "version": PACK_VERSION,
+        "version": pack_version,
         "sha256": sha256,
         "sizeBytes": size_bytes,
         "licenseAccepted": bool(args.accept_license),
         "acceptedAt": now_iso if args.accept_license else None,
         "weightsLicense": WEIGHTS_LICENSE,
-        "attribution": WEIGHTS_ATTRIBUTION,
+        "attribution": attribution,
     }
     manifest: dict[str, Any] = {
         "schemaVersion": 1,
@@ -180,12 +198,12 @@ def main() -> int:
         "packs": [
             {
                 "id": PACK_ID,
-                "version": PACK_VERSION,
+                "version": pack_version,
                 "format": "aimodel",
                 "sha256": sha256,
                 "sizeBytes": size_bytes,
                 "weightsLicense": WEIGHTS_LICENSE,
-                "attribution": WEIGHTS_ATTRIBUTION,
+                "attribution": attribution,
                 "minOsVersion": "27.0",
                 "nonCommercialOnly": True,
             }

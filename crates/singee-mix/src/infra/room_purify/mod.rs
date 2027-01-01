@@ -31,17 +31,18 @@ const REVERB_ATTACK_SECS: f64 = 0.008;
 const REVERB_ONSET_RELEASE_SECS: f64 = 0.005;
 const REVERB_TAIL_RELEASE_SECS: f64 = 0.028;
 
-// Stage B: Soothe-style spectral dynamic resonance suppressor.
+// Stage B: Broadband cross-harmonic dynamic room resonance suppressor.
 const LOG_MAG_FLOOR: f64 = 1e-7;
 const LN_TO_DB: f64 = 8.685_889_638_065_037;
-const WIDE_OCTAVE_RATIO: f64 = 1.5;
-const NARROW_OCTAVE_RATIO: f64 = 1.07;
-const RESONANCE_BASE_THRESH_DB: f64 = 4.0;
-const RESONANCE_RC_THRESH_SLOPE_DB: f64 = 1.8;
-const RESONANCE_SLOPE: f64 = 0.68;
-const RESONANCE_MAX_CUT_DB: f64 = 7.0;
-const RESONANCE_ATTACK_SECS: f64 = 0.004;
-const RESONANCE_RELEASE_SECS: f64 = 0.045;
+const WIDE_OCTAVE_RATIO: f64 = 2.0;
+const NARROW_OCTAVE_RATIO: f64 = 1.18;
+const MIN_NARROW_HALF_BINS: usize = 1;
+const RESONANCE_BASE_THRESH_DB: f64 = 5.2;
+const RESONANCE_RC_THRESH_SLOPE_DB: f64 = 1.4;
+const RESONANCE_SLOPE: f64 = 0.78;
+const RESONANCE_MAX_CUT_DB: f64 = 6.2;
+const RESONANCE_ATTACK_SECS: f64 = 0.020;
+const RESONANCE_RELEASE_SECS: f64 = 0.075;
 
 /// Offline zero-latency STFT room purifier reducing late room/desk reflections and
 /// boxy/nasal spectral resonances before pitch tracking and vocal polish.
@@ -124,8 +125,12 @@ impl SpectralRoomPurifier {
             let w_lo = ((k as f64 / WIDE_OCTAVE_RATIO).round() as usize).clamp(1, BINS - 2);
             let w_hi = ((k as f64 * WIDE_OCTAVE_RATIO).round() as usize).clamp(w_lo, BINS - 2);
             wide_bounds[k] = (w_lo, w_hi);
-            let n_lo = ((k as f64 / NARROW_OCTAVE_RATIO).round() as usize).clamp(1, BINS - 2);
-            let n_hi = ((k as f64 * NARROW_OCTAVE_RATIO).round() as usize).clamp(n_lo, BINS - 2);
+            let n_lo = ((k as f64 / NARROW_OCTAVE_RATIO).round() as usize)
+                .min(k.saturating_sub(MIN_NARROW_HALF_BINS))
+                .clamp(1, BINS - 2);
+            let n_hi = ((k as f64 * NARROW_OCTAVE_RATIO).round() as usize)
+                .max(k + MIN_NARROW_HALF_BINS)
+                .clamp(n_lo, BINS - 2);
             narrow_bounds[k] = (n_lo, n_hi);
         }
 
@@ -140,6 +145,7 @@ impl SpectralRoomPurifier {
 
         let mut late_env = [0.0_f64; NUM_BANDS];
         let mut band_gain = [1.0_f64; NUM_BANDS];
+        let mut raw_target_cut_db = [0.0_f64; BINS];
         let mut smooth_cut_db = [0.0_f64; BINS];
         let mut prefix_log = [0.0_f64; BINS + 1];
 
@@ -183,12 +189,11 @@ impl SpectralRoomPurifier {
                 prefix_log[k + 1] = prefix_log[k] + (mag + LOG_MAG_FLOOR).ln();
             }
 
+            raw_target_cut_db[0] = 0.0;
+            raw_target_cut_db[BINS - 1] = 0.0;
             for k in 1..BINS - 1 {
-                let lut = &bands.bin_interp[k];
-                let g_rev_bin =
-                    lut.unity_weight + lut.w0 * band_gain[lut.b0] + lut.w1 * band_gain[lut.b1];
                 let w_zone = zone_weight[k];
-                let target_cut_db = if w_zone > 0.0 {
+                raw_target_cut_db[k] = if w_zone > 0.0 {
                     let (w_lo, w_hi) = wide_bounds[k];
                     let (n_lo, n_hi) = narrow_bounds[k];
                     let wide_avg =
@@ -200,6 +205,15 @@ impl SpectralRoomPurifier {
                 } else {
                     0.0
                 };
+            }
+
+            for k in 1..BINS - 1 {
+                let lut = &bands.bin_interp[k];
+                let g_rev_bin =
+                    lut.unity_weight + lut.w0 * band_gain[lut.b0] + lut.w1 * band_gain[lut.b1];
+                let target_cut_db = 0.15 * raw_target_cut_db[k - 1]
+                    + 0.70 * raw_target_cut_db[k]
+                    + 0.15 * raw_target_cut_db[k + 1];
 
                 let coeff = if target_cut_db > smooth_cut_db[k] {
                     res_att

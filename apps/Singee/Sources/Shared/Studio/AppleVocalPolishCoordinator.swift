@@ -134,15 +134,16 @@ enum AppleVocalPolishCoordinator {
             if config.enabled, let voxtunePack, let voxtuneRunner {
                 do {
                     try checkActive()
-                    let vtJob = try SingeeCore.prepareProjectVoxtuneJobBytes(
+                    let vtCfg = try voxtunePack.configURL.map { try VoxTuneModelConfig.load(from: $0) } ?? .defaultV1
+                    let vtJob = try SingeeCore.prepareProjectVoxtuneJobBytesWithDim(
                         bundlePath: bundlePath,
                         config: config,
                         keySegments: keyHints,
-                        useCleanVocal: useCleanVocal
+                        useCleanVocal: useCleanVocal,
+                        requestedFeatureDim: UInt32(vtCfg.featureDim)
                     )
                     try checkActive()
                     if vtJob.windowCount > 0 {
-                        let vtCfg = try voxtunePack.configURL.map { try VoxTuneModelConfig.load(from: $0) } ?? .defaultV1
                         let vtPred = try await inferenceGate.withLock {
                             try await voxtuneRunner.predictPitchBytes(
                                 featuresF32Le: vtJob.featuresF32Le,

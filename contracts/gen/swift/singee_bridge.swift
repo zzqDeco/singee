@@ -3370,6 +3370,24 @@ public func prepareProjectVoxtuneJobBytes(bundlePath: String, config: VocalPolis
 })
 }
 /**
+ * Prepares overlapping `[W, 1000, D]` (`D = 36` for `VoxTune v1.1`, `D = 40` for `VoxTune v1.2`
+ * gate-free continuous reference fusion) 100 Hz feature windows and `[1, 4]` expressive control
+ * vector packed as little-endian IEEE-754 `f32` bytes. Rejects unsupported dimensions with
+ * `BridgeError::InvalidArgument`.
+ */
+public func prepareProjectVoxtuneJobBytesWithDim(bundlePath: String, config: VocalPolishConfig, keySegments: [KeySegmentInput], useCleanVocal: Bool, requestedFeatureDim: UInt32)throws  -> VoxTunePreparedJobBytes  {
+    return try  FfiConverterTypeVoxTunePreparedJobBytes_lift(try rustCallWithError(FfiConverterTypeBridgeError_lift) {
+        uniffiCallStatus in
+    uniffi_singee_bridge_fn_func_prepare_project_voxtune_job_bytes_with_dim(
+        FfiConverterString.lower(bundlePath),
+        FfiConverterTypeVocalPolishConfig_lower(config),
+        FfiConverterSequenceTypeKeySegmentInput.lower(keySegments),
+        FfiConverterBool.lower(useCleanVocal),
+        FfiConverterUInt32.lower(requestedFeatureDim),uniffiCallStatus
+    )
+})
+}
+/**
  * Returns the default improvisation-safe vocal polish configuration for `preset`.
  */
 public func presetDefaultVocalPolishConfig(preset: VocalPolishPreset) -> VocalPolishConfig  {
@@ -3552,6 +3570,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_singee_bridge_checksum_func_prepare_project_voxtune_job_bytes() != 47434) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_singee_bridge_checksum_func_prepare_project_voxtune_job_bytes_with_dim() != 14675) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_singee_bridge_checksum_func_preset_default_vocal_polish_config() != 32287) {

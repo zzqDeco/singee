@@ -32,6 +32,7 @@ import dev.singee.android.ml.OnnxStemSeparator
 import dev.singee.android.ml.OnnxFcpeEngine
 import dev.singee.android.ml.OnnxVoxGlueEngine
 import dev.singee.android.ml.OnnxVoxTuneEngine
+import dev.singee.android.ml.VoxTuneOnnxConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -67,7 +68,7 @@ import uniffi.singee_bridge.loadProject
 import uniffi.singee_bridge.platformCapabilities
 import uniffi.singee_bridge.prepareProjectFcpeJobBytes
 import uniffi.singee_bridge.prepareProjectVoxglueJobBytes
-import uniffi.singee_bridge.prepareProjectVoxtuneJobBytes
+import uniffi.singee_bridge.prepareProjectVoxtuneJobBytesWithDim
 import uniffi.singee_bridge.presetDefaultVocalPolishConfig
 import uniffi.singee_bridge.renameProject
 import uniffi.singee_bridge.renderProjectVocalPolish
@@ -1895,12 +1896,14 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
         }
         if (voxtuneReady != null) {
             try {
+                val vtCfg = VoxTuneOnnxConfig.loadOrDefault(voxtuneReady.configFile)
                 val vtJob = withContext(Dispatchers.IO) {
-                    prepareProjectVoxtuneJobBytes(
+                    prepareProjectVoxtuneJobBytesWithDim(
                         bundlePath = project.bundlePath,
                         config = config,
                         keySegments = emptyList(),
                         useCleanVocal = useCleanVocal,
+                        requestedFeatureDim = vtCfg.featureDim.toUInt(),
                     )
                 }
                 if (vtJob.windowCount > 0u) {
