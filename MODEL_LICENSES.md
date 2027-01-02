@@ -5,7 +5,7 @@ Singee does **not** commit AI model weights into Git or bundle non-commercial we
 | Model Pack | Upstream Project | Code License | Weights License | Attribution / Notes |
 | :--- | :--- | :--- | :--- | :--- |
 | `pitch-fcpe` | CNChTu / `torchfcpe` | MIT | MIT | Fast context-based pitch estimation |
-| `pitch-voxtune` | VoxTune v1.1 (Neural accompaniment-aware pitch curve controller) | Apache-2.0 | **CC BY-NC-SA 4.0** | **Non-commercial only**; trained on GTSinger / OpenSinger / M4Singer / VocalSet / Vocadito; optional 100 Hz neural pitch-correction curve pack |
+| `pitch-voxtune` | VoxTune v2.3.1 (Neural accompaniment-aware pitch curve controller) | Apache-2.0 | **CC BY-NC-SA 4.0** | **Non-commercial only**; trained on GTSinger / OpenSinger / M4Singer / VocalSet / Vocadito; optional 100 Hz neural pitch-correction curve pack |
 | `pitch-swiftf0` | Lars Nieradzik et al. / SwiftF0 | MIT | MIT | Ultra-lightweight monophonic F0 estimation |
 | `denoise-dfnet3` | Rikorose / DeepFilterNet | MIT OR Apache-2.0 | MIT OR Apache-2.0 | 48 kHz full-band noise suppression |
 | `pro-rmvpe` | Dream-High / RMVPE | Apache-2.0 | Apache-2.0 | Verify upstream release notice before redistribution |

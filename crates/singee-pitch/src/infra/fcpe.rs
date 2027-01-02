@@ -29,6 +29,32 @@ pub const FCPE_F0_MIN_HZ: f64 = 32.7;
 pub const FCPE_F0_MAX_HZ: f64 = 1975.5;
 /// Default FCPE voicing threshold on max bin probability.
 pub const FCPE_VOICED_THRESHOLD: f32 = 0.006;
+/// Soft FCPE floor preserving phrase-tail pitch contour for VoxTune v2.0.
+pub const FCPE_SOFT_FLOOR: f32 = 0.0015;
+
+/// Per-frame 360-bin FCPE posterior summary retained for VoxTune v2.0 (`64`-dim features).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FcpeFrameAux {
+    /// Continuous 9-bin `local_argmax` frequency valid down to `FCPE_SOFT_FLOOR` (`0.0015`).
+    pub soft_frequency_hz: f32,
+    /// Uncalibrated raw FCPE peak bin probability in `[0, 1]`.
+    pub raw_peak_prob: f32,
+    /// Normalized 360-bin Shannon entropy `-sum(q * ln(q)) / ln(360)` in `[0, 1]`.
+    pub entropy_norm: f32,
+    /// Signed octave contender ratio `(p(+61) - p(-61)) / (p_main + 1e-6)` in `[-1, 1]`.
+    pub octave_alt_ratio: f32,
+}
+
+impl Default for FcpeFrameAux {
+    fn default() -> Self {
+        Self {
+            soft_frequency_hz: 0.0,
+            raw_peak_prob: 0.0,
+            entropy_norm: 1.0,
+            octave_alt_ratio: 0.0,
+        }
+    }
+}
 
 const FCPE_SPEC_BINS: usize = FCPE_N_FFT / 2 + 1;
 const FCPE_CLIP_VAL: f32 = 1e-5;
@@ -183,6 +209,21 @@ pub fn decode_fcpe_windows(
     hop_ms: f64,
     threshold: f32,
 ) -> Option<Vec<PitchFrame>> {
+    decode_fcpe_windows_with_aux(probs_flat, window_count, total_frames, hop_ms, threshold)
+        .map(|(frames, _)| frames)
+}
+
+/// Decodes overlapping `[window_count, FCPE_WINDOW_FRAMES, FCPE_OUT_BINS]` FCPE probabilities
+/// into `(Vec<PitchFrame>, Vec<FcpeFrameAux>)`, preserving calibrated legacy `PitchFrame` outputs
+/// alongside VoxTune v2.0 360-bin posterior uncertainty (`entropy_norm`, `octave_alt_ratio`, and
+/// soft phrase-tail pitch down to `FCPE_SOFT_FLOOR = 0.0015`).
+pub fn decode_fcpe_windows_with_aux(
+    probs_flat: &[f32],
+    window_count: usize,
+    total_frames: usize,
+    hop_ms: f64,
+    threshold: f32,
+) -> Option<(Vec<PitchFrame>, Vec<FcpeFrameAux>)> {
     let expected = window_count
         .checked_mul(FCPE_WINDOW_FRAMES)?
         .checked_mul(FCPE_OUT_BINS)?;
@@ -199,6 +240,7 @@ pub fn decode_fcpe_windows(
     } else {
         FCPE_VOICED_THRESHOLD
     };
+    let eff_soft_floor = FCPE_SOFT_FLOOR.min(eff_thresh);
 
     // Stitch overlapping probability frames with raised-cosine crossfade ramps.
     let mut stitched = vec![0.0_f32; total_frames * FCPE_OUT_BINS];
@@ -250,8 +292,10 @@ pub fn decode_fcpe_windows(
     for (i, slot) in cent_table.iter_mut().enumerate() {
         *slot = cent_min + cent_step * i as f64;
     }
+    let ln_bins = (FCPE_OUT_BINS as f64).ln();
 
     let mut frames = Vec::with_capacity(total_frames);
+    let mut aux_vec = Vec::with_capacity(total_frames);
     for t in 0..total_frames {
         let inv_w = if weight_sum[t] > 1e-6 {
             1.0 / weight_sum[t]
@@ -261,47 +305,94 @@ pub fn decode_fcpe_windows(
         let row = &stitched[t * FCPE_OUT_BINS..(t + 1) * FCPE_OUT_BINS];
         let mut max_idx = 0_usize;
         let mut max_prob = 0.0_f32;
+        let mut prob_sum = 0.0_f64;
         for (i, &v) in row.iter().enumerate() {
-            let p = v * inv_w;
+            let p = (v * inv_w).clamp(0.0, 1.0);
+            prob_sum += f64::from(p);
             if p > max_prob {
                 max_prob = p;
                 max_idx = i;
             }
         }
 
-        if max_prob > eff_thresh {
+        // Normalized Shannon entropy over 360 pitch bins matching `decode_fcpe_probs_v2`
+        let entropy_norm = if prob_sum > 1e-4 {
+            let mut h = 0.0_f64;
+            for &v in row {
+                let p = f64::from((v * inv_w).clamp(0.0, 1.0));
+                let q = p / prob_sum;
+                h -= q * q.max(1e-12).ln();
+            }
+            (h / ln_bins).clamp(0.0, 1.0) as f32
+        } else {
+            1.0
+        };
+
+        // Octave contender ratio (+/-61 bins ~= +/-1200 cents in 360-bin FCPE grid)
+        let sample_max_window = |center: isize, half_w: isize| -> f32 {
+            let mut best = 0.0_f32;
+            for delta in -half_w..=half_w {
+                let idx = center + delta;
+                if idx >= 0 && (idx as usize) < FCPE_OUT_BINS {
+                    let p = (row[idx as usize] * inv_w).clamp(0.0, 1.0);
+                    if p > best {
+                        best = p;
+                    }
+                }
+            }
+            best
+        };
+        let p_main = sample_max_window(max_idx as isize, 2);
+        let p_up = sample_max_window(max_idx as isize + 61, 3);
+        let p_dn = sample_max_window(max_idx as isize - 61, 3);
+        let octave_alt_ratio = if p_main > 1e-4 {
+            ((p_up - p_dn) / (p_main + 1e-6)).clamp(-1.0, 1.0)
+        } else {
+            0.0
+        };
+
+        let decoded_hz = if max_prob > eff_soft_floor {
             let mut num = 0.0_f64;
             let mut den = 0.0_f64;
             for delta in -4_isize..=4_isize {
                 let idx =
                     (max_idx as isize + delta).clamp(0, (FCPE_OUT_BINS - 1) as isize) as usize;
-                let p = f64::from((row[idx] * inv_w).max(0.0));
+                let p = f64::from((row[idx] * inv_w).clamp(0.0, 1.0));
                 num += cent_table[idx] * p;
                 den += p;
             }
-            let hz = if den > 1e-12 {
+            if den > 1e-12 {
                 let cents = num / den;
-                (10.0 * 2.0_f64.powf(cents / 1200.0)) as f32
+                let hz = (10.0 * 2.0_f64.powf(cents / 1200.0)) as f32;
+                if hz.is_finite() && hz > 0.0 { hz } else { 0.0 }
             } else {
                 0.0
-            };
-            if hz.is_finite() && hz > 0.0 {
-                // Map FCPE's calibrated threshold (0.006..1.0) into singee-pitch's voiced
-                // confidence scale ([0.52, 1.0], above `is_voiced` >= 0.45 and ref >= 0.50).
-                let norm = ((max_prob - eff_thresh) / (1.0 - eff_thresh)).clamp(0.0, 1.0);
-                let conf = (0.52 + 0.48 * norm.sqrt()).clamp(0.52, 1.0);
-                frames.push(PitchFrame {
-                    time_ms: t as f64 * eff_hop_ms,
-                    frequency_hz: hz,
-                    confidence: conf,
-                });
-            } else {
-                frames.push(PitchFrame {
-                    time_ms: t as f64 * eff_hop_ms,
-                    frequency_hz: 0.0,
-                    confidence: 0.0,
-                });
             }
+        } else {
+            0.0
+        };
+
+        aux_vec.push(FcpeFrameAux {
+            soft_frequency_hz: if (55.0..=1760.0).contains(&decoded_hz) {
+                decoded_hz
+            } else {
+                0.0
+            },
+            raw_peak_prob: max_prob.clamp(0.0, 1.0),
+            entropy_norm,
+            octave_alt_ratio,
+        });
+
+        if max_prob > eff_thresh && decoded_hz > 0.0 {
+            // Map FCPE's calibrated threshold (0.006..1.0) into singee-pitch's voiced
+            // confidence scale ([0.52, 1.0], above `is_voiced` >= 0.45 and ref >= 0.50).
+            let norm = ((max_prob - eff_thresh) / (1.0 - eff_thresh)).clamp(0.0, 1.0);
+            let conf = (0.52 + 0.48 * norm.sqrt()).clamp(0.52, 1.0);
+            frames.push(PitchFrame {
+                time_ms: t as f64 * eff_hop_ms,
+                frequency_hz: decoded_hz,
+                confidence: conf,
+            });
         } else {
             frames.push(PitchFrame {
                 time_ms: t as f64 * eff_hop_ms,
@@ -311,7 +402,7 @@ pub fn decode_fcpe_windows(
         }
     }
 
-    Some(frames)
+    Some((frames, aux_vec))
 }
 
 /// Sparse Slaney-normalized Mel filterbank matching `librosa.filters.mel(..., htk=False, norm='slaney')`.

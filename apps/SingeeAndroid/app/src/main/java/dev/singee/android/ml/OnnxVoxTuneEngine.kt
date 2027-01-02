@@ -15,6 +15,7 @@ import kotlin.coroutines.coroutineContext
 
 data class VoxTuneOnnxConfig(
     val windowFrames: Int = 1000,
+    val overlapFrames: Int = (windowFrames / 5).coerceAtLeast(1),
     val featureDim: Int = 36,
     val controlsDim: Int = 4,
     val featuresInputName: String = "features",
@@ -32,12 +33,20 @@ data class VoxTuneOnnxConfig(
                 val j = JSONObject(file.readText(Charsets.UTF_8))
                 val audio = j.optJSONObject("audio")
                 val features = j.optJSONObject("features")
+                val winFrames = if (j.has("windowFrames")) {
+                    j.optInt("windowFrames", 1000)
+                } else {
+                    audio?.optInt("windowFrames", 1000) ?: 1000
+                }
+                val defaultOverlap = (winFrames / 5).coerceAtLeast(1)
+                val ovFrames = if (j.has("overlapFrames")) {
+                    j.optInt("overlapFrames", defaultOverlap)
+                } else {
+                    audio?.optInt("overlapFrames", defaultOverlap) ?: defaultOverlap
+                }
                 VoxTuneOnnxConfig(
-                    windowFrames = if (j.has("windowFrames")) {
-                        j.optInt("windowFrames", 1000)
-                    } else {
-                        audio?.optInt("windowFrames", 1000) ?: 1000
-                    },
+                    windowFrames = winFrames,
+                    overlapFrames = ovFrames,
                     featureDim = if (j.has("featureDim")) {
                         j.optInt("featureDim", 36)
                     } else {
@@ -67,8 +76,8 @@ data class VoxTuneOnnxPredictedBytes(
 )
 
 /**
- * Thin ONNX Runtime Android runner for `pitch-voxtune` (`VoxTune v1.1`):
- * `([1, 1000, 36], [1, 4])` -> `([1, 1000], [1, 1000], [1, 1000])`.
+ * Thin ONNX Runtime Android runner for `pitch-voxtune` (`VoxTune v1.1 / v1.2 / v2.0`):
+ * `([1, T_win, D], [1, 4])` -> `([1, T_win], [1, T_win], [1, T_win])`.
  */
 object OnnxVoxTuneEngine {
     suspend fun predictPitchBytes(

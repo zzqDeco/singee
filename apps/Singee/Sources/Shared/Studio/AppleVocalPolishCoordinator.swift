@@ -135,12 +135,14 @@ enum AppleVocalPolishCoordinator {
                 do {
                     try checkActive()
                     let vtCfg = try voxtunePack.configURL.map { try VoxTuneModelConfig.load(from: $0) } ?? .defaultV1
-                    let vtJob = try SingeeCore.prepareProjectVoxtuneJobBytesWithDim(
+                    let vtJob = try SingeeCore.prepareProjectVoxtuneJobBytesV2(
                         bundlePath: bundlePath,
                         config: config,
                         keySegments: keyHints,
                         useCleanVocal: useCleanVocal,
-                        requestedFeatureDim: UInt32(vtCfg.featureDim)
+                        requestedFeatureDim: UInt32(vtCfg.featureDim),
+                        requestedWindowFrames: UInt32(vtCfg.windowFrames),
+                        requestedOverlapFrames: UInt32(vtCfg.overlapFrames)
                     )
                     try checkActive()
                     if vtJob.windowCount > 0 {

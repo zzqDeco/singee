@@ -6,12 +6,14 @@ import Foundation
 import CoreAI
 #endif
 
-/// Runtime tensor contract parameters loaded from `voxtune_config.json` for `pitch-voxtune` (`VoxTune v1.1`).
+/// Runtime tensor contract parameters loaded from `voxtune_config.json` for `pitch-voxtune` (`VoxTune v1.1 / v1.2 / v2.0`).
 ///
 /// Accepts both the nested schema exported by `voxtune/scripts/export_coreai.py`
-/// (`audio.windowFrames`, `features.dim`, `features.controlsDim`) and flat override keys.
+/// (`audio.windowFrames`, `audio.overlapFrames`, `features.dim`, `features.controlsDim`)
+/// and flat override keys.
 public struct VoxTuneModelConfig: Codable, Sendable, Equatable {
     public let windowFrames: Int
+    public let overlapFrames: Int
     public let featureDim: Int
     public let controlsDim: Int
     public let featuresInputName: String
@@ -23,6 +25,7 @@ public struct VoxTuneModelConfig: Codable, Sendable, Equatable {
 
     public init(
         windowFrames: Int = 1000,
+        overlapFrames: Int? = nil,
         featureDim: Int = 36,
         controlsDim: Int = 4,
         featuresInputName: String = "features",
@@ -33,6 +36,7 @@ public struct VoxTuneModelConfig: Codable, Sendable, Equatable {
         functionName: String = "main"
     ) {
         self.windowFrames = windowFrames
+        self.overlapFrames = overlapFrames ?? max(1, windowFrames / 5)
         self.featureDim = featureDim
         self.controlsDim = controlsDim
         self.featuresInputName = featuresInputName
@@ -47,6 +51,7 @@ public struct VoxTuneModelConfig: Codable, Sendable, Equatable {
 
     private struct NestedAudio: Decodable {
         let windowFrames: Int?
+        let overlapFrames: Int?
     }
 
     private struct NestedFeatures: Decodable {
@@ -56,6 +61,7 @@ public struct VoxTuneModelConfig: Codable, Sendable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case windowFrames
+        case overlapFrames
         case featureDim
         case controlsDim
         case featuresInputName
@@ -73,9 +79,13 @@ public struct VoxTuneModelConfig: Codable, Sendable, Equatable {
         let nestedAudio = try? c.decodeIfPresent(NestedAudio.self, forKey: .audio)
         let nestedFeatures = try? c.decodeIfPresent(NestedFeatures.self, forKey: .features)
 
-        self.windowFrames = try c.decodeIfPresent(Int.self, forKey: .windowFrames)
+        let winFrames = try c.decodeIfPresent(Int.self, forKey: .windowFrames)
             ?? nestedAudio?.windowFrames
             ?? 1000
+        self.windowFrames = winFrames
+        self.overlapFrames = try c.decodeIfPresent(Int.self, forKey: .overlapFrames)
+            ?? nestedAudio?.overlapFrames
+            ?? max(1, winFrames / 5)
         self.featureDim = try c.decodeIfPresent(Int.self, forKey: .featureDim)
             ?? nestedFeatures?.dim
             ?? 36
@@ -93,6 +103,7 @@ public struct VoxTuneModelConfig: Codable, Sendable, Equatable {
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(windowFrames, forKey: .windowFrames)
+        try c.encode(overlapFrames, forKey: .overlapFrames)
         try c.encode(featureDim, forKey: .featureDim)
         try c.encode(controlsDim, forKey: .controlsDim)
         try c.encode(featuresInputName, forKey: .featuresInputName)
@@ -127,7 +138,7 @@ public enum VoxTuneError: Error, Sendable, Equatable {
     case inferenceFailed(String)
 }
 
-/// Packed little-endian IEEE-754 `f32` `[W, 1000]` pitch curves returned by `CoreAIVoxTuneEngine`.
+/// Packed little-endian IEEE-754 `f32` `[W, T_win]` pitch curves returned by `CoreAIVoxTuneEngine`.
 public struct VoxTunePredictedByteBuffers: Sendable, Equatable {
     public let windowCount: Int
     public let deltaCentsF32Le: Data
@@ -150,8 +161,8 @@ public struct VoxTunePredictedByteBuffers: Sendable, Equatable {
     }
 }
 
-/// Thin Apple 27 `CoreAI` neural runner for `pitch-voxtune` (`VoxTune v1.1`):
-/// `([1, 1000, 36], [1, 4])` -> `([1, 1000], [1, 1000], [1, 1000])`.
+/// Thin Apple 27 `CoreAI` neural runner for `pitch-voxtune` (`VoxTune v1.1 / v1.2 / v2.0`):
+/// `([1, T_win, D], [1, 4])` -> `([1, T_win], [1, T_win], [1, T_win])`.
 public actor CoreAIVoxTuneEngine {
     #if canImport(CoreAI)
     private struct LoadedSession {

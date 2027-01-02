@@ -5,7 +5,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 use singee_mix::adapter as mix_adapter;
 use singee_pitch::adapter as pitch_adapter;
-use singee_pitch::infra::YinViterbiPitchEstimator;
+use singee_pitch::infra::{FcpeFrameAux, YinViterbiPitchEstimator};
 use singee_project::infra::fs::{PITCH_REF_F0_CACHE_FILE, write_bytes_atomic};
 
 use super::wav_io::{file_stamp, read_wav_mono};
@@ -28,6 +28,8 @@ struct F0CacheFile {
     source_mtime_secs: u64,
     source_mtime_nanos: u32,
     frames: Vec<[f32; 2]>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    aux: Vec<[f32; 4]>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -44,10 +46,46 @@ struct RefF0CacheFile {
     bgm_inst_mtime_nanos: u32,
     hop_ms: f64,
     frames: Vec<[f32; 2]>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    aux: Vec<[f32; 4]>,
 }
 
 fn default_tracker_yin() -> String {
     TRACKER_YIN.to_owned()
+}
+
+fn aux_from_array(a: [f32; 4]) -> FcpeFrameAux {
+    FcpeFrameAux {
+        soft_frequency_hz: if a[0].is_finite() && a[0] > 0.0 {
+            a[0]
+        } else {
+            0.0
+        },
+        raw_peak_prob: if a[1].is_finite() {
+            a[1].clamp(0.0, 1.0)
+        } else {
+            0.0
+        },
+        entropy_norm: if a[2].is_finite() {
+            a[2].clamp(0.0, 1.0)
+        } else {
+            1.0
+        },
+        octave_alt_ratio: if a[3].is_finite() {
+            a[3].clamp(-1.0, 1.0)
+        } else {
+            0.0
+        },
+    }
+}
+
+fn aux_to_array(a: &FcpeFrameAux) -> [f32; 4] {
+    [
+        a.soft_frequency_hz,
+        a.raw_peak_prob,
+        a.entropy_norm,
+        a.octave_alt_ratio,
+    ]
 }
 
 pub(crate) fn analysis_hop_for_rate(sample_rate_hz: u32) -> usize {
@@ -83,6 +121,7 @@ pub(crate) fn has_fresh_fcpe_cache(
         && parsed.source_mtime_secs == stamp.1
         && parsed.source_mtime_nanos == stamp.2
         && parsed.frames.len() == expected
+        && parsed.aux.len() == expected
 }
 
 pub(crate) fn has_fresh_fcpe_ref_cache(
@@ -110,6 +149,7 @@ pub(crate) fn has_fresh_fcpe_ref_cache(
         && parsed.hop_ms.is_finite()
         && parsed.hop_ms > 0.0
         && !parsed.frames.is_empty()
+        && parsed.aux.len() == parsed.frames.len()
 }
 
 pub(crate) fn try_load_f0_cache(
@@ -120,6 +160,25 @@ pub(crate) fn try_load_f0_cache(
     stamp: (u64, u64, u32),
     hop_ms: f64,
 ) -> Option<Vec<pitch_adapter::PitchFrame>> {
+    try_load_f0_cache_with_aux(
+        cache_path,
+        source_kind,
+        sample_rate_hz,
+        total_frames,
+        stamp,
+        hop_ms,
+    )
+    .map(|(frames, _)| frames)
+}
+
+pub(crate) fn try_load_f0_cache_with_aux(
+    cache_path: &Path,
+    source_kind: &str,
+    sample_rate_hz: u32,
+    total_frames: u64,
+    stamp: (u64, u64, u32),
+    hop_ms: f64,
+) -> Option<(Vec<pitch_adapter::PitchFrame>, Option<Vec<FcpeFrameAux>>)> {
     let bytes = std::fs::read(cache_path).ok()?;
     let parsed: F0CacheFile = serde_json::from_slice(&bytes).ok()?;
     if parsed.version != F0_CACHE_VERSION
@@ -136,22 +195,26 @@ pub(crate) fn try_load_f0_cache(
     if parsed.frames.len() != expected {
         return None;
     }
-    Some(
-        parsed
-            .frames
-            .into_iter()
-            .enumerate()
-            .map(|(k, pair)| pitch_adapter::PitchFrame {
-                time_ms: k as f64 * hop_ms,
-                frequency_hz: if pair[0].is_finite() { pair[0] } else { 0.0 },
-                confidence: if pair[1].is_finite() {
-                    pair[1].clamp(0.0, 1.0)
-                } else {
-                    0.0
-                },
-            })
-            .collect(),
-    )
+    let frames = parsed
+        .frames
+        .into_iter()
+        .enumerate()
+        .map(|(k, pair)| pitch_adapter::PitchFrame {
+            time_ms: k as f64 * hop_ms,
+            frequency_hz: if pair[0].is_finite() { pair[0] } else { 0.0 },
+            confidence: if pair[1].is_finite() {
+                pair[1].clamp(0.0, 1.0)
+            } else {
+                0.0
+            },
+        })
+        .collect();
+    let aux = if parsed.aux.len() == expected {
+        Some(parsed.aux.into_iter().map(aux_from_array).collect())
+    } else {
+        None
+    };
+    Some((frames, aux))
 }
 
 pub(crate) fn save_f0_cache(
@@ -162,7 +225,7 @@ pub(crate) fn save_f0_cache(
     stamp: (u64, u64, u32),
     frames: &[pitch_adapter::PitchFrame],
 ) {
-    save_f0_cache_with_tracker(
+    save_f0_cache_with_tracker_and_aux(
         cache_path,
         TRACKER_YIN,
         source_kind,
@@ -170,10 +233,12 @@ pub(crate) fn save_f0_cache(
         total_frames,
         stamp,
         frames,
+        &[],
     );
 }
 
-pub(crate) fn save_f0_cache_with_tracker(
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn save_f0_cache_with_tracker_and_aux(
     cache_path: &Path,
     tracker: &str,
     source_kind: &str,
@@ -181,6 +246,7 @@ pub(crate) fn save_f0_cache_with_tracker(
     total_frames: u64,
     stamp: (u64, u64, u32),
     frames: &[pitch_adapter::PitchFrame],
+    aux: &[FcpeFrameAux],
 ) {
     let payload = F0CacheFile {
         version: F0_CACHE_VERSION,
@@ -195,6 +261,11 @@ pub(crate) fn save_f0_cache_with_tracker(
             .iter()
             .map(|f| [f.frequency_hz, f.confidence])
             .collect(),
+        aux: if aux.len() == frames.len() {
+            aux.iter().map(aux_to_array).collect()
+        } else {
+            Vec::new()
+        },
     };
     if let Ok(bytes) = serde_json::to_vec(&payload) {
         let _ = write_bytes_atomic(cache_path, &bytes);
@@ -202,7 +273,7 @@ pub(crate) fn save_f0_cache_with_tracker(
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn save_ref_f0_cache_with_tracker(
+pub(crate) fn save_ref_f0_cache_with_tracker_and_aux(
     cache_path: &Path,
     tracker: &str,
     sample_rate_hz: u32,
@@ -210,6 +281,7 @@ pub(crate) fn save_ref_f0_cache_with_tracker(
     inst_stamp: (u64, u64, u32),
     hop_ms: f64,
     frames: &[pitch_adapter::PitchFrame],
+    aux: &[FcpeFrameAux],
 ) {
     let payload = RefF0CacheFile {
         version: REF_F0_CACHE_VERSION,
@@ -226,6 +298,11 @@ pub(crate) fn save_ref_f0_cache_with_tracker(
             .iter()
             .map(|f| [f.frequency_hz, f.confidence])
             .collect(),
+        aux: if aux.len() == frames.len() {
+            aux.iter().map(aux_to_array).collect()
+        } else {
+            Vec::new()
+        },
     };
     if let Ok(bytes) = serde_json::to_vec(&payload) {
         let _ = write_bytes_atomic(cache_path, &bytes);
@@ -237,6 +314,20 @@ pub(crate) fn load_or_extract_reference_vocal_f0(
     bgm_raw_path: &Path,
     bgm_inst_path: &Path,
 ) -> Option<(Vec<pitch_adapter::PitchFrame>, f64)> {
+    load_or_extract_reference_vocal_f0_with_aux(bundle_dir, bgm_raw_path, bgm_inst_path)
+        .map(|(frames, hop_ms, _)| (frames, hop_ms))
+}
+
+#[allow(clippy::type_complexity)]
+pub(crate) fn load_or_extract_reference_vocal_f0_with_aux(
+    bundle_dir: &Path,
+    bgm_raw_path: &Path,
+    bgm_inst_path: &Path,
+) -> Option<(
+    Vec<pitch_adapter::PitchFrame>,
+    f64,
+    Option<Vec<FcpeFrameAux>>,
+)> {
     let raw_stamp = file_stamp(bgm_raw_path);
     let inst_stamp = file_stamp(bgm_inst_path);
     if raw_stamp.0 == 0 || inst_stamp.0 == 0 {
@@ -258,6 +349,7 @@ pub(crate) fn load_or_extract_reference_vocal_f0(
         && !parsed.frames.is_empty()
     {
         let hop_ms = parsed.hop_ms;
+        let frame_count = parsed.frames.len();
         let frames = parsed
             .frames
             .into_iter()
@@ -272,7 +364,12 @@ pub(crate) fn load_or_extract_reference_vocal_f0(
                 },
             })
             .collect();
-        return Some((frames, hop_ms));
+        let aux = if parsed.aux.len() == frame_count {
+            Some(parsed.aux.into_iter().map(aux_from_array).collect())
+        } else {
+            None
+        };
+        return Some((frames, hop_ms, aux));
     }
 
     let (bgm_raw, raw_sr, _) = read_wav_mono(bgm_raw_path).ok()?;
@@ -299,7 +396,7 @@ pub(crate) fn load_or_extract_reference_vocal_f0(
         let estimator = YinViterbiPitchEstimator::new();
         let estimated = pitch_adapter::estimate_f0(&estimator, &orig_vocal, raw_sr).ok()?;
         if !estimated.is_empty() {
-            save_ref_f0_cache_with_tracker(
+            save_ref_f0_cache_with_tracker_and_aux(
                 &cache_path,
                 TRACKER_YIN,
                 raw_sr,
@@ -307,6 +404,7 @@ pub(crate) fn load_or_extract_reference_vocal_f0(
                 inst_stamp,
                 ref_hop_ms,
                 &estimated,
+                &[],
             );
         }
         estimated
@@ -314,5 +412,5 @@ pub(crate) fn load_or_extract_reference_vocal_f0(
         Vec::new()
     };
 
-    Some((frames, ref_hop_ms))
+    Some((frames, ref_hop_ms, None))
 }

@@ -8,22 +8,31 @@ use crate::domain::{
     ScaleKind, active_key_at, hz_to_midi,
 };
 
+use super::fcpe::FcpeFrameAux;
 use super::fft::Radix2Fft;
 
 /// Nominal VoxTune analysis sample rate (`48 kHz`).
 pub const VOXTUNE_SAMPLE_RATE_HZ: u32 = 48_000;
 /// Nominal VoxTune analysis hop at `48 kHz` (`10.0 ms` -> `100 Hz`).
 pub const VOXTUNE_HOP_SIZE: usize = 480;
-/// Fixed static window length expected by exported CoreAI / ONNX VoxTune graphs (`10.0 s`).
+/// Fixed static window length expected by exported CoreAI / ONNX VoxTune v1.x graphs (`10.0 s`).
 pub const VOXTUNE_WINDOW_FRAMES: usize = 1000;
-/// Overlap between adjacent VoxTune inference windows (`2.0 s`).
+/// Overlap between adjacent VoxTune v1.x inference windows (`2.0 s`).
 pub const VOXTUNE_OVERLAP_FRAMES: usize = 200;
-/// Stride between adjacent VoxTune inference windows (`8.0 s`).
+/// Stride between adjacent VoxTune v1.x inference windows (`8.0 s`).
 pub const VOXTUNE_STRIDE_FRAMES: usize = VOXTUNE_WINDOW_FRAMES - VOXTUNE_OVERLAP_FRAMES;
 /// Canonical 100 Hz per-frame feature dimension for VoxTune v1.0 / v1.1 (`36`).
 pub const VOXTUNE_FEATURE_DIM: usize = 36;
 /// Canonical 100 Hz per-frame feature dimension for VoxTune v1.2 gate-free reference fusion (`40`).
 pub const VOXTUNE_V12_FEATURE_DIM: usize = 40;
+/// Canonical 100 Hz per-frame feature dimension for VoxTune v2.0 multi-scale causal contract (`64`).
+pub const VOXTUNE_V2_FEATURE_DIM: usize = 64;
+/// Default static window length expected by VoxTune v2.0 graphs (`40.0 s`).
+pub const VOXTUNE_V2_WINDOW_FRAMES: usize = 4000;
+/// Default overlap between adjacent VoxTune v2.0 inference windows (`8.0 s`).
+pub const VOXTUNE_V2_OVERLAP_FRAMES: usize = 800;
+/// Soft confidence floor for VoxTune v2.0 continuous pitch contour (`0.08`).
+pub const VOXTUNE_V2_SOFT_CONF_FLOOR: f32 = 0.08;
 /// Canonical 4-knob expressive control vector dimension (`4`).
 pub const VOXTUNE_CONTROLS_DIM: usize = 4;
 /// Voicing confidence threshold matching `voxtune/features.py` (`0.35`).
@@ -36,11 +45,30 @@ const SIBILANT_LOW_HZ: f64 = 3_800.0;
 const SIBILANT_HIGH_HZ: f64 = 16_000.0;
 const VOICE_LOW_HZ: f64 = 110.0;
 const VOICE_HIGH_HZ: f64 = 3_200.0;
+const WARMTH_SPLIT_HZ: f64 = 900.0;
+const PRESENCE_HIGH_HZ: f64 = 3_800.0;
 
 const CHROMA_N_FFT: usize = 4096;
 const CHROMA_F_MIN_HZ: f64 = 65.406_391_325_149_66; // C2
 const CHROMA_F_MAX_HZ: f64 = 4_186.009_044_809_578; // C8
 const CHROMA_SIGMA_ST: f64 = 0.35;
+const BASS_F_MIN_HZ: f64 = 32.703_195_662_574_83; // C1
+const BASS_F_MAX_HZ: f64 = 130.812_782_650_299_3; // C3
+const BASS_SIGMA_ST: f64 = 0.40;
+const HARM_F_MIN_HZ: f64 = 130.812_782_650_299_3; // C3
+const HARM_F_MAX_HZ: f64 = 1_046.502_261_202_394_5; // C6
+const HARM_SIGMA_ST: f64 = 0.35;
+const HARMONICITY_F_MIN_HZ: f64 = 80.0;
+const HARMONICITY_F_MAX_HZ: f64 = 2_000.0;
+const DECIM_4X_HANN_TAPS: [f64; 7] = [
+    0.036_611_65,
+    0.125,
+    0.213_388_35,
+    0.25,
+    0.213_388_35,
+    0.125,
+    0.036_611_65,
+];
 
 const VEL_CLAMP_ST: f32 = 2.0;
 const ACC_CLAMP_ST: f32 = 2.0;
@@ -110,24 +138,36 @@ pub fn voxtune_controls_from_polish(
     [amount, speed, high_support, vib_preserve]
 }
 
-/// Computes deterministic window start offsets for `total_frames` 100 Hz frames.
-///
-/// Tracks `<= 1000` frames use a single zero-padded window starting at `0`. Longer tracks use
-/// `800`-frame strides plus an end-anchored `total_frames - 1000` window so every window is
-/// 100% real audio with zero tail padding.
-pub fn compute_voxtune_window_starts(total_frames: usize) -> Vec<usize> {
-    if total_frames == 0 {
+/// Computes deterministic window start offsets for `total_frames` 100 Hz frames using
+/// configurable `(window_frames, overlap_frames)`.
+pub fn compute_voxtune_window_starts_with_geom(
+    total_frames: usize,
+    window_frames: usize,
+    overlap_frames: usize,
+) -> Vec<usize> {
+    if total_frames == 0 || window_frames == 0 {
         return Vec::new();
     }
-    if total_frames <= VOXTUNE_WINDOW_FRAMES {
+    if total_frames <= window_frames {
         return vec![0];
     }
-    let last_valid = total_frames - VOXTUNE_WINDOW_FRAMES;
-    let mut starts: Vec<usize> = (0..=last_valid).step_by(VOXTUNE_STRIDE_FRAMES).collect();
+    let eff_overlap = overlap_frames.min(window_frames.saturating_sub(1));
+    let stride = (window_frames - eff_overlap).max(1);
+    let last_valid = total_frames - window_frames;
+    let mut starts: Vec<usize> = (0..=last_valid).step_by(stride).collect();
     if starts.last().copied() != Some(last_valid) {
         starts.push(last_valid);
     }
     starts
+}
+
+/// Computes deterministic window start offsets for `total_frames` 100 Hz frames (v1.x `1000/200`).
+pub fn compute_voxtune_window_starts(total_frames: usize) -> Vec<usize> {
+    compute_voxtune_window_starts_with_geom(
+        total_frames,
+        VOXTUNE_WINDOW_FRAMES,
+        VOXTUNE_OVERLAP_FRAMES,
+    )
 }
 
 /// Extracts overlapping `[W, 1000, 36]` VoxTune v1.1 feature windows matching `voxtune/features.py`
@@ -418,23 +458,405 @@ pub fn extract_voxtune_feature_windows_with_dim(
     }
 }
 
-/// Blends overlapping `[W, 1000]` VoxTune output tensors into song-length `total_frames` curves
-/// using symmetric Hann overlap-add matching `ZeroSimEvaluator._infer_track`.
-pub fn stitch_voxtune_windows(
+fn sample_chroma_at_offset_f64(chroma_row: &[f32], midi: f64, offset_st: f64) -> f32 {
+    let q = (midi + offset_st).rem_euclid(12.0);
+    let floor_q = q.floor();
+    let i0 = (floor_q as usize) % 12;
+    let i1 = (i0 + 1) % 12;
+    let frac = q - floor_q;
+    let c0 = f64::from(chroma_row[i0]);
+    let c1 = f64::from(chroma_row[i1]);
+    let v = ((1.0 - frac) * c0 + frac * c1) as f32;
+    if v.is_finite() { v } else { 0.0 }
+}
+
+fn sigmoid_f32(x: f32) -> f32 {
+    if x >= 0.0 {
+        1.0 / (1.0 + (-x).exp())
+    } else {
+        let e = x.exp();
+        e / (1.0 + e)
+    }
+}
+
+/// Extracts overlapping `[W, window_frames, D]` VoxTune feature windows for `D ∈ {36, 40, 64}`
+/// and configurable `(window_frames, overlap_frames)`.
+///
+/// For `D == 64` (`VoxTune v2.0`), emits the exact 64-dim multi-scale causally isolated contract
+/// matching `voxtune/features.py:extract_features_v2_100hz` (FCPE posterior uncertainty +
+/// 4x-decimated dual-band `C1..C3` / percussion-suppressed `C3..C6` chroma + concert tuning +
+/// 10-dim un-subtracted reference stream).
+#[allow(clippy::too_many_arguments)]
+pub fn extract_voxtune_feature_windows_v2(
+    vocal_frames: &[PitchFrame],
+    vocal_aux: Option<&[FcpeFrameAux]>,
+    vocal_mono: &[f32],
+    sample_rate_hz: u32,
+    hop_samples: usize,
+    aligned_bgm_mono: Option<&[f32]>,
+    fallback_key_segments: &[KeySegment],
+    force_manual_key_chroma: bool,
+    aligned_ref_frames: &[Option<(f32, f32)>],
+    aligned_ref_aux: Option<&[Option<FcpeFrameAux>]>,
+    aligned_ref_audio_mono: Option<&[f32]>,
+    feature_dim: usize,
+    window_frames: usize,
+    overlap_frames: usize,
+) -> VoxTuneFeatureWindows {
+    let eff_win = window_frames.max(64);
+    let eff_overlap = overlap_frames.min(eff_win.saturating_sub(1));
+
+    if feature_dim != VOXTUNE_V2_FEATURE_DIM {
+        let base = extract_voxtune_feature_windows_with_dim(
+            vocal_frames,
+            vocal_mono,
+            sample_rate_hz,
+            hop_samples,
+            aligned_bgm_mono,
+            fallback_key_segments,
+            force_manual_key_chroma,
+            aligned_ref_frames,
+            aligned_ref_audio_mono,
+            feature_dim,
+        );
+        if eff_win == VOXTUNE_WINDOW_FRAMES && eff_overlap == VOXTUNE_OVERLAP_FRAMES {
+            return base;
+        }
+        // Re-window legacy 36/40-dim flat features with custom geometry when requested
+        let total_frames = base.total_frames;
+        let eff_dim = base.feature_dim;
+        if total_frames == 0 {
+            return base;
+        }
+        let mut flat = vec![0.0_f32; total_frames * eff_dim];
+        for (w, &s) in base.starts.iter().enumerate() {
+            let valid = total_frames.saturating_sub(s).min(VOXTUNE_WINDOW_FRAMES);
+            let src = w * VOXTUNE_WINDOW_FRAMES * eff_dim;
+            let dst = s * eff_dim;
+            flat[dst..dst + valid * eff_dim].copy_from_slice(&base.data[src..src + valid * eff_dim]);
+        }
+        let starts = compute_voxtune_window_starts_with_geom(total_frames, eff_win, eff_overlap);
+        let window_count = starts.len();
+        let per_win = eff_win * eff_dim;
+        let mut data = vec![0.0_f32; window_count * per_win];
+        for (w, &s) in starts.iter().enumerate() {
+            let valid = total_frames.saturating_sub(s).min(eff_win);
+            data[w * per_win..w * per_win + valid * eff_dim]
+                .copy_from_slice(&flat[s * eff_dim..s * eff_dim + valid * eff_dim]);
+        }
+        return VoxTuneFeatureWindows {
+            window_count,
+            total_frames,
+            feature_dim: eff_dim,
+            starts,
+            data,
+        };
+    }
+
+    let total_frames = vocal_frames.len();
+    if total_frames == 0 || sample_rate_hz == 0 || hop_samples == 0 {
+        return VoxTuneFeatureWindows {
+            window_count: 0,
+            total_frames: 0,
+            feature_dim: VOXTUNE_V2_FEATURE_DIM,
+            starts: Vec::new(),
+            data: Vec::new(),
+        };
+    }
+
+    let (log_rms_norm, sibilant_prob, warmth_ratio) =
+        compute_rms_sibilance_and_warmth(vocal_mono, sample_rate_hz, hop_samples, total_frames);
+
+    let mut raw_midi = vec![0.0_f32; total_frames];
+    let mut conf = vec![0.0_f32; total_frames];
+    let mut ent = vec![1.0_f32; total_frames];
+    let mut oct_alt = vec![0.0_f32; total_frames];
+    let mut soft_active = vec![false; total_frames];
+    let mut core_voiced_midis: Vec<f32> = Vec::with_capacity(total_frames);
+    let mut soft_voiced_midis: Vec<f32> = Vec::with_capacity(total_frames);
+
+    for (t, frame) in vocal_frames.iter().enumerate() {
+        let mut f0 = if frame.frequency_hz.is_finite() && frame.frequency_hz > 0.0 {
+            frame.frequency_hz
+        } else {
+            0.0
+        };
+        let mut c = if frame.confidence.is_finite() {
+            frame.confidence.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let sib_t = sibilant_prob[t];
+
+        if let Some(aux_slice) = vocal_aux
+            && let Some(aux) = aux_slice.get(t)
+        {
+            ent[t] = if aux.entropy_norm.is_finite() {
+                aux.entropy_norm.clamp(0.0, 1.0)
+            } else {
+                (1.0 - c * (1.0 - 0.5 * sib_t)).clamp(0.0, 1.0)
+            };
+            oct_alt[t] = if aux.octave_alt_ratio.is_finite() {
+                aux.octave_alt_ratio.clamp(-1.0, 1.0)
+            } else {
+                0.0
+            };
+            // Preserve soft phrase-tail contour when raw FCPE peak sits in (0.0015..=0.006]
+            if f0 <= 0.0 && aux.soft_frequency_hz.is_finite() && aux.soft_frequency_hz > 0.0 {
+                f0 = aux.soft_frequency_hz;
+                let tail_norm = (aux.raw_peak_prob / 0.006).clamp(0.0, 1.0);
+                c = (VOXTUNE_V2_SOFT_CONF_FLOOR + 0.44 * tail_norm).clamp(0.0, 0.52);
+            }
+        } else {
+            ent[t] = (1.0 - c * (1.0 - 0.5 * sib_t)).clamp(0.0, 1.0);
+        }
+
+        conf[t] = c;
+        if f0 > 0.0 {
+            let m = hz_to_midi(f0);
+            if m.is_finite() && m > 0.0 {
+                raw_midi[t] = m;
+                if c >= VOXTUNE_V2_SOFT_CONF_FLOOR {
+                    soft_active[t] = true;
+                    soft_voiced_midis.push(m);
+                    if c >= VOXTUNE_VOICING_CONF_THRESHOLD {
+                        core_voiced_midis.push(m);
+                    }
+                }
+            }
+        }
+    }
+
+    let singer_p75_midi = if !core_voiced_midis.is_empty() {
+        percentile_f32(&mut core_voiced_midis, 0.75)
+    } else if !soft_voiced_midis.is_empty() {
+        percentile_f32(&mut soft_voiced_midis, 0.75)
+    } else {
+        60.0
+    };
+
+    let (bass_chroma, harm_chroma, bgm_harmonicity, bgm_tuning) = if !force_manual_key_chroma
+        && let Some(bgm) = aligned_bgm_mono
+        && !bgm.is_empty()
+    {
+        extract_dual_chroma_harmonicity_and_tuning(bgm, sample_rate_hz, hop_samples, total_frames)
+    } else {
+        let syn = synthesize_key_melody_chroma_12d(
+            &raw_midi,
+            &soft_active,
+            vocal_frames,
+            fallback_key_segments,
+        );
+        let mut harmy = vec![0.0_f32; total_frames];
+        for (t, slot) in harmy.iter_mut().enumerate() {
+            let sum: f32 = syn[t * 12..(t + 1) * 12].iter().sum();
+            *slot = if sum > 1e-6 { 0.75 } else { 0.0 };
+        }
+        (syn.clone(), syn, harmy, vec![0.0_f32; total_frames])
+    };
+
+    let mut vel = vec![0.0_f32; total_frames];
+    let mut acc = vec![0.0_f32; total_frames];
+    for t in 1..total_frames {
+        if soft_active[t] && soft_active[t - 1] {
+            vel[t] = (raw_midi[t] - raw_midi[t - 1]).clamp(-VEL_CLAMP_ST, VEL_CLAMP_ST);
+        }
+    }
+    for t in 2..total_frames {
+        if soft_active[t] && soft_active[t - 1] && soft_active[t - 2] {
+            acc[t] = (vel[t] - vel[t - 1]).clamp(-ACC_CLAMP_ST, ACC_CLAMP_ST);
+        }
+    }
+
+    let (ref_log_rms_norm, ref_sib_prob) = if let Some(ref_wav) = aligned_ref_audio_mono
+        && !ref_wav.is_empty()
+    {
+        compute_rms_and_sibilance(ref_wav, sample_rate_hz, hop_samples, total_frames)
+    } else {
+        (vec![0.0_f32; total_frames], vec![0.0_f32; total_frames])
+    };
+
+    let mut ref_folded = vec![0.0_f32; total_frames];
+    let mut ref_conf_vec = vec![0.0_f32; total_frames];
+    let mut ref_ent_vec = vec![0.0_f32; total_frames];
+    let mut ref_has = vec![false; total_frames];
+    let mut ref_vel = vec![0.0_f32; total_frames];
+
+    for t in 0..total_frames {
+        let mut rf0 = 0.0_f32;
+        let mut rc = 0.0_f32;
+        if let Some(Some((f, c))) = aligned_ref_frames.get(t)
+            && f.is_finite()
+            && *f > 0.0
+        {
+            rf0 = *f;
+            rc = if c.is_finite() {
+                c.clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+        }
+        let mut r_ent = (1.0 - rc * (1.0 - 0.5 * ref_sib_prob[t])).clamp(0.0, 1.0);
+        if let Some(aux_slice) = aligned_ref_aux
+            && let Some(Some(aux)) = aux_slice.get(t)
+        {
+            if aux.entropy_norm.is_finite() {
+                r_ent = aux.entropy_norm.clamp(0.0, 1.0);
+            }
+            if rf0 <= 0.0 && aux.soft_frequency_hz.is_finite() && aux.soft_frequency_hz > 0.0 {
+                rf0 = aux.soft_frequency_hz;
+                let tail_norm = (aux.raw_peak_prob / 0.006).clamp(0.0, 1.0);
+                rc = (VOXTUNE_V2_SOFT_CONF_FLOOR + 0.44 * tail_norm).clamp(0.0, 0.52);
+            }
+        }
+        if rf0 > 0.0 {
+            let rm = hz_to_midi(rf0);
+            if rm.is_finite() && rm > 0.0 {
+                let anchor = if soft_active[t] {
+                    raw_midi[t]
+                } else {
+                    singer_p75_midi
+                };
+                let folded = rm - 12.0 * ((rm - anchor) / 12.0).round();
+                ref_folded[t] = folded;
+                ref_conf_vec[t] = rc;
+                ref_ent_vec[t] = r_ent;
+                ref_has[t] = true;
+            }
+        }
+    }
+    for t in 1..total_frames {
+        if ref_has[t] && ref_has[t - 1] {
+            ref_vel[t] = (ref_folded[t] - ref_folded[t - 1]).clamp(-VEL_CLAMP_ST, VEL_CLAMP_ST);
+        }
+    }
+
+    let mut flat_feats = vec![0.0_f32; total_frames * VOXTUNE_V2_FEATURE_DIM];
+    for t in 0..total_frames {
+        let base = t * VOXTUNE_V2_FEATURE_DIM;
+        let row = &mut flat_feats[base..base + VOXTUNE_V2_FEATURE_DIM];
+        let act = soft_active[t];
+        let m = raw_midi[t];
+        let voiced_soft = if m > 0.0 {
+            (sigmoid_f32((conf[t] - 0.22) / 0.06) * (1.0 - 0.65 * ent[t])).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+
+        if act {
+            row[0] = (m - 60.0) / 12.0;
+            row[1] = (m - singer_p75_midi) / 12.0;
+            let angle = TAU * f64::from(m);
+            row[8] = angle.sin() as f32;
+            row[9] = angle.cos() as f32;
+        }
+        row[2] = voiced_soft;
+        row[3] = conf[t];
+        row[4] = ent[t];
+        row[5] = oct_alt[t];
+        row[6] = vel[t];
+        row[7] = acc[t];
+        row[10] = log_rms_norm[t];
+        if t > 0 {
+            row[11] = ((log_rms_norm[t] - log_rms_norm[t - 1]) * 4.0).clamp(-1.0, 1.0);
+        }
+        row[12] = sibilant_prob[t];
+        row[13] = warmth_ratio[t];
+
+        let c_base = t * 12;
+        let b_slice = &bass_chroma[c_base..c_base + 12];
+        let h_slice = &harm_chroma[c_base..c_base + 12];
+        row[14..26].copy_from_slice(b_slice);
+        row[26..38].copy_from_slice(h_slice);
+
+        if act {
+            let m64 = f64::from(m);
+            for (k, &offset) in CHROMA_OFFSETS.iter().enumerate() {
+                row[38 + k] = sample_chroma_at_offset_f64(h_slice, m64, f64::from(offset));
+            }
+            let b_u = sample_chroma_at_offset_f64(b_slice, m64, 0.0);
+            let b_5 = sample_chroma_at_offset_f64(b_slice, m64, -7.0);
+            let b_maj3 = sample_chroma_at_offset_f64(b_slice, m64, -4.0);
+            let b_min3 = sample_chroma_at_offset_f64(b_slice, m64, -3.0);
+            let b_min7 = sample_chroma_at_offset_f64(b_slice, m64, -10.0);
+            row[50] = b_u.max(0.85 * b_5);
+            row[51] = b_maj3.max(b_min3).max(0.80 * b_min7);
+        }
+        row[52] = bgm_harmonicity[t];
+        row[53] = bgm_tuning[t];
+
+        if ref_has[t] {
+            let folded = ref_folded[t];
+            row[54] = (folded - 60.0) / 12.0;
+            if act {
+                row[55] = ((folded - m) / REF_DELTA_SCALE_ST).clamp(-1.0, 1.0);
+            }
+            let r_ang = TAU * f64::from(folded);
+            row[56] = r_ang.sin() as f32;
+            row[57] = r_ang.cos() as f32;
+            row[58] = ref_conf_vec[t];
+            row[59] = ref_ent_vec[t];
+            row[60] = ref_log_rms_norm[t];
+            row[61] = ref_sib_prob[t];
+            row[62] = ref_vel[t];
+
+            let h_sum: f64 = h_slice.iter().map(|&v| f64::from(v.max(0.0))).sum();
+            if h_sum > 1e-6 {
+                let mut h_l1 = [0.0_f32; 12];
+                for (dst, &src) in h_l1.iter_mut().zip(h_slice.iter()) {
+                    *dst = (f64::from(src.max(0.0)) / h_sum) as f32;
+                }
+                row[63] = sample_chroma_at_offset_f64(&h_l1, f64::from(folded), 0.0).clamp(0.0, 1.0);
+            }
+        }
+
+        for slot in row.iter_mut() {
+            if !slot.is_finite() {
+                *slot = 0.0;
+            }
+        }
+    }
+
+    let starts = compute_voxtune_window_starts_with_geom(total_frames, eff_win, eff_overlap);
+    let window_count = starts.len();
+    let per_win = eff_win * VOXTUNE_V2_FEATURE_DIM;
+    let mut data = vec![0.0_f32; window_count * per_win];
+    for (w, &start) in starts.iter().enumerate() {
+        let valid = total_frames.saturating_sub(start).min(eff_win);
+        let src_start = start * VOXTUNE_V2_FEATURE_DIM;
+        let dst_start = w * per_win;
+        data[dst_start..dst_start + valid * VOXTUNE_V2_FEATURE_DIM]
+            .copy_from_slice(&flat_feats[src_start..src_start + valid * VOXTUNE_V2_FEATURE_DIM]);
+    }
+
+    VoxTuneFeatureWindows {
+        window_count,
+        total_frames,
+        feature_dim: VOXTUNE_V2_FEATURE_DIM,
+        starts,
+        data,
+    }
+}
+
+/// Blends overlapping `[W, window_frames]` VoxTune output tensors into song-length `total_frames`
+/// curves using symmetric Hann overlap-add with configurable `(window_frames, overlap_frames)`.
+pub fn stitch_voxtune_windows_with_geom(
     window_count: usize,
+    window_frames: usize,
+    overlap_frames: usize,
     total_frames: usize,
     delta_flat: &[f32],
     boundary_flat: &[f32],
     center_delta_flat: &[f32],
 ) -> Option<VoxTuneStitchedCurves> {
-    if total_frames == 0 || window_count == 0 {
+    if total_frames == 0 || window_count == 0 || window_frames == 0 {
         return None;
     }
-    let starts = compute_voxtune_window_starts(total_frames);
+    let starts = compute_voxtune_window_starts_with_geom(total_frames, window_frames, overlap_frames);
     if starts.len() != window_count {
         return None;
     }
-    let expected = window_count.checked_mul(VOXTUNE_WINDOW_FRAMES)?;
+    let expected = window_count.checked_mul(window_frames)?;
     if delta_flat.len() != expected
         || boundary_flat.len() != expected
         || center_delta_flat.len() != expected
@@ -442,7 +864,7 @@ pub fn stitch_voxtune_windows(
         return None;
     }
 
-    if total_frames <= VOXTUNE_WINDOW_FRAMES {
+    if total_frames <= window_frames {
         let mut delta_cents = Vec::with_capacity(total_frames);
         let mut note_boundary_probs = Vec::with_capacity(total_frames);
         let mut note_center_delta_cents = Vec::with_capacity(total_frames);
@@ -458,8 +880,8 @@ pub fn stitch_voxtune_windows(
         });
     }
 
-    let mut win_weights = vec![0.0_f32; VOXTUNE_WINDOW_FRAMES];
-    let denom = (VOXTUNE_WINDOW_FRAMES - 1) as f64;
+    let mut win_weights = vec![0.0_f32; window_frames];
+    let denom = (window_frames - 1).max(1) as f64;
     for (k, slot) in win_weights.iter_mut().enumerate() {
         let h = 0.5 * (1.0 - (TAU * k as f64 / denom).cos());
         *slot = (h as f32).max(1e-3);
@@ -471,8 +893,8 @@ pub fn stitch_voxtune_windows(
     let mut w_acc = vec![0.0_f64; total_frames];
 
     for (w, &start) in starts.iter().enumerate() {
-        let base = w * VOXTUNE_WINDOW_FRAMES;
-        for k in 0..VOXTUNE_WINDOW_FRAMES {
+        let base = w * window_frames;
+        for k in 0..window_frames {
             let idx = start + k;
             if idx >= total_frames {
                 break;
@@ -500,6 +922,26 @@ pub fn stitch_voxtune_windows(
         note_boundary_probs,
         note_center_delta_cents,
     })
+}
+
+/// Blends overlapping `[W, 1000]` VoxTune output tensors into song-length `total_frames` curves
+/// using symmetric Hann overlap-add matching `ZeroSimEvaluator._infer_track`.
+pub fn stitch_voxtune_windows(
+    window_count: usize,
+    total_frames: usize,
+    delta_flat: &[f32],
+    boundary_flat: &[f32],
+    center_delta_flat: &[f32],
+) -> Option<VoxTuneStitchedCurves> {
+    stitch_voxtune_windows_with_geom(
+        window_count,
+        VOXTUNE_WINDOW_FRAMES,
+        VOXTUNE_OVERLAP_FRAMES,
+        total_frames,
+        delta_flat,
+        boundary_flat,
+        center_delta_flat,
+    )
 }
 
 /// Fuses stitched `VoxTune v1.1` neural delta-cents predictions with Singee's per-note manual
@@ -570,11 +1012,12 @@ pub fn build_voxtune_pitch_curve_v2(
                     .get(i)
                     .copied()
                     .map_or(0.0, sanitize_cents);
-                let sib = sibilant_prob.get(i).copied().map_or(0.0, sanitize_prob);
                 let conf_ramp =
                     ((frames[i].confidence - VOXTUNE_VOICING_CONF_THRESHOLD) / 0.15)
                         .clamp(0.35, 1.0);
-                eff_delta_cents[i] = d * (1.0 - 0.85 * sib) * conf_ramp;
+                // VoxTune neural graphs already apply `(1.0 - sibilant_attenuation * sibilant_prob)`
+                // inside the model; avoid double-attenuating bright high-formant vowels here.
+                eff_delta_cents[i] = d * conf_ramp;
             }
         }
     }
@@ -758,8 +1201,12 @@ fn percentile_f32(values: &mut [f32], q: f32) -> f32 {
         return 0.0;
     }
     values.sort_by(f32::total_cmp);
-    let pos = (q.clamp(0.0, 1.0) * (values.len().saturating_sub(1)) as f32).round() as usize;
-    values[pos.min(values.len() - 1)]
+    let max_idx = values.len().saturating_sub(1);
+    let pos = q.clamp(0.0, 1.0) * max_idx as f32;
+    let i0 = (pos.floor() as usize).min(max_idx);
+    let i1 = (i0 + 1).min(max_idx);
+    let frac = pos - i0 as f32;
+    values[i0] + frac * (values[i1] - values[i0])
 }
 
 fn median_f32(values: &mut [f32]) -> f32 {
@@ -792,20 +1239,34 @@ fn reflect_index(idx: isize, len: usize) -> usize {
     r as usize
 }
 
-/// Computes `log_rms_norm` (`[-1, 1]`) and `sibilant_prob` (`[0, 1]`) at `hop_samples` matching
-/// `voxtune/features.py:compute_rms_and_sibilance`.
-fn compute_rms_and_sibilance(
+/// Computes `log_rms_norm` (`[-1, 1]`), `sibilant_prob` (`[0, 1]`), and `low_mid_warmth_ratio`
+/// (`[-1, 1]`) at `hop_samples` matching `voxtune/features.py:compute_rms_sibilance_and_warmth`.
+fn compute_rms_sibilance_and_warmth(
     mono: &[f32],
     sample_rate_hz: u32,
     hop_samples: usize,
     n_frames: usize,
-) -> (Vec<f32>, Vec<f32>) {
+) -> (Vec<f32>, Vec<f32>, Vec<f32>) {
     if n_frames == 0 {
-        return (Vec::new(), Vec::new());
+        return (Vec::new(), Vec::new(), Vec::new());
     }
     if mono.is_empty() || sample_rate_hz == 0 || hop_samples == 0 {
-        return (vec![0.0; n_frames], vec![0.0; n_frames]);
+        return (
+            vec![0.0; n_frames],
+            vec![0.0; n_frames],
+            vec![0.0; n_frames],
+        );
     }
+
+    let padded_buf: Vec<f32>;
+    let sig: &[f32] = if mono.len() < SIBILANT_N_FFT {
+        let mut tmp = vec![0.0_f32; SIBILANT_N_FFT];
+        tmp[..mono.len()].copy_from_slice(mono);
+        padded_buf = tmp;
+        &padded_buf
+    } else {
+        mono
+    };
 
     let win_len = hop_samples.max(1);
     let mut hann_rms = vec![0.0_f32; win_len];
@@ -821,15 +1282,16 @@ fn compute_rms_and_sibilance(
     }
 
     let pad_rms = win_len / 2;
-    let mut rms_db = vec![-120.0_f32; n_frames];
-    let mut active_db: Vec<f32> = Vec::with_capacity(n_frames);
-    for (t, rms_slot) in rms_db.iter_mut().enumerate().take(n_frames) {
+    let conv_frames = (sig.len() + 2 * pad_rms).saturating_sub(win_len) / hop_samples + 1;
+    let mut rms_db = vec![-120.0_f32; conv_frames];
+    let mut active_db: Vec<f32> = Vec::with_capacity(conv_frames);
+    for (t, rms_slot) in rms_db.iter_mut().enumerate().take(conv_frames) {
         let start = (t * hop_samples) as isize - pad_rms as isize;
         let mut energy = 0.0_f32;
         for (i, &w) in hann_rms.iter().enumerate() {
             let idx = start + i as isize;
-            if idx >= 0 && (idx as usize) < mono.len() {
-                let s = mono[idx as usize];
+            if idx >= 0 && (idx as usize) < sig.len() {
+                let s = sig[idx as usize];
                 if s.is_finite() {
                     energy += s * s * w;
                 }
@@ -848,12 +1310,12 @@ fn compute_rms_and_sibilance(
         percentile_f32(&mut active_db, 0.90)
     };
     let mut log_rms_norm = vec![0.0_f32; n_frames];
-    for t in 0..n_frames {
+    for t in 0..n_frames.min(conv_frames) {
         let v = ((rms_db[t] - p90) / 20.0 + 0.5).clamp(-1.0, 1.0);
         log_rms_norm[t] = if v.is_finite() { v } else { 0.0 };
     }
 
-    // Sibilance energy ratio via centered 1024-pt periodic Hann STFT.
+    // Sibilance and low-mid warmth ratios via centered 1024-pt periodic Hann STFT.
     let fft = Radix2Fft::new(SIBILANT_N_FFT);
     let half_fft = SIBILANT_N_FFT / 2;
     let bins = half_fft + 1;
@@ -863,6 +1325,8 @@ fn compute_rms_and_sibilance(
     let sr = f64::from(sample_rate_hz);
     let mut sib_bins: Vec<usize> = Vec::new();
     let mut vox_bins: Vec<usize> = Vec::new();
+    let mut warm_bins: Vec<usize> = Vec::new();
+    let mut pres_bins: Vec<usize> = Vec::new();
     for k in 0..bins {
         let hz = k as f64 * sr / SIBILANT_N_FFT as f64;
         if (SIBILANT_LOW_HZ..=SIBILANT_HIGH_HZ).contains(&hz) {
@@ -871,17 +1335,24 @@ fn compute_rms_and_sibilance(
         if (VOICE_LOW_HZ..=VOICE_HIGH_HZ).contains(&hz) {
             vox_bins.push(k);
         }
+        if (VOICE_LOW_HZ..WARMTH_SPLIT_HZ).contains(&hz) {
+            warm_bins.push(k);
+        }
+        if (WARMTH_SPLIT_HZ..=PRESENCE_HIGH_HZ).contains(&hz) {
+            pres_bins.push(k);
+        }
     }
 
     let mut re = vec![0.0_f32; SIBILANT_N_FFT];
     let mut im = vec![0.0_f32; SIBILANT_N_FFT];
     let mut sibilant_prob = vec![0.0_f32; n_frames];
-    for (t, slot) in sibilant_prob.iter_mut().enumerate() {
+    let mut warmth_ratio = vec![0.0_f32; n_frames];
+    for t in 0..n_frames {
         let center = (t * hop_samples) as isize;
         let start = center - half_fft as isize;
         for i in 0..SIBILANT_N_FFT {
-            let idx = reflect_index(start + i as isize, mono.len());
-            let s = mono[idx];
+            let idx = reflect_index(start + i as isize, sig.len());
+            let s = sig[idx];
             re[i] = if s.is_finite() { s * window[i] } else { 0.0 };
             im[i] = 0.0;
         }
@@ -898,11 +1369,260 @@ fn compute_rms_and_sibilance(
             let ik = f64::from(im[k]);
             e_vox += rk * rk + ik * ik;
         }
+        let mut e_warm = 0.0_f64;
+        for &k in &warm_bins {
+            let rk = f64::from(re[k]);
+            let ik = f64::from(im[k]);
+            e_warm += rk * rk + ik * ik;
+        }
+        let mut e_pres = 0.0_f64;
+        for &k in &pres_bins {
+            let rk = f64::from(re[k]);
+            let ik = f64::from(im[k]);
+            e_pres += rk * rk + ik * ik;
+        }
         let ratio = (e_sib / (e_sib + e_vox + 1e-8)).clamp(0.0, 1.0) as f32;
-        *slot = if ratio.is_finite() { ratio } else { 0.0 };
+        sibilant_prob[t] = if ratio.is_finite() { ratio } else { 0.0 };
+        let w_rat = ((e_warm - e_pres) / (e_warm + e_pres + 1e-8)).clamp(-1.0, 1.0) as f32;
+        warmth_ratio[t] = if w_rat.is_finite() { w_rat } else { 0.0 };
     }
 
-    (log_rms_norm, sibilant_prob)
+    (log_rms_norm, sibilant_prob, warmth_ratio)
+}
+
+/// Computes `log_rms_norm` (`[-1, 1]`) and `sibilant_prob` (`[0, 1]`) at `hop_samples` matching
+/// `voxtune/features.py:compute_rms_and_sibilance`.
+fn compute_rms_and_sibilance(
+    mono: &[f32],
+    sample_rate_hz: u32,
+    hop_samples: usize,
+    n_frames: usize,
+) -> (Vec<f32>, Vec<f32>) {
+    let (rms, sib, _) = compute_rms_sibilance_and_warmth(mono, sample_rate_hz, hop_samples, n_frames);
+    (rms, sib)
+}
+
+/// Deterministic 7-tap Hann anti-aliased 4x decimation (`48 kHz -> 12 kHz`) matching
+/// `voxtune/chroma.py:_decimate_4x_hann`.
+fn decimate_4x_hann(mono: &[f32]) -> Vec<f32> {
+    if mono.is_empty() {
+        return Vec::new();
+    }
+    let n = mono.len();
+    let out_len = n.div_ceil(4);
+    let mut out = Vec::with_capacity(out_len);
+    for k in 0..out_len {
+        let base = (k * 4) as isize - 3;
+        let mut acc = 0.0_f64;
+        for (ti, &w) in DECIM_4X_HANN_TAPS.iter().enumerate() {
+            let idx = if n >= 4 {
+                reflect_index(base + ti as isize, n)
+            } else {
+                (base + ti as isize).clamp(0, (n - 1) as isize) as usize
+            };
+            let s = mono[idx];
+            if s.is_finite() {
+                acc += f64::from(s) * w;
+            }
+        }
+        out.push(acc as f32);
+    }
+    out
+}
+
+/// Computes VoxTune v2.0 4x-decimated dual-band `C1..C3` bass chroma, percussion-suppressed
+/// `C3..C6` harmony chroma, `80..2000 Hz` tonal harmonicity, and global concert-pitch tuning
+/// offset (`[-0.5, +0.5]` = `+/-25c` around `A4 = 440 Hz`), matching
+/// `voxtune/chroma.py:extract_dual_chroma_and_harmonicity`.
+pub fn extract_dual_chroma_harmonicity_and_tuning(
+    bgm_mono: &[f32],
+    sample_rate_hz: u32,
+    hop_samples: usize,
+    n_frames: usize,
+) -> (Vec<f32>, Vec<f32>, Vec<f32>, Vec<f32>) {
+    let mut bass_out = vec![0.0_f32; n_frames * 12];
+    let mut harm_out = vec![0.0_f32; n_frames * 12];
+    let mut harmy_out = vec![0.0_f32; n_frames];
+    let mut tuning_out = vec![0.0_f32; n_frames];
+    if bgm_mono.is_empty() || sample_rate_hz == 0 || hop_samples == 0 || n_frames == 0 {
+        return (bass_out, harm_out, harmy_out, tuning_out);
+    }
+
+    let (mut sig, eff_sr, eff_hop) = if sample_rate_hz >= 24_000 && hop_samples.is_multiple_of(4) {
+        (
+            decimate_4x_hann(bgm_mono),
+            f64::from(sample_rate_hz) / 4.0,
+            hop_samples / 4,
+        )
+    } else {
+        (bgm_mono.to_vec(), f64::from(sample_rate_hz), hop_samples)
+    };
+    let half_fft = CHROMA_N_FFT / 2;
+    if sig.len() < half_fft + 1 {
+        sig.resize(half_fft + 1, 0.0);
+    }
+
+    let fft = Radix2Fft::new(CHROMA_N_FFT);
+    let bins = half_fft + 1;
+    let window: Vec<f32> = (0..CHROMA_N_FFT)
+        .map(|n| (0.5 * (1.0 - (TAU * n as f64 / CHROMA_N_FFT as f64).cos())) as f32)
+        .collect();
+
+    let build_fb = |f_min: f64, f_max: f64, sigma: f64| -> Vec<(usize, [f32; 12])> {
+        let mut entries = Vec::new();
+        for k in 1..bins {
+            let hz = k as f64 * eff_sr / CHROMA_N_FFT as f64;
+            if !(f_min..=f_max).contains(&hz) {
+                continue;
+            }
+            let midi_bin = 69.0 + 12.0 * (hz / 440.0).log2();
+            let pc_float = midi_bin.rem_euclid(12.0);
+            let mut weights = [0.0_f32; 12];
+            for (pc, slot) in weights.iter_mut().enumerate() {
+                let dist = (pc_float - pc as f64 + 6.0).rem_euclid(12.0) - 6.0;
+                *slot = (-0.5 * (dist / sigma).powi(2)).exp() as f32;
+            }
+            entries.push((k, weights));
+        }
+        entries
+    };
+    let fb_bass = build_fb(BASS_F_MIN_HZ, BASS_F_MAX_HZ, BASS_SIGMA_ST);
+    let fb_harm = build_fb(HARM_F_MIN_HZ, HARM_F_MAX_HZ, HARM_SIGMA_ST);
+
+    let mut harmy_bins: Vec<usize> = Vec::new();
+    let mut tune_bins: Vec<(usize, f64, f64)> = Vec::new();
+    for k in 1..bins {
+        let hz = k as f64 * eff_sr / CHROMA_N_FFT as f64;
+        if (HARMONICITY_F_MIN_HZ..=HARMONICITY_F_MAX_HZ).contains(&hz) {
+            harmy_bins.push(k);
+        }
+        if (HARM_F_MIN_HZ..=HARM_F_MAX_HZ).contains(&hz) {
+            let midi_b = 69.0 + 12.0 * (hz / 440.0).log2();
+            let ang = TAU * midi_b;
+            tune_bins.push((k, ang.sin(), ang.cos()));
+        }
+    }
+
+    let mut re = vec![0.0_f32; CHROMA_N_FFT];
+    let mut im = vec![0.0_f32; CHROMA_N_FFT];
+    let mut mag = vec![0.0_f64; bins];
+    let mut ps = vec![0.0_f64; bins + 1];
+    let mut mag_harm = vec![0.0_f64; bins];
+    let mut tune_weights = vec![0.0_f64; tune_bins.len()];
+
+    // Match torch.stft(..., center=True) frame count so tuning sum aligns identically
+    let stft_frames = sig.len() / eff_hop + 1;
+    let total_run = n_frames.max(stft_frames);
+    let harmy_count = harmy_bins.len().max(1) as f64;
+    let rms_scale = CHROMA_N_FFT as f64 * 0.25;
+
+    for t in 0..total_run {
+        let center = (t * eff_hop) as isize;
+        let start = center - half_fft as isize;
+        for i in 0..CHROMA_N_FFT {
+            let idx = reflect_index(start + i as isize, sig.len());
+            let s = sig[idx];
+            re[i] = if s.is_finite() { s * window[i] } else { 0.0 };
+            im[i] = 0.0;
+        }
+        fft.forward_f32(&mut re, &mut im);
+
+        ps[0] = 0.0;
+        for k in 0..bins {
+            let rk = f64::from(re[k]);
+            let ik = f64::from(im[k]);
+            let m = (rk * rk + ik * ik).sqrt();
+            let mc = if m.is_finite() { m } else { 0.0 };
+            mag[k] = mc;
+            ps[k + 1] = ps[k] + mc;
+        }
+
+        // Exact 17-bin (+/-8) moving average baseline (count_include_pad = false)
+        for k in 0..bins {
+            let lo = k.saturating_sub(8);
+            let hi = (k + 8).min(bins - 1);
+            let base = (ps[hi + 1] - ps[lo]) / (hi - lo + 1) as f64;
+            mag_harm[k] = (mag[k] - 0.80 * base).max(0.0);
+        }
+
+        if t < stft_frames {
+            for (ti, &(k, _, _)) in tune_bins.iter().enumerate() {
+                tune_weights[ti] += mag_harm[k] * mag_harm[k];
+            }
+        }
+
+        if t < n_frames {
+            let mut b_acc = [0.0_f64; 12];
+            for &(k, ref weights) in &fb_bass {
+                let m = mag[k];
+                if m > 0.0 {
+                    for pc in 0..12 {
+                        b_acc[pc] += f64::from(weights[pc]) * m;
+                    }
+                }
+            }
+            let b_norm = b_acc.iter().map(|v| v * v).sum::<f64>().sqrt();
+            if b_norm > 1e-8 && b_norm.is_finite() {
+                let dst = &mut bass_out[t * 12..(t + 1) * 12];
+                for pc in 0..12 {
+                    dst[pc] = (b_acc[pc] / b_norm) as f32;
+                }
+            }
+
+            let mut h_acc = [0.0_f64; 12];
+            for &(k, ref weights) in &fb_harm {
+                let m = mag_harm[k];
+                if m > 0.0 {
+                    for pc in 0..12 {
+                        h_acc[pc] += f64::from(weights[pc]) * m;
+                    }
+                }
+            }
+            let h_norm = h_acc.iter().map(|v| v * v).sum::<f64>().sqrt();
+            if h_norm > 1e-8 && h_norm.is_finite() {
+                let dst = &mut harm_out[t * 12..(t + 1) * 12];
+                for pc in 0..12 {
+                    dst[pc] = (h_acc[pc] / h_norm) as f32;
+                }
+            }
+
+            if !harmy_bins.is_empty() {
+                let mut sum_m = 0.0_f64;
+                let mut sum_ln = 0.0_f64;
+                let mut sum_sq = 0.0_f64;
+                for &k in &harmy_bins {
+                    let m = mag[k];
+                    sum_m += m;
+                    sum_ln += m.max(1e-8).ln();
+                    sum_sq += m * m;
+                }
+                let arith = sum_m / harmy_count;
+                let geom = (sum_ln / harmy_count).exp();
+                let flatness = (geom / arith.max(1e-8)).clamp(0.0, 1.0);
+                let frame_rms = (sum_sq / harmy_count).max(1e-12).sqrt() / rms_scale;
+                let frame_db = 20.0 * frame_rms.max(1e-6).log10();
+                let energy_gate = ((frame_db + 55.0) / 20.0).clamp(0.0, 1.0);
+                harmy_out[t] = ((1.0 - flatness) * energy_gate).clamp(0.0, 1.0) as f32;
+            }
+        }
+    }
+
+    let w_sum: f64 = tune_weights.iter().sum();
+    if w_sum > 1e-6 {
+        let mut sin_sum = 0.0_f64;
+        let mut cos_sum = 0.0_f64;
+        for (ti, &(_, s_val, c_val)) in tune_bins.iter().enumerate() {
+            sin_sum += tune_weights[ti] * s_val;
+            cos_sum += tune_weights[ti] * c_val;
+        }
+        let delta_st = sin_sum.atan2(cos_sum) / TAU;
+        let t_off = (delta_st * 2.0).clamp(-0.5, 0.5) as f32;
+        if t_off.is_finite() {
+            tuning_out.fill(t_off);
+        }
+    }
+
+    (bass_out, harm_out, harmy_out, tuning_out)
 }
 
 /// Computes L2-normalized 12-D log-frequency chroma (`[n_frames, 12]`) matching
@@ -1459,5 +2179,124 @@ mod tests {
         // Unvoiced ref frame 30 has exact zeros in [34..40].
         let r40_30 = &w40.data[30 * 40..(30 + 1) * 40];
         assert!(r40_30[34..40].iter().all(|&v| v == 0.0));
+    }
+
+    #[test]
+    fn voxtune_v2_64dim_features_dual_chroma_and_no_double_sibilant() {
+        let sr = 48_000_u32;
+        let hop = 480_usize;
+        let n_frames = 120_usize;
+        let n_samples = n_frames * hop;
+
+        let sharp_fac = 2.0_f64.powf(15.0 / 1200.0);
+        let bgm: Vec<f32> = (0..n_samples)
+            .map(|i| {
+                let t = i as f64 / f64::from(sr);
+                (0.5 * (TAU * 65.4064 * sharp_fac * t).sin()
+                    + 0.4 * (TAU * 329.6276 * sharp_fac * t).sin()
+                    + 0.4 * (TAU * 391.9954 * sharp_fac * t).sin()) as f32
+            })
+            .collect();
+        let vocal: Vec<f32> = (0..n_samples)
+            .map(|i| {
+                let t = i as f64 / f64::from(sr);
+                (0.30 * (TAU * f64::from(midi_to_hz(60.25)) * t).sin()) as f32
+            })
+            .collect();
+
+        let frames: Vec<PitchFrame> = (0..n_frames)
+            .map(|t| PitchFrame {
+                time_ms: t as f64 * 10.0,
+                frequency_hz: midi_to_hz(60.25),
+                confidence: 0.92,
+            })
+            .collect();
+        let aux: Vec<FcpeFrameAux> = vec![
+            FcpeFrameAux {
+                soft_frequency_hz: midi_to_hz(60.25),
+                raw_peak_prob: 0.85,
+                entropy_norm: 0.14,
+                octave_alt_ratio: 0.05,
+            };
+            n_frames
+        ];
+        let ref_frames: Vec<Option<(f32, f32)>> = vec![Some((midi_to_hz(60.0), 0.88)); n_frames];
+        let ref_aux: Vec<Option<FcpeFrameAux>> = vec![
+            Some(FcpeFrameAux {
+                soft_frequency_hz: midi_to_hz(60.0),
+                raw_peak_prob: 0.88,
+                entropy_norm: 0.12,
+                octave_alt_ratio: 0.0,
+            });
+            n_frames
+        ];
+
+        let w64 = extract_voxtune_feature_windows_v2(
+            &frames,
+            Some(&aux),
+            &vocal,
+            sr,
+            hop,
+            Some(&bgm),
+            &[],
+            false,
+            &ref_frames,
+            Some(&ref_aux),
+            Some(&vocal),
+            VOXTUNE_V2_FEATURE_DIM,
+            VOXTUNE_V2_WINDOW_FRAMES,
+            VOXTUNE_V2_OVERLAP_FRAMES,
+        );
+        assert_eq!(w64.feature_dim, 64);
+        assert_eq!(w64.window_count, 1);
+        assert_eq!(w64.data.len(), VOXTUNE_V2_WINDOW_FRAMES * 64);
+
+        let r = &w64.data[60 * 64..61 * 64];
+        assert!(r[2] > 0.80, "voiced_soft={}", r[2]);
+        assert!((r[4] - 0.14).abs() < 1e-5);
+        assert!((r[5] - 0.05).abs() < 1e-5);
+        // Bass chroma [14..26] peaks at C (pc=0); harmonicity > 0.55; tuning offset ~ +0.30 (+15c)
+        let bass_pk = (0..12)
+            .max_by(|&a, &b| r[14 + a].total_cmp(&r[14 + b]))
+            .unwrap();
+        assert_eq!(bass_pk, 0);
+        assert!(r[52] > 0.55, "harmonicity={}", r[52]);
+        assert!((0.15..=0.45).contains(&r[53]), "tuning={}", r[53]);
+        assert!(r[58] > 0.80 && (r[59] - 0.12).abs() < 1e-5);
+
+        // Verify double sibilant attenuation fix: bright vowel (sib=0.35) is NOT attenuated again!
+        let sib_bright = vec![0.35_f32; n_frames];
+        let delta = vec![-25.0_f32; n_frames];
+        let center = vec![-25.0_f32; n_frames];
+        let curve = build_voxtune_pitch_curve_v2(&frames, &[], &delta, &center, 1.0, 0.5, &sib_bright);
+        let applied_cents = 1200.0 * curve.base.ratios[60].log2();
+        assert!(
+            (applied_cents - (-25.0)).abs() < 0.5,
+            "Neural delta should not be double-attenuated on bright vowels: got {applied_cents}c"
+        );
+
+        // Verify 4000/800 multi-window Hann stitching
+        let total_long = 7_500_usize;
+        let starts = compute_voxtune_window_starts_with_geom(
+            total_long,
+            VOXTUNE_V2_WINDOW_FRAMES,
+            VOXTUNE_V2_OVERLAP_FRAMES,
+        );
+        assert_eq!(starts, vec![0, 3_200, 3_500]);
+        let d_flat = vec![18.0_f32; starts.len() * VOXTUNE_V2_WINDOW_FRAMES];
+        let b_flat = vec![0.1_f32; starts.len() * VOXTUNE_V2_WINDOW_FRAMES];
+        let c_flat = vec![18.0_f32; starts.len() * VOXTUNE_V2_WINDOW_FRAMES];
+        let stitched = stitch_voxtune_windows_with_geom(
+            starts.len(),
+            VOXTUNE_V2_WINDOW_FRAMES,
+            VOXTUNE_V2_OVERLAP_FRAMES,
+            total_long,
+            &d_flat,
+            &b_flat,
+            &c_flat,
+        )
+        .expect("v2 stitch succeeds");
+        assert_eq!(stitched.delta_cents.len(), total_long);
+        assert!((stitched.delta_cents[3_400] - 18.0).abs() < 1e-3);
     }
 }

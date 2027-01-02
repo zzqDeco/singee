@@ -446,10 +446,10 @@ def prepare_voxtune_pack(
     import onnx
 
     pack_id = "pitch-voxtune"
-    version = "1.1.0"
+    version = "2.3.1"
     weights_license = "CC BY-NC-SA 4.0"
     attribution = (
-        "VoxTune v1.1 (Apache-2.0 code); weights trained on GTSinger / OpenSinger / "
+        "VoxTune v2.3.1 (Apache-2.0 code); weights trained on GTSinger / OpenSinger / "
         "M4Singer / VocalSet / Vocadito (CC BY-NC-SA 4.0, non-commercial only)"
     )
 
@@ -477,8 +477,9 @@ def prepare_voxtune_pack(
         shutil.copy2(sibling_cfg, out_dir / "voxtune_config.json")
     else:
         default_cfg: dict[str, Any] = {
-            "windowFrames": 1000,
-            "featureDim": 36,
+            "windowFrames": 4000,
+            "overlapFrames": 800,
+            "featureDim": 64,
             "controlsDim": 4,
             "featuresInputName": "features",
             "controlsInputName": "controls",

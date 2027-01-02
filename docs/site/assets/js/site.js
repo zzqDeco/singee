@@ -5,11 +5,11 @@
   // Flip APP_STORE_LIVE to true once App Store review approves v0.5.2+
   const APP_STORE_LIVE = false;
   const APP_STORE_URL = "https://apps.apple.com/app/id6853059670";
-  const DEFAULT_VERSION = "v0.8.0";
+  const DEFAULT_VERSION = "v0.9.0";
   const DEFAULT_MAC_DMG =
-    "https://github.com/zzqDeco/singee/releases/download/v0.8.0/Singee-v0.8.0-macos-arm64.dmg";
+    "https://github.com/zzqDeco/singee/releases/download/v0.9.0/Singee-v0.9.0-macos-arm64.dmg";
   const DEFAULT_ANDROID_APK =
-    "https://github.com/zzqDeco/singee/releases/download/v0.8.0/Singee-v0.8.0-android-arm64.apk";
+    "https://github.com/zzqDeco/singee/releases/download/v0.9.0/Singee-v0.9.0-android-arm64.apk";
 
   // Real telemetry rendered by Singee's 48 kHz Rust + FCPE 1.0.0 + VoxTune 1.2 + VoxGlue 5.0 pipeline
   const DEMO_TELEMETRY = {

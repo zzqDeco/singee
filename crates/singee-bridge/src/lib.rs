@@ -1119,10 +1119,10 @@ pub fn prepare_project_voxtune_job_bytes(
     )
 }
 
-/// Prepares overlapping `[W, 1000, D]` (`D = 36` for `VoxTune v1.1`, `D = 40` for `VoxTune v1.2`
-/// gate-free continuous reference fusion) 100 Hz feature windows and `[1, 4]` expressive control
-/// vector packed as little-endian IEEE-754 `f32` bytes. Rejects unsupported dimensions with
-/// `BridgeError::InvalidArgument`.
+/// Prepares overlapping `[W, T_win, D]` (`D = 36` for `VoxTune v1.1`, `D = 40` for `VoxTune v1.2`,
+/// `D = 64` for `VoxTune v2.0`, defaulting to `1000/200` for v1.x and `4000/800` for v2.0) 100 Hz
+/// feature windows and `[1, 4]` expressive control vector packed as little-endian IEEE-754 `f32`
+/// bytes. Rejects unsupported dimensions with `BridgeError::InvalidArgument`.
 #[uniffi::export]
 pub fn prepare_project_voxtune_job_bytes_with_dim(
     bundle_path: String,
@@ -1140,9 +1140,35 @@ pub fn prepare_project_voxtune_job_bytes_with_dim(
     )
 }
 
-/// Decodes and Hann-stitches packed little-endian IEEE-754 `f32` `[W, 1000]` `pitch-voxtune`
+/// Prepares overlapping `[W, requested_window_frames, requested_feature_dim]` (`D ∈ {36, 40, 64}`)
+/// 100 Hz feature windows and `[1, 4]` expressive control vector packed as little-endian IEEE-754
+/// `f32` bytes for `VoxTune v1.1 / v1.2 / v2.0`. Rejects unsupported feature dimensions or invalid
+/// window geometry (`window_frames < 64` or `overlap_frames >= window_frames`) with
+/// `BridgeError::InvalidArgument`.
+#[uniffi::export]
+pub fn prepare_project_voxtune_job_bytes_v2(
+    bundle_path: String,
+    config: VocalPolishConfig,
+    key_segments: Vec<KeySegmentInput>,
+    use_clean_vocal: bool,
+    requested_feature_dim: u32,
+    requested_window_frames: u32,
+    requested_overlap_frames: u32,
+) -> Result<VoxTunePreparedJobBytes, BridgeError> {
+    pipeline::voxtune::prepare_project_voxtune_job_bytes_v2_impl(
+        bundle_path,
+        config,
+        key_segments,
+        use_clean_vocal,
+        requested_feature_dim,
+        requested_window_frames,
+        requested_overlap_frames,
+    )
+}
+
+/// Decodes and Hann-stitches packed little-endian IEEE-754 `f32` `[W, T_win]` `pitch-voxtune`
 /// predictions into the in-process vocal polish cache, invalidating any cached VoxGlue staging so
-/// the subsequent vocal polish or VoxGlue render applies the neural pitch curve through HNM-PS v3.
+/// the subsequent vocal polish or VoxGlue render applies the neural pitch curve through HNM-PS v3.1.
 #[uniffi::export]
 pub fn commit_project_voxtune_curve_bytes(
     bundle_path: String,
@@ -1181,7 +1207,7 @@ mod tests {
 
     #[test]
     fn core_version_matches_workspace() {
-        assert_eq!(core_version(), "0.8.0");
+        assert_eq!(core_version(), "0.9.0");
     }
 
     #[test]
@@ -2320,6 +2346,220 @@ mod tests {
             !final_loaded.use_polished_vocal,
             "stale render re-enabled usePolishedVocal on disk!"
         );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn voxtune_v2_64dim_4000f_and_fcpe_aux_roundtrip() {
+        let _guard = VOXGLUE_CACHE_TEST_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        clear_voxtune_cache();
+
+        let root = std::env::temp_dir().join(format!(
+            "singee_bridge_voxtune_v2_test_{}_{}",
+            std::process::id(),
+            TEST_COUNTER.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        let projects_dir = root.join("projects");
+        let recorder = TakeRecorder::start(
+            projects_dir.to_string_lossy().into_owned(),
+            "voxtune_v2_take_01".to_owned(),
+            "2027-01-01T12:00:00Z".to_owned(),
+            AccompanimentMode::FilePlayback,
+            true,
+        )
+        .unwrap();
+
+        let sr = 48_000_u32;
+        let total = sr as usize; // 1.0 s -> 100 frames at 100 Hz
+        let mut vocal = Vec::with_capacity(total);
+        let mut bgm_inst = Vec::with_capacity(total * 2);
+        let mut bgm_raw = Vec::with_capacity(total * 2);
+        for i in 0..total {
+            let t = i as f32 / sr as f32;
+            let v = 0.16 * (std::f32::consts::TAU * 432.0 * t).sin();
+            vocal.push(v);
+            // Bass C2 (65.41 Hz) + harmony C4 (261.63 Hz) in instrumental, plus ref vocal A4 (440 Hz).
+            let inst = 0.12 * (std::f32::consts::TAU * 65.406 * t).sin()
+                + 0.10 * (std::f32::consts::TAU * 261.626 * t).sin();
+            let orig_v = 0.12 * (std::f32::consts::TAU * 440.0 * t).sin();
+            bgm_inst.push(inst);
+            bgm_inst.push(inst);
+            bgm_raw.push(inst + orig_v);
+            bgm_raw.push(inst + orig_v);
+        }
+        recorder.append_vocal_pcm(vocal).unwrap();
+        recorder.append_bgm_pcm(bgm_raw).unwrap();
+        let summary = recorder.finish(0.0).unwrap();
+        let bundle = Path::new(&summary.bundle_path);
+        write_stereo_wav_atomic(&bundle.join(BGM_INSTRUMENTAL_CACHE_FILE), sr, &bgm_inst).unwrap();
+
+        // 1. Commit synthetic FCPE 360-bin posteriors for vocal and ref, verifying aux persistence.
+        let fcpe_job = prepare_project_fcpe_job_bytes(summary.bundle_path.clone(), false).unwrap();
+        assert_eq!(fcpe_job.vocal_window_count, 1);
+        assert_eq!(fcpe_job.ref_window_count, 1);
+
+        let n_bins = singee_pitch::infra::FCPE_OUT_BINS;
+        let win_f = singee_pitch::infra::FCPE_WINDOW_FRAMES;
+        let mut vocal_probs = vec![0.0_f32; win_f * n_bins];
+        let mut ref_probs = vec![0.0_f32; win_f * n_bins];
+        // Vocal: bin 220 (~432 Hz) main peak + bin 281 (+61 octave contender) on frames 0..80,
+        // and soft phrase tail (peak 0.003 in (0.0015..=0.006]) on frames 80..100.
+        for t in 0..100 {
+            let row = &mut vocal_probs[t * n_bins..(t + 1) * n_bins];
+            if t < 80 {
+                row[220] = 0.60;
+                row[281] = 0.15;
+                row[219] = 0.05;
+                row[221] = 0.05;
+            } else {
+                row[220] = 0.003;
+                row[219] = 0.001;
+                row[221] = 0.001;
+            }
+            let r_row = &mut ref_probs[t * n_bins..(t + 1) * n_bins];
+            r_row[222] = 0.72;
+            r_row[221] = 0.06;
+            r_row[223] = 0.06;
+        }
+        commit_project_fcpe_f0_bytes(
+            summary.bundle_path.clone(),
+            false,
+            1,
+            encode_f32_slice_le(&vocal_probs),
+            1,
+            encode_f32_slice_le(&ref_probs),
+        )
+        .unwrap();
+
+        // Fresh FCPE cache with aux skips redundant FCPE extraction.
+        let fcpe_job_again =
+            prepare_project_fcpe_job_bytes(summary.bundle_path.clone(), false).unwrap();
+        assert_eq!(fcpe_job_again.vocal_window_count, 0);
+        assert_eq!(fcpe_job_again.ref_window_count, 0);
+
+        // 2. Prepare VoxTune v2.0 [1, 4000, 64] features with explicit 4000/800 geometry.
+        let cfg = preset_default_vocal_polish_config(VocalPolishPreset::PopKtv);
+        let job_v2 = prepare_project_voxtune_job_bytes_v2(
+            summary.bundle_path.clone(),
+            cfg.clone(),
+            Vec::new(),
+            false,
+            64,
+            4000,
+            800,
+        )
+        .unwrap();
+        assert_eq!(job_v2.window_count, 1);
+        assert_eq!(job_v2.total_frames, 100);
+        assert_eq!(job_v2.window_frames, 4000);
+        assert_eq!(job_v2.feature_dim, 64);
+        assert_eq!(job_v2.features_f32_le.len(), 4000 * 64 * 4);
+
+        let feats = crate::le_bytes::decode_f32_vec_le(&job_v2.features_f32_le).unwrap();
+        assert!(feats.iter().all(|v| v.is_finite()));
+        // Frame 40 should carry FCPE aux entropy (> 0), positive octave_alt_ratio (~0.25),
+        // bass C2 chroma at ch 14 (pitch class 0), and ref confidence at ch 58.
+        let f40 = &feats[40 * 64..41 * 64];
+        assert!(f40[4] > 0.01 && f40[4] < 0.8, "expected valid FCPE entropy, got {}", f40[4]);
+        assert!(
+            f40[5] > 0.10,
+            "expected positive +61 octave contender ratio, got {}",
+            f40[5]
+        );
+        assert!(f40[14] > 0.3, "expected bass C2 chroma at ch 14, got {}", f40[14]);
+        assert!(f40[58] > 0.5, "expected ref confidence at ch 58, got {}", f40[58]);
+        // Frame 90 (soft tail 0.003) should still preserve non-zero soft pitch contour.
+        let f90 = &feats[90 * 64..91 * 64];
+        assert!(f90[3] >= 0.08 && f90[3] <= 0.52, "expected soft tail conf, got {}", f90[3]);
+        assert!(f90[0].abs() > 0.01, "expected preserved soft tail pitch at ch 0");
+
+        // Invalid geometry rejected cleanly.
+        assert_eq!(
+            prepare_project_voxtune_job_bytes_v2(
+                summary.bundle_path.clone(),
+                cfg.clone(),
+                Vec::new(),
+                false,
+                64,
+                32,
+                8,
+            )
+            .unwrap_err(),
+            BridgeError::InvalidArgument
+        );
+        assert_eq!(
+            prepare_project_voxtune_job_bytes_v2(
+                summary.bundle_path.clone(),
+                cfg.clone(),
+                Vec::new(),
+                false,
+                64,
+                4000,
+                4000,
+            )
+            .unwrap_err(),
+            BridgeError::InvalidArgument
+        );
+
+        // 3. Commit 4000-frame curves (cached path) and verify cache-hit skips re-inference.
+        let delta = vec![25.0_f32; 4000];
+        let bnd = vec![0.0_f32; 4000];
+        let center = vec![25.0_f32; 4000];
+        commit_project_voxtune_curve_bytes(
+            summary.bundle_path.clone(),
+            cfg.clone(),
+            Vec::new(),
+            false,
+            VoxTuneCurveInputBytes {
+                window_count: 1,
+                delta_cents_f32_le: encode_f32_slice_le(&delta),
+                note_boundary_probs_f32_le: encode_f32_slice_le(&bnd),
+                note_center_delta_cents_f32_le: encode_f32_slice_le(&center),
+            },
+        )
+        .unwrap();
+        let hit = prepare_project_voxtune_job_bytes_v2(
+            summary.bundle_path.clone(),
+            cfg.clone(),
+            Vec::new(),
+            false,
+            64,
+            4000,
+            800,
+        )
+        .unwrap();
+        assert_eq!(hit.window_count, 0);
+        assert_eq!(hit.window_frames, 4000);
+
+        // 4. Uncached commit infers 4000/800 geometry cleanly and renders without error.
+        clear_voxtune_cache();
+        commit_project_voxtune_curve_bytes(
+            summary.bundle_path.clone(),
+            cfg.clone(),
+            Vec::new(),
+            false,
+            VoxTuneCurveInputBytes {
+                window_count: 1,
+                delta_cents_f32_le: encode_f32_slice_le(&delta),
+                note_boundary_probs_f32_le: encode_f32_slice_le(&bnd),
+                note_center_delta_cents_f32_le: encode_f32_slice_le(&center),
+            },
+        )
+        .unwrap();
+        let res = render_project_vocal_polish(
+            summary.bundle_path.clone(),
+            cfg,
+            Vec::new(),
+            Some(-22.0),
+            false,
+        )
+        .unwrap();
+        assert!(res.summary.has_polished_vocal);
+
+        clear_voxtune_cache();
         let _ = std::fs::remove_dir_all(&root);
     }
 }

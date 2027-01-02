@@ -68,7 +68,7 @@ import uniffi.singee_bridge.loadProject
 import uniffi.singee_bridge.platformCapabilities
 import uniffi.singee_bridge.prepareProjectFcpeJobBytes
 import uniffi.singee_bridge.prepareProjectVoxglueJobBytes
-import uniffi.singee_bridge.prepareProjectVoxtuneJobBytesWithDim
+import uniffi.singee_bridge.prepareProjectVoxtuneJobBytesV2
 import uniffi.singee_bridge.presetDefaultVocalPolishConfig
 import uniffi.singee_bridge.renameProject
 import uniffi.singee_bridge.renderProjectVocalPolish
@@ -108,7 +108,7 @@ data class SingeeUiState(
     val appLanguage: AppLanguage = AppLanguage.SYSTEM,
     val appearanceMode: AppearanceMode = AppearanceMode.SYSTEM,
     val defaultPolishPreset: VocalPolishPreset = VocalPolishPreset.POP_KTV,
-    val coreVersion: String = "0.8.0",
+    val coreVersion: String = "0.9.0",
     val modelPacks: List<AndroidModelPackUiItem> = emptyList(),
     val pendingLicensePackCount: Int = 0,
     val echoUseAiResidualCleanup: Boolean = true,
@@ -1898,12 +1898,14 @@ class SingeeViewModel(application: Application) : AndroidViewModel(application) 
             try {
                 val vtCfg = VoxTuneOnnxConfig.loadOrDefault(voxtuneReady.configFile)
                 val vtJob = withContext(Dispatchers.IO) {
-                    prepareProjectVoxtuneJobBytesWithDim(
+                    prepareProjectVoxtuneJobBytesV2(
                         bundlePath = project.bundlePath,
                         config = config,
                         keySegments = emptyList(),
                         useCleanVocal = useCleanVocal,
                         requestedFeatureDim = vtCfg.featureDim.toUInt(),
+                        requestedWindowFrames = vtCfg.windowFrames.toUInt(),
+                        requestedOverlapFrames = vtCfg.overlapFrames.toUInt(),
                     )
                 }
                 if (vtJob.windowCount > 0u) {
