@@ -76,7 +76,7 @@ Prebuilt binaries and release checksums (`SHA256SUMS.txt`) are published on [Git
 | :--- | :--- | :--- | :--- |
 | **macOS** | macOS 27+ (Apple Silicon) | Signed `.dmg` (`4.78 MB`) · *Mac App Store in review* | [Singee-v0.8.0-macos-arm64.dmg](https://github.com/zzqDeco/singee/releases/download/v0.8.0/Singee-v0.8.0-macos-arm64.dmg) |
 | **Android** | Android ARM64 | Direct `.apk` (`121.5 MB`) | [Singee-v0.8.0-android-arm64.apk](https://github.com/zzqDeco/singee/releases/download/v0.8.0/Singee-v0.8.0-android-arm64.apk) |
-| **iOS** | iOS 27+ (iPhone / iPad) | TestFlight Beta *(external review pending)* · *App Store in review* | [TestFlight Link](https://testflight.apple.com/join/WBp1tfGx) · [Build via Xcode 27](#build--verify-from-source) |
+| **iOS** | iOS 27+ (iPhone / iPad) | App Store | *Coming soon* |
 
 > **Platform Capability Note:** Singee exposes only the capabilities natively supported by each operating system. Live system-audio capture from third-party apps (`Core Audio Process Tap`) is available on **macOS 27**; **iOS 27** and **Android** focus on importing local backing tracks, split-track recording, monitoring, mixing, and export without rendering unsupported system-capture controls.
 
