@@ -1207,7 +1207,7 @@ mod tests {
 
     #[test]
     fn core_version_matches_workspace() {
-        assert_eq!(core_version(), "0.8.0");
+        assert_eq!(core_version(), "0.9.0");
     }
 
     #[test]
