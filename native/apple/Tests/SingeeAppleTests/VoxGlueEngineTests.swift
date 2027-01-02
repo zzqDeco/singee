@@ -26,7 +26,7 @@ final class VoxGlueEngineTests: XCTestCase {
         XCTAssertEqual(fcpe?.descriptor.version, "1.0.0")
         XCTAssertEqual(fcpe?.descriptor.weightsLicense, "MIT")
         XCTAssertEqual(fcpe?.descriptor.nonCommercialOnly, false)
-        XCTAssertEqual(voxtune?.descriptor.version, "1.1.0")
+        XCTAssertEqual(voxtune?.descriptor.version, "2.3.1")
         XCTAssertEqual(voxtune?.descriptor.weightsLicense, "CC BY-NC-SA 4.0")
         XCTAssertEqual(voxtune?.descriptor.nonCommercialOnly, true)
     }
@@ -315,28 +315,64 @@ final class VoxGlueEngineTests: XCTestCase {
             let D = config.featureDim
             var feat = [Float](repeating: 0.0, count: T * D)
             let tau = 2.0 * Double.pi
+            let offsets = [-5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6]
+            func sampleChroma(base: Int, b: Int, pitch: Double, offset: Double) -> Float {
+                let q = (pitch + offset).truncatingRemainder(dividingBy: 12.0)
+                let qPos = q < 0 ? q + 12.0 : q
+                let i0 = Int(floor(qPos)) % 12
+                let i1 = (i0 + 1) % 12
+                let frac = Float(qPos - floor(qPos))
+                return (1.0 - frac) * feat[b + base + i0] + frac * feat[b + base + i1]
+            }
             for t in 0..<activeFrames {
                 let b = t * D
-                feat[b + 0] = (midi - 60.0) / 12.0
-                feat[b + 1] = 0.0
-                feat[b + 2] = 1.0
-                feat[b + 3] = 0.95
-                feat[b + 6] = Float(sin(tau * Double(midi)))
-                feat[b + 7] = Float(cos(tau * Double(midi)))
-                feat[b + 8] = 0.5
-                // A-major triad chroma peaking at A (pc 9), C# (pc 1), E (pc 4)
-                feat[b + 10 + 9] = 0.85
-                feat[b + 10 + 1] = 0.35
-                feat[b + 10 + 4] = 0.39
-                // Singer-relative chroma sampled linearly across offsets [-5..+6]
-                let offsets = [-5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6]
-                for (k, off) in offsets.enumerated() {
-                    let q = (Double(midi) + Double(off)).truncatingRemainder(dividingBy: 12.0)
-                    let qPos = q < 0 ? q + 12.0 : q
-                    let i0 = Int(floor(qPos)) % 12
-                    let i1 = (i0 + 1) % 12
-                    let frac = Float(qPos - floor(qPos))
-                    feat[b + 22 + k] = (1.0 - frac) * feat[b + 10 + i0] + frac * feat[b + 10 + i1]
+                if D >= 64 {
+                    // VoxTune v2.x 64-dim layout matching `extract_voxtune_feature_windows_v2`
+                    feat[b + 0] = (midi - 60.0) / 12.0
+                    feat[b + 1] = 0.0
+                    feat[b + 2] = 1.0
+                    feat[b + 3] = 0.95
+                    feat[b + 4] = 0.05
+                    feat[b + 8] = Float(sin(tau * Double(midi)))
+                    feat[b + 9] = Float(cos(tau * Double(midi)))
+                    feat[b + 10] = 0.5
+                    feat[b + 13] = 0.5
+                    // A-major triad in both bass (14..25) and harmony (26..37) chroma
+                    feat[b + 14 + 9] = 0.85
+                    feat[b + 14 + 1] = 0.35
+                    feat[b + 14 + 4] = 0.39
+                    feat[b + 26 + 9] = 0.85
+                    feat[b + 26 + 1] = 0.35
+                    feat[b + 26 + 4] = 0.39
+                    // Singer-relative harmony chroma (38..49)
+                    for (k, off) in offsets.enumerated() {
+                        feat[b + 38 + k] = sampleChroma(base: 26, b: b, pitch: Double(midi), offset: Double(off))
+                    }
+                    let bU = sampleChroma(base: 14, b: b, pitch: Double(midi), offset: 0.0)
+                    let b5 = sampleChroma(base: 14, b: b, pitch: Double(midi), offset: -7.0)
+                    let bMaj3 = sampleChroma(base: 14, b: b, pitch: Double(midi), offset: -4.0)
+                    let bMin3 = sampleChroma(base: 14, b: b, pitch: Double(midi), offset: -3.0)
+                    let bMin7 = sampleChroma(base: 14, b: b, pitch: Double(midi), offset: -10.0)
+                    feat[b + 50] = max(bU, 0.85 * b5)
+                    feat[b + 51] = max(bMaj3, max(bMin3, 0.80 * bMin7))
+                    feat[b + 52] = 0.85
+                } else {
+                    // Legacy VoxTune v1.x 36-dim layout
+                    feat[b + 0] = (midi - 60.0) / 12.0
+                    feat[b + 1] = 0.0
+                    feat[b + 2] = 1.0
+                    feat[b + 3] = 0.95
+                    feat[b + 6] = Float(sin(tau * Double(midi)))
+                    feat[b + 7] = Float(cos(tau * Double(midi)))
+                    feat[b + 8] = 0.5
+                    // A-major triad chroma peaking at A (pc 9), C# (pc 1), E (pc 4)
+                    feat[b + 10 + 9] = 0.85
+                    feat[b + 10 + 1] = 0.35
+                    feat[b + 10 + 4] = 0.39
+                    // Singer-relative chroma sampled linearly across offsets [-5..+6]
+                    for (k, off) in offsets.enumerated() {
+                        feat[b + 22 + k] = sampleChroma(base: 10, b: b, pitch: Double(midi), offset: Double(off))
+                    }
                 }
             }
             return encodeFloatsLE(feat)
@@ -365,7 +401,7 @@ final class VoxGlueEngineTests: XCTestCase {
         XCTAssertLessThan(
             intuneInterior,
             2.5,
-            "Expected minimal in-tune harm on CoreAI VoxTune v1.1, got \(intuneInterior)c"
+            "Expected minimal in-tune harm on CoreAI VoxTune, got \(intuneInterior)c"
         )
 
         // 2) -35c flat A4 (68.65) must produce strong positive upward pull-in toward A4.
@@ -381,7 +417,7 @@ final class VoxGlueEngineTests: XCTestCase {
         XCTAssertGreaterThan(
             flatInteriorMean,
             15.0,
-            "Expected strong positive pull-in for -35c flat A4 on CoreAI VoxTune v1.1, got \(flatInteriorMean)c"
+            "Expected strong positive pull-in for -35c flat A4 on CoreAI VoxTune, got \(flatInteriorMean)c"
         )
         #else
         throw XCTSkip("CoreAI not available in this build target.")

@@ -237,17 +237,17 @@ public enum ModelPackCatalog: Sendable {
         ModelPackCatalogEntry(
             descriptor: ModelAssetDescriptor(
                 id: pitchVoxtuneID,
-                version: "1.1.0",
+                version: "2.3.1",
                 format: .aimodel,
-                sha256: "e9977e62033f80d00875144ffed4eb7c2d756e9b67cf20f0a955dc73d4fa1063",
-                sizeBytes: 5_321_835,
+                sha256: "d2de50bc353e816e7939a148972a7c02090982bfbb5bc4813f40cf961675e4cb",
+                sizeBytes: 13_966_957,
                 weightsLicense: "CC BY-NC-SA 4.0",
-                attribution: "VoxTune v1.1 (Apache-2.0 code); weights trained on GTSinger / OpenSinger / M4Singer / VocalSet / Vocadito (CC BY-NC-SA 4.0, non-commercial only)",
+                attribution: "VoxTune v2.3.1 (Apache-2.0 code); weights trained on GTSinger / OpenSinger / M4Singer / VocalSet / Vocadito (CC BY-NC-SA 4.0, non-commercial only)",
                 minOsVersion: "27.0",
                 nonCommercialOnly: true,
                 deliveryChannel: .httpsMirror
             ),
-            downloadURL: releaseArchiveURL(id: pitchVoxtuneID, version: "1.1.0"),
+            downloadURL: releaseArchiveURL(id: pitchVoxtuneID, version: "2.3.1"),
             convertHintCommand: ".runtime/ml-venv/bin/python tools/model-convert/install_voxtune_pack.py --install"
         ),
         ModelPackCatalogEntry(

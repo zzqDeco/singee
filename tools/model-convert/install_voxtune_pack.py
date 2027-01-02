@@ -28,15 +28,20 @@ from pathlib import Path
 from typing import Any
 
 PACK_ID = "pitch-voxtune"
-DEFAULT_PACK_VERSION = "1.1.0"
+DEFAULT_PACK_VERSION = "2.3.1"
 V1_1_EXPECTED_CANONICAL_SHA256 = "e9977e62033f80d00875144ffed4eb7c2d756e9b67cf20f0a955dc73d4fa1063"
+V2_3_1_EXPECTED_CANONICAL_SHA256 = "d2de50bc353e816e7939a148972a7c02090982bfbb5bc4813f40cf961675e4cb"
+EXPECTED_CANONICAL_SHA256_BY_VERSION = {
+    "1.1.0": V1_1_EXPECTED_CANONICAL_SHA256,
+    "2.3.1": V2_3_1_EXPECTED_CANONICAL_SHA256,
+}
 WEIGHTS_LICENSE = "CC BY-NC-SA 4.0"
 
 
 def _attribution_for_version(version: str) -> str:
-    short = version.rsplit(".", 1)[0] if version.count(".") >= 2 else version
+    label = version if version == "2.3.1" else (version.rsplit(".", 1)[0] if version.count(".") >= 2 else version)
     return (
-        f"VoxTune v{short} (Apache-2.0 code); weights trained on GTSinger / OpenSinger / "
+        f"VoxTune v{label} (Apache-2.0 code); weights trained on GTSinger / OpenSinger / "
         "M4Singer / VocalSet / Vocadito (CC BY-NC-SA 4.0, non-commercial only)"
     )
 
@@ -130,7 +135,7 @@ def main() -> int:
     parser.add_argument(
         "--expected-sha256",
         default=None,
-        help="Expected canonical SHA-256 of `model.aimodel` (defaults to pinned v1.1 SHA only for v1.1.0; pass empty string to skip check).",
+        help="Expected canonical SHA-256 of `model.aimodel` (defaults to pinned SHA for known versions 1.1.0/2.3.1; pass empty string to skip check).",
     )
     parser.add_argument(
         "--install",
@@ -171,7 +176,7 @@ def main() -> int:
 
     sha256, size_bytes = canonical_sha256_and_size(src_model)
     if args.expected_sha256 is None:
-        expected = V1_1_EXPECTED_CANONICAL_SHA256 if pack_version == "1.1.0" else ""
+        expected = EXPECTED_CANONICAL_SHA256_BY_VERSION.get(pack_version, "")
     else:
         expected = args.expected_sha256.strip().lower()
     if expected and sha256 != expected:

@@ -39,6 +39,7 @@ data class AndroidModelPackEntry(
     val downloadUrl: String?,
     val expectedSha256: String?,
     val preferredConfigFilename: String,
+    val defaultConfigJson: String? = null,
 ) {
     fun displayName(i18n: SingeeI18n): String = i18n.str(displayNameRes)
     fun summary(i18n: SingeeI18n): String = i18n.str(summaryRes)
@@ -119,16 +120,17 @@ object AndroidModelPackCatalog {
         ),
         AndroidModelPackEntry(
             id = PITCH_VOXTUNE_ID,
-            version = "1.1.0",
+            version = "2.3.1",
             displayNameRes = R.string.model_pack_voxtune_name,
             summaryRes = R.string.model_pack_voxtune_summary,
             weightsLicense = "CC BY-NC-SA 4.0",
-            attribution = "VoxTune v1.1 (Apache-2.0 code); weights trained on GTSinger / OpenSinger / M4Singer / VocalSet / Vocadito (CC BY-NC-SA 4.0, non-commercial only)",
+            attribution = "VoxTune v2.3.1 (Apache-2.0 code); weights trained on GTSinger / OpenSinger / M4Singer / VocalSet / Vocadito (CC BY-NC-SA 4.0, non-commercial only)",
             nonCommercialOnly = true,
-            approxSizeBytes = 11_288_362L,
-            downloadUrl = "https://github.com/zzqDeco/singee/releases/download/model-packs-v1/pitch-voxtune-1.1.0.onnx",
-            expectedSha256 = "391e9aa35b1de909458d1d762a2ca845fe88bafba722b193602a44b250b9b5d7",
+            approxSizeBytes = 32_136_761L,
+            downloadUrl = "https://github.com/zzqDeco/singee/releases/download/model-packs-v1/pitch-voxtune-2.3.1.onnx",
+            expectedSha256 = "d4b46f91edda6ed62282e1af78ad4f73e6c2a59b15ae1daff7f7b2be9f0f5544",
             preferredConfigFilename = "voxtune_config.json",
+            defaultConfigJson = """{"schemaVersion":2,"packId":"pitch-voxtune","modelVersion":"2.3.1","audio":{"windowFrames":4000,"overlapFrames":800},"features":{"dim":64,"controlsDim":4}}""",
         ),
         AndroidModelPackEntry(
             id = VOXGLUE_GENERAL_ID,
@@ -319,6 +321,10 @@ class AndroidModelPackManager(
             val modelFile = File(dir, MODEL_FILENAME)
             atomicReplace(tmpFile, modelFile)
 
+            entry.defaultConfigJson?.let { cfgJson ->
+                writeTextAtomic(File(dir, entry.preferredConfigFilename), cfgJson + "\n")
+            }
+
             val meta = InstalledModelPackMeta(
                 id = entry.id,
                 version = entry.version,
@@ -372,6 +378,11 @@ class AndroidModelPackManager(
             val actualSha = digest.digest().joinToString("") { "%02x".format(it) }
             val modelFile = File(dir, MODEL_FILENAME)
             atomicReplace(tmpFile, modelFile)
+
+            val cfgFile = File(dir, entry.preferredConfigFilename)
+            if (entry.defaultConfigJson != null && !cfgFile.isFile) {
+                writeTextAtomic(cfgFile, entry.defaultConfigJson + "\n")
+            }
 
             val meta = InstalledModelPackMeta(
                 id = entry.id,
@@ -520,10 +531,14 @@ class AndroidModelPackManager(
                 put("weightsLicense", meta.weightsLicense)
                 put("attribution", meta.attribution)
             }
+            writeTextAtomic(target, json.toString(2) + "\n")
+        }
+
+        private fun writeTextAtomic(target: File, content: String) {
             val tmp = File(target.parentFile, ".${target.name}.${System.nanoTime()}.tmp")
             try {
                 FileOutputStream(tmp).use { fos ->
-                    fos.write((json.toString(2) + "\n").toByteArray(Charsets.UTF_8))
+                    fos.write(content.toByteArray(Charsets.UTF_8))
                     fos.flush()
                     fos.fd.sync()
                 }
